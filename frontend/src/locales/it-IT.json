@@ -1574,6 +1574,9 @@
     "sidebarStats": {
       "title": "Statistiche della barra laterale",
       "description": "Le statistiche in fondo alla tua barra laterale, fino a 10, nell'ordine che scegli."
+    },
+    "demoMode": {
+      "notice": "Questo è un server dimostrativo. Le impostazioni dell'account sono di sola lettura per gli account demo e le tue campagne, i tuoi personaggi e gli altri tuoi dati vengono rimossi automaticamente ogni ora."
     }
   },
   "appSettings": {

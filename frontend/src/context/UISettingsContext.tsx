@@ -11,6 +11,7 @@ const DEFAULT_UI_SETTINGS: UISettings = {
   hide_campaigns: false,
   hide_armies: false,
   hide_leagues: false,
+  demo_mode: false,
   campaign_uploads_disabled: false,
   campaign_upload_max_file_mb: 0,
   campaign_upload_max_total_mb: 0,

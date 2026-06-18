@@ -1574,6 +1574,9 @@
     "sidebarStats": {
       "title": "Statistieken in de zijbalk",
       "description": "De statistieken onderaan je zijbalk, tot 10, in de volgorde die je kiest."
+    },
+    "demoMode": {
+      "notice": "Dit is een demoserver. Accountinstellingen zijn alleen-lezen voor demo-accounts en je campagnes, personages en andere gegevens worden elk uur automatisch verwijderd."
     }
   },
   "appSettings": {

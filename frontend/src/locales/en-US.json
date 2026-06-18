@@ -1574,6 +1574,9 @@
     "sidebarStats": {
       "title": "Sidebar stats",
       "description": "The stats at the foot of your sidebar, up to 10, in the order you choose."
+    },
+    "demoMode": {
+      "notice": "This is a demo server. Account settings are read-only for demo accounts, and your campaigns, characters and other data are automatically removed every hour."
     }
   },
   "appSettings": {

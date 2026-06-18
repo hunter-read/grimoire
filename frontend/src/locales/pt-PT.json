@@ -1574,6 +1574,9 @@
     "sidebarStats": {
       "title": "Estatísticas da barra lateral",
       "description": "As estatísticas no rodapé da sua barra lateral, até 10, pela ordem que escolher."
+    },
+    "demoMode": {
+      "notice": "Este é um servidor de demonstração. As definições da conta são só de leitura para contas de demonstração, e as suas campanhas, personagens e outros dados são removidos automaticamente a cada hora."
     }
   },
   "appSettings": {

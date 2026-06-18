@@ -234,6 +234,7 @@ class UISettingsResponse(BaseModel):
     # The default sidebar stats layout. The show_stat_* flags above read as
     # whether their stat is in it.
     sidebar_stats: list[str] = Field(default_factory=list)
+    demo_mode: bool
     campaign_uploads_disabled: bool
     campaign_upload_max_file_mb: int
     campaign_upload_max_total_mb: int

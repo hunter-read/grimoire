@@ -15,6 +15,7 @@ from slowapi import _rate_limit_exceeded_handler
 from . import (
     backup_scheduler,
     config,
+    demo,
     idle,
     library_watch,
     scheduler,
@@ -39,6 +40,7 @@ from .config import (
     API_DOCS,
     CORS_ALLOWED_ORIGINS,
     DATA_PATH,
+    ENABLE_DEMO_MODE,
     API_KEYS_ENABLED,
     LIBRARY_PATH,
     MCP_ENABLED,
@@ -349,6 +351,8 @@ async def lifespan(app: FastAPI):
         # Hands back memory a scan or a busy evening left behind, once nobody
         # has asked for anything for IDLE_RELEASE seconds.
         idle.start(config.IDLE_RELEASE)
+        if ENABLE_DEMO_MODE:
+            demo.start()
 
     yield
 

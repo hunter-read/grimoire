@@ -1574,6 +1574,9 @@
     "sidebarStats": {
       "title": "Statistik i sidofältet",
       "description": "Statistiken längst ner i ditt sidofält, upp till 10, i den ordning du väljer."
+    },
+    "demoMode": {
+      "notice": "Det här är en demoserver. Kontoinställningarna är skrivskyddade för demokonton, och dina kampanjer, karaktärer och andra data tas bort automatiskt varje timme."
     }
   },
   "appSettings": {

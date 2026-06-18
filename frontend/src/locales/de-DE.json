@@ -1574,6 +1574,9 @@
     "sidebarStats": {
       "title": "Statistiken in der Seitenleiste",
       "description": "Die Statistiken unten in deiner Seitenleiste, bis zu 10, in der Reihenfolge deiner Wahl."
+    },
+    "demoMode": {
+      "notice": "Dies ist ein Demoserver. Die Kontoeinstellungen sind für Demokonten schreibgeschützt, und deine Kampagnen, Charaktere und anderen Daten werden stündlich automatisch entfernt."
     }
   },
   "appSettings": {
