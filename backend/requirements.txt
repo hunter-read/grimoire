@@ -7,16 +7,16 @@ aiosqlite==0.22.1
 # PostgreSQL driver (DATABASE_URL). The binary build bundles libpq, so the
 # image needs no system packages for it.
 psycopg[binary]==3.3.9
-pymupdf==2.1
+pymupdf==2.2
 python-multipart==0.0.34
-watchdog==7.1.0
-httpx==0.28.1
+watchdog==7.1.1
+httpx==0.29.0
 pillow==13.0.0
 pydantic==2.14.4
 bcrypt==5.0.0
 PyJWT==2.15.1
 joserfc==1.8.0
-redis==8.1.0
+redis==8.2.0
 slowapi==0.1.10
 markdownify==1.2.4
 mutagen==1.48.1
@@ -26,7 +26,7 @@ striprtf==0.0.35
 pytesseract==0.3.13
 pathspec==1.1.1
 tzdata==2026.6
-PyYAML==6.0.3
+PyYAML==6.0.4
 mcp==2.3.0
 cryptography==50.0.2
 defusedxml==0.7.1
