@@ -317,8 +317,9 @@ def is_category_name(category: str) -> bool:
 def _within(root: Path, target: Path) -> bool:
     """True when ``target`` is a folder strictly inside ``root`` once both are resolved.
 
-    The same comparison ``safe_join`` makes, so a symlinked category folder
-    can't lead a book out of its system either.
+    Stricter than ``safe_join``, which follows a link in the library (issue
+    #978): a symlinked category folder never leads a book out of its system,
+    since Grimoire does not write through a link.
     """
     try:
         resolved_root, resolved = root.resolve(), target.resolve()

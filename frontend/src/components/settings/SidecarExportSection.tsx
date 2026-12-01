@@ -336,6 +336,11 @@ export default function SidecarExportSection() {
                       {t('maintenance.sidecars.skippedForeign', { count: result.skipped_foreign })}
                     </span>
                   )}
+                  {(result.skipped_linked ?? 0) > 0 && (
+                    <span>
+                      {t('maintenance.sidecars.skippedLinked', { count: result.skipped_linked })}
+                    </span>
+                  )}
                   {result.failed > 0 && (
                     <span style={{ color: 'var(--danger)' }}>
                       {t('maintenance.sidecars.failed', { count: result.failed })}

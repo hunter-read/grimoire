@@ -1385,3 +1385,69 @@ describe('FileManagerView', () => {
     expect(await screen.findByLabelText('files.newName')).toHaveValue('core')
   })
 })
+
+// Grimoire reads through a symbolic link and never writes through one (issue
+// #978). The menu says so rather than silently offering less.
+describe('FileManagerView linked entries', () => {
+  const linkedListing = (extra: Fixture = {}) =>
+    browseResult([
+      folder('Core', 'books', { linked: true, link_target: '/mnt/rpg/core', ...extra }),
+      file('rules.pdf', 'books', { linked: true }),
+    ])
+
+  async function openMenuOnRow(name: string) {
+    const target = await screen.findByTestId('file-pane-primary')
+    fireEvent.contextMenu(within(target).getByTestId(`entry-${name}`), {
+      clientX: 10,
+      clientY: 10,
+    })
+  }
+
+  it('offers only what reads on a linked folder', async () => {
+    mockFiles.browse.mockResolvedValue(linkedListing())
+    render(<FileManagerView />)
+    await openMenuOnRow('Core')
+
+    expect(screen.getByTestId('download-folder')).toBeInTheDocument()
+    for (const id of ['upload-files', 'upload-folder', 'move-entry', 'rename-entry']) {
+      expect(screen.queryByTestId(id)).not.toBeInTheDocument()
+    }
+    expect(screen.queryByText('files.newFolderInside')).not.toBeInTheDocument()
+    expect(screen.queryByText('files.markNsfw')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('container-submenu')).not.toBeInTheDocument()
+    // Removing from the index touches nothing on disk, so it stays.
+    expect(screen.getByTestId('delete-entry')).toBeInTheDocument()
+    expect(screen.getByTestId('linked-note')).toHaveTextContent('files.linkReadOnly')
+    expect(screen.getByTestId('linked-target')).toHaveTextContent('/mnt/rpg/core')
+  })
+
+  it('explains a broken link', async () => {
+    mockFiles.browse.mockResolvedValue(linkedListing({ broken_link: true }))
+    render(<FileManagerView />)
+    await openMenuOnRow('Core')
+
+    expect(screen.getByTestId('linked-note')).toHaveTextContent('files.brokenLinkHint')
+  })
+
+  it('says a file inside a linked folder is read-only', async () => {
+    mockFiles.browse.mockResolvedValue(linkedListing())
+    render(<FileManagerView />)
+    await openMenuOnRow('rules.pdf')
+
+    expect(screen.queryByTestId('rename-entry')).not.toBeInTheDocument()
+    expect(screen.getByTestId('linked-note')).toHaveTextContent('files.linkedReadOnly')
+    expect(screen.queryByTestId('linked-target')).not.toBeInTheDocument()
+  })
+
+  it('does not open the rename dialog from the keyboard', async () => {
+    mockFiles.browse.mockResolvedValue(linkedListing())
+    render(<FileManagerView />)
+    const target = await screen.findByTestId('file-pane-primary')
+    await userEvent.click(within(target).getByTestId('entry-rules.pdf'))
+
+    fireEvent.keyDown(screen.getByTestId('file-list-primary'), { key: 'F2' })
+
+    expect(await screen.findByRole('status')).toHaveTextContent('files.linkedReadOnly')
+    expect(screen.queryByLabelText('files.newName')).not.toBeInTheDocument()
+  })
+})

@@ -267,6 +267,10 @@ const FilePane = forwardRef<FilePaneHandle, FilePaneProps>(function FilePane(
   const handleDragOverRow = useCallback(
     (e: DragEvent, entry: BrowseEntry, isOpen: boolean) => {
       if (!entry.is_dir) return
+      // A linked folder takes no drops: Grimoire never writes through a link.
+      // Swallowed rather than ignored, or the pane behind it would offer itself
+      // as the target and the drop would land somewhere the user did not aim.
+      if (entry.linked) return e.stopPropagation()
       e.stopPropagation()
       allowDrop(e, entry.path)
       // Spring-loaded folders: hovering a collapsed one during a drag opens it.
@@ -284,7 +288,16 @@ const FilePane = forwardRef<FilePaneHandle, FilePaneProps>(function FilePane(
 
   const handleDropRow = useCallback(
     (e: DragEvent, entry: BrowseEntry) => {
-      if (entry.is_dir) finishDrop(e, entry.path)
+      if (!entry.is_dir) return
+      if (entry.linked) {
+        // See handleDragOverRow: never let it fall through to the pane.
+        e.preventDefault()
+        e.stopPropagation()
+        setDragOver(null)
+        setDragging(false)
+        return
+      }
+      finishDrop(e, entry.path)
     },
     [finishDrop]
   )
@@ -579,7 +592,7 @@ const FilePane = forwardRef<FilePaneHandle, FilePaneProps>(function FilePane(
         <span style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 8 }}>
           {!pane.writable && !pane.loading && (
             <span
-              title={t('files.readOnlyHint')}
+              title={pane.linked ? t('files.linkedReadOnly') : t('files.readOnlyHint')}
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',

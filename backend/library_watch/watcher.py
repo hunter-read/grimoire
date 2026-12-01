@@ -26,6 +26,7 @@ from typing import Any, Callable, Optional
 
 from sqlalchemy.orm import Session
 
+from .. import library_links
 from ..library_ignore import IGNORE_FILENAME, IgnoreMatcher
 from . import settings as watch_settings
 from .changes import CREATED, DELETED, MODIFIED, MOVED, Change, is_relevant, plan_scan
@@ -159,6 +160,11 @@ class LibraryWatcher:
         self._busy = busy
         self._observer_factory = observer_factory or _make_observer
         self._observer: Any = None
+        self._handler: Any = None
+        # Linked folders watched on their own (issue #978): (real target, the
+        # link's path in the library), the deepest target first so an event
+        # under two of them is put back under the closer link.
+        self._links: list[tuple[str, str]] = []
         self._thread: Optional[threading.Thread] = None
         self._wake = threading.Event()
         self._stopping = False
@@ -177,11 +183,14 @@ class LibraryWatcher:
                 watcher.handle(event)
 
         observer = self._observer_factory(self.polling, self.poll_interval)
-        observer.schedule(
-            _Handler(), self.library_path, recursive=True, event_filter=_event_filter()
-        )
-        observer.start()
+        handler = _Handler()
+        observer.schedule(handler, self.library_path, recursive=True, event_filter=_event_filter())
         self._observer = observer
+        self._handler = handler
+        if not self.polling:
+            for link, target in library_links.linked_dirs(self.library_path):
+                self._watch_link(link, target)
+        observer.start()
         self._thread = threading.Thread(
             target=self._loop, daemon=True, name="grimoire-library-watch"
         )
@@ -217,12 +226,18 @@ class LibraryWatcher:
         for raw in paths:
             path = os.fsdecode(raw)
             rel = self._relative(path)
+            if kind in (CREATED, MOVED) and not self.polling and not rel.startswith(".."):
+                self._watch_if_link(os.path.join(self.library_path, rel))
             if not is_relevant(rel, is_dir, kind):
                 continue
+            # Matched where the library has it: an event from a linked folder's
+            # target arrives at its real path, which the rules above the link
+            # do not reach (issue #978).
+            spelled = path if rel.startswith("..") else os.path.join(self.library_path, rel)
             if os.path.basename(path) == IGNORE_FILENAME:
                 # Rules changed: forget the cached ones before matching again.
                 self._ignore = IgnoreMatcher(self.library_path)
-            elif self._ignore.is_ignored(path, is_dir=is_dir):
+            elif self._ignore.is_ignored(spelled, is_dir=is_dir):
                 continue
             self.queue.add(Change(rel, is_dir, kind))
             self._wake.set()
@@ -233,7 +248,53 @@ class LibraryWatcher:
             real = os.path.relpath(path, self._real_root)
             if not real.startswith(".."):
                 rel = real
+        if rel.startswith(".."):
+            # An event in a linked folder's target, reported where it really
+            # happened: put it back under the link, where the library has it.
+            for target, link in self._links:
+                inside = os.path.relpath(path, target)
+                if not inside.startswith(".."):
+                    linked = os.path.normpath(os.path.join(link, inside))
+                    rel = os.path.relpath(linked, self.library_path)
+                    break
         return rel.replace(os.sep, "/")
+
+    # --- linked folders (issue #978) ---------------------------------------
+
+    def _watch_link(self, link: str, target: str) -> None:
+        """Watch a linked folder's target, which the native observers skip.
+
+        A target inside the library is already watched where it is. Native
+        watches (inotify, FSEvents) do not follow a link, so the target is
+        watched by its real path and its events are mapped back to the link.
+        """
+        if (
+            library_links.contained(target, self._real_root)
+            # Back to the library root or a folder above it: a loop, and a
+            # recursive watch on (say) ``/`` besides. Startup's walk skips these
+            # already; a link made while watching must be refused here.
+            or library_links.leads_back(link)
+            or any(t == target for t, _ in self._links)
+        ):
+            return
+        try:
+            self._observer.schedule(
+                self._handler, target, recursive=True, event_filter=_event_filter()
+            )
+        except OSError as e:
+            logger.warning("Could not watch the linked folder %s: %s", link, e)
+            return
+        links = [*self._links, (target, link)]
+        links.sort(key=lambda pair: len(pair[0]), reverse=True)
+        self._links = links
+
+    def _watch_if_link(self, path: str) -> None:
+        """Start watching a link to a folder that was just made, and any inside it."""
+        if not os.path.islink(path) or not os.path.isdir(path):
+            return
+        self._watch_link(path, os.path.realpath(path))
+        for link, target in library_links.linked_dirs(path):
+            self._watch_link(link, target)
 
     def request_full_scan(self) -> None:
         """Queue a scan of the whole library, for changes nobody was watching for."""
@@ -283,9 +344,16 @@ class LibraryWatcher:
 
 def _make_observer(polling: bool, poll_interval: float) -> Any:
     if polling:
-        from watchdog.observers.polling import PollingObserver
+        from watchdog.observers.polling import PollingObserverVFS
 
-        return PollingObserver(timeout=poll_interval)
+        # Polling follows links (it stats every entry), so it lists folders
+        # without the links that lead back above them (issue #978).
+        return PollingObserverVFS(
+            os.stat,
+            library_links.loop_safe_scandir,
+            # Annotated int, but only ever used as the observer's float timeout.
+            polling_interval=poll_interval,  # type: ignore[arg-type]
+        )
     from watchdog.observers import Observer
 
     return Observer()

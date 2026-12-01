@@ -218,6 +218,30 @@ describe('SidecarExportSection', () => {
     ).toBeInTheDocument()
   })
 
+  it('reports books it left alone in linked folders', async () => {
+    vi.mocked(sidecars.get).mockResolvedValue({
+      formats: ['opf'],
+      covers: false,
+      overwrite_foreign: false,
+    })
+    vi.mocked(sidecars.export).mockResolvedValue({
+      written: 1,
+      skipped_foreign: 0,
+      skipped_missing: 0,
+      skipped_linked: 4,
+      failed: 0,
+      covers: 0,
+      read_only: false,
+      errors: [],
+    })
+    render(<SidecarExportSection />)
+    await waitFor(() => expect(sidecars.get).toHaveBeenCalled())
+
+    fireEvent.click(exportButton())
+
+    expect(await screen.findByText('maintenance.sidecars.skippedLinked')).toBeInTheDocument()
+  })
+
   it('surfaces a read-only library rather than looking successful', async () => {
     vi.mocked(sidecars.get).mockResolvedValue({
       formats: ['opf'],

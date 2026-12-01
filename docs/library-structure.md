@@ -19,6 +19,7 @@ This page is the full reference. For the shape at a glance, see the
 - [Maps](#maps---organize-by-creator-or-collection), [tokens](#tokens---organize-by-type), [audio](#audio---organize-by-category-or-creator), [3D models](#3d-models---organize-by-creature-set-or-creator)
 - [Tagging with tags.json](#tagging-with-tagsjson)
 - [Ignoring files with .grimoireignore](#ignoring-files-with-grimoireignore)
+- [Symbolic links - keeping your own layout](#symbolic-links---keeping-your-own-layout)
 
 ---
 
@@ -691,5 +692,33 @@ ignore/                 # skip an entire folder
 ```
 
 The full gitignore dialect is supported (`!` negation, `**` for arbitrary depth, anchoring with `/`), and rules apply to every collection: `books/`, `maps/`, `tokens/`, `audio/`, and `models/`. Changes take effect on the next scan. Adding a rule that matches an already-indexed file hides it (marked missing) on the next rescan; remove the rule and rescan to bring it back. A `tags.json` inside an ignored folder is skipped along with the folder.
+
+---
+
+## Symbolic links - keeping your own layout
+
+If your books already live in a layout you prefer, you don't have to move them. Build Grimoire's layout out of symbolic links that point at your folders, and Grimoire follows them:
+
+```
+library/
+└── books/
+    ├── Pathfinder 2e  -> /mnt/rpg/Paizo/Pathfinder Second Edition
+    └── Mork Borg/
+        ├── core/
+        │   └── Mork Borg.pdf
+        └── adventures  -> /mnt/rpg/Third Party/Mork Borg Adventures
+```
+
+A link can stand in for a system folder, a category folder, or any folder below one, and links in `maps/`, `tokens/`, `audio/` and `models/` work the same way. Linked folders are scanned, show up in the file manager, are included in folder downloads, and are watched for changes like any other folder. `.grimoireignore` rules above a link apply inside it too.
+
+**Grimoire only reads a linked folder.** It never moves, renames, deletes or uploads anything inside one, and it doesn't move, rename or delete the link itself - or a folder that holds one, which would carry the link along with it - so the layout you chose stays as it is. In the file manager a link is marked **Link** (hover it to see where it points), and its menu offers only what reads: browsing, downloading, rescanning, and **Delete** to remove its entries from the index, which leaves the files alone. Changing a book's category doesn't move a book in a linked folder, and [writing metadata back out](#writing-metadata-back-out) skips those books.
+
+A few things to know:
+
+- **Docker:** a link is followed *inside the container*, so wherever it points has to be mounted into the container too, at the path the link names. A link to `/mnt/rpg/...` on the host needs `- /mnt/rpg:/mnt/rpg:ro` alongside the library volume. A link whose target isn't there is marked **Broken link** in the file manager. Relative links that stay inside the library need nothing extra.
+- **Loops are skipped.** A link that leads back to a folder above it (to `books/`, say) is left out of the scan with a warning in the log, rather than walked forever.
+- **The same folder linked twice shows up twice.** Two links to one folder - or a link to another folder in the library - list its books once under each path, as two copies would.
+- **Links are yours to manage.** Create, rename and remove them on the host. Grimoire never makes one, and won't write a cover or metadata file onto a name that is a link.
+- **Changes are noticed under one path.** When two links point at the same folder, a change there is rescanned under the first one; the other catches up at the next full scan. A link added while Grimoire is running is watched from then on, but one you remove or point elsewhere stays watched until Grimoire restarts.
 
 ---

@@ -948,3 +948,72 @@ describe('FilePane unreadable names', () => {
     expect(pane.cursorTo).toHaveBeenCalledWith('books/System/bestiary.pdf', { extend: false })
   })
 })
+
+// Grimoire reads through a symbolic link and never writes through one (issue
+// #978): a linked folder takes no drops and a linked row cannot be dragged.
+describe('FilePane linked entries', () => {
+  const linkedRows = (extra: Record<string, unknown> = {}): PaneRow[] => [
+    {
+      entry: entryDir('core', { linked: true, link_target: '/mnt/rpg/core', ...extra }),
+      depth: 0,
+      isOpen: false,
+    },
+    { entry: entryFile('bestiary.pdf'), depth: 0, isOpen: false },
+  ]
+
+  it('swallows a drop on a linked folder instead of moving into the pane', () => {
+    const { onDropPaths } = renderPane(makePane({ rows: linkedRows() }))
+    fireEvent.drop(screen.getByTestId('entry-core'), {
+      dataTransfer: dragData({ paths: ['books/x.pdf'], from: 'books' }),
+    })
+    expect(onDropPaths).not.toHaveBeenCalled()
+  })
+
+  it('offers no drop target over a linked folder', () => {
+    renderPane(makePane({ rows: linkedRows() }))
+    const over = new Event('dragover', { bubbles: true, cancelable: true })
+    Object.assign(over, { dataTransfer: dragData({ paths: ['books/x.pdf'] }) })
+    screen.getByTestId('entry-core').dispatchEvent(over)
+    // Not prevented: the browser refuses the drop.
+    expect(over.defaultPrevented).toBe(false)
+  })
+
+  it('does not drag a linked row', () => {
+    renderPane(makePane({ rows: linkedRows() }))
+    expect(screen.getByTestId('entry-core').getAttribute('draggable')).toBe('false')
+    expect(screen.getByTestId('entry-bestiary.pdf').getAttribute('draggable')).toBe('true')
+  })
+
+  it('badges the link and says where it points', () => {
+    renderPane(makePane({ rows: linkedRows() }))
+    const badge = screen.getByText('files.link')
+    expect(badge.getAttribute('title')).toBe('files.linkTarget:{"target":"/mnt/rpg/core"}')
+  })
+
+  it('badges a broken link as one', () => {
+    renderPane(makePane({ rows: linkedRows({ broken_link: true }) }))
+    expect(screen.getByText('files.brokenLink')).toBeInTheDocument()
+    expect(screen.queryByText('files.link')).not.toBeInTheDocument()
+  })
+
+  it('badges nothing inside a linked folder, only the link itself', () => {
+    renderPane(
+      makePane({
+        rows: [{ entry: entryFile('rules.pdf', { linked: true }), depth: 0, isOpen: false }],
+      })
+    )
+    expect(screen.queryByText('files.link')).not.toBeInTheDocument()
+  })
+
+  it('explains a linked folder is read-only for its own reason', () => {
+    renderPane(makePane({ writable: false, linked: true }))
+    const badge = screen.getByText('files.readOnly').closest('span')!
+    expect(badge.getAttribute('title')).toBe('files.linkedReadOnly')
+  })
+
+  it('keeps the remount hint for a folder that is simply not writable', () => {
+    renderPane(makePane({ writable: false }))
+    const badge = screen.getByText('files.readOnly').closest('span')!
+    expect(badge.getAttribute('title')).toBe('files.readOnlyHint')
+  })
+})

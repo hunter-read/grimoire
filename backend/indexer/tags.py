@@ -12,6 +12,7 @@ from typing import Any, Iterator, Optional
 
 from sqlalchemy.orm import Session
 
+from .. import library_links
 from ..filenames import is_undecodable
 from ..models import (
     Model3D,
@@ -106,7 +107,7 @@ def _within_scope(path: Path, scope_dir: Path | None) -> bool:
 
 def _folders_with_tags_json(section_dir: Path) -> Iterator[str]:
     """Every folder under ``section_dir`` holding a ``tags.json``, in walk order."""
-    for root, dirs, files in os.walk(section_dir):
+    for root, dirs, files in library_links.walk(section_dir):
         # Names that are not UTF-8 were already reported by the walk that
         # skipped them, and a folder path holding one cannot be queried.
         dirs[:] = [d for d in dirs if not d.startswith(".") and not is_undecodable(d)]

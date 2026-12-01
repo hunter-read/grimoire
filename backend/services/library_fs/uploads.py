@@ -28,6 +28,7 @@ from .constants import _UPLOAD_CHUNK, LibraryFSError
 from .moves import _dest_for
 from .paths import (
     MAX_SEGMENT_BYTES,
+    assert_not_linked,
     assert_writable,
     collection_of,
     in_book_section,
@@ -193,6 +194,7 @@ def replace_upload(
         raise LibraryFSError(
             f"There is no indexed {noun} named '{name}' there to replace", code="conflict"
         )
+    assert_not_linked(target)
     assert_writable(dest_dir)
     if before_write is not None:
         before_write(record_type, record.id)
@@ -213,6 +215,7 @@ def _upload_dir(destination: str, relative_dir: str, *, create: bool) -> Path:
     dest_dir = safe_join(destination, must_exist=True)
     if not dest_dir.is_dir():
         raise LibraryFSError("Destination is not a folder", code="invalid")
+    assert_not_linked(dest_dir)
     if not relative_dir:
         return dest_dir
 
@@ -220,6 +223,9 @@ def _upload_dir(destination: str, relative_dir: str, *, create: bool) -> Path:
     # from the browser, and a folder upload is the one place a client sends
     # a whole path.
     dest_dir = safe_join(f"{to_relative(dest_dir)}/{relative_dir}")
+    # Before anything is created: the folder upload's own path may pass through
+    # a link further down (``Core/`` linked in from elsewhere).
+    assert_not_linked(dest_dir)
     if not dest_dir.exists():
         if not create:
             # A replace targets an existing book, so its folder must exist too.

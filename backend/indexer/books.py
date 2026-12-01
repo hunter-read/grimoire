@@ -32,6 +32,7 @@ from ._book_records import (  # noqa: F401  (re-exported for patch compatibility
     _register_book,
     _registered_and_complete,
 )
+from .. import library_links
 from ..filenames import display_name
 from ._db import DatabaseBusyError, _db_call, lookup_by_path
 from ._context import (
@@ -258,7 +259,15 @@ def _scan_container(
         ctx.stats["errors"] += 1
         return False
 
-    child_dirs = [d for d in entries if d.is_dir() and _keep_entry(d, ctx.ignore, is_dir=True)]
+    # A linked child that leads back into the container (or above it) would
+    # register the container inside itself again and again (issue #978).
+    child_dirs = [
+        d
+        for d in entries
+        if d.is_dir()
+        and _keep_entry(d, ctx.ignore, is_dir=True)
+        and not library_links.leads_back(d)
+    ]
     # ``shared-library/`` is the container's own shelf, not a child system (issue
     # #446): its books are registered on the container row after the children.
     shared_dirs = [d for d in child_dirs if is_shared_library_folder(d.name, kind)]
@@ -526,7 +535,7 @@ def _scan_books_in_system(
     cover_root = os.path.normpath(str(system_root if system_root is not None else walk_root))
     # Checked once: per-file debug lines are otherwise formatted for every file.
     debug = logger.isEnabledFor(logging.DEBUG)
-    for root, dirs, files in os.walk(walk_root):
+    for root, dirs, files in library_links.walk(walk_root):
         dirs[:] = _prune_dirs(root, dirs, ignore)
         if not recurse:
             dirs[:] = []

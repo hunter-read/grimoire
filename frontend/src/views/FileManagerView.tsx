@@ -29,6 +29,7 @@ import NewFolderModal from '../components/files/NewFolderModal'
 import RenameModal from '../components/files/RenameModal'
 import MenuSubmenu from '../components/files/MenuSubmenu'
 import ContextMenu from '../components/files/ContextMenu'
+import LinkedNote from '../components/files/LinkedNote'
 import UploadPanel from '../components/files/UploadPanel'
 import useUploadQueue from '../hooks/useUploadQueue'
 import BulkEditModal from '../components/BulkEditModal'
@@ -151,6 +152,9 @@ export default function FileManagerView() {
   const [busy, setBusy] = useState(false)
   const [flash, setFlash] = useState<Flash | null>(null)
   const [context, setContext] = useState<ContextTarget | null>(null) // right-click menu
+  // Grimoire reads through a symbolic link and never writes through one (issue
+  // #978), so a linked row's menu offers nothing that changes the disk.
+  const contextLinked = !!context?.entry.linked
   // { path, allowKinds, allowFrames } for the new-folder modal — the parent and
   // what a folder created there may declare. Carried rather than re-derived: the
   // rules live on the server, and both the row menu and the pane toolbar already
@@ -537,6 +541,7 @@ export default function FileManagerView() {
         void openPreview(entry)
       }}
       onRename={(entry: BrowseEntry) => {
+        if (entry.linked) return setFlash({ tone: 'warn', text: t('files.linkedReadOnly') })
         focusSide.current = side
         setRenaming(entry)
       }}
@@ -814,54 +819,59 @@ export default function FileManagerView() {
 
               {/* Creating a folder is a property of the place you clicked, so it
                   belongs here rather than in a toolbar that has no idea which
-                  folder you meant. */}
-              <button
-                style={menuItem}
-                {...menuHover}
-                onClick={() => {
-                  // A folder created *inside* this row is one level deeper, so
-                  // it inherits what this row's own children may declare: a
-                  // child of a books/ container is a system slot, a child of a
-                  // system folder is a category and may not be a container.
-                  setCreatingIn({
-                    path: context.entry.path,
-                    allowKinds: !!context.entry.category_host,
-                    allowFrames: !!context.entry.accepts_frames_marker,
-                  })
-                  setContext(null)
-                }}
-              >
-                <LuFolderPlus size={13} /> {t('files.newFolderInside')}
-              </button>
+                  folder you meant. Not in a linked folder, which Grimoire only
+                  reads (issue #978) - and nor is anything else that writes. */}
+              {!contextLinked && (
+                <>
+                  <button
+                    style={menuItem}
+                    {...menuHover}
+                    onClick={() => {
+                      // A folder created *inside* this row is one level deeper, so
+                      // it inherits what this row's own children may declare: a
+                      // child of a books/ container is a system slot, a child of a
+                      // system folder is a category and may not be a container.
+                      setCreatingIn({
+                        path: context.entry.path,
+                        allowKinds: !!context.entry.category_host,
+                        allowFrames: !!context.entry.accepts_frames_marker,
+                      })
+                      setContext(null)
+                    }}
+                  >
+                    <LuFolderPlus size={13} /> {t('files.newFolderInside')}
+                  </button>
 
-              <button
-                style={menuItem}
-                {...menuHover}
-                data-testid="upload-files"
-                onClick={() => {
-                  pickFiles(context.entry.path, 'files')
-                  setContext(null)
-                }}
-              >
-                <LuUpload size={13} /> {t('files.uploadFiles')}
-              </button>
-              <button
-                style={menuItem}
-                {...menuHover}
-                data-testid="upload-folder"
-                onClick={() => {
-                  pickFiles(context.entry.path, 'folder')
-                  setContext(null)
-                }}
-              >
-                <LuFolderUp size={13} /> {t('files.uploadFolder')}
-              </button>
+                  <button
+                    style={menuItem}
+                    {...menuHover}
+                    data-testid="upload-files"
+                    onClick={() => {
+                      pickFiles(context.entry.path, 'files')
+                      setContext(null)
+                    }}
+                  >
+                    <LuUpload size={13} /> {t('files.uploadFiles')}
+                  </button>
+                  <button
+                    style={menuItem}
+                    {...menuHover}
+                    data-testid="upload-folder"
+                    onClick={() => {
+                      pickFiles(context.entry.path, 'folder')
+                      setContext(null)
+                    }}
+                  >
+                    <LuFolderUp size={13} /> {t('files.uploadFolder')}
+                  </button>
+                </>
+              )}
 
               {/* Categories hang off a *system* folder. The server decides
                   which folders those are — a container holds systems, so its
                   children get the option and it does not, however deeply the
                   containers nest. */}
-              {context.entry.category_host && (
+              {context.entry.category_host && !contextLinked && (
                 <button
                   style={menuItem}
                   {...menuHover}
@@ -903,71 +913,78 @@ export default function FileManagerView() {
                 </MenuSubmenu>
               )}
 
-              <div style={{ borderTop: '1px solid var(--border)', margin: '4px 0' }} />
+              {/* Markers are files written into the folder. */}
+              {!contextLinked && (
+                <>
+                  <div style={{ borderTop: '1px solid var(--border)', margin: '4px 0' }} />
 
-              {/* Container kinds only mean something where a game system
+                  {/* Container kinds only mean something where a game system
                   belongs — inside books/, at a depth the scanner reads systems
                   at. The server decides which folders those are (the nesting
                   rule lives with the scanner), so a maps/ or tokens/ folder, or
                   a category folder inside a system, is never offered a marker
                   the next scan would ignore. A folder that somehow carries one
                   anyway still shows the submenu, so it can be cleared. */}
-              {(context.entry.accepts_container_kind || context.entry.container_kind) && (
-                <MenuSubmenu
-                  label={t('files.changeContainerKind')}
-                  icon={<LuBoxes size={13} />}
-                  itemStyle={menuItem}
-                  hoverProps={menuHover}
-                  testId="container-submenu"
-                >
-                  {availableKinds(context.entry).map((k) => (
-                    <button
-                      key={k || 'none'}
-                      {...menuHover}
-                      data-testid={`kind-${k || 'none'}`}
-                      style={menuItem}
-                      onClick={() => {
-                        void toggleMarker(context.entry, { containerKind: k })
-                        setContext(null)
-                      }}
+                  {(context.entry.accepts_container_kind || context.entry.container_kind) && (
+                    <MenuSubmenu
+                      label={t('files.changeContainerKind')}
+                      icon={<LuBoxes size={13} />}
+                      itemStyle={menuItem}
+                      hoverProps={menuHover}
+                      testId="container-submenu"
                     >
-                      {k ? t(`files.kind.${k}`) : t('files.kind.none')}
-                    </button>
-                  ))}
-                </MenuSubmenu>
-              )}
+                      {availableKinds(context.entry).map((k) => (
+                        <button
+                          key={k || 'none'}
+                          {...menuHover}
+                          data-testid={`kind-${k || 'none'}`}
+                          style={menuItem}
+                          onClick={() => {
+                            void toggleMarker(context.entry, { containerKind: k })
+                            setContext(null)
+                          }}
+                        >
+                          {k ? t(`files.kind.${k}`) : t('files.kind.none')}
+                        </button>
+                      ))}
+                    </MenuSubmenu>
+                  )}
 
-              {/* A separate toggle rather than a container kind: it says what
+                  {/* A separate toggle rather than a container kind: it says what
                   the images in here are for, not how the folder's children
                   relate to each other, and it applies at any depth under
                   tokens/. */}
-              {(context.entry.accepts_frames_marker || context.entry.frames_container) && (
-                <button
-                  style={menuItem}
-                  {...menuHover}
-                  data-testid="toggle-frames"
-                  onClick={() => {
-                    void toggleMarker(context.entry, {
-                      framesContainer: !context.entry.frames_container,
-                    })
-                    setContext(null)
-                  }}
-                >
-                  <LuFrame size={13} />{' '}
-                  {context.entry.frames_container ? t('files.unmarkFrames') : t('files.markFrames')}
-                </button>
-              )}
+                  {(context.entry.accepts_frames_marker || context.entry.frames_container) && (
+                    <button
+                      style={menuItem}
+                      {...menuHover}
+                      data-testid="toggle-frames"
+                      onClick={() => {
+                        void toggleMarker(context.entry, {
+                          framesContainer: !context.entry.frames_container,
+                        })
+                        setContext(null)
+                      }}
+                    >
+                      <LuFrame size={13} />{' '}
+                      {context.entry.frames_container
+                        ? t('files.unmarkFrames')
+                        : t('files.markFrames')}
+                    </button>
+                  )}
 
-              <button
-                style={menuItem}
-                {...menuHover}
-                onClick={() => {
-                  void toggleMarker(context.entry, { nsfw: !context.entry.nsfw })
-                  setContext(null)
-                }}
-              >
-                {context.entry.nsfw ? t('files.markSfw') : t('files.markNsfw')}
-              </button>
+                  <button
+                    style={menuItem}
+                    {...menuHover}
+                    onClick={() => {
+                      void toggleMarker(context.entry, { nsfw: !context.entry.nsfw })
+                      setContext(null)
+                    }}
+                  >
+                    {context.entry.nsfw ? t('files.markSfw') : t('files.markNsfw')}
+                  </button>
+                </>
+              )}
             </>
           )}
 
@@ -976,28 +993,36 @@ export default function FileManagerView() {
               undone. Rename appears here too rather than at the top, so the
               three file operations read as one group. */}
           <div style={{ borderTop: '1px solid var(--border)', margin: '4px 0' }} />
-          <button
-            style={menuItem}
-            {...menuHover}
-            data-testid="move-entry"
-            onClick={() => {
-              setMovingEntries([context.entry])
-              setContext(null)
-            }}
-          >
-            <LuFolderInput size={13} /> {t('files.moveTo')}
-          </button>
-          <button
-            style={menuItem}
-            {...menuHover}
-            data-testid="rename-entry"
-            onClick={() => {
-              setRenaming(context.entry)
-              setContext(null)
-            }}
-          >
-            <LuPencil size={13} /> {t('files.rename')}
-          </button>
+          {contextLinked ? (
+            <LinkedNote entry={context.entry} />
+          ) : (
+            <>
+              <button
+                style={menuItem}
+                {...menuHover}
+                data-testid="move-entry"
+                onClick={() => {
+                  setMovingEntries([context.entry])
+                  setContext(null)
+                }}
+              >
+                <LuFolderInput size={13} /> {t('files.moveTo')}
+              </button>
+              <button
+                style={menuItem}
+                {...menuHover}
+                data-testid="rename-entry"
+                onClick={() => {
+                  setRenaming(context.entry)
+                  setContext(null)
+                }}
+              >
+                <LuPencil size={13} /> {t('files.rename')}
+              </button>
+            </>
+          )}
+          {/* Offered on a linked entry too: there the dialog can only forget
+              the rows, never delete the files. */}
           <button
             style={{ ...menuItem, color: 'var(--danger)' }}
             {...menuHover}

@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 from typing import Optional
 
+from ... import library_links
 from ...config import LIBRARY_PATH
 from ...indexer.constants import (
     ARCHIVE_EXTS,
@@ -48,10 +49,13 @@ def safe_join(relative: str, *, must_exist: bool = False) -> Path:
     """Resolve a caller-supplied library-relative path, or raise.
 
     This is the only way caller input becomes a filesystem path in this module.
-    It rejects anything that escapes the library root — ``..`` segments, absolute
-    paths, and symlinks pointing outside — by comparing the *fully resolved*
-    candidate against the *fully resolved* root, so a symlinked subfolder cannot
-    be used as a bridge out of the library.
+    It rejects anything that escapes the library root: ``..`` segments and
+    absolute paths. A link *in* the library is followed wherever it points (issue
+    #978) - only someone with access to the library's filesystem can make one,
+    and the folder it leads to is one they linked in on purpose. What a link may
+    not do is help a ``..`` climb out: the path as spelled must lead where the
+    resolved path does. Writing through a link is a separate question, answered
+    by :func:`assert_not_linked`.
 
     The value returned is the **unresolved** join, so it stays comparable with the
     ``filepath`` values the scanner stored. Only the safety check resolves.
@@ -96,7 +100,6 @@ def safe_join(relative: str, *, must_exist: bool = False) -> Path:
     # when it sits under the configured root and names the resolved location.
     lexical = Path(os.path.normpath(str(candidate)))
     try:
-        resolved_root = root.resolve()
         resolved = candidate.resolve()
         lexical_resolved = lexical.resolve()
         # Asked here, whether or not the caller needs it, so a path the
@@ -105,11 +108,7 @@ def safe_join(relative: str, *, must_exist: bool = False) -> Path:
         exists = candidate.exists()
     except (OSError, UnicodeError) as e:
         raise LibraryFSError(f"Path is not valid: {cleaned}", code="invalid") from e
-    if (
-        (resolved != resolved_root and not resolved.is_relative_to(resolved_root))
-        or not lexical.is_relative_to(os.path.normpath(str(root)))
-        or lexical_resolved != resolved
-    ):
+    if not lexical.is_relative_to(os.path.normpath(str(root))) or lexical_resolved != resolved:
         raise LibraryFSError("Path escapes the library root", code="forbidden")
     if must_exist and not exists:
         raise LibraryFSError(f"Path does not exist: {cleaned}", code="not_found")
@@ -250,8 +249,61 @@ def assert_writable(path: Path) -> None:
     probed, since write permission on the *parent* is what a create/move needs.
     """
     probe = path if path.is_dir() else path.parent
+    assert_not_linked(probe)
     if not os.access(probe, os.W_OK | os.X_OK):
         raise not_writable(probe)
+
+
+def _shown(path: str) -> str:
+    """``path`` as the library names it, or its own name when it cannot.
+
+    A link reached through another spelling of the root resolves outside the
+    library, so it has no library-relative path to show.
+    """
+    try:
+        return to_relative(Path(path))
+    except ValueError:
+        return os.path.basename(path)
+
+
+def assert_not_linked(*paths: Path) -> None:
+    """Refuse to change anything at or under a link in the library (issue #978).
+
+    A linked folder is the admin's own library, kept in the organization they
+    chose and only *shown* through Grimoire's. Moving, renaming or deleting in
+    it, or uploading into it, would rearrange that - so the file manager reads
+    through links and never writes through one. The link itself counts too:
+    renaming or deleting it is a change to the library's filesystem that belongs
+    to whoever made it.
+    """
+    root = library_root()
+    for path in paths:
+        link = library_links.first_link(path, root)
+        if link is not None:
+            raise LibraryFSError(
+                f"'{_shown(link)}' is a link to a folder outside Grimoire's "
+                "own layout, so Grimoire only reads it. Change it on the host instead.",
+                code="read_only",
+            )
+
+
+def assert_holds_no_link(path: Path) -> None:
+    """Refuse to move, rename or delete a folder that has a link somewhere in it.
+
+    The link would go along: a relative one would then point somewhere else, a
+    move to another disk would copy it - Grimoire making a link - and a delete
+    would remove it. Links are the admin's to manage on the host (issue #978).
+    A file, or a link itself, is :func:`assert_not_linked`'s question.
+    """
+    if path.is_symlink() or not path.is_dir():
+        return
+    link = library_links.link_inside(path)
+    if link is not None:
+        raise LibraryFSError(
+            f"'{_shown(str(path))}' holds a link ('{_shown(link)}'), so "
+            "Grimoire leaves it where it is. Remove or move the link on the host first.",
+            code="read_only",
+        )
 
 
 def _on_read_only_mount(path: Path) -> bool:

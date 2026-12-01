@@ -82,7 +82,7 @@ library/
             └── Dungeon Masters Guide.pdf
 ```
 
-See the main [Library structure](library-structure.md) for the full folder layout, but you can also just drop PDFs in and tidy up later.
+See the main [Library structure](library-structure.md) for the full folder layout, but you can also just drop PDFs in and tidy up later. If your books already live in a layout you'd rather keep, you can [link them into place](library-structure.md#symbolic-links---keeping-your-own-layout) instead of moving them - mount the folders the links point at into the container too.
 
 ---
 
@@ -409,6 +409,7 @@ the same as `--user`.
 **My PDFs are not showing up**
 - Double-check the library path in `docker-compose.yml` - make sure it points to the right folder and uses the correct path format for your OS.
 - After adding new files, use the **Rescan** button in the Grimoire sidebar to pick them up.
+- If a folder is a symbolic link and the file manager marks it **Broken link**, what it points to isn't mounted into the container. Add a volume for that folder at the path the link names - see [Symbolic links](library-structure.md#symbolic-links---keeping-your-own-layout).
 
 **Windows: Docker says WSL 2 is not installed**
 - Open PowerShell as Administrator and run `wsl --install`, then restart your computer and try again.

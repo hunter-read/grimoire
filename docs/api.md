@@ -3622,7 +3622,11 @@ export is enabled.
 
 The export response reports what the run did rather than failing on the first
 problem - `written`, `skipped_foreign` (files Grimoire did not write and so will
-not replace), `skipped_missing`, `failed`, `covers`, `read_only`, and a bounded
+not replace), `skipped_missing`, `skipped_linked` (books in a linked folder,
+and sidecars or covers that are themselves links, which Grimoire never writes
+through - see
+[Symbolic links](library-structure.md#symbolic-links---keeping-your-own-layout)),
+`failed`, `covers`, `read_only`, and a bounded
 `errors` list. A read-only library mount sets `read_only: true` with an
 actionable message instead of raising. See [`sidecars.md`](sidecars.md) for the
 per-format field mapping and how export interacts with sidecar import.
@@ -3752,6 +3756,25 @@ no actions on it.
 Nothing else is looked up for it: the scanner skips such names, so there is no
 record, system, or marker to report. See the
 [FAQ](faq.md#a-folder-is-skipped-by-the-scan-and-the-file-manager-shows--in-its-name).
+
+**Symbolic links.** A link in the library is followed wherever it points - only
+someone with access to the library's filesystem can make one - so a linked folder
+browses like any other, even when its target is outside the library root. What a
+link may not do is help a `..` climb out: a path whose spelling and resolved
+location disagree is refused with `403`. Each entry carries `linked: true` when
+it is a link or inside a linked folder, and an entry that is itself a link adds
+`link_target` (where it points, as the link spells it) and `broken_link` (nothing
+is there - typically a host folder not mounted into a Docker container; a broken
+link to a folder lists with `is_dir: false`). The top-level `linked` says the
+folder being browsed is linked, and `writable` is then `false`. **Grimoire never
+writes through a link**: move (as source or destination), rename, delete with
+`delete_files`, folder creation, markers, category scaffolding, uploads and
+upload replacements at or under a link are refused with `409`, before anything
+on disk changes - and so are moving, renaming and deleting a folder that *holds*
+a link anywhere inside it, since the link would go along. A broken link counts
+as taken when a move, rename or upload picks a name, so it is never replaced. Removing a linked entry from the index (`/api/files/delete`
+without `delete_files`) is allowed, since it touches nothing on disk. See
+[Symbolic links](library-structure.md#symbolic-links---keeping-your-own-layout).
 
 The listing is **one folder's immediate children only** - it does not recurse -
 and is bounded: `total` is the folder's true entry count and `truncated` says
@@ -4140,7 +4163,8 @@ manager browses the filesystem, and an archive of only the rows Grimoire happens
 to have would silently drop files the user can plainly see. Because nothing here
 resolves through a book row, no per-book access rule can be applied to it, so the
 scope is **admin-only** — the same audience as the file manager itself. Dotfiles
-are skipped, symlinks pointing outside the library are dropped, `folder` is
+are skipped, linked folders are followed (a link that loops back above itself is
+skipped), `folder` is
 validated against traversal (`403`), and the walk is capped at 5000 files /
 50 GB (`413` past that, asking for a subfolder instead).
 

@@ -6,8 +6,11 @@ from fastapi import APIRouter, Depends
 from ...auth import require_not_guest
 from ...config import LIBRARY_PATH
 
-# Package-level constant — tests patch this attribute and ``_safe_filepath``
-# reads it lazily on each call so the patch is honoured.
+# Package-level constants — tests patch these attributes and ``_safe_filepath``
+# reads them lazily on each call so the patch is honoured. The root both as
+# configured, which links inside the library are followed from (issue #978), and
+# resolved, for a path that arrived resolved.
+_LIBRARY_DIR = LIBRARY_PATH
 _LIBRARY_ROOT = Path(LIBRARY_PATH).resolve()
 
 from ._helpers import _safe_arcname  # noqa: E402  re-exported for tests

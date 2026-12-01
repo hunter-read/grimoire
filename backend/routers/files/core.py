@@ -12,11 +12,12 @@ mount" without parsing prose.
 """
 import os
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 from fastapi import BackgroundTasks, Depends, File, Form, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
+from ... import library_links
 from ...auth import CurrentUser, require_admin
 from ...config import get_db, logger
 from ...filenames import display_name, is_undecodable
@@ -118,6 +119,11 @@ def browse(
     # depth under `tokens/` — so every folder in the token tree qualifies.
     children_may_frame = section == "tokens"
 
+    root = fs.library_root()
+    # One lstat per path segment, asked once for the whole listing: everything
+    # in a linked folder is linked too.
+    folder_linked = target != root and library_links.first_link(target, root) is not None
+
     entries: list[BrowseEntry] = []
     try:
         children = sorted(os.scandir(target), key=lambda e: (not e.is_dir(), e.name.lower()))
@@ -156,6 +162,7 @@ def browse(
         if is_undecodable(child.name):
             entries.append(_unreadable_entry(child, child_path))
             continue
+        link = _link_fields(child, folder_linked)
         if child.is_dir():
             markers = fs.read_folder_markers(child_path)
             # A books/<system> (or armory/<system>) folder maps to a GameSystem
@@ -180,6 +187,7 @@ def browse(
                     record_id=getattr(system, "id", None),
                     title=getattr(system, "name", None),
                     collection="system" if system is not None else None,
+                    **link,
                 )
             )
             continue
@@ -200,10 +208,10 @@ def browse(
                 collection=record_collection if record is not None else None,
                 has_thumbnail=bool(getattr(record, "has_thumbnail", False)),
                 is_missing=bool(getattr(record, "is_missing", False)),
+                **link,
             )
         )
 
-    root = fs.library_root()
     parent = (
         None if target == root else fs.to_relative(target.parent) if target.parent != root else ""
     )
@@ -218,7 +226,8 @@ def browse(
     return BrowseResponse(
         path="" if target == root else fs.to_relative(target),
         parent=parent,
-        writable=os.access(target, os.W_OK | os.X_OK),
+        writable=not folder_linked and os.access(target, os.W_OK | os.X_OK),
+        linked=folder_linked,
         # Asked about the browsed folder itself, so the UI can offer the
         # scaffold action from a pane already anchored inside a system folder —
         # where there is no row for it to hang off. Only meaningful in the books
@@ -231,6 +240,29 @@ def browse(
         truncated=total > len(entries),
         singletons_taken=taken,
     )
+
+
+def _link_fields(child: os.DirEntry, folder_linked: bool) -> dict[str, Any]:
+    """A row's link flags (issue #978). Free for an entry that is not a link.
+
+    ``is_symlink`` comes from the directory listing itself; only an actual link
+    costs a ``readlink`` and a ``stat``, to say where it points and whether
+    anything is there. A broken link to a folder lists as a file - that is what
+    a host folder not mounted into the container looks like from inside it.
+    """
+    if not child.is_symlink():
+        return {"linked": folder_linked}
+    try:
+        target: Optional[str] = os.fsdecode(os.readlink(child.path))
+    except OSError:
+        target = None
+    if target is not None and is_undecodable(target):
+        target = display_name(target)
+    return {
+        "linked": True,
+        "link_target": target,
+        "broken_link": not os.path.exists(child.path),
+    }
 
 
 def _unreadable_entry(child: os.DirEntry, child_path: Path) -> BrowseEntry:
