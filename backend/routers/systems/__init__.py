@@ -25,6 +25,7 @@ from .books import (
     list_system_books,
     list_system_factions,
 )
+from .delete import delete_system
 from .metadata import fetch_metadata, list_metadata_sources, search_metadata
 from .._bulk_schemas import BulkResult, BulkTagResult
 from .._metadata_lookup import (
@@ -162,6 +163,19 @@ router.add_api_route(
     methods=["PATCH"],
     summary="Update game system metadata",
     description="Updates editable fields on a game system. GM or admin role required.",
+    response_model=StatusResponse,
+)
+router.add_api_route(
+    "/{system_id}",
+    delete_system,
+    methods=["DELETE"],
+    summary="Delete an empty game system",
+    description=(
+        "Deletes a system holding no books, no other systems and no campaigns, "
+        "with its metadata, cover, tags and links. 409 naming what is left "
+        "otherwise. A system whose folder is still in the library is registered "
+        "again by the next scan. GM or admin role required."
+    ),
     response_model=StatusResponse,
 )
 # Bulk routes (issue #270). Applying a selection one PATCH per item raced on tag

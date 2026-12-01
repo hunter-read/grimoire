@@ -36,6 +36,7 @@ ALLOWED_UNGUARDED = {
     "duplicates/_helpers.py": "admin-only duplicate finder",
     "lookups/_helpers.py": "metadata autocomplete counts, no titles or ids",
     "settings/folder_access.py": "admin-only folder restrictions: book counts and share demotion",
+    "systems/delete.py": "emptiness check counts hidden books too, so none is deleted unseen",
     "tags/_helpers.py": "enriches ids its caller (tags/items.py) already filtered",
 }
 
@@ -127,6 +128,7 @@ SYSTEM_GUARDS = {
 SYSTEM_QUERY_ALLOWED = {
     "campaigns/resource_search.py:_system_id_filter": "ids of a subtree, used to scope a guarded book query",
     "systems/core.py:_apply_rename": "name-clash check on an edit; returns nothing",
+    "systems/delete.py:_blocker": "counts every child system, hidden ones too; returns no names",
     "users/access_grants.py:_scope_name": "admin-only grant list",
     "users/access_grants.py:create_access_grant": "admin-only grant target check",
 }

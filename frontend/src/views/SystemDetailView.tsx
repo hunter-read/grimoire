@@ -1110,6 +1110,7 @@ export default function SystemDetailView() {
             }
             // So are its compendium links.
             onCompendiumChange={setCompendium}
+            onDelete={() => void navigate(backTarget.to, { replace: true })}
           />
         )}
 

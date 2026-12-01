@@ -7270,7 +7270,11 @@ export interface paths {
         get: operations["get_system_api_systems__system_id__get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete an empty game system
+         * @description Deletes a system holding no books, no other systems and no campaigns, with its metadata, cover, tags and links. 409 naming what is left otherwise. A system whose folder is still in the library is registered again by the next scan. GM or admin role required.
+         */
+        delete: operations["delete_system_api_systems__system_id__delete"];
         options?: never;
         head?: never;
         /**
@@ -37330,6 +37334,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SystemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_system_api_systems__system_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description An API key, for external integrations (instead of a session). */
+                "X-API-Key"?: string | null;
+            };
+            path: {
+                system_id: string;
+            };
+            cookie?: {
+                grimoire_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["backend__routers__systems___schemas__StatusResponse"];
                 };
             };
             /** @description Validation Error */
