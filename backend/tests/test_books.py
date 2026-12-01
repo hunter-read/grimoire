@@ -142,7 +142,7 @@ class TestUpdateBook:
             headers=gm_headers,
         )
         assert resp.status_code == 200
-        assert resp.json() == {"status": "ok"}
+        assert resp.json() == {"status": "ok", "moved_to": None}
 
     def test_admin_can_update_metadata(self, client, admin_headers, book):
         resp = client.patch(
@@ -155,7 +155,7 @@ class TestUpdateBook:
             headers=admin_headers,
         )
         assert resp.status_code == 200
-        assert resp.json() == {"status": "ok"}
+        assert resp.json() == {"status": "ok", "moved_to": None}
 
     def test_product_code_round_trips(self, client, admin_headers, book):
         """The publisher's catalogue number is stored and served (issue #479)."""

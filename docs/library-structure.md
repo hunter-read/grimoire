@@ -131,7 +131,7 @@ Some books don't belong to a single game system - reference material, zines, art
 | `One-Shot RPGs` | One-page / small RPGs | `books/One-Shot RPGs/` |
 | `Micro RPGs` | One-page / small RPGs | `books/Micro RPGs/` |
 
-For the **system-agnostic** collections, subfolders directly under the root become **custom category headings** - whatever you name them is what appears in the UI. There is no keyword matching; the folder name is used as-is (slugified).
+For the **system-agnostic** collections, subfolders directly under the root become **custom category headings** - whatever you name them is what appears in the UI. There is no keyword matching; the folder name is used as-is (slugified). The one exception is a folder named after a standard category - `Core`, `Supplements`, `Adventures`, `Character Sheets`, `Maps`, `Handouts`, `Homebrew`, `Starter Sets` or `Magazines`, singular or plural - which files its books under that standard category, as the same folder would in any other system. A longer name that merely contains one, such as `Dungeon Maps` or `OSR Zines`, is still a heading of its own.
 
 ```
 books/

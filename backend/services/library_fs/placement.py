@@ -27,6 +27,7 @@ from ...indexer.categories import (
     strip_container_suffix,
     strip_sort_prefix,
 )
+from ...indexer.constants import CONTAINER_AGNOSTIC
 from ...indexer.factions import place_wargame_book
 from ...models.game_types import GAME_TYPE_WARGAME, game_type_for_path
 from ...models.library import GameSystem
@@ -79,10 +80,12 @@ def _is_container(db: Session, parts: list[str], depth: int) -> bool:
     """Whether the folder at ``parts[depth]`` holds systems rather than categories."""
     folder = library_root().joinpath(*parts[: depth + 1])
     # A name suffix (``(parent-system)``) is as authoritative as a marker file,
-    # and unlike the marker it needs no disk read.
+    # and unlike the marker it needs no disk read. The agnostic kind is the one
+    # exception, as in the scanner: its subfolders are categories, not systems.
     _, suffix_kind = strip_container_suffix(parts[depth])
-    if suffix_kind or detect_container_kind(folder, parts[depth]):
-        return True
+    kind = suffix_kind or detect_container_kind(folder, parts[depth])
+    if kind:
+        return kind != CONTAINER_AGNOSTIC
     # A suffix-declared container that has since been renamed leaves nothing on
     # disk. Its child systems do carry ``parent_id``, so look the *nested* folder
     # up — but only believe it when that parent is this folder. In a standard
@@ -122,6 +125,21 @@ def _container_kind_at(folder: Path) -> str:
     """The container kind a books folder declares, by marker, suffix, or name."""
     _, suffix_kind = strip_container_suffix(folder.name)
     return suffix_kind or detect_container_kind(folder, folder.name)
+
+
+def _reads_folder_names(system_dir: Path) -> bool:
+    """Whether the scanner files books in ``system_dir`` by subfolder name.
+
+    The special collections do (``agnostic_category``) - by reserved name, or
+    for the agnostic one by marker file or suffix too, the same test the
+    scanner's ``_scan_system_folder`` makes. Only a top-level folder can be one:
+    the scanner never reads a container's child that way. Every other system
+    infers from keywords (``guess_category``).
+    """
+    return len(to_relative(system_dir).split("/")) == 2 and (
+        is_special_collection_folder(system_dir.name)
+        or _container_kind_at(system_dir) == CONTAINER_AGNOSTIC
+    )
 
 
 def _container_child_slug(parts: list[str], depth: int) -> str:
@@ -245,8 +263,8 @@ def read_book_placement(db: Session, dest_file: Path) -> BookPlacement:
         # rather than orphaning the book, as it did before containers nested.
         system = _match_system(db, system_folder, game_type=game_type)
 
-    if is_special_collection_folder(system_folder):
-        return BookPlacement(system, agnostic_category(rel), game_type)
+    if _reads_folder_names(library_root().joinpath(*parts[:owner_depth])):
+        return BookPlacement(system, agnostic_category(rel, depth), game_type)
     if game_type == GAME_TYPE_WARGAME:
         # The armory's paths have the same depth as books/'s, so the scanner's
         # ``system_depth`` is the same number here.
@@ -350,11 +368,15 @@ def category_folder_for(
     # The category folder sits right inside ``root``, however deep that is: a
     # system in a container, or a container's ``shared-library/`` (issue #446).
     root_depth = len(to_relative(root).split("/"))
+    # Read each folder the way the scanner will read the book once it is there:
+    # in a special collection "OSR Zines" is its own heading, not a magazine
+    # shelf (issue #1013).
+    infer = agnostic_category if _reads_folder_names(root) else guess_category
     try:
         for child in sorted(root.iterdir(), key=lambda c: c.name.lower()):
             if not child.is_dir() or child.name.startswith("."):
                 continue
-            if guess_category(f"{to_relative(child)}/x.pdf", system_depth=root_depth) == category:
+            if infer(f"{to_relative(child)}/x.pdf", root_depth) == category:
                 return child if _within(root, child) else None
     except OSError as e:
         logger.warning("Could not read %s while resolving a category folder: %s", root, e)

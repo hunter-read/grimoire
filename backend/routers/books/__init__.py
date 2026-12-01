@@ -25,7 +25,7 @@ from .pages import get_book_toc, serve_book_page, get_page_text, get_page_words
 from .tiles import serve_book_page_tile
 from .export import detect_book_page_shapes, export_book, get_book_page_size, save_book_export
 from .._book_link_schemas import LinkedSystemRef
-from .._bulk_schemas import BulkResult, BulkTagResult
+from .._bulk_schemas import BulkTagResult
 from .._page_export import DetectShapesResponse, PageSizeResponse, SaveExportResponse
 from .._metadata_lookup import (
     MetadataFetchResponse,
@@ -33,6 +33,7 @@ from .._metadata_lookup import (
     MetadataSourcesResponse,
 )
 from ._schemas import (
+    BookBulkResult,
     BookCoverResponse,
     BookDetail,
     BookListResponse,
@@ -40,6 +41,7 @@ from ._schemas import (
     PageWordsResponse,
     ReindexResponse,
     StatusResponse,
+    BookUpdateResponse,
     TocResponse,
 )
 
@@ -71,7 +73,15 @@ router.add_api_route(
     update_book,
     methods=["PATCH"],
     summary="Update book metadata",
-    response_model=StatusResponse,
+    description=(
+        "Changing `category` moves the file into the folder for that category, "
+        "so the next scan reads the same category back - unless the book's "
+        "folders already read as it (a book in `Maps/Some Series/` stays put "
+        "when set to `map`). `moved_to` is the file's new library-relative path, "
+        "or null when it did not move. A read-only library saves the category "
+        "and moves nothing."
+    ),
+    response_model=BookUpdateResponse,
 )
 # A book on more than one system's shelf (issue #446).
 router.add_api_route(
@@ -122,9 +132,11 @@ router.add_api_route(
     description=(
         "Applies per-book edits for many books in one transaction. "
         "Body: {items: [{id, ...BookUpdate fields}]}. Unknown ids are reported in "
-        "`errors` and skipped. GM or admin role required."
+        "`errors` and skipped. A changed `category` moves each file into the "
+        "folder for that category, as `PATCH /books/{id}` does; `moved` lists "
+        "`{id, relative_path}` for every file that moved. GM or admin role required."
     ),
-    response_model=BulkResult,
+    response_model=BookBulkResult,
 )
 router.add_api_route(
     "/bulk/tags",

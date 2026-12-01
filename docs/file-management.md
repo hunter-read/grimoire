@@ -171,6 +171,11 @@ An existing folder wins over a new one: if your core books live in a folder call
 *Rulebooks*, a book re-categorised as *core* joins them instead of a second *Core*
 folder appearing beside it.
 
+A book that is already in the right place stays there. If it sits in
+`Maps/Some Series/`, setting its category to *Map* keeps it in its series folder
+rather than moving it up into `Maps/`. Only a book that leaves its category moves,
+into the new category's folder itself.
+
 On a read-only library the category is saved and nothing moves - no error, no
 failed edit.
 

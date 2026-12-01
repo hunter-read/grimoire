@@ -327,12 +327,13 @@ class TestNonContainerUnchanged:
 
     def test_system_agnostic_still_uses_subfolder_categories(self):
         tmp, lib = _mk_lib()
-        _touch_pdf(_books_dir(lib, "system-agnostic", "maps"), "a-map.pdf")
+        _touch_pdf(_books_dir(lib, "system-agnostic", "OSR Zines"), "knock.pdf")
         _scan(lib, tmp)
         system = _system("system-agnostic")
         assert system.is_system_agnostic is True
         assert system.container_kind == ""
-        assert [b.category for b in _books_for("system-agnostic", lib)] == ["maps"]
+        # The folder's own name, not the "magazine" a keyword match would give.
+        assert [b.category for b in _books_for("system-agnostic", lib)] == ["osr-zines"]
 
 
 class TestRenameSurvivesRescan:
@@ -947,7 +948,8 @@ class TestAgnosticContainer:
 
         books = _books_for("agnostic-marked", lib)
         assert len(books) == 2
-        assert {b.category for b in books} == {"maps", "adventures"}
+        # Standard folder names give the standard categories (issue #1013).
+        assert {b.category for b in books} == {"map", "adventure"}
 
     def test_marker_on_a_folder_named_anything_still_agnostic(self):
         """The marker is what claims the collection when the name does not.
@@ -959,13 +961,13 @@ class TestAgnosticContainer:
         tmp, lib = _mk_lib()
         root = _books_dir(lib, "Generic Stuff")
         (root / ".system-agnostic-container").write_text("")
-        _touch_pdf(_books_dir(lib, "Generic Stuff", "handouts"), "sheet.pdf")
+        _touch_pdf(_books_dir(lib, "Generic Stuff", "OSR Zines"), "knock.pdf")
         _scan(lib, tmp)
 
         system = _system("generic-stuff")
         assert system is not None
         assert system.is_system_agnostic is True
-        assert [b.category for b in _books_for("generic-stuff", lib)] == ["handouts"]
+        assert [b.category for b in _books_for("generic-stuff", lib)] == ["osr-zines"]
 
     def test_reserved_name_without_marker_is_unchanged(self):
         """The pre-existing (unmarked) shape still behaves the same way."""
