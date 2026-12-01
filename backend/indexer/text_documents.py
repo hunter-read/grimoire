@@ -26,19 +26,23 @@ _BOM_ENCODINGS = (
     (b"\xfe\xff", "utf-16"),
 )
 
-# How much of a BOM-less file to sample, and what share of one byte column must
-# be NUL, before it is read as UTF-16.
+# How much of a BOM-less file to sample before deciding it is UTF-16: one byte
+# column must be at least this share NUL, and the other at most the second.
 _UTF16_SNIFF_BYTES = 4096
-_UTF16_NUL_SHARE = 0.9
+_UTF16_NUL_SHARE = 0.6
+_UTF16_OTHER_NUL_MAX = 0.05
 
 
 def _sniff_bomless_utf16(raw: bytes) -> Optional[str]:
     """Name the UTF-16 byte order of a file saved without a BOM, if it is one.
 
-    Mostly-Latin UTF-16 text has a NUL in every other byte: the odd bytes in
-    little-endian, the even ones in big-endian. Text in any 8-bit encoding
-    almost never contains a NUL, so a column that is nearly all NULs while the
-    other has next to none is a reliable sign.
+    UTF-16 text in a Latin script has a NUL in every other byte: the odd bytes
+    in little-endian, the even ones in big-endian. Curly quotes and dashes
+    break the run here and there, so only most of the column need be NUL.
+    Text in any 8-bit encoding almost never contains a NUL, so a column that is
+    mostly NULs while the other has next to none is a reliable sign. Text in
+    other scripts (Cyrillic, Greek, CJK) has no such column and is not
+    recognised without a BOM.
     """
     sample = raw[:_UTF16_SNIFF_BYTES]
     sample = sample[: len(sample) - len(sample) % 2]
@@ -47,9 +51,9 @@ def _sniff_bomless_utf16(raw: bytes) -> Optional[str]:
     half = len(sample) // 2
     even_nuls = sample[0::2].count(0)
     odd_nuls = sample[1::2].count(0)
-    if odd_nuls >= half * _UTF16_NUL_SHARE and even_nuls <= half * (1 - _UTF16_NUL_SHARE):
+    if odd_nuls >= half * _UTF16_NUL_SHARE and even_nuls <= half * _UTF16_OTHER_NUL_MAX:
         return "utf-16-le"
-    if even_nuls >= half * _UTF16_NUL_SHARE and odd_nuls <= half * (1 - _UTF16_NUL_SHARE):
+    if even_nuls >= half * _UTF16_NUL_SHARE and odd_nuls <= half * _UTF16_OTHER_NUL_MAX:
         return "utf-16-be"
     return None
 
@@ -58,11 +62,12 @@ def _decode(raw: bytes) -> str:
     """Decode file bytes to text, tolerating the encodings old files show up in.
 
     A UTF-32 or UTF-16 byte-order mark (Windows Notepad's "Unicode" save) is
-    honoured first, then BOM-less UTF-16 is sniffed; without either of those,
-    cp1252 would "succeed" on such a file and leave a NUL between every letter.
-    Then it tries UTF-8 (with BOM detection), the legacy Windows codepage that
-    forum-era files were usually saved in, and finally falls back to lossy
-    UTF-8 so a single bad byte never costs us the whole document.
+    honoured first, then BOM-less UTF-16 is sniffed. Without that, a file with a
+    BOM fails UTF-8 and "succeeds" as cp1252, and one without passes as UTF-8
+    (NUL is valid there): either way a NUL lands between every letter. Then it
+    tries UTF-8 (with BOM detection), the legacy Windows codepage that forum-era
+    files were usually saved in, and finally falls back to lossy UTF-8 so a
+    single bad byte never costs us the whole document.
     """
     wide = next((enc for bom, enc in _BOM_ENCODINGS if raw.startswith(bom)), None)
     wide = wide or _sniff_bomless_utf16(raw)
@@ -122,7 +127,10 @@ def read_text_document(filepath: str) -> Optional[str]:
             # A malformed RTF should degrade to "unsearchable", not fail the scan.
             logger.warning(f"Could not parse RTF '{filepath}': {exc}")
             return None
-    return text
+    # Windows files end lines with CRLF (and old Mac ones with CR). Pagination
+    # splits paragraphs on a blank "\n\n" line, so without this a Notepad file
+    # read as one giant page.
+    return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
 def paginate(text: str, page_chars: int = TEXT_PAGE_CHARS) -> list[str]:

@@ -272,12 +272,24 @@ class TestTextDocuments:
         p = self._write("nul.txt", b"Hello\x00 world, adventurer", binary=True)
         assert text_documents.read_text_document(p) == "Hello\x00 world, adventurer"
 
-    def test_utf16_document_paginates_and_indexes(self):
-        text = "\n\n".join(f"Paragraph {i}" for i in range(5))
-        p = self._write("wide.md", text.encode("utf-16"), binary=True)
+    def test_bomless_utf16_with_curly_quotes_and_dashes(self):
+        # Every quote and dash breaks the NUL column; it is still UTF-16.
+        text = "“Run!” — she said. “Now — go!” " * 20
+        p = self._write("quotes.txt", text.encode("utf-16-le"), binary=True)
+        assert text_documents.read_text_document(p) == text
+
+    def test_notepad_utf16_crlf_document_paginates(self):
+        """Notepad writes CRLF, so its blank lines are "\\r\\n\\r\\n"."""
+        text = "\r\n\r\n".join(f"Paragraph {i} " + "x" * 1000 for i in range(10))
+        p = self._write("wide.txt", text.encode("utf-16"), binary=True)
         pages = text_documents.extract_text_pages(p)
-        assert pages and pages[0]["content"].startswith("Paragraph 0")
-        assert all("\x00" not in pg["content"] for pg in pages)
+        assert len(pages) > 1
+        assert pages[0]["content"].startswith("Paragraph 0")
+        assert all("\x00" not in pg["content"] and "\r" not in pg["content"] for pg in pages)
+
+    def test_line_endings_are_normalised(self):
+        p = self._write("mac.txt", b"One\r\rTwo\r\nThree", binary=True)
+        assert text_documents.read_text_document(p) == "One\n\nTwo\nThree"
 
     def test_unknown_extension_returns_none(self):
         p = self._write("a.pdf", "x")
