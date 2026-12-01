@@ -88,7 +88,8 @@ function FileRow({
     ? {}
     : {
         ...longPress,
-        draggable: !touch,
+        // A linked entry cannot be moved (issue #978), so it is not dragged.
+        draggable: !touch && !entry.linked,
         onDragStart: (e: DragEvent<HTMLDivElement>) => onDragStart(e, entry),
         onDragOver: (e: DragEvent<HTMLDivElement>) => onDragOverRow(e, entry, isOpen),
         onDragLeave: () => onDragLeaveRow(entry),
@@ -207,6 +208,22 @@ function FileRow({
           unindexed one is invisible to the rest of the app. */}
       {!entry.is_dir && entry.record_id && <Chip tone="accent">{t('files.indexed')}</Chip>}
       {entry.is_missing && <Chip tone="danger">{t('files.missing')}</Chip>}
+      {/* The link itself, not everything inside a linked folder: one badge on
+          the row that explains the rest. */}
+      {entry.link_target != null &&
+        (entry.broken_link ? (
+          <Chip tone="danger">
+            <span title={t('files.linkTarget', { target: entry.link_target })}>
+              {t('files.brokenLink')}
+            </span>
+          </Chip>
+        ) : (
+          <Chip>
+            <span title={t('files.linkTarget', { target: entry.link_target })}>
+              {t('files.link')}
+            </span>
+          </Chip>
+        ))}
 
       <span style={{ color: 'var(--text-muted)', fontSize: 11, whiteSpace: 'nowrap' }}>
         {entry.is_dir

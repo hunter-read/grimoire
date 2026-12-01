@@ -26,6 +26,7 @@ from typing import Optional
 
 from sqlalchemy.orm import Session
 
+from .. import config, library_links
 from ..config import LIBRARY_FILE_MODE, THUMB_DIR
 from ..indexer.categories import slugify
 from ..models import Book
@@ -43,6 +44,9 @@ class ExportResult:
     written: int = 0
     skipped_foreign: int = 0
     skipped_missing: int = 0
+    # Books in a linked folder, and sidecars or covers that are themselves links
+    # (issue #978): Grimoire never writes through a link.
+    skipped_linked: int = 0
     failed: int = 0
     covers: int = 0
     errors: list[str] = field(default_factory=list)
@@ -52,6 +56,7 @@ class ExportResult:
         self.written += other.written
         self.skipped_foreign += other.skipped_foreign
         self.skipped_missing += other.skipped_missing
+        self.skipped_linked += other.skipped_linked
         self.failed += other.failed
         self.covers += other.covers
         self.read_only = self.read_only or other.read_only
@@ -144,6 +149,10 @@ def _write_cover(book: Book, result: ExportResult, *, overwrite_foreign: bool) -
         return None
     stem, _ = os.path.splitext(book.filepath)
     dest = stem + COVER_SUFFIX
+    if os.path.islink(dest):
+        # ``copyfile`` would write the cover wherever the link points.
+        result.skipped_linked += 1
+        return None
     if os.path.exists(dest) and not overwrite_foreign:
         # A cover we did not write carries no marker to check, so an existing
         # one is always left alone unless the operator opted into overwriting.
@@ -186,6 +195,7 @@ def export_book(
     overwrite_foreign: bool = False,
     only_existing: bool = False,
     skip_existing: bool = False,
+    linked_folders: Optional[dict[str, bool]] = None,
 ) -> ExportResult:
     """Write one book's sidecars.
 
@@ -196,6 +206,9 @@ def export_book(
     every existing file untouched. That is what the backfill wants - a second
     run should fill the gaps, not rewrite files whose content it would not
     change - and what a newly scanned book wants.
+
+    ``linked_folders`` caches, per folder, whether it is in a linked folder: a
+    library-wide run asks once per folder rather than once per book.
     """
     result = ExportResult()
     if not formats:
@@ -205,6 +218,12 @@ def export_book(
         # The content file is gone (a pending cleanup, a missing mount). Writing
         # a sidecar next to nothing would litter the library with orphans.
         result.skipped_missing += 1
+        return result
+
+    if _in_linked_folder(os.path.dirname(book.filepath), linked_folders):
+        # The folder is linked in from elsewhere (issue #978): the admin's own
+        # library, which Grimoire reads and never writes into.
+        result.skipped_linked += 1
         return result
 
     cover_name = None
@@ -227,6 +246,10 @@ def export_book(
         # in "leave the file alone", but a file we did not write is worth
         # *reporting* — that is how the user learns their hand-maintained .opf
         # was respected rather than silently ignored.
+        if os.path.islink(path):
+            # The atomic write would replace the link with a file of its own.
+            result.skipped_linked += 1
+            continue
         ok, reason = _may_write(path, overwrite_foreign=overwrite_foreign)
         if not ok:
             result.skipped_foreign += 1
@@ -243,6 +266,15 @@ def export_book(
             _record_failure(result, path, exc)
 
     return result
+
+
+def _in_linked_folder(folder: str, cache: Optional[dict[str, bool]]) -> bool:
+    if cache is not None and folder in cache:
+        return cache[folder]
+    linked = library_links.first_link(folder, config.LIBRARY_PATH) is not None
+    if cache is not None:
+        cache[folder] = linked
+    return linked
 
 
 def refresh_existing(db: Session, book: Book) -> ExportResult:
@@ -342,6 +374,7 @@ def export_library(
         return total
 
     books = db.query(Book).filter_by(is_missing=False).order_by(Book.id).all()
+    linked_folders: dict[str, bool] = {}
     for index, book in enumerate(books, start=1):
         total.merge(
             export_book(
@@ -351,6 +384,7 @@ def export_library(
                 covers=covers,
                 overwrite_foreign=overwrite_foreign,
                 skip_existing=skip_existing,
+                linked_folders=linked_folders,
             )
         )
         if total.read_only:

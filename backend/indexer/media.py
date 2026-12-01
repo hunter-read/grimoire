@@ -42,6 +42,7 @@ from .media_refresh import audio_signature_matches, reread_audio
 from .metadata import _find_folder_artwork, _read_audio_metadata
 from .models3d import THUMBNAILABLE_EXTS as MODEL_THUMBNAIL_EXTS
 from .thumbnails import archive_ext
+from .. import library_links
 from ..library_ignore import IgnoreMatcher
 from ..models import Audio
 
@@ -187,7 +188,7 @@ def _scan_media(
     # Checked once: the per-file debug lines are otherwise formatted for every
     # file of every rescan, with nobody reading them.
     debug = logger.isEnabledFor(logging.DEBUG)
-    for root, dirs, files in os.walk(walk_dir):
+    for root, dirs, files in library_links.walk(walk_dir):
         dirs[:] = _prune_dirs(root, dirs, ignore)
         if "tags.json" in files:
             ctx.tags_json_dirs.setdefault(section, []).append(root)
@@ -432,7 +433,7 @@ def _scan_audio(ctx: _ScanContext, walk_dir: Path) -> None:
     ignore = ctx.ignore
     stats = ctx.stats
     debug = logger.isEnabledFor(logging.DEBUG)
-    for root, dirs, files in os.walk(walk_dir):
+    for root, dirs, files in library_links.walk(walk_dir):
         dirs[:] = _prune_dirs(root, dirs, ignore)
         if "tags.json" in files:
             ctx.tags_json_dirs.setdefault("audio", []).append(root)

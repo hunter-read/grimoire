@@ -156,12 +156,27 @@ class TestResolveCache:
         monkeypatch.setattr(Path, "resolve", counting)
         return calls
 
-    def test_files_in_one_directory_resolve_it_once(self, monkeypatch):
+    def test_files_under_the_root_as_spelled_resolve_nothing(self, monkeypatch):
+        # A path spelled under the configured root is matched as spelled (so a
+        # linked folder answers to the ignore files above it, issue #978), which
+        # needs no resolve at all.
         root = _mk_root()
         m = IgnoreMatcher(str(root))
         calls = self._count_resolves(monkeypatch)
         for i in range(5):
             assert m.is_ignored(str(root / "books" / "Sys" / f"{i}.pdf"), is_dir=False) is False
+        assert calls == []
+
+    def test_a_directory_spelled_otherwise_resolves_once(self, monkeypatch):
+        # Reached through a link to the root: only resolving shows it is the
+        # library, and that happens once per directory, not once per file.
+        root = _mk_root()
+        alias = Path(tempfile.mkdtemp()) / "alias"
+        alias.symlink_to(root)
+        m = IgnoreMatcher(str(root))
+        calls = self._count_resolves(monkeypatch)
+        for i in range(5):
+            assert m.is_ignored(str(alias / "books" / "Sys" / f"{i}.pdf"), is_dir=False) is False
         assert len(calls) == 1
 
     def test_rules_still_apply_through_the_cache(self):

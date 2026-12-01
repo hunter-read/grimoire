@@ -312,6 +312,12 @@ def set_folder_markers(
 
 
 def _write_marker(path: Path) -> None:
+    if path.is_symlink():
+        # ``touch`` would follow it (issue #978): Grimoire writes no file
+        # through a link, whatever it is named.
+        raise LibraryFSError(
+            f"'{path.name}' is a link, so Grimoire leaves it alone.", code="read_only"
+        )
     try:
         path.touch()
     except OSError as e:

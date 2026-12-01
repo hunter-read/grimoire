@@ -1078,7 +1078,8 @@ class TestMoveAndRenameGuards:
     ):
         """With every candidate taken, the caller gets a conflict, not a hang."""
         dest = fs.safe_join(f"books/System-{library_tree}/adventures")
-        monkeypatch.setattr(Path, "exists", lambda self: True)
+        # ``lexists``, so a broken link in the way counts as taken too.
+        monkeypatch.setattr(os.path, "lexists", lambda path: True)
         with pytest.raises(fs.LibraryFSError) as exc:
             fs._dest_for(dest, "busy.pdf", on_conflict="rename")
         assert exc.value.code == "conflict"

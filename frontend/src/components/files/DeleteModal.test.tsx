@@ -212,3 +212,15 @@ describe('DeleteModal', () => {
     expect(onClose).toHaveBeenCalled()
   })
 })
+
+describe('DeleteModal on a linked entry', () => {
+  it('only offers to remove it from the index', async () => {
+    // Grimoire never deletes through a symbolic link (issue #978).
+    render(<DeleteModal entry={{ ...file, linked: true }} onClose={vi.fn()} onDeleted={vi.fn()} />)
+    expect(screen.queryByTestId('delete-files-toggle')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByText('files.removeFromLibrary'))
+    await waitFor(() =>
+      expect(filesApi.deleteEntry).toHaveBeenCalledWith('books/System/bestiary.pdf', null, false)
+    )
+  })
+})

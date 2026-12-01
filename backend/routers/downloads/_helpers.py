@@ -10,6 +10,7 @@ from typing import Callable, Iterator, Literal, Optional
 from fastapi import HTTPException
 from fastapi.responses import StreamingResponse
 
+from ... import library_links
 from ...http_headers import content_disposition
 from ...filenames import is_undecodable
 from ...models import Model3D, Audio, Book, GameSystem, GenericMap, Token, User
@@ -38,16 +39,20 @@ def _safe_filepath(raw: str) -> Optional[str]:
     Resolve *raw* to an absolute path and verify it is inside the library root.
     Returns the resolved path string on success, None if the path escapes the
     library root (path-traversal guard) or does not point to a regular file.
+    A file reached through a link in the library is inside it wherever the link
+    points (issue #978), as it is to the scanner that indexed it.
 
-    Reads ``_LIBRARY_ROOT`` from the package each call so tests can patch it.
+    Reads ``_LIBRARY_DIR`` and ``_LIBRARY_ROOT`` from the package each call so
+    tests can patch them.
     """
-    from . import _LIBRARY_ROOT
+    from . import _LIBRARY_DIR, _LIBRARY_ROOT
 
     try:
         resolved = Path(raw).resolve()
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OSError):
         return None
-    if _LIBRARY_ROOT not in resolved.parents and resolved != _LIBRARY_ROOT:
+    inside = resolved == _LIBRARY_ROOT or _LIBRARY_ROOT in resolved.parents
+    if not inside and not library_links.contained(raw, _LIBRARY_DIR):
         return None
     if not resolved.is_file():
         return None
@@ -493,8 +498,9 @@ def _files_for_library_folder(folder: str) -> tuple[list, str]:
     files: list[tuple[str, str]] = []
     total = 0
     # Sorted at each level so the archive's entry order is stable between runs;
-    # an unordered os.walk makes two archives of the same folder differ.
-    for dirpath, dirnames, filenames in os.walk(target):
+    # an unordered walk makes two archives of the same folder differ. Linked
+    # folders are followed, as the scanner follows them (issue #978).
+    for dirpath, dirnames, filenames in library_links.walk(target):
         # Names that are not UTF-8 (issue #547) are left out: a ZIP entry name
         # must be encodable, and one such file would otherwise fail the archive.
         dirnames[:] = sorted(

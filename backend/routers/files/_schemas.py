@@ -56,12 +56,24 @@ class BrowseEntry(BaseModel):
     # carry a U+FFFD placeholder for each bad byte. The placeholder path does
     # not exist, so the UI offers no actions on the entry and explains why.
     unreadable_name: bool = False
+    # A symbolic link (issue #978), or anything inside a linked folder. Grimoire
+    # reads through links and never writes through one, so the UI offers no
+    # move, rename, delete or upload on these.
+    linked: bool = False
+    # The entry is itself a link: where it points, as the link spells it, and
+    # whether that target is missing - most often a host path that is not
+    # mounted into the container, which a Docker install cannot see.
+    link_target: Optional[str] = None
+    broken_link: bool = False
 
 
 class BrowseResponse(BaseModel):
     path: str
     parent: Optional[str] = None
     writable: bool
+    # The folder being browsed is a link, or inside a linked folder: read-only
+    # in Grimoire whatever the filesystem allows (see `BrowseEntry.linked`).
+    linked: bool = False
     # Whether standard category folders belong directly inside the folder being
     # browsed — the same question `BrowseEntry.category_host` answers about a
     # child row, asked about the folder itself. The UI needs both: the scaffold

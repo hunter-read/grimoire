@@ -8,6 +8,9 @@ type BrowseEntry = Schema<'BrowseEntry'>
 export interface FolderState {
   entries?: BrowseEntry[]
   writable?: boolean
+  // The folder is a symbolic link or inside one (issue #978): read-only in
+  // Grimoire whatever the filesystem allows.
+  linked?: boolean
   categoryHost?: boolean
   childrenAcceptContainerKind?: boolean
   childrenAcceptFramesMarker?: boolean
@@ -94,6 +97,7 @@ export function useLibraryPane(initialPath = '') {
         [target]: {
           entries: res.entries || [],
           writable: res.writable,
+          linked: !!res.linked,
           categoryHost: !!res.category_host,
           childrenAcceptContainerKind: !!res.children_accept_container_kind,
           childrenAcceptFramesMarker: !!res.children_accept_frames_marker,
@@ -407,6 +411,7 @@ export function useLibraryPane(initialPath = '') {
     rows,
     entries: root?.entries || [],
     writable: root?.writable ?? false,
+    linked: root?.linked ?? false,
     // Whether the standard category folders belong directly inside the folder
     // this pane is anchored on — what decides if its background menu offers to
     // scaffold them.

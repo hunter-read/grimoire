@@ -8,6 +8,7 @@ from xml.etree import ElementTree
 
 import defusedxml.ElementTree as SafeElementTree
 
+from .. import library_links
 from ..metadata.formats import COVER_SUFFIX
 from ..models import Book
 from ..models.game_types import ARMORY_FOLDER_NAMES, ARMORY_SECTION
@@ -475,9 +476,10 @@ def resolve_scope(library_path: str, scope_path: str) -> tuple[str, Path]:
         else resolve_collection_dir(library, section)
     )
     target = collection_dir / rest if rest else collection_dir
-    # Guard against path traversal using fully-resolved paths.
-    resolved_lib = str(library.resolve())
-    if os.path.commonpath([resolved_lib, str(target.resolve())]) != resolved_lib:
+    # Guard against path traversal. A link inside the library may lead out of
+    # it (issue #978) - that is a folder the library's owner linked in - but a
+    # ``..`` may not.
+    if not library_links.contained(target, library):
         raise ValueError(f"scope path escapes the library root: {scope_path!r}")
 
     return section, target

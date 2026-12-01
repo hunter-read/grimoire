@@ -301,7 +301,9 @@ class TestOneWalk:
     """A rescan walks each media tree once: no counting pass, no tags.json pass."""
 
     def _walks_of(self, lib: Path, tmp: str, section: str, **kw) -> int:
-        real_walk = os.walk
+        from backend import library_links
+
+        real_walk = library_links.walk
         top = str(lib / section)
         walks: list[str] = []
 
@@ -310,8 +312,10 @@ class TestOneWalk:
                 walks.append(top)
             return real_walk(path, *a, **k)
 
+        # The scan walks with ``library_links.walk``, which follows links in the
+        # library (issue #978); it is the one walk to count.
         with (
-            patch("os.walk", side_effect=counting_walk),
+            patch("backend.library_links.walk", side_effect=counting_walk),
             patch("backend.indexer.generate_thumbnail", return_value=False),
         ):
             _scan(lib, tmp, **kw)

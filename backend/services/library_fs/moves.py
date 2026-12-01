@@ -20,6 +20,7 @@ from typing import Any, Optional
 
 from sqlalchemy.orm import Session
 
+from ... import library_links
 from ...config import THUMB_DIR, logger
 from ...services import library_fs  # package namespace, for patch-sensitive calls
 from ...indexer.categories import slugify
@@ -32,6 +33,8 @@ from .. import folder_access
 from .constants import COLLECTIONS, FOLDER_MODELS, _THUMB_SECTIONS, LibraryFSError
 from .paths import (
     MAX_SEGMENT_BYTES,
+    assert_holds_no_link,
+    assert_not_linked,
     assert_writable,
     collection_of,
     in_book_section,
@@ -49,6 +52,10 @@ from .wargame_placement import wargame_category_folder_for
 # or (when the up-front ``os.access`` check was fooled, as by some NAS ACLs) a
 # permission the container's user doesn't have.
 _CANNOT_WRITE = (errno.EROFS, errno.EACCES, errno.EPERM)
+
+def _under_link(path: Path) -> bool:
+    return library_links.first_link(path, library_root()) is not None
+
 
 def relocate_book_for_category(db: Session, book: Any, category: str) -> Optional[str]:
     """Move a book into the folder matching its new category, best-effort.
@@ -74,8 +81,9 @@ def relocate_book_for_category(db: Session, book: Any, category: str) -> Optiona
         return None
 
     # A read-only library must degrade silently: this is the documented
-    # behaviour, not a failure to report.
-    if not os.access(src.parent, os.W_OK | os.X_OK):
+    # behaviour, not a failure to report. A book in a linked folder is in the
+    # same position (issue #978): Grimoire reads through links, never writes.
+    if not os.access(src.parent, os.W_OK | os.X_OK) or _under_link(src):
         return None
 
     # A wargame book's folders name its factions too, so it moves within its
@@ -86,7 +94,7 @@ def relocate_book_for_category(db: Session, book: Any, category: str) -> Optiona
         dest_dir = category_folder_for(db, src, category)
     if dest_dir is None or dest_dir == src.parent:
         return None
-    if not os.access(dest_dir, os.W_OK | os.X_OK):
+    if not os.access(dest_dir, os.W_OK | os.X_OK) or _under_link(dest_dir):
         return None
 
     try:
@@ -460,7 +468,10 @@ def _dest_for(dest_dir: Path, name: str, *, on_conflict: str) -> Path:
     """
     _check_name_length(name)
     target = dest_dir / name
-    if not target.exists():
+    # ``lexists``: a broken link reports that nothing exists, and replacing
+    # onto it would destroy the link - the admin's, pointing at a folder not
+    # mounted right now (issue #978).
+    if not os.path.lexists(target):
         return target
     if on_conflict == "skip":
         raise LibraryFSError(f"A file named '{name}' already exists there", code="conflict")
@@ -469,7 +480,7 @@ def _dest_for(dest_dir: Path, name: str, *, on_conflict: str) -> Path:
         candidate_name = f"{stem} ({i}){suffix}"
         _check_name_length(candidate_name)
         candidate = dest_dir / candidate_name
-        if not candidate.exists():
+        if not os.path.lexists(candidate):
             return candidate
     raise LibraryFSError(f"Could not find a free name for '{name}'", code="conflict")
 
@@ -525,6 +536,8 @@ def _move_one(
     if src.parent == dest_dir:
         raise LibraryFSError("Already in that folder", code="noop")
 
+    assert_not_linked(src)
+    assert_holds_no_link(src)
     assert_writable(src.parent)
     dest = _dest_for(dest_dir, src.name, on_conflict=on_conflict)
 
@@ -711,6 +724,8 @@ def rename_path(db: Session, target: str, new_name: str) -> dict:
     if "/" in clean or "\\" in clean or "\x00" in clean:
         raise LibraryFSError("Name cannot contain a path separator", code="invalid")
 
+    assert_not_linked(src)
+    assert_holds_no_link(src)
     assert_writable(src.parent)
     dest = src.parent / clean
     if dest == src:
@@ -719,7 +734,10 @@ def rename_path(db: Session, target: str, new_name: str) -> dict:
     # case-insensitive filesystem finds the source itself at the destination.
     # That is not a clash, and it is exactly what renaming onto a naming
     # pattern produces.
-    if dest.exists() and not os.path.samefile(src, dest):
+    # ``lexists`` so a broken link in the way counts as taken (issue #978).
+    if os.path.lexists(dest) and not (
+        not dest.is_symlink() and dest.exists() and os.path.samefile(src, dest)
+    ):
         raise LibraryFSError(f"'{clean}' already exists", code="conflict")
 
     # Both captured before the rename: afterwards ``src`` is gone, and treating a

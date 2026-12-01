@@ -144,6 +144,7 @@ def export_sidecars(
         "written": result.written,
         "skipped_foreign": result.skipped_foreign,
         "skipped_missing": result.skipped_missing,
+        "skipped_linked": result.skipped_linked,
         "failed": result.failed,
         "covers": result.covers,
         "read_only": result.read_only,

@@ -59,6 +59,8 @@ class SidecarExportResponse(BaseModel):
     written: int
     skipped_foreign: int
     skipped_missing: int
+    # In a linked folder, which Grimoire reads but never writes into.
+    skipped_linked: int = 0
     failed: int
     covers: int
     read_only: bool

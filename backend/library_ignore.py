@@ -39,8 +39,12 @@ class IgnoreMatcher:
     """
 
     def __init__(self, library_root: str) -> None:
-        # Resolve so ancestor computation is stable regardless of how callers
-        # spell the root (trailing slash, symlinks in the walked paths, …).
+        # Both spellings of the root. Walked paths are matched against the
+        # root as configured first: a folder linked into the library (issue
+        # #978) resolves to somewhere outside it, so only its spelled path says
+        # which ignore files above it apply. The resolved root catches paths that
+        # arrived resolved (macOS ``/var`` -> ``/private/var``).
+        self._lexical_root = Path(os.path.normpath(os.path.abspath(library_root)))
         self._root = Path(library_root).resolve()
         # dir (resolved) -> compiled PathSpec, or None when that dir has no
         # ignore file.  None is cached too, so a missing file is stat'd once.
@@ -64,40 +68,48 @@ class IgnoreMatcher:
         self._cache[directory] = spec
         return spec
 
-    def _ancestors(self, directory: Path) -> list[Path]:
+    @staticmethod
+    def _ancestors(directory: Path, root: Path) -> list[Path]:
         """Return [root, …, directory], shallowest first, or [] if outside root.
 
-        ``directory`` must already be resolved, as the root is.
+        ``directory`` must be spelled the way ``root`` is.
         """
-        if directory != self._root and self._root not in directory.parents:
+        if directory != root and root not in directory.parents:
             return []
         chain = [directory]
-        while chain[-1] != self._root:
+        while chain[-1] != root:
             chain.append(chain[-1].parent)
         chain.reverse()
         return chain
 
     def _rules_for(self, directory: str) -> tuple[Path, list[tuple[Path, PathSpec]]]:
-        """``directory`` resolved, and each ancestor's ignore rules, cached.
+        """``directory`` as matched, and each ancestor's ignore rules, cached.
 
-        Resolving a path stats every component of it, so doing it per file cost
-        the missing-file sweep 15-20 ``lstat`` calls a record - half an hour a
-        pass over a large library on a Docker Desktop bind mount, even with no
-        ignore file anywhere (issue #748). Files share directories, so each
-        directory is resolved once, and a file under no rules needs no stat.
+        A directory spelled under the configured root is matched as spelled, so
+        a linked folder's contents still answer to the ignore files above the
+        link. Only one that is not is resolved - which stats every component of
+        it, so doing it per file cost the missing-file sweep 15-20 ``lstat``
+        calls a record - half an hour a pass over a large library on a Docker
+        Desktop bind mount (issue #748). Files share directories, so each
+        directory is worked out once, and a file under no rules needs no stat.
         """
         cached = self._rules.get(directory)
         if cached is None:
-            try:
-                resolved = Path(directory).resolve()
-            except OSError:
-                resolved = Path(directory)
+            spelled = Path(os.path.normpath(os.path.abspath(directory)))
+            if spelled == self._lexical_root or self._lexical_root in spelled.parents:
+                matched, root = spelled, self._lexical_root
+            else:
+                try:
+                    matched = Path(directory).resolve()
+                except OSError:
+                    matched = Path(directory)
+                root = self._root
             rules = []
-            for ancestor in self._ancestors(resolved):
+            for ancestor in self._ancestors(matched, root):
                 spec = self._spec_for_dir(ancestor)
                 if spec is not None:
                     rules.append((ancestor, spec))
-            cached = self._rules[directory] = (resolved, rules)
+            cached = self._rules[directory] = (matched, rules)
         return cached
 
     def is_ignored(self, path: str, is_dir: bool) -> bool:
@@ -109,17 +121,16 @@ class IgnoreMatcher:
         nested ``.grimoireignore`` can override (including re-include via ``!``)
         what an ancestor ignored; the last matching rule wins, as in git.
         """
-        # The parent is resolved so the path is spelled the same way as the
-        # ancestor chain (which is derived from the resolved library root);
-        # otherwise a symlink in the root (e.g. macOS ``/var`` -> ``/private/var``)
-        # makes relpath produce a bogus ``../..`` prefix that never matches.
-        # resolve() is non-strict, so it works even for the removed-file
-        # reconciliation case where the path no longer exists on disk.
+        # The parent is spelled the same way as its ancestor chain (see
+        # ``_rules_for``); otherwise a symlink in the root (e.g. macOS ``/var``
+        # -> ``/private/var``) makes relpath produce a bogus ``../..`` prefix
+        # that never matches. Neither spelling needs the path to exist, so this
+        # works for the removed-file reconciliation case too.
         parent, name = os.path.split(path.rstrip(os.sep) or path)
-        resolved_parent, rules = self._rules_for(parent)
+        matched_parent, rules = self._rules_for(parent)
         if not rules:
             return False
-        p = resolved_parent / name
+        p = matched_parent / name
         result = False
         for ancestor, spec in rules:
             # Patterns in `ancestor`'s ignore file are relative to `ancestor`.

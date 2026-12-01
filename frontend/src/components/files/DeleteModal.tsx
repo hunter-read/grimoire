@@ -5,7 +5,9 @@ import { LuTriangleAlert } from 'react-icons/lu'
 import { files as filesApi, type Schema } from '../../api'
 
 /** The parts of a file or folder the dialog reads. */
-export type DeleteTarget = Pick<Schema<'BrowseEntry'>, 'path' | 'name' | 'is_dir'>
+export type DeleteTarget = Pick<Schema<'BrowseEntry'>, 'path' | 'name' | 'is_dir'> & {
+  linked?: boolean | null
+}
 
 export interface DeleteModalProps<E extends DeleteTarget> {
   entry: E
@@ -155,26 +157,30 @@ export default function DeleteModal<E extends DeleteTarget>({
 
         {/* The mode switch. Unchecked is a reversible remove; checked erases the
             file. Kept below the explanation so the text above it has already
-            said what each one does by the time it is read. */}
-        <label style={checkboxRow}>
-          <input
-            type="checkbox"
-            checked={deleteFiles}
-            onChange={(e) => setDeleteFiles(e.target.checked)}
-            data-testid="delete-files-toggle"
-            style={{ marginTop: 2, flexShrink: 0 }}
-          />
-          <span>
-            <span style={{ fontSize: 13, color: 'var(--text)' }}>
-              {t('files.deleteFilesCheckbox')}
+            said what each one does by the time it is read. Not offered on a
+            linked entry (issue #978): Grimoire never deletes through a link, so
+            forgetting the rows is the only remove there is. */}
+        {!entry.linked && (
+          <label style={checkboxRow}>
+            <input
+              type="checkbox"
+              checked={deleteFiles}
+              onChange={(e) => setDeleteFiles(e.target.checked)}
+              data-testid="delete-files-toggle"
+              style={{ marginTop: 2, flexShrink: 0 }}
+            />
+            <span>
+              <span style={{ fontSize: 13, color: 'var(--text)' }}>
+                {t('files.deleteFilesCheckbox')}
+              </span>
+              <span
+                style={{ display: 'block', fontSize: 12, color: 'var(--text-dim)', marginTop: 2 }}
+              >
+                {t('files.deleteFilesCheckboxHint')}
+              </span>
             </span>
-            <span
-              style={{ display: 'block', fontSize: 12, color: 'var(--text-dim)', marginTop: 2 }}
-            >
-              {t('files.deleteFilesCheckboxHint')}
-            </span>
-          </span>
-        </label>
+          </label>
+        )}
 
         {/* Either mode takes the map out of the library, so campaigns using it
             are told what they keep either way. */}

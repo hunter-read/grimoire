@@ -57,6 +57,8 @@ from .constants import (  # noqa: F401
 )
 from .paths import (  # noqa: F401
     _has_content_sibling,
+    assert_holds_no_link,
+    assert_not_linked,
     assert_writable,
     collection_of,
     in_book_section,

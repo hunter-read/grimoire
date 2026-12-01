@@ -28,6 +28,8 @@ from . import folders
 from .constants import FOLDER_MODELS, _THUMB_SECTIONS, LibraryFSError
 from .moves import _folder_rel, _records_under, _section_for_model, _thumb_files_for
 from .paths import (
+    assert_holds_no_link,
+    assert_not_linked,
     assert_writable,
     collection_of,
     is_sidecar,
@@ -126,6 +128,8 @@ def delete_record(db: Session, model: Any, record: Any, *, delete_file: bool = T
     """
     filepath = record.filepath
     target = Path(filepath)
+    if delete_file:
+        assert_not_linked(target)
     companions = sidecars_for(target) if delete_file else []
 
     purge_references(db, model, record.id)
@@ -170,6 +174,7 @@ def assert_records_deletable(records: list[Any]) -> None:
     """
     for record in records:
         target = Path(record.filepath)
+        assert_not_linked(target)
         if target.exists():
             assert_writable(target)
 
@@ -285,6 +290,8 @@ def delete_path(db: Session, path: str, *, confirm_name: Optional[str] = None) -
         raise LibraryFSError("The library root cannot be deleted", code="forbidden")
     if collection_of(target) is None:
         raise LibraryFSError("That path cannot be deleted", code="forbidden")
+    assert_not_linked(target)
+    assert_holds_no_link(target)
     assert_writable(target.parent)
 
     if not target.is_dir():
@@ -435,7 +442,15 @@ def folder_has_content(target: Path) -> bool:
 
     names = {c.name for c in children}
     for child in children:
-        if child.is_dir():
+        # A link is content: it is the admin's, and following it could lead
+        # round a loop (issue #978).
+        if child.is_symlink():
+            return True
+        try:
+            is_dir = child.is_dir()
+        except OSError:
+            return True
+        if is_dir:
             if folder_has_content(Path(child.path)):
                 return True
             continue
@@ -461,6 +476,7 @@ def delete_empty_folder(path: str) -> dict:
         raise LibraryFSError("That folder cannot be deleted", code="forbidden")
     if to_relative(target).count("/") == 0:
         raise LibraryFSError("Collection folders cannot be deleted", code="forbidden")
+    assert_not_linked(target)
     assert_writable(target.parent)
 
     if folder_has_content(target):

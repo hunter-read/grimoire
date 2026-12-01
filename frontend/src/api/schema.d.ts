@@ -10187,6 +10187,11 @@ export interface components {
              */
             accepts_frames_marker?: boolean;
             /**
+             * Broken Link
+             * @default false
+             */
+            broken_link?: boolean;
+            /**
              * Category Host
              * @default false
              */
@@ -10214,6 +10219,13 @@ export interface components {
              * @default false
              */
             is_missing?: boolean;
+            /** Link Target */
+            link_target?: string | null;
+            /**
+             * Linked
+             * @default false
+             */
+            linked?: boolean;
             /** Name */
             name: string;
             /**
@@ -10264,6 +10276,11 @@ export interface components {
             children_accept_frames_marker?: boolean;
             /** Entries */
             entries: components["schemas"]["BrowseEntry"][];
+            /**
+             * Linked
+             * @default false
+             */
+            linked?: boolean;
             /** Parent */
             parent?: string | null;
             /** Path */
@@ -18221,6 +18238,11 @@ export interface components {
             read_only: boolean;
             /** Skipped Foreign */
             skipped_foreign: number;
+            /**
+             * Skipped Linked
+             * @default 0
+             */
+            skipped_linked?: number;
             /** Skipped Missing */
             skipped_missing: number;
             /** Written */
