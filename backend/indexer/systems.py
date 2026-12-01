@@ -103,8 +103,27 @@ def _adopt_existing_system(
     return existing
 
 
+def _name_holder(
+    ctx: _ScanContext, name: str, game_type: str, owner: Optional[GameSystem]
+) -> Optional[GameSystem]:
+    """The system of ``game_type`` already called ``name``, other than ``owner``."""
+    session = ctx.session
+
+    def query() -> Optional[GameSystem]:
+        q = session.query(GameSystem).filter_by(name=name, game_type=game_type)
+        if owner is not None:
+            q = q.filter(GameSystem.id != owner.id)
+        return q.first()
+
+    return _db_call(query, f"query system by name '{name}'", session)
+
+
 def _unique_system_name(
-    ctx: _ScanContext, name: str, slug: str, game_type: str = GAME_TYPE_TTRPG
+    ctx: _ScanContext,
+    name: str,
+    slug: str,
+    game_type: str = GAME_TYPE_TTRPG,
+    owner: Optional[GameSystem] = None,
 ) -> str:
     """Return ``name``, or a suffixed variant when the name is already taken.
 
@@ -112,33 +131,26 @@ def _unique_system_name(
     legitimately generate a name that collides with an unrelated existing system
     of the same game type, and a scan must not die on that — so disambiguate with the
     slug, then a counter.
+
+    ``owner`` is the row the name is for, when it already exists: its own name
+    is no clash. A rescan passes it, so a row registered as ``Game (shelf--game)``
+    keeps that name for as long as another system holds ``Game``, rather than
+    trying to take ``Game`` back and failing the unique constraint on every scan
+    (issue #1017), and takes the plain name once it is free.
     """
-    session = ctx.session
-    taken = _db_call(
-        lambda: session.query(GameSystem).filter_by(name=name, game_type=game_type).first(),
-        f"query system by name '{name}'",
-        session,
-    )
-    if taken is None:
+    if _name_holder(ctx, name, game_type, owner) is None:
         return name
     candidate = f"{name} ({slug})"
     suffix = 2
-    while True:
-        clash = _db_call(
-            lambda: session.query(GameSystem)
-            .filter_by(name=candidate, game_type=game_type)
-            .first(),
-            f"query system by name '{candidate}'",
-            session,
-        )
-        if clash is None:
-            logger.warning(
-                f"System name '{name}' is already in use; registering this folder as "
-                f"'{candidate}'. Rename it in the UI to something clearer."
-            )
-            return candidate
+    while _name_holder(ctx, candidate, game_type, owner) is not None:
         candidate = f"{name} ({slug}-{suffix})"
         suffix += 1
+    if owner is None or owner.name != candidate:
+        logger.warning(
+            f"System name '{name}' is already in use; registering this folder as "
+            f"'{candidate}'. Rename it in the UI to something clearer."
+        )
+    return candidate
 
 
 def _register_system(
@@ -299,7 +311,9 @@ def _register_system_row(
             system.parent_id = parent.id
         # Folder-derived name/parentage refresh, unless the user has renamed it.
         if not system.name_is_custom and system.name != name:
-            system.name = name
+            name = _unique_system_name(ctx, name, folder.slug, game_type, owner=system)
+            if system.name != name:
+                _rename_system(ctx, system, name)
         if parent is not None:
             # Only edition containers imply a parent_system; see the insert path.
             if not system.parent_system and attribute_parent:
@@ -322,3 +336,23 @@ def _register_system_row(
     ctx.seen_system_ids.add(system.id)
     return system
 
+
+def _rename_system(ctx: _ScanContext, system: GameSystem, name: str) -> None:
+    """Give ``system`` the folder-derived ``name``, and its children with it.
+
+    A parent-system shelf writes its name into each edition's ``parent_system``
+    once, when the edition is first registered. When the scan later renames the
+    shelf - most often to drop a clash suffix once the plain name is free - an
+    edition still showing the old name would point at a name nothing has any
+    more, so it follows. One the user changed to something else is left alone.
+    """
+    session = ctx.session
+    old_name = system.name
+    system.name = name
+    _db_call(
+        lambda: session.query(GameSystem)
+        .filter(GameSystem.parent_id == system.id, GameSystem.parent_system == old_name)
+        .update({GameSystem.parent_system: name}, synchronize_session="fetch"),
+        f"rename children of system '{old_name}'",
+        session,
+    )
