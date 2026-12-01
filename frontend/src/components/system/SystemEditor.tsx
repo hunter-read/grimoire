@@ -10,6 +10,7 @@ import type { CoverChange } from './CoverUpload'
 import CoverPicker from './CoverPicker'
 import CoverUpload from './CoverUpload'
 import MetadataFetchDialog from './MetadataFetchDialog'
+import DeleteSystemButton from './DeleteSystemButton'
 import CodexPanel from '../codex/CodexPanel'
 import CompendiumLinksPanel from '../compendium/CompendiumLinksPanel'
 import useMetadataSources from './useMetadataSources'
@@ -35,6 +36,8 @@ export interface SystemEditorProps {
   onCodexLinkChange?: (codexId: string | null) => void
   // The compendium's packs and sheets changed (saved at once, like the cover).
   onCompendiumChange?: (summary: Schema<'CompendiumSummary'>) => void
+  /** Called once the system is deleted. Without it the editor offers no delete. */
+  onDelete?: () => void
 }
 
 /** The editor's form state; the year is held as text while it is edited. */
@@ -69,6 +72,7 @@ export default function SystemEditor({
   onCoverChange,
   onCodexLinkChange,
   onCompendiumChange,
+  onDelete,
 }: SystemEditorProps) {
   const { t } = useTranslation()
   // May be null outside an AuthProvider; see AccessLevelPicker.
@@ -562,6 +566,11 @@ export default function SystemEditor({
             <LuDownload size={14} />
             {t('systemEditor.fetchMetadata')}
           </button>
+        )}
+
+        {/* Only an empty system: one with books or systems inside would take them along. */}
+        {onDelete && !system.book_count && !system.child_count && (
+          <DeleteSystemButton systemId={system.id} name={system.name} onDeleted={onDelete} />
         )}
       </div>
 

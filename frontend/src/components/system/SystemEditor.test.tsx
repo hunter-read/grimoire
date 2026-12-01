@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { Mock } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import SystemEditor from './SystemEditor'
 import type { EditableSystem } from './SystemEditor'
@@ -422,5 +422,42 @@ describe('SystemEditor — Grimoire Codex DB (issue #35)', () => {
     await waitFor(() => expect(onCodexLinkChange).toHaveBeenCalledWith(null))
     expect(onSave).not.toHaveBeenCalled()
     expect(await screen.findByText(/Not linked/)).toBeInTheDocument()
+  })
+})
+
+describe('SystemEditor delete', () => {
+  it('offers to delete an empty system', async () => {
+    mockApi.delete.mockResolvedValue({ status: 'deleted' })
+    const onDelete = vi.fn()
+    render(
+      <SystemEditor
+        system={system({ name: 'Old Line', book_count: 0, child_count: 0 })}
+        onSave={vi.fn()}
+        onDelete={onDelete}
+      />
+    )
+
+    await userEvent.click(screen.getByRole('button', { name: /delete system/i }))
+    await userEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: /delete system/i })
+    )
+
+    await waitFor(() => expect(onDelete).toHaveBeenCalled())
+    expect(mockApi.delete).toHaveBeenCalledWith('/systems/sys1')
+  })
+
+  it.each([
+    ['holds books', { book_count: 2, child_count: 0 }, true],
+    ['holds other systems', { book_count: 0, child_count: 1 }, true],
+    ['is shown without a delete handler', { book_count: 0, child_count: 0 }, false],
+  ])('offers no delete when the system %s', (_label, counts, withHandler) => {
+    render(
+      <SystemEditor
+        system={system({ name: 'Full', ...counts })}
+        onSave={vi.fn()}
+        onDelete={withHandler ? vi.fn() : undefined}
+      />
+    )
+    expect(screen.queryByRole('button', { name: /delete system/i })).not.toBeInTheDocument()
   })
 })
