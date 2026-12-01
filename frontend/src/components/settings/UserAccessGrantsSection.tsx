@@ -55,7 +55,7 @@ export default function UserAccessGrantsSection({ userId, userRole }: Props) {
     // Admin-scoped lookups, so these lists include the restricted entries that
     // are the only ones worth granting.
     api
-      .get('/systems')
+      .get('/systems?description_chars=0')
       .then((rows) => setSystems((rows as GrantSystem[]).filter((s) => s.access_level)))
       .catch(() => setSystems([]))
     api

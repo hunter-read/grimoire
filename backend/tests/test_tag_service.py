@@ -897,3 +897,22 @@ class TestLiveResolution:
     def test_resources_for_an_unknown_tag_is_empty(self):
         db = _session()
         assert tag_service.resources_for_tag(db, "never-made") == []
+
+
+class TestDisplayTagsForResources:
+    def test_every_id_is_present_with_tags_sorted_ignoring_case(self):
+        db = _session()
+        tag_service.set_resource_tags(db, "system", "s1", ["zine", "Horror", "apocalypse"])
+        tag_service.set_resource_tags(db, "system", "s2", ["Solo"])
+        tag_service.set_resource_tags(db, "map", "s3", ["Forest"])
+        db.commit()
+
+        assert tag_service.display_tags_for_resources(db, "system", ["s1", "s2", "s3"]) == {
+            "s1": ["apocalypse", "Horror", "zine"],
+            "s2": ["Solo"],
+            # Tagged as a map, not as a system.
+            "s3": [],
+        }
+
+    def test_no_ids_no_tags(self):
+        assert tag_service.display_tags_for_resources(_session(), "system", []) == {}

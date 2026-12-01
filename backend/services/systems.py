@@ -2,10 +2,10 @@
 
 Shared by the systems, campaigns, favorites, tags and Codex routers.
 """
-from typing import Any, Iterable
+from typing import Any, Iterable, Mapping, Optional
 
 from fastapi import HTTPException
-from sqlalchemy import case, func
+from sqlalchemy import ColumnElement, case, func
 from sqlalchemy.orm import Session
 
 from ..models import Book, GameSystem, User
@@ -144,6 +144,12 @@ def visible_cover_ids(db: Session, cover_book_ids: Iterable[str | None], user: A
     return shown
 
 
+# Between a book's title and its id in the cover sort key: a control character
+# no title holds, sorting below every character one does, so that a title still
+# sorts ahead of the longer titles it begins.
+_COVER_KEY_SEPARATOR = "\x01"
+
+
 def resolve_cover_book_id(db: Session, system: GameSystem, user: Any) -> str | None:
     """Return the system's cover book id, falling back to an auto-derived cover.
 
@@ -152,8 +158,34 @@ def resolve_cover_book_id(db: Session, system: GameSystem, user: Any) -> str | N
     return resolve_cover_book_ids(db, [system], user)[system.id]
 
 
+def first_cover_key() -> ColumnElement[Any]:
+    """Aggregate naming a group of books' automatic cover; read with :func:`cover_from_key`.
+
+    The first thumbnailed book - core first, then by title - as a minimum over a
+    sort key that ends in the book's id. Ranking the books with a window
+    function sorted the whole table to say the same thing and took twice as
+    long on the library grid; as an aggregate it can also ride along in a
+    grouped query that is counting the same books anyway.
+    """
+    sort_key = (
+        case((Book.category == "core", "0"), else_="1")
+        + func.coalesce(Book.title, "")
+        + _COVER_KEY_SEPARATOR
+        + Book.id
+    )
+    return func.min(case((Book.has_thumbnail == True, sort_key)))  # noqa: E712
+
+
+def cover_from_key(key: Optional[str]) -> Optional[str]:
+    """The book id in a :func:`first_cover_key` value; None when no book had a thumbnail."""
+    return key.rpartition(_COVER_KEY_SEPARATOR)[2] if key else None
+
+
 def resolve_cover_book_ids(
-    db: Session, systems: Iterable[GameSystem], user: Any
+    db: Session,
+    systems: Iterable[GameSystem],
+    user: Any,
+    firsts: Optional[Mapping[str, Optional[str]]] = None,
 ) -> dict[str, str | None]:
     """Each system's cover book id, by system id, falling back to an auto-derived cover.
 
@@ -176,6 +208,10 @@ def resolve_cover_book_ids(
     A fixed number of queries however many systems are asked about: the library
     grid lists every system at once, and a query or two per card made a large
     library's grid take a second to load.
+
+    ``firsts`` is each system's automatic cover where the caller already has
+    it - from :func:`first_cover_key` in a query of its own over the books
+    ``user`` can see - and saves the one made here.
     """
     systems = list(systems)
     shown = visible_cover_ids(db, (s.cover_book_id for s in systems), user)
@@ -185,29 +221,20 @@ def resolve_cover_book_ids(
     need = [s.id for s in systems if not s.container_kind and not covers[s.id]]
     if not need:
         return covers
-    # Rank each system's visible thumbnailed books - core first, then by title -
-    # and keep the first of each.
-    rank = (
-        func.row_number()
-        .over(
-            partition_by=Book.game_system_id,
-            order_by=(case((Book.category == "core", 0), else_=1), Book.title, Book.id),
-        )
-        .label("rank")
-    )
-    ranked = access_control.visible_books(
-        db,
-        variants.parents_only(
-            db.query(Book.game_system_id.label("system_id"), Book.id.label("book_id"), rank).filter(
-                Book.game_system_id.in_(need),
-                Book.has_thumbnail == True,  # noqa: E712
-            ),
-            Book,
-        ),
-        user,
-    ).subquery()
-    for system_id, book_id in db.query(ranked.c.system_id, ranked.c.book_id).filter(
-        ranked.c.rank == 1
-    ):
-        covers[system_id] = book_id
+    if firsts is None:
+        firsts = {
+            system_id: cover_from_key(key)
+            for system_id, key in access_control.visible_books(
+                db,
+                variants.parents_only(
+                    db.query(Book.game_system_id, first_cover_key()).filter(
+                        Book.game_system_id.in_(need)
+                    ),
+                    Book,
+                ),
+                user,
+            ).group_by(Book.game_system_id)
+        }
+    for system_id in need:
+        covers[system_id] = firsts.get(system_id)
     return covers

@@ -7,6 +7,7 @@ may see which cover is tested through the API in ``test_access_control_api``.
 from backend.config import SessionLocal
 from backend.models import GameSystem
 from backend.services.systems import (
+    cover_from_key,
     resolve_cover_book_id,
     resolve_cover_book_ids,
     visible_cover_id,
@@ -65,6 +66,46 @@ class TestAutoCover:
         a = make_book(one.id, has_thumbnail=True)
         b = make_book(two.id, has_thumbnail=True)
         assert _covers(one, two, empty) == {one.id: a.id, two.id: b.id, empty.id: None}
+
+
+class TestSuppliedAutoCovers:
+    """A caller that has already picked the automatic covers passes them in."""
+
+    def test_the_supplied_cover_is_used_and_no_books_are_read(self):
+        system = make_game_system()
+        make_book(system.id, has_thumbnail=True)
+        db = SessionLocal()
+        try:
+            covers = resolve_cover_book_ids(db, [system], ADMIN, firsts={system.id: "picked"})
+        finally:
+            db.close()
+        assert covers == {system.id: "picked"}
+
+    def test_a_system_it_leaves_out_has_no_cover(self):
+        system = make_game_system()
+        make_book(system.id, has_thumbnail=True)
+        db = SessionLocal()
+        try:
+            assert resolve_cover_book_ids(db, [system], ADMIN, firsts={}) == {system.id: None}
+        finally:
+            db.close()
+
+    def test_an_explicit_cover_and_a_container_ignore_it(self):
+        system = make_game_system(cover_book_id="chosen")
+        container = make_game_system(container_kind="parent")
+        db = SessionLocal()
+        try:
+            covers = resolve_cover_book_ids(
+                db, [system, container], ADMIN, firsts={system.id: "auto", container.id: "auto"}
+            )
+        finally:
+            db.close()
+        assert covers == {system.id: "chosen", container.id: None}
+
+
+def test_cover_from_key_reads_the_id_after_the_title():
+    assert cover_from_key("0Player's Handbook\x01book-1") == "book-1"
+    assert cover_from_key(None) is None
 
 
 class TestExplicitCover:

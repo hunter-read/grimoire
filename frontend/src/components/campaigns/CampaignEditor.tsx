@@ -73,7 +73,7 @@ export default function CampaignEditor({
   // so they're filtered out below rather than offered as a dead-end choice.
   useEffect(() => {
     api
-      .get('/systems?include_children=true')
+      .get('/systems?include_children=true&description_chars=0')
       .then((data) => setSystems(data || []))
       .catch(() => {})
   }, [])

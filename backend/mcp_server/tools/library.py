@@ -128,6 +128,7 @@ def list_game_systems(args: ListGameSystemsArgs, ctx: ToolContext) -> str:
         parent_id=None,
         include_children=True,
         game_type=args.game_type,
+        description_chars=0,
         current_user=ctx.user,
         db=ctx.db,
     )

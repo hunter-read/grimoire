@@ -71,7 +71,9 @@ beforeEach(() => {
 describe('CampaignEditor — create flow', () => {
   it('requires a name before advancing to the resource step', async () => {
     render(<CampaignEditor isGmOrAdmin onClose={vi.fn()} onSaved={vi.fn()} />)
-    await waitFor(() => expect(api.get).toHaveBeenCalledWith('/systems?include_children=true'))
+    await waitFor(() =>
+      expect(api.get).toHaveBeenCalledWith('/systems?include_children=true&description_chars=0')
+    )
     await userEvent.click(screen.getByRole('button', { name: /next/i }))
     expect(screen.getByText(/name is required/i)).toBeInTheDocument()
     // Still on the details step (no picker yet).

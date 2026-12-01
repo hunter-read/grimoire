@@ -246,7 +246,7 @@ describe('CampaignDetailView rendering', () => {
     mockGet.mockResolvedValue([{ id: 'sys1', name: 'Dungeons & Dragons 5e', parent_id: 'sys-dnd' }])
     renderView()
     expect(await screen.findByText('Dungeons & Dragons 5e')).toBeInTheDocument()
-    expect(api.get).toHaveBeenCalledWith('/systems?include_children=true')
+    expect(api.get).toHaveBeenCalledWith('/systems?include_children=true&description_chars=0')
   })
 
   it('renders the header, banner, members and resources', async () => {

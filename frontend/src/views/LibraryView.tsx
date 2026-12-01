@@ -51,6 +51,10 @@ export interface LibraryViewProps {
   gameType?: GameType
 }
 
+// How much of each description the grid asks for: enough to fill the three
+// lines a card shows at its widest.
+const CARD_DESCRIPTION_CHARS = 400
+
 export default function LibraryView({ gameType = 'ttrpg' }: LibraryViewProps) {
   const { t, i18n } = useTranslation()
   const isArmory = gameType === 'wargame'
@@ -95,11 +99,15 @@ export default function LibraryView({ gameType = 'ttrpg' }: LibraryViewProps) {
 
   // Children are fetched up front so the group toggle can flatten containers
   // without a second round trip; the grouped view filters them back out.
+  // A card shows three lines of the description, and whole descriptions are
+  // most of a large library's response, so only the start of each is asked for.
   useEffect(() => {
     let current = true
     setLoadFailed(false)
     api
-      .get(`/systems?include_children=true&game_type=${gameType}`)
+      .get(
+        `/systems?include_children=true&game_type=${gameType}&description_chars=${CARD_DESCRIPTION_CHARS}`
+      )
       .then((list) => {
         if (current) setSystems(list)
       })
