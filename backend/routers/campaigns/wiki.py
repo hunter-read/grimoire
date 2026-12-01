@@ -43,6 +43,7 @@ from ._wiki_maps import (
     resolve_page_map,
 )
 from ._wiki_helpers import (
+    PageAccess,
     _ensure_unique_slug,
     _page_summary,
     _rebuild_link_rows,
@@ -91,8 +92,9 @@ def list_pages(
     c = get_campaign_or_404(db, campaign_id)
     if not can_view(c, current_user, db):
         raise HTTPException(403, "Not a member of this campaign")
+    access = PageAccess(db, c, current_user, campaign_checked=True)
     pages = db.query(WikiPage).filter_by(campaign_id=campaign_id).all()
-    visible = [p for p in pages if can_view_page(p, c, current_user, db)]
+    visible = [p for p in pages if access.can_view(p)]
     if mine:
         visible = [p for p in visible if p.created_by_id == current_user.id]
     hidden = hidden_page_ids(db, campaign_id, current_user.id, campaign=c)
@@ -103,7 +105,7 @@ def list_pages(
     return [
         {
             **_page_summary(p),
-            "can_edit": can_edit_page(p, c, current_user, db),
+            "can_edit": access.can_edit(p),
             "can_delete": can_delete_page(p, current_user),
             "is_hidden": p.id in hidden,
             "is_mine": p.created_by_id == current_user.id,
@@ -144,16 +146,12 @@ def reorder_pages(
     # The pages this user actually may move, in the order they asked for.
     # Duplicates and unknown/forbidden ids are dropped rather than rejected, so a
     # stale client list still applies as far as it legitimately can.
+    access = PageAccess(db, c, current_user, campaign_checked=True)
     seen: set = set()
     movable = []
     for pid in data.ordered_ids:
         p = by_id.get(pid)
-        if (
-            p is not None
-            and p.id not in seen
-            and can_view_page(p, c, current_user, db)
-            and can_edit_page(p, c, current_user, db)
-        ):
+        if p is not None and p.id not in seen and access.can_view(p) and access.can_edit(p):
             seen.add(p.id)
             movable.append(p)
 
@@ -211,10 +209,16 @@ def get_page(
     # page's, and they can see that.
     backlink_rows = db.query(WikiPageLink).filter_by(target_page_id=page.id).all()
     pinned_on = pinned_source_ids(db, page.id)
+    source_ids = [row.source_page_id for row in backlink_rows]
+    sources = (
+        db.query(WikiPage).filter(WikiPage.id.in_(source_ids)).all() if source_ids else []
+    )
+    by_id = {src.id: src for src in sources}
+    access = PageAccess(db, c, current_user, campaign_checked=True)
     backlinks = []
-    for row in backlink_rows:
-        src = db.query(WikiPage).filter_by(id=row.source_page_id).first()
-        if src and can_view_page(src, c, current_user, db):
+    for source_id in source_ids:
+        src = by_id.get(source_id)
+        if src and access.can_view(src):
             backlinks.append({**_page_summary(src), "via_pin": src.id in pinned_on})
 
     # Share lists are the author's to see and set; to anyone else they'd leak who
@@ -631,9 +635,10 @@ def search_pages(
     )
     is_gm = c.owner_id == current_user.id
     hidden = hidden_page_ids(db, campaign_id, current_user.id, campaign=c)
+    access = PageAccess(db, c, current_user, campaign_checked=True)
     results = []
     for p in pages:
-        if not can_view_page(p, c, current_user, db):
+        if not access.can_view(p):
             continue
         if p.id in hidden:
             continue
@@ -673,8 +678,9 @@ def page_titles(
     if not can_view(c, current_user, db):
         raise HTTPException(403, "Not a member of this campaign")
     is_gm = c.owner_id == current_user.id
+    access = PageAccess(db, c, current_user, campaign_checked=True)
     pages = db.query(WikiPage).filter_by(campaign_id=campaign_id).all()
-    visible = [p for p in pages if can_view_page(p, c, current_user, db)]
+    visible = [p for p in pages if access.can_view(p)]
 
     # A title is ambiguous when another visible page *normalizes* to the same slug
     # — the stored slugs differ ("ancient-ruins" vs "ancient-ruins-2"), so compare

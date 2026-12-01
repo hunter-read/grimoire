@@ -29,8 +29,10 @@ from ._db import DatabaseBusyError, _db_call
 from ._subprocess import (
     PdfExtractionCrashError,
     _commit,
+    clear_ocr_failures,
 )
 from .categories import slugify
+from .constants import OCR_FAILED
 from .formats import TEXT_MIMES, can_index, can_ocr
 from .hashing import apply_signature, file_signature, hash_file_signature
 
@@ -57,7 +59,7 @@ def reocr_applies(book: Book) -> bool:
     """
     if book.mime_type != "application/pdf" or book.index_failed:
         return False
-    if book.index_error in ("ocr", "image-only"):
+    if book.index_error in ("ocr", "image-only", OCR_FAILED):
         return True
     if book.indexed and not book.index_error and book.text_pages is not None:
         return book.text_pages == 0 or text_too_thin(book.text_pages, book.page_count or 0)
@@ -176,6 +178,7 @@ def index_book_text(
         book.ocr_pending = True
         book.ocr_pages_done = 0
         book.ocr_pages_skipped = 0
+        clear_ocr_failures(book)
         book.indexed = False
         book.index_failed = False
         book.index_error = ""

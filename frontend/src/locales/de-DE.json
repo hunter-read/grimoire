@@ -2820,6 +2820,8 @@
     "indexedTitle": "Volltext indiziert",
     "imageOnly": "Nur Bild",
     "imageOnlyTitle": "Dieses PDF enthält nur gescannte Bilder - keine Textebene zum Durchsuchen",
+    "ocrFailed": "OCR fehlgeschlagen",
+    "ocrFailedTitle": "Die Texterkennung ist dreimal in Folge auf jeder geprüften Seite dieses Buchs gescheitert und wird nicht mehr wiederholt. Mit „Re-OCR…“ erneut versuchen.",
     "ocrIndexed": "OCR",
     "ocrIndexedTitle": "Volltext per OCR indexiert (gescannte Seiten)",
     "ocrPartial": "OCR {{read}}/{{total}}",

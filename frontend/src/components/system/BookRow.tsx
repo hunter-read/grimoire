@@ -539,20 +539,23 @@ export default function BookRow({
             </span>
           ) : (
             <>
-              {book.indexed && book.index_error !== 'image-only' && book.index_error !== 'ocr' && (
-                <span
-                  title={t('bookRow.indexedTitle')}
-                  style={{
-                    fontSize: 11,
-                    color: 'var(--green)',
-                    background: 'rgba(90,154,90,0.1)',
-                    padding: '1px 6px',
-                    borderRadius: 8,
-                  }}
-                >
-                  {t('bookRow.indexed')}
-                </span>
-              )}
+              {book.indexed &&
+                book.index_error !== 'image-only' &&
+                book.index_error !== 'ocr' &&
+                book.index_error !== 'ocr-failed' && (
+                  <span
+                    title={t('bookRow.indexedTitle')}
+                    style={{
+                      fontSize: 11,
+                      color: 'var(--green)',
+                      background: 'rgba(90,154,90,0.1)',
+                      padding: '1px 6px',
+                      borderRadius: 8,
+                    }}
+                  >
+                    {t('bookRow.indexed')}
+                  </span>
+                )}
               {book.indexed && book.index_error === 'ocr' && !book.ocr_pages_skipped && (
                 <span
                   title={t('bookRow.ocrIndexedTitle')}
@@ -606,6 +609,24 @@ export default function BookRow({
                   }}
                 >
                   {t('bookRow.imageOnly')}
+                </span>
+              )}
+              {/* OCR gave up after several runs in which no sampled page could be
+                  read (the PDF can't be rendered). Red like a failed index, but
+                  Re-OCR is still offered: it is how the book gets another try. */}
+              {!book.index_failed && book.index_error === 'ocr-failed' && (
+                <span
+                  title={t('bookRow.ocrFailedTitle')}
+                  style={{
+                    fontSize: 11,
+                    color: 'var(--danger)',
+                    background: 'rgba(180,60,60,0.12)',
+                    padding: '1px 6px',
+                    borderRadius: 8,
+                    border: '1px solid rgba(180,60,60,0.35)',
+                  }}
+                >
+                  {t('bookRow.ocrFailed')}
                 </span>
               )}
               {book.index_failed && (

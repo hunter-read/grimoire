@@ -29,6 +29,14 @@ _EXTRACT_TIMEOUT = 1800  # seconds (30 min)
 # locks or file handles.
 _MP_CONTEXT = multiprocessing.get_context("spawn")
 
+# A queued scan whose sampled pages all fail OCR (one MuPDF can't rasterise,
+# say) is tried again on the next run - but only this many runs in a row. After
+# that it leaves the queue marked ``index_error = OCR_FAILED``, rather than
+# costing a full sample of page renders on every run for good. A manual Re-OCR
+# or a change to the OCR languages puts it back.
+MAX_UNREADABLE_RUNS = 3
+OCR_FAILED = "ocr-failed"
+
 _THUMBNAIL_TIMEOUT = 30  # seconds
 
 # Cap the archive listing we scan for a cover image so a maliciously large

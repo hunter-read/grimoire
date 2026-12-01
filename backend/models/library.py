@@ -255,6 +255,13 @@ class Book(Base):
     # distinguishes it from a clean read. Surfaced via the API so the UI can badge
     # it and the user can raise the timeout and re-read. See issue #450.
     ocr_pages_skipped: Mapped[Optional[int]] = mapped_column(Integer, default=0)
+    # OCR runs in a row in which every page sampled from the book failed (a PDF
+    # MuPDF can't rasterise, say), and the OCR languages those runs used. After
+    # indexer.MAX_UNREADABLE_RUNS of them the book leaves the queue as
+    # index_error='ocr-failed' instead of being sampled again on every run. A
+    # manual Re-OCR, or a different language list, puts it back.
+    ocr_failed_runs: Mapped[Optional[int]] = mapped_column(Integer, default=0)
+    ocr_failed_languages: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
     # How many pages yielded text from the book's own text layer when it was last
     # indexed. Set by the indexer; NULL when not known (a manual Re-OCR clears
     # it). Lets the UI and the Re-OCR endpoint tell a scan carrying a few text

@@ -6,9 +6,9 @@ import type { StepControlProps } from './promptStepShared'
 export default function SelectStep({ step, value, context, document, onAnswer }: StepControlProps) {
   const options = stepOptions(step, context, document)
   return (
-    <ul style={optionList}>
+    <div role="radiogroup" aria-label={step.label || undefined} style={optionList}>
       {options.map((option) => (
-        <li key={option.value}>
+        <div key={option.value}>
           <label style={optionLabel(false)}>
             <input
               type="radio"
@@ -18,8 +18,8 @@ export default function SelectStep({ step, value, context, document, onAnswer }:
             />
             {option.label}
           </label>
-        </li>
+        </div>
       ))}
-    </ul>
+    </div>
   )
 }

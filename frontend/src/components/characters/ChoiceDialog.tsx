@@ -1,8 +1,9 @@
-import { useState, useEffect } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LuCheck } from 'react-icons/lu'
 import { goldBtn, ghostBtn, scrim, card, helpText } from './characterStyles'
 import type { PickChoice } from './onPick'
+import useDialogFocus from '../../hooks/useDialogFocus'
 
 /**
  * Asks the player to make a choice a pick offered: "choose 2 skills".
@@ -36,13 +37,8 @@ export default function ChoiceDialog({
   const owned = new Set(have.map(String))
   const remaining = choice.count - picked.length
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onSkip?.()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onSkip])
+  const dialogRef = useRef<HTMLDivElement>(null)
+  useDialogFocus(dialogRef, { onClose: onSkip })
 
   const toggle = (option: string) =>
     setPicked((prev) =>
@@ -56,7 +52,15 @@ export default function ChoiceDialog({
   const title = choice.label || t('characters.chooseTitle', { count: choice.count })
 
   return (
-    <div role="dialog" aria-modal="true" aria-label={title} style={{ ...scrim, zIndex: 1200 }}>
+    <div
+      ref={dialogRef}
+      // Focusable, so a click on its text keeps focus - and Escape - in it.
+      tabIndex={-1}
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+      style={{ ...scrim, zIndex: 1200 }}
+    >
       <div
         style={{
           ...card,
@@ -80,7 +84,10 @@ export default function ChoiceDialog({
           {t('characters.chooseRemaining', { count: remaining })}
         </p>
 
-        <ul
+        <div
+          // The checkboxes are one question, named after it.
+          role="group"
+          aria-label={title}
           style={{
             listStyle: 'none',
             padding: 0,
@@ -95,7 +102,7 @@ export default function ChoiceDialog({
             const selected = picked.includes(option)
             const full = !selected && remaining === 0
             return (
-              <li key={option}>
+              <div key={option}>
                 <label
                   style={{
                     display: 'flex',
@@ -119,10 +126,10 @@ export default function ChoiceDialog({
                     </span>
                   ) : null}
                 </label>
-              </li>
+              </div>
             )
           })}
-        </ul>
+        </div>
 
         <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
           <button type="button" onClick={onSkip} style={ghostBtn}>

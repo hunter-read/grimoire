@@ -3092,7 +3092,7 @@ export interface paths {
          *     someone wants their notes out — since exporting reads rather than writes.
          *
          *     Everyone receives only what they can already see in the app: pages that fail
-         *     ``can_view_page`` are omitted entirely, and ``||GM secrets||`` are stripped
+         *     ``page_visible`` are omitted entirely, and ``||GM secrets||`` are stripped
          *     from a player's bodies. The page filter now applies to the campaign owner
          *     too — since ``gm`` visibility means "author only", a GM is no more entitled
          *     to export a player's self-only note than to read it (issue #232). Secrets

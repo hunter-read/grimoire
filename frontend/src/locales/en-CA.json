@@ -2820,6 +2820,8 @@
     "indexedTitle": "Full-text indexed",
     "imageOnly": "Image Only",
     "imageOnlyTitle": "This PDF contains only scanned images - no text layer to search",
+    "ocrFailed": "OCR failed",
+    "ocrFailedTitle": "Text recognition failed on every page sampled from this book, three runs in a row, so it is no longer retried. Re-OCR it to try again.",
     "ocrIndexed": "OCR",
     "ocrIndexedTitle": "Full-text indexed via OCR (scanned pages)",
     "ocrPartial": "OCR {{read}}/{{total}}",

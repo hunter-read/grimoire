@@ -32,7 +32,7 @@ from ...models import (
 )
 from ...text.wikilinks import iter_links
 from ._helpers import strip_gm_secrets
-from ._wiki_helpers import can_view_page
+from ._wiki_helpers import PageAccess
 
 _EMBED_PREFIXES = ("image:", "file:")
 
@@ -81,7 +81,10 @@ def _shown_on_readable_map_page(
         .filter_by(campaign_id=campaign.id, page_type="map", map_file_id=file_id)
         .all()
     )
-    return any(can_view_page(p, campaign, viewer, db) for p in pages)
+    if not pages:
+        return False
+    access = PageAccess(db, campaign, viewer)
+    return any(access.can_view(p) for p in pages)
 
 
 def _embeds(body: str, file_id: str) -> bool:
@@ -107,7 +110,8 @@ def _embedded_in_readable_page(
         .filter(WikiPage.campaign_id == campaign.id, WikiPage.body.contains(file_id, autoescape=True))
         .all()
     )
-    return any(
-        _embeds(strip_gm_secrets(p.body or ""), file_id) and can_view_page(p, campaign, viewer, db)
-        for p in pages
-    )
+    embedding = [p for p in pages if _embeds(strip_gm_secrets(p.body or ""), file_id)]
+    if not embedding:
+        return False
+    access = PageAccess(db, campaign, viewer)
+    return any(access.can_view(p) for p in embedding)

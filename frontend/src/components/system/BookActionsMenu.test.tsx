@@ -359,6 +359,13 @@ describe('BookActionsMenu', () => {
     expect(screen.queryByRole('menuitem', { name: 'bookActions.rescan' })).not.toBeInTheDocument()
   })
 
+  // A book OCR gave up on is parked as processed, so it can be tried again.
+  it('offers re-OCR on a book OCR gave up on', () => {
+    renderMenu({ index_error: 'ocr-failed', indexed: true, can_reocr: true })
+    fireEvent.click(screen.getByLabelText('a11y.bookActions'))
+    expect(screen.getByRole('menuitem', { name: 'bookActions.reocr' })).toBeInTheDocument()
+  })
+
   it('re-OCR reveals a DPI field and posts to /reindex', async () => {
     renderMenu({ id: 'b4', index_error: 'image-only', can_reocr: true })
     fireEvent.click(screen.getByLabelText('a11y.bookActions'))

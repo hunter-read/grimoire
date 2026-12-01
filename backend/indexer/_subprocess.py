@@ -29,6 +29,8 @@ from .. import config, ocr
 from ..models import Book
 from ._db import DatabaseBusyError, _db_call
 from .constants import (
+    MAX_UNREADABLE_RUNS,
+    OCR_FAILED,
     _COMIC_ARCHIVE_EXTS,
     _EXTRACT_TIMEOUT,
     _FITZ_TIMEOUT,
@@ -405,6 +407,80 @@ def ocr_book(
         _logged_failures.reset(token)
 
 
+def clear_ocr_failures(book: Book) -> None:
+    """Forget a book's run of unreadable OCR samples, so it starts counting afresh."""
+    book.ocr_failed_runs = 0
+    book.ocr_failed_languages = None
+
+
+def _keep_own_text(book: Book, session: Session) -> int:
+    """Index the text layer ``book`` carries itself; return how many pages hold text.
+
+    For a book OCR gave up on: a scan with a few text pages keeps those pages
+    searchable rather than losing them with the OCR. Nothing is kept when the
+    file can't even be read for its text.
+    """
+    session.execute(text("DELETE FROM book_pages WHERE book_id = :bid"), {"bid": book.id})
+    try:
+        pages, _ = indexer.extract_text_isolated(book.filepath, text_only=True)
+    except Exception as e:  # a crash or timeout: the book simply keeps no text
+        logger.debug(f"OCR: no text layer kept for '{book.filename}': {e}")
+        return 0
+    for page in pages or []:
+        session.execute(
+            text(
+                "INSERT INTO book_pages (book_id, page_number, content) "
+                "VALUES (:bid, :pnum, :content)"
+            ),
+            {"bid": book.id, "pnum": page["page"], "content": page["content"]},
+        )
+    # Counted as the indexer counts them: a page holding only a running header
+    # is not a page of text.
+    from .. import pdf_worker
+
+    return sum(1 for page in pages or [] if not pdf_worker.text_is_thin(page["content"]))
+
+
+def _record_unreadable(book: Book, session: Session, languages: str, name: str) -> str:
+    """Count a run in which every sampled page failed; give up after a few in a row.
+
+    The failure is not a missing language - that is caught before sampling and
+    leaves the book queued for as long as it takes - so it is something about
+    the file itself, and sampling it again on every run would only repeat the
+    same page renders and the same warning. Runs count only while the
+    languages stay the same: different languages are a different attempt.
+    """
+    same = book.ocr_failed_languages == languages
+    runs = (book.ocr_failed_runs or 0) + 1 if same else 1
+    book.ocr_failed_runs = runs
+    book.ocr_failed_languages = languages
+    if runs < MAX_UNREADABLE_RUNS:
+        logger.warning(
+            f"Leaving '{name}' queued: Tesseract failed on every page sampled from it "
+            f"(the error is above). It is tried again on the next run "
+            f"({runs} of {MAX_UNREADABLE_RUNS})."
+        )
+        _commit(session, f"ocr unreadable '{book.filepath}'")
+        return "waiting"
+    # Taken out of the queue as processed, the way an image-only book is, so
+    # the next library scan doesn't index and queue it all over again. What
+    # its own text layer holds stays searchable.
+    kept = _keep_own_text(book, session)
+    book.ocr_pending = False
+    book.ocr_pages_done = 0
+    book.indexed = True
+    book.index_failed = False
+    book.index_error = OCR_FAILED
+    book.text_pages = kept
+    _commit(session, f"ocr failed '{book.filepath}'")
+    logger.warning(
+        f"Giving up on reading text from '{name}': Tesseract failed on every page "
+        f"sampled from it in {runs} runs in a row. Re-OCR it from its menu, or change "
+        f"OCR_LANGUAGES, to try again."
+    )
+    return "error"
+
+
 def _ocr_book(
     book: Book,
     session: Session,
@@ -442,14 +518,15 @@ def _ocr_book(
         verdict = ocr_probe.probe(book, session, page_count, should_stop, languages=languages)
         if verdict == "stopped":
             return "stopped"
+        if verdict == "unreadable":
+            return _record_unreadable(book, session, languages, name)
+        if book.ocr_failed_runs:
+            # A sample read: the run of failures is over. Committed now, so a
+            # stop before the first page is read can't leave the old count.
+            clear_ocr_failures(book)
+            _commit(session, f"ocr failures cleared '{book.filepath}'")
         if verdict == "artwork":
             return "done"
-        if verdict == "unreadable":
-            logger.warning(
-                f"Leaving '{name}' queued: Tesseract failed on every page sampled from it "
-                f"(the error is above). It is tried again on the next run."
-            )
-            return "waiting"
 
     start = book.ocr_pages_done or 0
     # Resuming keeps the skips already recorded, so the count is for the whole
@@ -515,6 +592,7 @@ def _ocr_book(
     book.index_failed = False
     book.index_error = "ocr"
     book.ocr_pages_skipped = skipped
+    clear_ocr_failures(book)
     _commit(session, f"ocr done '{book.filepath}'")
     if skipped:
         # Say plainly that the book is only partly readable. Reporting a book as

@@ -32,13 +32,13 @@ export default function ChooseStep({
       <p role="status" style={{ margin: 0, fontSize: 13, color: 'var(--text-dim)' }}>
         {t('characters.chooseRemaining', { count: remaining })}
       </p>
-      <ul style={optionList}>
+      <div role="group" aria-label={step.label || undefined} style={optionList}>
         {options.map((option) => {
           const already = owned.has(option.value)
           const selected = picked.includes(option.value)
           const full = !selected && remaining === 0
           return (
-            <li key={option.value}>
+            <div key={option.value}>
               <label style={optionLabel(already || full)}>
                 <input
                   type="checkbox"
@@ -53,10 +53,10 @@ export default function ChooseStep({
                   </span>
                 ) : null}
               </label>
-            </li>
+            </div>
           )
         })}
-      </ul>
+      </div>
     </>
   )
 }

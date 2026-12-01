@@ -2820,6 +2820,8 @@
     "indexedTitle": "Indexé en texte intégral",
     "imageOnly": "Images uniquement",
     "imageOnlyTitle": "Ce PDF ne contient que des images numérisées - aucune couche de texte consultable",
+    "ocrFailed": "Échec de l’OCR",
+    "ocrFailedTitle": "La reconnaissance de texte a échoué sur chaque page échantillonnée de ce livre, trois fois de suite ; elle n’est plus relancée. Relancez l’OCR pour réessayer.",
     "ocrIndexed": "OCR",
     "ocrIndexedTitle": "Indexé en texte intégral via OCR (pages numérisées)",
     "ocrPartial": "OCR {{read}}/{{total}}",

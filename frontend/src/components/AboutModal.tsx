@@ -5,6 +5,7 @@ import { LuX, LuExternalLink, LuBookOpen } from 'react-icons/lu'
 import { SiGithub } from 'react-icons/si'
 import api, { type Schema } from '../api'
 import ChangelogRelease from './ChangelogRelease'
+import useDialogFocus from '../hooks/useDialogFocus'
 
 const GITHUB_REPO_URL = 'https://github.com/hunter-read/grimoire'
 const DOCS_URL = 'https://docs.grimoirecodex.org'
@@ -19,15 +20,8 @@ export interface AboutModalProps {
 export default function AboutModal({ about, latestVersion, hasUpdate, onClose }: AboutModalProps) {
   const { t } = useTranslation()
   const closeRef = useRef<HTMLButtonElement>(null)
-
-  useEffect(() => {
-    closeRef.current?.focus()
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+  const dialogRef = useRef<HTMLDivElement>(null)
+  useDialogFocus(dialogRef, { onClose, initialFocusRef: closeRef })
 
   const [releases, setReleases] = useState<Schema<'ChangelogRelease'>[] | null>(null)
   // Which release bodies are expanded, keyed by version. Seeded from the fetch
@@ -90,6 +84,9 @@ export default function AboutModal({ about, latestVersion, hasUpdate, onClose }:
 
   return createPortal(
     <div
+      ref={dialogRef}
+      // Focusable, so a click on its text keeps focus - and Escape - in it.
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-labelledby="about-modal-title"

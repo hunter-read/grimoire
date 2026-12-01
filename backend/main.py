@@ -207,6 +207,12 @@ def startup_scan() -> None:
         ocr.requeue_image_only_books(db)
     except Exception as e:
         logger.error(f"Couldn't queue scanned books for text recognition: {e}")
+        db.rollback()
+    try:
+        ocr.requeue_failed_books(db)
+    except Exception as e:
+        logger.error(f"Couldn't queue books OCR gave up on to read again: {e}")
+        db.rollback()
     finally:
         db.close()
 
