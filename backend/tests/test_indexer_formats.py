@@ -226,6 +226,71 @@ class TestTextDocuments:
         p = self._write("bom.txt", "Title".encode("utf-8-sig"), binary=True)
         assert text_documents.read_text_document(p) == "Title"
 
+    def test_decodes_latin1(self):
+        # 0x81 is undefined in cp1252, so only the latin-1 step can read this.
+        p = self._write("l1.txt", b"Caf\xe9 \x81", binary=True)
+        assert text_documents.read_text_document(p) == "Café \x81"
+
+    @pytest.mark.parametrize(
+        "codec, bom",
+        [
+            ("utf-16-le", b"\xff\xfe"),
+            ("utf-16-be", b"\xfe\xff"),
+            ("utf-32-le", b"\xff\xfe\x00\x00"),
+            ("utf-32-be", b"\x00\x00\xfe\xff"),
+        ],
+    )
+    def test_decodes_wide_text_with_bom(self, codec, bom):
+        """Notepad's "Unicode" save is UTF-16 LE with a BOM (issue #1019)."""
+        text = "Risus: The Anything RPG\n\nCliché — naïve"
+        p = self._write("wide.txt", bom + text.encode(codec), binary=True)
+        out = text_documents.read_text_document(p)
+        assert out == text
+        assert "\x00" not in out and not out.startswith("﻿")
+
+    @pytest.mark.parametrize("codec", ["utf-16-le", "utf-16-be"])
+    def test_decodes_bomless_utf16(self, codec):
+        text = "Risus: The Anything RPG\n\nCliché — naïve"
+        p = self._write("wide.txt", text.encode(codec), binary=True)
+        assert text_documents.read_text_document(p) == text
+
+    def test_utf16_bom_rtf_is_unwrapped(self):
+        rtf = r"{\rtf1\ansi \b Fighter\b0\par Strength 18\par}"
+        p = self._write("wide.rtf", rtf.encode("utf-16"), binary=True)
+        out = text_documents.read_text_document(p)
+        assert "Fighter" in out and "Strength 18" in out
+
+    def test_truncated_utf16_keeps_what_decodes(self):
+        # An odd trailing byte cannot be a whole UTF-16 code unit.
+        raw = b"\xff\xfe" + "Hello".encode("utf-16-le") + b"\x00"
+        p = self._write("cut.txt", raw, binary=True)
+        out = text_documents.read_text_document(p)
+        assert out.startswith("Hello") and "\x00" not in out
+
+    def test_stray_nul_is_not_read_as_utf16(self):
+        # A NUL or two in an 8-bit file is not a whole byte column of them.
+        p = self._write("nul.txt", b"Hello\x00 world, adventurer", binary=True)
+        assert text_documents.read_text_document(p) == "Hello\x00 world, adventurer"
+
+    def test_bomless_utf16_with_curly_quotes_and_dashes(self):
+        # Every quote and dash breaks the NUL column; it is still UTF-16.
+        text = "“Run!” — she said. “Now — go!” " * 20
+        p = self._write("quotes.txt", text.encode("utf-16-le"), binary=True)
+        assert text_documents.read_text_document(p) == text
+
+    def test_notepad_utf16_crlf_document_paginates(self):
+        """Notepad writes CRLF, so its blank lines are "\\r\\n\\r\\n"."""
+        text = "\r\n\r\n".join(f"Paragraph {i} " + "x" * 1000 for i in range(10))
+        p = self._write("wide.txt", text.encode("utf-16"), binary=True)
+        pages = text_documents.extract_text_pages(p)
+        assert len(pages) > 1
+        assert pages[0]["content"].startswith("Paragraph 0")
+        assert all("\x00" not in pg["content"] and "\r" not in pg["content"] for pg in pages)
+
+    def test_line_endings_are_normalised(self):
+        p = self._write("mac.txt", b"One\r\rTwo\r\nThree", binary=True)
+        assert text_documents.read_text_document(p) == "One\n\nTwo\nThree"
+
     def test_unknown_extension_returns_none(self):
         p = self._write("a.pdf", "x")
         assert text_documents.read_text_document(p) is None
