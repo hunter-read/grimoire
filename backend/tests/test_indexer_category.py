@@ -1,4 +1,6 @@
 """Tests for guess_category(), agnostic_category(), and is_system_agnostic_folder() in the library indexer."""
+import pytest
+
 from backend.indexer import (
     agnostic_category,
     guess_category,
@@ -459,3 +461,23 @@ class TestAgnosticCategory:
     def test_subfolder_with_special_chars_slugified(self):
         result = agnostic_category("books/Generic/Sci-Fi & Horror/mothership.pdf")
         assert result == "sci-fi-horror"
+
+    @pytest.mark.parametrize(
+        "folder, category",
+        [
+            ("Maps", "map"),
+            ("map", "map"),
+            ("Supplements", "supplement"),
+            ("Character Sheets", "character-sheet"),
+            ("starter_sets", "starter-set"),
+            ("Magazines", "magazine"),
+            ("Core", "core"),
+        ],
+    )
+    def test_standard_folder_name_gives_the_standard_category(self, folder, category):
+        # The same category the folder gives in any other system (issue #1013).
+        assert agnostic_category(f"books/System Agnostic/{folder}/Series/x.pdf") == category
+
+    @pytest.mark.parametrize("folder", ["Dungeon Maps", "OSR Zines", "Maps and Tables"])
+    def test_a_longer_name_is_still_its_own_heading(self, folder):
+        assert agnostic_category(f"books/Any/{folder}/x.pdf") == slugify(folder)

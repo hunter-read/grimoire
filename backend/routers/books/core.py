@@ -319,15 +319,16 @@ def update_book(
     # folder is what the next rescan reads: leaving the file put would let the
     # scan overwrite the edit with the old category. Best-effort by design — a
     # read-only library records the change without moving anything.
+    moved_to = None
     if book.category and book.category != previous_category:
-        library_fs.relocate_book_for_category(db, book, book.category)
+        moved_to = library_fs.relocate_book_for_category(db, book, book.category)
     db.commit()
     codex_collection.push_link_changes(db, "book", links)
     # Refresh sidecars this book already has (issue #300). After the commit, so a
     # rollback can never leave a sidecar describing metadata that was not saved,
     # and never creating a file — sidecars appear only from an explicit backfill.
     sidecar_export.refresh_existing_safe(db, book)
-    return {"status": "ok"}
+    return {"status": "ok", "moved_to": moved_to}
 
 
 def bulk_update_books(
@@ -373,27 +374,34 @@ def bulk_update_books(
         not_found_detail="Book not found",
     )
     codex_collection.push_link_changes(db, "book", links)
-    _relocate_recategorised(db, result["updated"], before)
+    moved = _relocate_recategorised(db, result["updated"], before)
     _refresh_sidecars(db, result["updated"])
-    return result
+    return {**result, "moved": moved}
 
 
 def _relocate_recategorised(
     db: Session, book_ids: list[str], before: dict[str, Optional[str]]
-) -> None:
+) -> list[dict[str, str]]:
     """Move every book whose category actually changed into its new folder.
 
     Runs after the bulk service has committed, so a relocation failure cannot
     roll back metadata the user successfully saved. Each move commits on its own
     for the same reason: one book in a selection of forty landing in an
     unwritable folder must not undo the other thirty-nine.
+
+    Returns ``{id, relative_path}`` for each file that moved, so the caller can
+    tell a category edit that re-filed books from one that left them put.
     """
+    moved: list[dict[str, str]] = []
     if not book_ids:
-        return
+        return moved
     for book in db.query(Book).filter(Book.id.in_(book_ids)).all():
         if book.category and book.category != before.get(book.id):
-            library_fs.relocate_book_for_category(db, book, book.category)
+            dest = library_fs.relocate_book_for_category(db, book, book.category)
+            if dest:
+                moved.append({"id": book.id, "relative_path": dest})
     db.commit()
+    return moved
 
 
 def bulk_add_book_tags(

@@ -71,6 +71,9 @@ def relocate_book_for_category(db: Session, book: Any, category: str) -> Optiona
     a move they never asked for. Every failure path returns None and leaves the
     file where it is.
 
+    A book whose folders already read as ``category`` stays put, however deep it
+    sits below the category folder.
+
     Returns the new library-relative path when the file moved, else None.
     """
     filepath = getattr(book, "filepath", "") or ""
@@ -90,6 +93,12 @@ def relocate_book_for_category(db: Session, book: Any, category: str) -> Optiona
     # innermost faction rather than to the system's folder for the category.
     if is_armory(src):
         dest_dir = wargame_category_folder_for(db, src, category)
+    elif read_book_placement(db, src).category == category:
+        # Already somewhere the scanner reads as ``category``: a book in
+        # ``Maps/Some Series/`` is a map where it stands. Moving it to the
+        # category folder itself would only flatten it out of its series
+        # folder (issue #1013).
+        return None
     else:
         dest_dir = category_folder_for(db, src, category)
     if dest_dir is None or dest_dir == src.parent:

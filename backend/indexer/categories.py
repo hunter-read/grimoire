@@ -299,12 +299,33 @@ def guess_category(filepath: str, system_depth: int = 2) -> str:
     return "core"
 
 
+def standard_category_named(folder_name: str) -> str | None:
+    """The standard category a folder's *whole* name spells, singular or plural.
+
+    ``Maps`` is ``map`` and ``Character Sheets`` is ``character-sheet``, but
+    ``Dungeon Maps`` and ``OSR Zines`` name no standard category: unlike
+    :func:`guess_category` this does no keyword matching inside a longer name.
+    """
+    tokens = _normalize_folder(folder_name).split()
+    for category in CATEGORY_MAP:
+        words = category.replace("-", " ")
+        if len(words.split()) == len(tokens) and _keyword_matches(words, tokens):
+            return category
+    return None
+
+
 def agnostic_category(relative_path: str, system_depth: int = 2) -> str:
     """Return the category for a book inside the system-agnostic folder.
 
     Path structure: books/{SystemName}/{CategoryFolder}/.../{file}
     The immediate subfolder under the system dir becomes the category slug.
     Books sitting directly in the system dir fall back to 'uncategorized'.
+
+    A subfolder named after a standard category (``Maps``, ``Supplements``)
+    files its books under that category, the one the same folder gives in any
+    other system; any other name is a heading of its own (issue #1013). Without
+    that, moving a book into ``Maps/`` read as ``maps`` while setting its
+    category to ``map`` moved it into the same folder, and neither stuck.
 
     ``system_depth`` is the index of that subfolder: 2 for a top-level system,
     one more for each container around it.
@@ -313,5 +334,6 @@ def agnostic_category(relative_path: str, system_depth: int = 2) -> str:
     parts = relative_path.replace("\\", "/").split("/")
     # parts[0]=books, parts[1]=system dir, parts[2]=category dir or filename
     if len(parts) > system_depth + 1:
-        return slugify(parts[system_depth])
+        folder = parts[system_depth]
+        return standard_category_named(folder) or slugify(folder)
     return UNCATEGORIZED

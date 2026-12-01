@@ -9,7 +9,7 @@ from ...services import tag_service
 from ...services.library_fs import is_category_name
 from ...services.books.access import ACCESS_INHERIT
 from .._book_link_schemas import LinkedSystemRef
-from .._bulk_schemas import bulk_update_model
+from .._bulk_schemas import BulkItemError, bulk_update_model
 from .._codex_schemas import codex_id_validator
 from .._json_list_coercion import coerce_link_list, coerce_str_list
 from .._link_urls import LinkEntry, LinkRef, http_url_or_none, require_http_url
@@ -347,6 +347,37 @@ class BookDetail(BaseModel):
 
 class StatusResponse(BaseModel):
     status: str
+
+
+class BookUpdateResponse(BaseModel):
+    """``PATCH /books/{id}``: the save, and where the file went if it moved.
+
+    A category change moves the file into the matching folder unless its
+    folders already read as that category (issue #1013). ``moved_to`` is the
+    new library-relative path, or null when the file stayed where it was.
+    """
+
+    status: str
+    moved_to: Optional[str] = None
+
+
+class BookMove(BaseModel):
+    """A file a bulk category change moved: the book and its new path."""
+
+    id: str
+    relative_path: str
+
+
+class BookBulkResult(BaseModel):
+    """``POST /books/bulk``: the bulk result plus the files it moved.
+
+    ``moved`` lists every book whose file a category change moved to another
+    folder, with its new library-relative path; empty when nothing moved.
+    """
+
+    updated: list[str]
+    errors: list[BulkItemError]
+    moved: list[BookMove] = Field(default_factory=list)
 
 
 class BookCoverResponse(BaseModel):

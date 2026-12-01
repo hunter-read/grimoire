@@ -765,6 +765,7 @@ class TestBookEditsStayWithinAccess:
         assert resp.json() == {
             "updated": [shown.id],
             "errors": [{"id": hidden.id, "detail": "Book not found"}],
+            "moved": [],
         }
         assert _book_row(hidden.id).title != "x"
 
