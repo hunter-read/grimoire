@@ -80,12 +80,13 @@ def _is_container(db: Session, parts: list[str], depth: int) -> bool:
     """Whether the folder at ``parts[depth]`` holds systems rather than categories."""
     folder = library_root().joinpath(*parts[: depth + 1])
     # A name suffix (``(parent-system)``) is as authoritative as a marker file,
-    # and unlike the marker it needs no disk read. The agnostic kind is the one
-    # exception, as in the scanner: its subfolders are categories, not systems.
+    # and unlike the marker it needs no disk read. A top-level agnostic folder is
+    # the one exception, as in the scanner: its subfolders are categories, not
+    # systems. Inside another container the scanner recurses into any kind.
     _, suffix_kind = strip_container_suffix(parts[depth])
     kind = suffix_kind or detect_container_kind(folder, parts[depth])
     if kind:
-        return kind != CONTAINER_AGNOSTIC
+        return kind != CONTAINER_AGNOSTIC or depth > 1
     # A suffix-declared container that has since been renamed leaves nothing on
     # disk. Its child systems do carry ``parent_id``, so look the *nested* folder
     # up — but only believe it when that parent is this folder. In a standard
@@ -137,7 +138,7 @@ def _reads_folder_names(system_dir: Path) -> bool:
     infers from keywords (``guess_category``).
     """
     return len(to_relative(system_dir).split("/")) == 2 and (
-        is_special_collection_folder(system_dir.name)
+        is_special_collection_folder(_system_folder_name(system_dir.name))
         or _container_kind_at(system_dir) == CONTAINER_AGNOSTIC
     )
 
@@ -263,7 +264,9 @@ def read_book_placement(db: Session, dest_file: Path) -> BookPlacement:
         # rather than orphaning the book, as it did before containers nested.
         system = _match_system(db, system_folder, game_type=game_type)
 
-    if _reads_folder_names(library_root().joinpath(*parts[:owner_depth])):
+    # The folder the categories sit in: the system's own, or a container's
+    # ``shared-library/``, which the scanner reads with keywords like any shelf.
+    if _reads_folder_names(library_root().joinpath(*parts[:depth])):
         return BookPlacement(system, agnostic_category(rel, depth), game_type)
     if game_type == GAME_TYPE_WARGAME:
         # The armory's paths have the same depth as books/'s, so the scanner's

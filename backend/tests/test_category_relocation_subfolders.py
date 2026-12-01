@@ -158,6 +158,27 @@ class TestAgnosticStandardFolders:
         assert _placement("books/Any/Maps/Some Series/page.jpg").category == "map"
         assert _placement("books/Any/Dungeon Maps/page.jpg").category == "dungeon-maps"
 
+    def test_a_reserved_name_marked_nsfw_reads_the_same_way(self):
+        # The scanner peels "(nsfw)" off before testing the name.
+        assert _placement("books/System Agnostic (nsfw)/OSR Zines/x.pdf").category == "osr-zines"
+
+    def test_an_agnostic_folder_inside_a_container_holds_systems(self):
+        """Only a top-level agnostic folder is a system; nested, the scanner
+        recurses into it like any container, so ``OSR Zines`` is a system here."""
+        rel = "books/Pub (publisher)/Generic Stuff (system-agnostic)/OSR Zines/Core/a.pdf"
+        assert _placement(rel).category == "core"
+        db = SessionLocal()
+        try:
+            root = fs.system_root_for(db, Path(LIB) / rel)
+        finally:
+            db.close()
+        assert root is not None and root.name == "OSR Zines"
+
+    def test_a_containers_shared_shelf_reads_keywords(self):
+        """A reserved name turned container files its shared shelf like any shelf."""
+        rel = "books/Generic (publisher)/shared-library/OSR Zines/a.pdf"
+        assert _placement(rel).category == "magazine"
+
     def test_setting_the_standard_category_leaves_the_book_in_its_series(
         self, client, gm_headers, agnostic_system
     ):

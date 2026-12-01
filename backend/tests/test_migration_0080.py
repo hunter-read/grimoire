@@ -79,3 +79,43 @@ def test_agnostic_plural_categories_become_standard():
     _run(path, command.downgrade, _BEFORE)
     _run(path, command.upgrade, _REVISION)
     assert _sql(path, "SELECT category FROM books WHERE id = 'a-maps'") == [("map",)]
+
+
+def test_a_restricted_plural_category_is_left_alone():
+    """Restrictions are keyed by slug: renaming would open the books to players."""
+    path = os.path.join(tempfile.mkdtemp(), "m0080r.db")
+    _run(path, command.upgrade, _BEFORE)
+    _sql(
+        path,
+        "INSERT INTO app_settings (key, value) VALUES ('restricted_categories', :v)",
+        v='{"maps": "gm", "magazines": ""}',
+    )
+    _system(path, "agnostic", True)
+    _book(path, "a-maps", "agnostic", "maps")
+    _book(path, "a-mags", "agnostic", "magazines")
+    _book(path, "a-cores", "agnostic", "cores")
+
+    _run(path, command.upgrade, _REVISION)
+
+    assert dict(_sql(path, "SELECT id, category FROM books")) == {
+        "a-maps": "maps",
+        "a-mags": "magazine",
+        "a-cores": "core",
+    }
+
+
+@pytest.mark.parametrize("value", ["not json", "[1, 2]", ""])
+def test_an_unreadable_restriction_setting_restricts_nothing(value):
+    path = os.path.join(tempfile.mkdtemp(), "m0080u.db")
+    _run(path, command.upgrade, _BEFORE)
+    _sql(
+        path,
+        "INSERT INTO app_settings (key, value) VALUES ('restricted_categories', :v)",
+        v=value,
+    )
+    _system(path, "agnostic", True)
+    _book(path, "a-maps", "agnostic", "maps")
+
+    _run(path, command.upgrade, _REVISION)
+
+    assert _sql(path, "SELECT category FROM books") == [("map",)]
