@@ -45,7 +45,9 @@ export const armies = {
     }),
   // The library's wargame systems (editions included), and one's factions.
   systems: () =>
-    client.get('/systems', { query: { game_type: 'wargame', include_children: true } }),
+    client.get('/systems', {
+      query: { game_type: 'wargame', include_children: true, description_chars: 0 },
+    }),
   factions: (systemId: Id) =>
     client.get('/systems/{system_id}/factions', { path: { system_id: String(systemId) } }),
   // The same, for a league's guest, who has no library: their leagues' games.

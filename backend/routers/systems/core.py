@@ -16,6 +16,8 @@ from ...services.books.access import enforce_campaign_visibility, pop_access_lev
 from ...services.factions import factions_for_books
 from ...services.reader_paths import ReaderPaths
 from ...services.systems import (
+    cover_from_key,
+    first_cover_key,
     get_visible_system,
     load_browsable_system,
     resolve_cover_book_ids,
@@ -59,6 +61,17 @@ def list_systems(
             "wargames (`wargame`, the armory). Both when omitted."
         ),
     ),
+    description_chars: Optional[int] = Query(
+        None,
+        ge=0,
+        le=10000,
+        description=(
+            "Cut each description to this many characters, with an ellipsis where "
+            "text was dropped; `0` leaves descriptions out. A grid of cards shows "
+            "a few lines of each and a picker none, and the descriptions are most "
+            "of a large library's response. The whole description when omitted."
+        ),
+    ),
     current_user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -74,16 +87,20 @@ def list_systems(
         Book.game_system_id,
         func.count(Book.id),
         func.coalesce(func.sum(Book.page_count), 0),
+        # The automatic cover comes from the same books, so it is picked in the
+        # same pass over them rather than a second one.
+        first_cover_key(),
     ).filter(variants.parent_filter(Book))
     if not can_see_explicit:
         agg_q = agg_q.filter(Book.is_explicit != True)  # noqa: E712
     # Counts must reflect what this user can open (issue #258): a card reading
     # "12 books" over a shelf showing 9 is itself a disclosure that three exist.
     agg_q = access_control.visible_books(db, agg_q, user)
-    agg = {
-        gsid: (count, pages)
-        for gsid, count, pages in agg_q.group_by(Book.game_system_id).all()
-    }
+    agg: dict[str, tuple[int, int]] = {}
+    auto_covers: dict[str, Optional[str]] = {}
+    for gsid, count, pages, cover_key in agg_q.group_by(Book.game_system_id).all():
+        agg[gsid] = (count, pages)
+        auto_covers[gsid] = cover_from_key(cover_key)
 
     system_q = db.query(GameSystem)
     if game_type:
@@ -107,7 +124,7 @@ def list_systems(
     }
     system_tags = tag_service.display_tags_for_resources(db, "system", [s.id for s in systems])
     paths = ReaderPaths(db, current_user)
-    covers = resolve_cover_book_ids(db, systems, user)
+    covers = resolve_cover_book_ids(db, systems, user, firsts=auto_covers)
     result = []
     for s in systems:
         # Container children are browsed through their container, so they stay
@@ -136,20 +153,29 @@ def list_systems(
         if license and not _has_value(s.license, license):
             continue
         book_count, total_pages = agg.get(s.id, (0, 0))
-        result.append(
-            serialize_system_summary(
-                s,
-                book_count,
-                int(total_pages or 0),
-                covers[s.id],
-                tags=system_tags.get(s.id, []),
-                child_count=child_counts.get(s.id, 0),
-                paths=paths,
-            )
+        row = serialize_system_summary(
+            s,
+            book_count,
+            int(total_pages or 0),
+            covers[s.id],
+            tags=system_tags.get(s.id, []),
+            child_count=child_counts.get(s.id, 0),
+            paths=paths,
         )
+        if description_chars is not None:
+            row["description"] = _excerpt(row["description"], description_chars)
+        result.append(row)
 
     result = _sort_systems(result, sort, order)
     return result
+
+
+def _excerpt(text: Optional[str], limit: int) -> str:
+    """``text`` cut to ``limit`` characters, ending in an ellipsis when it was longer."""
+    text = text or ""
+    if len(text) <= limit:
+        return text
+    return text[:limit].rstrip() + "…" if limit else ""
 
 
 def _count_base(db: Session, user: Any, can_see_explicit: bool) -> OrmQuery[Any]:

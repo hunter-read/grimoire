@@ -1,7 +1,7 @@
 """Tests for game system endpoints."""
 import uuid
 import pytest
-from backend.tests.conftest import make_game_system
+from backend.tests.conftest import make_book, make_game_system
 
 
 @pytest.fixture(scope="module")
@@ -30,6 +30,42 @@ class TestListSystems:
     def test_player_can_list_systems(self, client, player_headers, system):
         resp = client.get("/api/systems", headers=player_headers)
         assert resp.status_code == 200
+
+    def test_description_chars_cuts_descriptions(self, client, admin_headers, system):
+        long = make_game_system(description="word " * 100)
+
+        def descriptions(query: str) -> dict:
+            resp = client.get(f"/api/systems{query}", headers=admin_headers)
+            assert resp.status_code == 200
+            return {s["id"]: s["description"] for s in resp.json()}
+
+        whole = descriptions("")
+        assert whole[long.id] == "word " * 100
+        cut = descriptions("?description_chars=12")
+        # Trailing space dropped before the ellipsis; a short one is untouched.
+        assert cut[long.id] == "word word wo…"
+        assert cut[system.id] == "The world's most popular TTRPG."[:12].rstrip() + "…"
+        assert descriptions("?description_chars=200")[system.id] == "The world's most popular TTRPG."
+        none = descriptions("?description_chars=0")
+        assert none[long.id] == "" and none[system.id] == ""
+
+    def test_description_chars_rejects_a_negative(self, client, admin_headers):
+        resp = client.get("/api/systems?description_chars=-1", headers=admin_headers)
+        assert resp.status_code == 422
+
+    def test_auto_cover_and_counts_come_from_one_shelf(self, client, admin_headers):
+        shelf = make_game_system()
+        make_book(shelf.id, title="Zebra", category="adventures", has_thumbnail=True, page_count=10)
+        core = make_book(shelf.id, title="Yak", has_thumbnail=True, page_count=5)
+        make_book(shelf.id, title="Aardvark", page_count=1)
+        bare = make_game_system()
+        make_book(bare.id, title="No thumbnail")
+
+        rows = {s["id"]: s for s in client.get("/api/systems", headers=admin_headers).json()}
+        assert rows[shelf.id]["cover_book_id"] == core.id
+        assert (rows[shelf.id]["book_count"], rows[shelf.id]["total_page_count"]) == (3, 16)
+        assert rows[bare.id]["cover_book_id"] is None
+        assert rows[bare.id]["book_count"] == 1
 
     def test_response_shape(self, client, admin_headers, system):
         resp = client.get("/api/systems", headers=admin_headers)

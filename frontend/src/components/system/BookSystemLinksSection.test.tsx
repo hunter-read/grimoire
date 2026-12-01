@@ -77,7 +77,9 @@ describe('BookSystemLinksSection', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'bookLinks.add' }))
     const select = await screen.findByRole('combobox', { name: 'bookLinks.pick' })
     await waitFor(() => expect(screen.getByRole('option', { name: 'Shadowdark' })).toBeTruthy())
-    expect(mockGet).toHaveBeenCalledWith('/systems?include_children=true&game_type=ttrpg')
+    expect(mockGet).toHaveBeenCalledWith(
+      '/systems?include_children=true&game_type=ttrpg&description_chars=0'
+    )
     // Its own system and the ones it is already on are not offered.
     const offered = screen.getAllByRole('option').map((o) => o.textContent)
     expect(offered).toEqual(['bookLinks.pick', 'Age of Sigmar', 'Shadowdark'])

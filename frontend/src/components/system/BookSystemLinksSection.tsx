@@ -52,7 +52,7 @@ export default function BookSystemLinksSection({ book, onChanged }: BookSystemLi
     let current = true
     const gameType = book.game_type || 'ttrpg'
     api
-      .get(`/systems?include_children=true&game_type=${gameType}`)
+      .get(`/systems?include_children=true&game_type=${gameType}&description_chars=0`)
       .then((rows) => current && setSystems(rows as SystemSummary[]))
       .catch(() => current && setSystems([]))
     return () => {

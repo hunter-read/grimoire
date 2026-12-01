@@ -657,7 +657,9 @@ describe('LibraryView', () => {
       renderView()
       await waitFor(() => expect(screen.getByText('Standalone')).toBeInTheDocument())
 
-      expect(api.get).toHaveBeenCalledWith('/systems?include_children=true&game_type=ttrpg')
+      expect(api.get).toHaveBeenCalledWith(
+        '/systems?include_children=true&game_type=ttrpg&description_chars=400'
+      )
     })
   })
 
@@ -1011,7 +1013,9 @@ describe('LibraryView', () => {
       renderView({ gameType: 'wargame' })
       const link = await screen.findByRole('link', { name: /Warhammer 40,000/ })
       expect(link).toHaveAttribute('href', '/armory/system/w1')
-      expect(api.get).toHaveBeenCalledWith('/systems?include_children=true&game_type=wargame')
+      expect(api.get).toHaveBeenCalledWith(
+        '/systems?include_children=true&game_type=wargame&description_chars=400'
+      )
       expect(screen.getByRole('heading', { level: 2, name: 'Your Armory' })).toBeInTheDocument()
       expect(screen.getByPlaceholderText('Find a wargame…')).toBeInTheDocument()
     })

@@ -176,6 +176,26 @@ def display_tags_for_resources(
 
     Every requested id is present in the result (empty list when untagged), so
     callers can index directly without a fallback.
+
+    Reads the display strings alone rather than whole ``Tag`` rows: this is
+    what a library grid asks for every card at once, and building a tag object
+    and its dict per pairing was a fifth of that request.
     """
-    enriched = tags_for_resources(db, resource_type, resource_ids)
-    return {rid: [t["display"] for t in enriched.get(rid, [])] for rid in resource_ids}
+    out: dict[str, list[str]] = {rid: [] for rid in resource_ids}
+    if not resource_ids:
+        return out
+    rows = (
+        db.query(ResourceTag.resource_id, Tag.display)
+        .join(Tag, ResourceTag.tag_id == Tag.id)
+        .filter(
+            ResourceTag.resource_type == resource_type,
+            ResourceTag.resource_id.in_(resource_ids),
+        )
+        .all()
+    )
+    for rid, display in rows:
+        out[rid].append(display)
+    for tags in out.values():
+        if len(tags) > 1:
+            tags.sort(key=str.lower)
+    return out

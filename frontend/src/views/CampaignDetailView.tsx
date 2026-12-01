@@ -209,7 +209,7 @@ export default function CampaignDetailView() {
     // include_children so a campaign set to a container child ("Dungeons &
     // Dragons 5e") resolves to a name here instead of falling back to "—".
     api
-      .get('/systems?include_children=true')
+      .get('/systems?include_children=true&description_chars=0')
       .then(setSystems)
       .catch(() => {})
     // Reload when the campaign changes. The loaders are rebuilt every render,

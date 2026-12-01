@@ -75,7 +75,7 @@ describe('armies helpers', () => {
 
   it('lists the wargame systems and a system’s factions', async () => {
     await armies.systems()
-    expect(url()).toBe('/api/systems?game_type=wargame&include_children=true')
+    expect(url()).toBe('/api/systems?game_type=wargame&include_children=true&description_chars=0')
     await armies.factions('s1')
     expect(url()).toBe('/api/systems/s1/factions')
   })

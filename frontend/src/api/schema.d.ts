@@ -37189,6 +37189,8 @@ export interface operations {
                 include_children?: boolean;
                 /** @description Only role-playing systems (`ttrpg`, the library's books/) or only wargames (`wargame`, the armory). Both when omitted. */
                 game_type?: string | null;
+                /** @description Cut each description to this many characters, with an ellipsis where text was dropped; `0` leaves descriptions out. A grid of cards shows a few lines of each and a picker none, and the descriptions are most of a large library's response. The whole description when omitted. */
+                description_chars?: number | null;
             };
             header?: {
                 /** @description An API key, for external integrations (instead of a session). */

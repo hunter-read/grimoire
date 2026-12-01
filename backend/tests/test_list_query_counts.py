@@ -167,7 +167,8 @@ class TestSystemList:
                 rows = list_systems(
                     sort="name", order="asc", genre=None, family=None, parent_system=None,
                     edition=None, license=None, explicit=None, parent_id=None,
-                    include_children=True, game_type=None, current_user=viewer, db=db,
+                    include_children=True, game_type=None, description_chars=None,
+                    current_user=viewer, db=db,
                 )
             return len(statements), len(rows)
         finally:
