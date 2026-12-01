@@ -58,8 +58,15 @@ describe('ConfirmModal', () => {
 
   it('calls onClose when pressing Escape key', () => {
     const { onClose } = renderModal()
-    fireEvent.keyDown(window, { key: 'Escape' })
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Cancel' }), { key: 'Escape' })
     expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  // Opened over another dialog, it is the only one Escape closes.
+  it('does not hear an Escape outside it', () => {
+    const { onClose } = renderModal()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(onClose).not.toHaveBeenCalled()
   })
 
   // A stray Enter on a destructive dialog should back out, not go ahead.

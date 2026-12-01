@@ -29,6 +29,8 @@ from .. import config, ocr
 from ..models import Book
 from ._db import DatabaseBusyError, _db_call
 from .constants import (
+    MAX_UNREADABLE_RUNS,
+    OCR_FAILED,
     _COMIC_ARCHIVE_EXTS,
     _EXTRACT_TIMEOUT,
     _FITZ_TIMEOUT,
@@ -405,6 +407,46 @@ def ocr_book(
         _logged_failures.reset(token)
 
 
+def clear_ocr_failures(book: Book) -> None:
+    """Forget a book's run of unreadable OCR samples, so it starts counting afresh."""
+    book.ocr_failed_runs = 0
+    book.ocr_failed_languages = None
+
+
+def _record_unreadable(book: Book, session: Session, languages: str, name: str) -> str:
+    """Count a run in which every sampled page failed; give up after a few in a row.
+
+    The failure is not a missing language - that is caught before sampling and
+    leaves the book queued for as long as it takes - so it is something about
+    the file itself, and sampling it again on every run would only repeat the
+    same page renders and the same warning. Runs count only while the
+    languages stay the same: different languages are a different attempt.
+    """
+    same = book.ocr_failed_languages == languages
+    runs = (book.ocr_failed_runs or 0) + 1 if same else 1
+    book.ocr_failed_runs = runs
+    book.ocr_failed_languages = languages
+    if runs < MAX_UNREADABLE_RUNS:
+        logger.warning(
+            f"Leaving '{name}' queued: Tesseract failed on every page sampled from it "
+            f"(the error is above). It is tried again on the next run "
+            f"({runs} of {MAX_UNREADABLE_RUNS})."
+        )
+        _commit(session, f"ocr unreadable '{book.filepath}'")
+        return "waiting"
+    book.ocr_pending = False
+    book.indexed = False
+    book.index_failed = False
+    book.index_error = OCR_FAILED
+    _commit(session, f"ocr failed '{book.filepath}'")
+    logger.warning(
+        f"Giving up on reading text from '{name}': Tesseract failed on every page "
+        f"sampled from it in {runs} runs in a row. Re-OCR it from its menu, or change "
+        f"OCR_LANGUAGES, to try again."
+    )
+    return "error"
+
+
 def _ocr_book(
     book: Book,
     session: Session,
@@ -442,14 +484,15 @@ def _ocr_book(
         verdict = ocr_probe.probe(book, session, page_count, should_stop, languages=languages)
         if verdict == "stopped":
             return "stopped"
+        if verdict == "unreadable":
+            return _record_unreadable(book, session, languages, name)
+        if book.ocr_failed_runs:
+            # A sample read: the run of failures is over.
+            clear_ocr_failures(book)
+            if verdict == "artwork":
+                _commit(session, f"ocr failures cleared '{book.filepath}'")
         if verdict == "artwork":
             return "done"
-        if verdict == "unreadable":
-            logger.warning(
-                f"Leaving '{name}' queued: Tesseract failed on every page sampled from it "
-                f"(the error is above). It is tried again on the next run."
-            )
-            return "waiting"
 
     start = book.ocr_pages_done or 0
     # Resuming keeps the skips already recorded, so the count is for the whole
@@ -515,6 +558,7 @@ def _ocr_book(
     book.index_failed = False
     book.index_error = "ocr"
     book.ocr_pages_skipped = skipped
+    clear_ocr_failures(book)
     _commit(session, f"ocr done '{book.filepath}'")
     if skipped:
         # Say plainly that the book is only partly readable. Reporting a book as

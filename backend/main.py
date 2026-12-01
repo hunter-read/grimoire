@@ -205,6 +205,7 @@ def startup_scan() -> None:
     db = SessionLocal()
     try:
         ocr.requeue_image_only_books(db)
+        ocr.requeue_failed_books(db)
     except Exception as e:
         logger.error(f"Couldn't queue scanned books for text recognition: {e}")
     finally:

@@ -177,6 +177,43 @@ def requeue_image_only_books(session: Session) -> int:
     return count
 
 
+def requeue_failed_books(session: Session) -> int:
+    """Put back in the OCR queue books given up on under different languages.
+
+    A book is taken out of the queue (``index_error = 'ocr-failed'``) after
+    several runs in a row in which every page sampled from it failed, and
+    records the languages those runs used. Called on startup: when the
+    languages it would be read with now differ - ``OCR_LANGUAGES`` changed, or
+    the book's own language did - it is a new attempt, so it is queued again
+    with its count cleared. Returns the number queued; 0 when OCR is unavailable.
+    """
+    if not ocr_available():
+        return 0
+
+    from .indexer import OCR_FAILED, clear_ocr_failures, ocr_language
+    from .models import Book
+
+    count = 0
+    for book in session.query(Book).filter(
+        Book.index_error == OCR_FAILED, Book.mime_type == "application/pdf"
+    ):
+        if ocr_language.book_languages(book) == book.ocr_failed_languages:
+            continue
+        book.ocr_pending = True
+        book.ocr_pages_done = 0
+        book.ocr_pages_skipped = 0
+        book.index_error = ""
+        clear_ocr_failures(book)
+        count += 1
+    if count:
+        session.commit()
+        logger.info(
+            f"Queued {count} scanned book(s) OCR had given up on to read again with the "
+            f"new languages."
+        )
+    return count
+
+
 def _ocr_task(image: Image.Image, result: list, exc: list) -> None:
     """Worker executed in a daemon thread by ocr_image."""
     try:

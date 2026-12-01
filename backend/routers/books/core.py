@@ -17,7 +17,7 @@ from ...config import _PAGE_CACHE_HEADERS, get_db, release_connection
 from ...security import SAME_ORIGIN_FRAME_HEADERS
 
 from ...file_cache import etag_matches
-from ...indexer import reocr_applies
+from ...indexer import clear_ocr_failures, reocr_applies
 from ...indexer.formats import can_index
 from ...metadata import export as sidecar_export
 from ...metadata import settings as sidecar_settings
@@ -462,6 +462,8 @@ def reindex_book(
     book.ocr_pending = True
     book.ocr_pages_done = 0
     book.ocr_pages_skipped = 0
+    # Asked for by hand: an earlier run of unreadable samples no longer counts.
+    clear_ocr_failures(book)
     # Unknown until the OCR pass has read the book. Also what tells the OCR
     # worker this was asked for by hand, so it reads the whole book rather than
     # sampling it first to rule out artwork.

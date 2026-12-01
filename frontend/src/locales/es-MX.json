@@ -2820,6 +2820,8 @@
     "indexedTitle": "Indexado en texto completo",
     "imageOnly": "Solo imagen",
     "imageOnlyTitle": "Este PDF contiene solo imágenes escaneadas: no hay capa de texto para buscar",
+    "ocrFailed": "OCR fallido",
+    "ocrFailedTitle": "El reconocimiento de texto falló en todas las páginas muestreadas de este libro tres veces seguidas, así que ya no se reintenta. Vuelve a aplicar OCR para intentarlo de nuevo.",
     "ocrIndexed": "OCR",
     "ocrIndexedTitle": "Indexado en texto completo mediante OCR (páginas escaneadas)",
     "ocrPartial": "OCR {{read}}/{{total}}",

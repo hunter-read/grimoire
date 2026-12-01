@@ -2820,6 +2820,8 @@
     "indexedTitle": "Indexado em texto completo",
     "imageOnly": "Apenas imagem",
     "imageOnlyTitle": "Este PDF contém apenas imagens digitalizadas - sem camada de texto para pesquisar",
+    "ocrFailed": "OCR falhou",
+    "ocrFailedTitle": "O reconhecimento de texto falhou em todas as páginas amostradas deste livro três vezes seguidas, pelo que já não é repetido. Refaça o OCR para tentar novamente.",
     "ocrIndexed": "OCR",
     "ocrIndexedTitle": "Indexado em texto completo via OCR (páginas digitalizadas)",
     "ocrPartial": "OCR {{read}}/{{total}}",

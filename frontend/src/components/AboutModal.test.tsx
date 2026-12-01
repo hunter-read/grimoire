@@ -193,11 +193,19 @@ describe('AboutModal — close behaviour', () => {
     expect(onClose).not.toHaveBeenCalled()
   })
 
-  it('calls onClose when Escape is pressed', () => {
+  it('calls onClose when Escape is pressed in it', () => {
+    const onClose = vi.fn()
+    renderModal({ onClose })
+    // Focus starts on its close button; Escape is heard from inside the dialog.
+    fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' })
+    expect(onClose).toHaveBeenCalledOnce()
+  })
+
+  it('leaves Escape pressed elsewhere to whatever holds focus', () => {
     const onClose = vi.fn()
     renderModal({ onClose })
     fireEvent.keyDown(window, { key: 'Escape' })
-    expect(onClose).toHaveBeenCalledOnce()
+    expect(onClose).not.toHaveBeenCalled()
   })
 })
 

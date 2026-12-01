@@ -2820,6 +2820,8 @@
     "indexedTitle": "Volledige tekst geïndexeerd",
     "imageOnly": "Alleen afbeelding",
     "imageOnlyTitle": "Deze pdf bevat alleen gescande afbeeldingen - geen tekstlaag om te doorzoeken",
+    "ocrFailed": "OCR mislukt",
+    "ocrFailedTitle": "Tekstherkenning mislukte drie keer achter elkaar op elke gecontroleerde pagina van dit boek en wordt niet meer geprobeerd. Voer OCR opnieuw uit om het nog eens te proberen.",
     "ocrIndexed": "OCR",
     "ocrIndexedTitle": "Volledig geïndexeerd via OCR (gescande pagina's)",
     "ocrPartial": "OCR {{read}}/{{total}}",

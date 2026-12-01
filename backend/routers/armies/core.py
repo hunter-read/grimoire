@@ -68,14 +68,19 @@ def create_army(
     return detail(db, army, current_user)
 
 
-async def import_army(
+def import_army(
     file: UploadFile = File(..., description="A BattleScribe or New Recruit roster, .ros or .rosz"),
     name: Optional[str] = Form(None, description="Name for the army; the roster's own otherwise."),
     current_user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Import a roster. Its system and faction are matched to the library when they can be."""
-    raw = await file.read(MAX_UPLOAD_BYTES + 1)
+    """Import a roster. Its system and faction are matched to the library when they can be.
+
+    A plain ``def``, like every other upload handler: parsing a large roster and
+    the database and disk writes are all blocking, so FastAPI runs this in its
+    threadpool rather than stalling the event loop for every other request.
+    """
+    raw = file.file.read(MAX_UPLOAD_BYTES + 1)
     if len(raw) > MAX_UPLOAD_BYTES:
         raise HTTPException(413, "That roster is too large")
     try:

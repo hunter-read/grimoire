@@ -47,8 +47,24 @@ def _share_for(db, page: WikiPage, user_id: str):
     return db.query(WikiPageShare).filter_by(page_id=page.id, user_id=user_id).first()
 
 
-def can_view_page(page: WikiPage, campaign, user: CurrentUser, db) -> bool:
-    """Who may read a page.
+def page_shares(db, campaign_id: str, user_id: str) -> dict[str, bool]:
+    """Every page in the campaign shared with `user_id`: page id -> may write.
+
+    One query for the whole campaign, so a list can decide each page's
+    visibility in memory with `page_visible` / `page_editable` instead of
+    asking the database once per page.
+    """
+    rows = (
+        db.query(WikiPageShare.page_id, WikiPageShare.can_write)
+        .join(WikiPage, WikiPage.id == WikiPageShare.page_id)
+        .filter(WikiPage.campaign_id == campaign_id, WikiPageShare.user_id == user_id)
+        .all()
+    )
+    return {page_id: bool(can_write) for page_id, can_write in rows}
+
+
+def page_visible(page: WikiPage, user_id: str, shares: dict[str, bool]) -> bool:
+    """Who may read a page, for a user already known to have campaign access.
 
     The author always can. Beyond that, visibility decides:
 
@@ -62,22 +78,22 @@ def can_view_page(page: WikiPage, campaign, user: CurrentUser, db) -> bool:
     player's are labelled "Self only", but both mean the same thing — only the
     person who wrote it. A GM who wants to read a player's note needs it shared
     with them (issue #232).
+
+    `shares` is the user's `page_shares` (only the keys are read here). Pure:
+    the caller checks campaign access once, which is what makes a list of
+    pages cost a fixed number of queries.
     """
-    # Every path below still requires campaign access; the author of a page in a
-    # campaign they were since removed from doesn't keep a back door to it.
-    if not can_view(campaign, user, db):
-        return False
-    if page.created_by_id == user.id:
+    if page.created_by_id == user_id:
         return True
     if page.visibility == "group":
         return True
     if page.visibility == "members":
-        return _share_for(db, page, user.id) is not None
+        return page.id in shares
     return False  # gm / self-only, and this user isn't the author
 
 
-def can_edit_page(page: WikiPage, campaign, user: CurrentUser, db) -> bool:
-    """Who may edit a page's content and metadata.
+def page_editable(page: WikiPage, user_id: str, shares: dict[str, bool]) -> bool:
+    """Who may edit a page, for a user already known to have campaign access.
 
     The author always can. A ``group`` page is editable by every campaign viewer,
     which is what makes a shared party knowledge base work (issue #233). A
@@ -86,16 +102,63 @@ def can_edit_page(page: WikiPage, campaign, user: CurrentUser, db) -> bool:
     alone grants nothing here: the GM cannot edit a player's page unless the
     player shared write access with them.
     """
-    if not can_view(campaign, user, db):
-        return False
-    if page.created_by_id == user.id:
+    if page.created_by_id == user_id:
         return True
     if page.visibility == "group":
         return True
     if page.visibility == "members":
-        share = _share_for(db, page, user.id)
-        return share is not None and bool(share.can_write)
+        return shares.get(page.id, False)
     return False
+
+
+class PageAccess:
+    """One user's read/write access to one campaign's pages, decided in memory.
+
+    Built once per request: campaign access is checked once and the user's
+    shares are loaded in one query, so filtering any number of pages adds no
+    further queries. Someone without campaign access sees and edits nothing,
+    so the author of a page in a campaign they were since removed from doesn't
+    keep a back door to it.
+    """
+
+    def __init__(self, db, campaign, user: CurrentUser, *, campaign_checked: bool = False) -> None:
+        """`campaign_checked` says the caller has just required campaign access
+        (and refused with a 403 without it), so it isn't asked for again."""
+        self.user_id = user.id
+        self.allowed = campaign_checked or can_view(campaign, user, db)
+        self.shares = page_shares(db, campaign.id, user.id) if self.allowed else {}
+
+    def can_view(self, page: WikiPage) -> bool:
+        return self.allowed and page_visible(page, self.user_id, self.shares)
+
+    def can_edit(self, page: WikiPage) -> bool:
+        return self.allowed and page_editable(page, self.user_id, self.shares)
+
+
+def _single_page_shares(db, page: WikiPage, user_id: str) -> dict[str, bool]:
+    """`page_shares` narrowed to one page, queried only when its visibility needs it."""
+    if page.visibility != "members" or page.created_by_id == user_id:
+        return {}
+    share = _share_for(db, page, user_id)
+    return {page.id: bool(share.can_write)} if share is not None else {}
+
+
+def can_view_page(page: WikiPage, campaign, user: CurrentUser, db) -> bool:
+    """Whether `user` may read one page: campaign access, then `page_visible`.
+
+    For a single page. Anything filtering a list of pages builds a
+    `PageAccess` instead, which asks the database a fixed number of times.
+    """
+    if not can_view(campaign, user, db):
+        return False
+    return page_visible(page, user.id, _single_page_shares(db, page, user.id))
+
+
+def can_edit_page(page: WikiPage, campaign, user: CurrentUser, db) -> bool:
+    """Whether `user` may edit one page: campaign access, then `page_editable`."""
+    if not can_view(campaign, user, db):
+        return False
+    return page_editable(page, user.id, _single_page_shares(db, page, user.id))
 
 
 def can_delete_page(page: WikiPage, user: CurrentUser) -> bool:

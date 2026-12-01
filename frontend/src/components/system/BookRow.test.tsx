@@ -130,6 +130,20 @@ describe('BookRow', () => {
     expect(screen.getByText('OCR').title).toBe('Full-text indexed via OCR (scanned pages)')
   })
 
+  // --- OCR failed: given up on after several unreadable runs ---
+
+  it('shows "OCR failed" when OCR gave up on the book', () => {
+    render(<BookRow book={makeBook({ indexed: false, index_error: 'ocr-failed' })} />)
+    const badge = screen.getByText('OCR failed')
+    expect(badge.title).toMatch(/Re-OCR it to try again/)
+    expect(screen.queryByText('Indexed')).not.toBeInTheDocument()
+  })
+
+  it('does not show "OCR failed" for an OCR-indexed book', () => {
+    render(<BookRow book={makeBook({ indexed: true, index_error: 'ocr' })} />)
+    expect(screen.queryByText('OCR failed')).not.toBeInTheDocument()
+  })
+
   // --- partial-OCR badge (issue #450) ---
   // A book whose pages timed out is still indexed, so the plain green "OCR"
   // badge made it indistinguishable from a clean read. These cover the split.

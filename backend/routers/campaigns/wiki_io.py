@@ -69,12 +69,11 @@ from ._wiki_map_io import (
     pins_frontmatter,
     pins_markdown,
 )
-from ._wiki_helpers import SlugAllocator
+from ._wiki_helpers import PageAccess, SlugAllocator
 from ._wiki_import_models import Bundle, LkPage, LkResource, validate_import
 from ._wiki_maps import MAP_PAGE_TYPE, resolve_page_map
 from .wiki import (
     _page_summary,
-    can_view_page,
     rebuild_links,
     slugify,
 )
@@ -245,7 +244,7 @@ def export_wiki(
     someone wants their notes out — since exporting reads rather than writes.
 
     Everyone receives only what they can already see in the app: pages that fail
-    ``can_view_page`` are omitted entirely, and ``||GM secrets||`` are stripped
+    ``page_visible`` are omitted entirely, and ``||GM secrets||`` are stripped
     from a player's bodies. The page filter now applies to the campaign owner
     too — since ``gm`` visibility means "author only", a GM is no more entitled
     to export a player's self-only note than to read it (issue #232). Secrets
@@ -257,7 +256,8 @@ def export_wiki(
     is_gm = c.owner_id == current_user.id
 
     pages = db.query(WikiPage).filter_by(campaign_id=campaign_id).all()
-    pages = [p for p in pages if can_view_page(p, c, current_user, db)]
+    access = PageAccess(db, c, current_user, campaign_checked=True)
+    pages = [p for p in pages if access.can_view(p)]
     pages.sort(key=lambda p: (p.sort_order or 0, (p.title or "").lower()))
     by_id = {p.id: p for p in pages}
     # A page's parent slug, used to round-trip nesting through the export.

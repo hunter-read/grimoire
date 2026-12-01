@@ -10,6 +10,7 @@ import { promptPages, promptState } from './promptPages'
 import type { PromptPage, StepState } from './promptPages'
 import PromptStepControl from './PromptStepControl'
 import type { BrowseEntries } from './promptStepShared'
+import useDialogFocus from '../../hooks/useDialogFocus'
 
 export type { BrowseEntries } from './promptStepShared'
 
@@ -186,13 +187,11 @@ export default function PromptDialog({
     bodyRef.current?.focus()
   }, [pageName])
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onSkip?.()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onSkip])
+  // Focus moves into the prompt when it opens, Tab stays inside it, and it
+  // goes back to whatever opened it afterwards. Escape puts the prompt off -
+  // only this one, should it be open over another dialog.
+  const dialogRef = useRef<HTMLDivElement>(null)
+  useDialogFocus(dialogRef, { onClose: onSkip })
 
   const answer = (key: string, value: unknown) =>
     setAnswers((prev) => {
@@ -282,6 +281,7 @@ export default function PromptDialog({
   const skippable = paged && Boolean(current?.page.later)
   return (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label={prompt.label}

@@ -1,6 +1,7 @@
-import { useEffect, useId, useRef } from 'react'
-import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react'
+import { useId, useRef } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import useDialogFocus from '../../hooks/useDialogFocus'
 
 interface ConfirmModalProps {
   title: ReactNode
@@ -15,9 +16,6 @@ interface ConfirmModalProps {
   /** Shown between the message and the buttons - a list of what is affected. */
   children?: ReactNode
 }
-
-const FOCUSABLE =
-  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
 /**
  * Asks before doing something. Focus starts on Cancel, so a stray Enter backs
@@ -40,38 +38,8 @@ export default function ConfirmModal({
   const panelRef = useRef<HTMLDivElement>(null)
   const cancelRef = useRef<HTMLButtonElement>(null)
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
-
-  useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null
-    cancelRef.current?.focus()
-    return () => {
-      if (opener && document.contains(opener)) opener.focus()
-    }
-  }, [])
-
-  // Tab and Shift+Tab wrap around inside the dialog instead of leaving it for
-  // the page behind the scrim.
-  const trapTab = (e: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (e.key !== 'Tab' || !panelRef.current) return
-    const focusable = Array.from(panelRef.current.querySelectorAll<HTMLElement>(FOCUSABLE))
-    if (focusable.length === 0) return
-    const first = focusable[0]
-    const last = focusable[focusable.length - 1]
-    if (e.shiftKey && document.activeElement === first) {
-      e.preventDefault()
-      last.focus()
-    } else if (!e.shiftKey && document.activeElement === last) {
-      e.preventDefault()
-      first.focus()
-    }
-  }
+  // Escape closes only this dialog: one opened over another leaves it be.
+  useDialogFocus(panelRef, { onClose, initialFocusRef: cancelRef })
 
   const confirmStyle: CSSProperties =
     tone === 'danger'
@@ -95,7 +63,6 @@ export default function ConfirmModal({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose()
       }}
-      onKeyDown={trapTab}
     >
       <div
         ref={panelRef}

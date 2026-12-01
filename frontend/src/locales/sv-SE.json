@@ -2820,6 +2820,8 @@
     "indexedTitle": "Fulltextindexerad",
     "imageOnly": "Endast bild",
     "imageOnlyTitle": "Den här PDF:en innehåller bara skannade bilder - inget textlager att söka i",
+    "ocrFailed": "OCR misslyckades",
+    "ocrFailedTitle": "Textigenkänningen misslyckades på varje provsida i den här boken tre gånger i rad och försöks inte längre. Kör OCR igen för att försöka på nytt.",
     "ocrIndexed": "OCR",
     "ocrIndexedTitle": "Fulltextindexerad via OCR (skannade sidor)",
     "ocrPartial": "OCR {{read}}/{{total}}",

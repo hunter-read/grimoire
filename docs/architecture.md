@@ -455,6 +455,14 @@ about OCR timeouts on large scanned books).
    `ocr_book` threads that DPI through `ocr_page_isolated` → `pdf_worker.ocr_page`
    to the pixmap render, so a specific faint scan can be re-read at higher
    resolution without re-OCRing the whole library.
+4. **Books OCR can't read** - a scan whose sampled pages all fail (a PDF MuPDF
+   can't rasterise) stays queued, but `books.ocr_failed_runs` counts the runs in
+   a row it happened. After `MAX_UNREADABLE_RUNS` (3) it leaves the queue as
+   `index_error = 'ocr-failed'`, so it isn't sampled again on every scan. A
+   manual re-OCR resets the count, and so does `ocr.requeue_failed_books` at
+   startup when the languages the book would be read with differ from the ones
+   that failed (`books.ocr_failed_languages`). A missing language is not counted:
+   that book waits in the queue until the data is installed.
 
 **Stuck-status recovery (issue #524).** Only the thread running a scan clears
 its own `running` flag, in a `finally`, so a process killed mid-scan left the

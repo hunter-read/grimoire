@@ -96,7 +96,11 @@ export default function EntryStep({
           style={fieldInput}
         />
       ) : null}
-      <ul style={{ ...optionList, maxHeight: 360, overflowY: 'auto' }}>
+      <div
+        role={multiple ? 'group' : 'radiogroup'}
+        aria-label={step.label || undefined}
+        style={{ ...optionList, maxHeight: 360, overflowY: 'auto' }}
+      >
         {shown.map((entry) => {
           const key = entryKey(entry)
           const name = entry.name || entry._ref
@@ -104,7 +108,7 @@ export default function EntryStep({
           const selected = pickedKeys.has(key)
           const full = multiple && !selected && remaining === 0
           return (
-            <li key={key}>
+            <div key={key}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <label style={{ ...optionLabel(full), flex: 1, minWidth: 0 }}>
                   <input
@@ -138,10 +142,10 @@ export default function EntryStep({
               {expanded ? (
                 <ContentEntryDetail entry={{ data: entry }} typeDefinition={typeDefinition} />
               ) : null}
-            </li>
+            </div>
           )
         })}
-      </ul>
+      </div>
     </>
   )
 }
