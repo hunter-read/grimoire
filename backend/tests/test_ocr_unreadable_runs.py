@@ -11,12 +11,14 @@ import os
 import tempfile
 from unittest.mock import patch
 
+from sqlalchemy import text
+
 from backend import config, indexer, ocr
 from backend.config import SessionLocal
 from backend.indexer import MAX_UNREADABLE_RUNS, OCR_FAILED, ocr_probe, reocr_applies
 from backend.models import Book
 from backend.services.library_scan import runner
-from backend.tests.test_ocr_queue import _clear_pending, _queued_book
+from backend.tests.test_ocr_queue import _clear_pending, _queued_book, _search_pages
 
 _PAGES = 4
 
@@ -68,9 +70,64 @@ class TestUnreadableBookIsParked:
         assert book.ocr_pending is False
         assert book.index_error == OCR_FAILED
         assert book.index_failed is False
+        # Processed, as an image-only book is: a library scan leaves it be.
+        assert book.indexed is True
         assert book.ocr_failed_runs == MAX_UNREADABLE_RUNS
         # The UI offers Re-OCR on it, and the endpoint accepts it.
         assert reocr_applies(book)
+        # Its own text layer is kept searchable; a header-only page isn't a
+        # page of text.
+        assert _search_pages(bid) == [1]
+        assert book.text_pages == 0
+
+    def test_a_library_scan_does_not_index_it_again(self):
+        from backend.indexer import INDEXABLE_MIMES
+
+        _clear_pending()
+        bid = _queued_book(page_count=_PAGES)
+        for _ in range(MAX_UNREADABLE_RUNS):
+            _drain()
+        db = SessionLocal()
+        try:
+            # The library scan's Phase 2 query.
+            to_index = {
+                book_id
+                for (book_id,) in db.query(Book.id).filter(
+                    Book.indexed.is_(False),
+                    Book.index_failed.is_(False),
+                    Book.ocr_pending.is_not(True),
+                    Book.mime_type.in_(INDEXABLE_MIMES),
+                )
+            }
+        finally:
+            db.close()
+        assert bid not in to_index
+
+    def test_a_file_with_no_readable_text_keeps_none(self):
+        _clear_pending()
+        bid = _queued_book(page_count=_PAGES)
+        for _ in range(MAX_UNREADABLE_RUNS - 1):
+            _drain()
+        runner.clear_stop()
+        calls = iter([_thin_text_layer()])
+
+        def extract(*_args, **_kwargs):
+            # The probe reads the text layer; the give-up's own read crashes.
+            try:
+                return next(calls)
+            except StopIteration:
+                raise indexer.PdfExtractionCrashError("boom")
+
+        with patch.object(indexer, "_book_page_count", return_value=_PAGES), \
+             patch.object(indexer, "extract_text_isolated", side_effect=extract), \
+             patch.object(indexer, "ocr_book_page_isolated_wrapper", side_effect=_always_fails), \
+             patch.object(ocr_probe, "should_sample", return_value=True), \
+             patch.object(ocr, "installed_languages", return_value=frozenset()):
+            runner.run_ocr_queue()
+        book = _book(bid)
+        assert book.index_error == OCR_FAILED
+        assert book.indexed is True
+        assert _search_pages(bid) == []
 
     def test_stays_queued_and_counts_before_the_limit(self, caplog):
         import logging
@@ -164,7 +221,12 @@ def _park(bid: str, languages: str) -> None:
     db = SessionLocal()
     try:
         book = db.get(Book, bid)
+        db.execute(
+            text("INSERT INTO book_pages (book_id, page_number, content) VALUES (:b, 1, 'kept')"),
+            {"b": bid},
+        )
         book.ocr_pending = False
+        book.indexed = True
         book.index_error = OCR_FAILED
         book.ocr_failed_runs = MAX_UNREADABLE_RUNS
         book.ocr_failed_languages = languages
@@ -187,9 +249,12 @@ class TestParkedBookComesBack:
             db.close()
         book = _book(bid)
         assert book.ocr_pending is True
+        assert book.indexed is False
         assert book.index_error == ""
         assert book.ocr_failed_runs == 0
         assert book.ocr_failed_languages is None
+        # The text it kept goes; the OCR pass reads every page again.
+        assert _search_pages(bid) == []
 
     def test_same_languages_leave_it_parked(self):
         bid = _queued_book(page_count=_PAGES)

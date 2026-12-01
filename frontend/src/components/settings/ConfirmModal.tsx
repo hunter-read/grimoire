@@ -66,6 +66,8 @@ export default function ConfirmModal({
     >
       <div
         ref={panelRef}
+        // Focusable, so a click on its text keeps focus - and Escape - in it.
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}

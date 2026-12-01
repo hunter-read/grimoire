@@ -133,7 +133,7 @@ describe('BookRow', () => {
   // --- OCR failed: given up on after several unreadable runs ---
 
   it('shows "OCR failed" when OCR gave up on the book', () => {
-    render(<BookRow book={makeBook({ indexed: false, index_error: 'ocr-failed' })} />)
+    render(<BookRow book={makeBook({ indexed: true, index_error: 'ocr-failed' })} />)
     const badge = screen.getByText('OCR failed')
     expect(badge.title).toMatch(/Re-OCR it to try again/)
     expect(screen.queryByText('Indexed')).not.toBeInTheDocument()

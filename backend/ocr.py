@@ -190,6 +190,8 @@ def requeue_failed_books(session: Session) -> int:
     if not ocr_available():
         return 0
 
+    from sqlalchemy import text as _sql_text
+
     from .indexer import OCR_FAILED, clear_ocr_failures, ocr_language
     from .models import Book
 
@@ -199,9 +201,13 @@ def requeue_failed_books(session: Session) -> int:
     ):
         if ocr_language.book_languages(book) == book.ocr_failed_languages:
             continue
+        # The text layer it kept goes: the OCR pass reads every page again,
+        # keeping a page's own text wherever it has some.
+        session.execute(_sql_text("DELETE FROM book_pages WHERE book_id = :bid"), {"bid": book.id})
         book.ocr_pending = True
         book.ocr_pages_done = 0
         book.ocr_pages_skipped = 0
+        book.indexed = False
         book.index_error = ""
         clear_ocr_failures(book)
         count += 1

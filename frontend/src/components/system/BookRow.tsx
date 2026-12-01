@@ -539,20 +539,23 @@ export default function BookRow({
             </span>
           ) : (
             <>
-              {book.indexed && book.index_error !== 'image-only' && book.index_error !== 'ocr' && (
-                <span
-                  title={t('bookRow.indexedTitle')}
-                  style={{
-                    fontSize: 11,
-                    color: 'var(--green)',
-                    background: 'rgba(90,154,90,0.1)',
-                    padding: '1px 6px',
-                    borderRadius: 8,
-                  }}
-                >
-                  {t('bookRow.indexed')}
-                </span>
-              )}
+              {book.indexed &&
+                book.index_error !== 'image-only' &&
+                book.index_error !== 'ocr' &&
+                book.index_error !== 'ocr-failed' && (
+                  <span
+                    title={t('bookRow.indexedTitle')}
+                    style={{
+                      fontSize: 11,
+                      color: 'var(--green)',
+                      background: 'rgba(90,154,90,0.1)',
+                      padding: '1px 6px',
+                      borderRadius: 8,
+                    }}
+                  >
+                    {t('bookRow.indexed')}
+                  </span>
+                )}
               {book.indexed && book.index_error === 'ocr' && !book.ocr_pages_skipped && (
                 <span
                   title={t('bookRow.ocrIndexedTitle')}

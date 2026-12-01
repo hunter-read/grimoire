@@ -86,6 +86,18 @@ describe('PromptDialog keyboard focus', () => {
     expect(document.activeElement).toBe(opener)
   })
 
+  it('still hears Escape after a click on its text', async () => {
+    const onSkip = vi.fn()
+    render(
+      <PromptDialog prompt={PROMPT} document={DOCUMENT} data={{}} context={{}} onSkip={onSkip} />
+    )
+    // A click on plain text focuses the dialog, not the page behind it.
+    await userEvent.click(screen.getByRole('heading', { name: 'Level up' }))
+    expect(screen.getByRole('dialog', { name: 'Level up' })).toHaveFocus()
+    await userEvent.keyboard('{Escape}')
+    expect(onSkip).toHaveBeenCalledTimes(1)
+  })
+
   it('groups each step’s options under the step’s name', () => {
     render(<PromptDialog prompt={PROMPT} document={DOCUMENT} data={{}} context={{}} />)
     const improvement = screen.getByRole('radiogroup', { name: 'Improvement' })

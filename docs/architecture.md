@@ -458,7 +458,8 @@ about OCR timeouts on large scanned books).
 4. **Books OCR can't read** - a scan whose sampled pages all fail (a PDF MuPDF
    can't rasterise) stays queued, but `books.ocr_failed_runs` counts the runs in
    a row it happened. After `MAX_UNREADABLE_RUNS` (3) it leaves the queue as
-   `index_error = 'ocr-failed'`, so it isn't sampled again on every scan. A
+   `index_error = 'ocr-failed'` and `indexed`, keeping its own text layer, so
+   neither the OCR phase nor the fast phase picks it up again on every scan. A
    manual re-OCR resets the count, and so does `ocr.requeue_failed_books` at
    startup when the languages the book would be read with differ from the ones
    that failed (`books.ocr_failed_languages`). A missing language is not counted:

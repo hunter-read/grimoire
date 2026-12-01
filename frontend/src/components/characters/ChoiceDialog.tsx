@@ -54,6 +54,8 @@ export default function ChoiceDialog({
   return (
     <div
       ref={dialogRef}
+      // Focusable, so a click on its text keeps focus - and Escape - in it.
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label={title}

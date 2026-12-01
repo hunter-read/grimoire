@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import ConfirmModal from './ConfirmModal'
 
@@ -59,6 +60,13 @@ describe('ConfirmModal', () => {
   it('calls onClose when pressing Escape key', () => {
     const { onClose } = renderModal()
     fireEvent.keyDown(screen.getByRole('button', { name: 'Cancel' }), { key: 'Escape' })
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('still closes on Escape after a click on its message', async () => {
+    const { onClose } = renderModal()
+    await userEvent.click(screen.getByText('Remove source?'))
+    await userEvent.keyboard('{Escape}')
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
