@@ -119,8 +119,8 @@ admin can turn this off for non-admins). A key acts as its owner, narrowed to a
 No access / Read / Read and Write level per area - an endpoint's tag - plus an
 optional "all permissions" level covering every area, including ones added
 later. Read covers `GET` plus `POST` routes marked `x-api-key-access: read`.
-Routes marked `x-api-key-access: none`, and the auth and api-keys tags, never
-accept a key.
+Routes marked `x-api-key-access: none`, and the auth, api-keys, oauth, share
+and api-docs tags, never accept a key.
 """
 
 _TAGS = [
