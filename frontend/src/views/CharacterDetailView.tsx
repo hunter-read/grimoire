@@ -114,6 +114,10 @@ export default function CharacterDetailView() {
   // next save brings them back from the server. Without it a derived value -
   // "a wizard casts spells" - would lag the pick by a round trip.
   const [pickedEntries, setPickedEntries] = useState<Record<string, Entry>>({})
+  // The same, as of the latest pick: a grant read straight after a pick - by
+  // the pick's own rules, or by the prompt that made it - must see the entry
+  // picked, which the state holds only from the next render.
+  const pickedEntriesRef = useRef<Record<string, Entry>>({})
   // Every value, whatever the sheet's layout chooses to show.
   const [showingAll, setShowingAll] = useState(false)
   // The art, large: where it is seen properly, and where the owner frames it.
@@ -359,7 +363,10 @@ export default function CharacterDetailView() {
         }
       }
       const ref = picked?._ref
-      if (entry && ref) setPickedEntries((prev) => ({ ...prev, [ref]: entry }))
+      if (entry && ref) {
+        pickedEntriesRef.current = { ...pickedEntriesRef.current, [ref]: entry }
+        setPickedEntries((prev) => ({ ...prev, [ref]: entry }))
+      }
 
       const rules = definition.on_pick
       if (!Array.isArray(rules) || !rules.length) return
@@ -370,6 +377,12 @@ export default function CharacterDetailView() {
           field: name,
           entry: entry ?? null,
           lookup,
+          // Read only when a granted entry's per-entry `default_from` needs it.
+          sheet: () =>
+            sheetContext(document, dataRef.current, {
+              ...(character?.entries || {}),
+              ...pickedEntriesRef.current,
+            }),
         })
         if (liveIdRef.current !== pickedFor) return
         // A new pick replaces the old one's prompts, answered or put off.
@@ -393,7 +406,7 @@ export default function CharacterDetailView() {
         setError((e as Error).message)
       }
     },
-    [applyPatch, characterId, document, lookup, runFollowUp]
+    [applyPatch, characterId, document, lookup, runFollowUp, character?.entries]
   )
   // The sheet's change handler. onChange never rejects - a follow-up that
   // fails lands in `error` - so the sheet need not wait on it.
@@ -631,6 +644,11 @@ export default function CharacterDetailView() {
         document,
         data: () => dataRef.current,
         lookup,
+        sheet: () =>
+          sheetContext(document, dataRef.current, {
+            ...(character?.entries || {}),
+            ...pickedEntriesRef.current,
+          }),
       })
       if (liveIdRef.current !== confirmedFor) return
       if (Object.keys(granted).length) applyPatch(granted)

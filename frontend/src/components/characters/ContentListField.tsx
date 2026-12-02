@@ -1,4 +1,4 @@
-import { useState, Fragment } from 'react'
+import { useContext, useState, Fragment } from 'react'
 import type { CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LuSearch, LuTrash2, LuPencil } from 'react-icons/lu'
@@ -9,6 +9,8 @@ import type { FieldDefinition } from './FieldRenderer'
 import ContentEntryDetail from './ContentEntryDetail'
 import type { ContentFieldDefinition, ContentTypeDefinition } from './ContentEntryDetail'
 import { ghostBtn, iconBtn, fieldLabel } from './characterStyles'
+import { entryRow, perEntryState, startEntryRow } from './entryRows'
+import { SheetFormulaContext } from './sheetFormulaContext'
 
 type EntryValues = Record<string, unknown>
 
@@ -31,7 +33,9 @@ export interface ContentListFieldProps {
  * Each row stores `{_ref, _source}` plus the character's own `_per` notes
  * (prepared, equipped, uses remaining), which are ordinary fields the schema
  * declares as `per_entry_fields` and which render through `FieldRenderer` like
- * anything else.
+ * anything else. A per-entry field's `visible_if` and `disabled_if` read the
+ * row (the entry with those notes on top) as `row` beside the character: an
+ * "attuned" box only on items that need attunement.
  *
  * `allow_freeform` adds an `_inline` row: something the player types rather
  * than picks. That is the escape hatch that keeps the catalog optional — a
@@ -52,6 +56,8 @@ export default function ContentListField({
   const [browsing, setBrowsing] = useState(false)
   // Which rows are open to show the whole entry, by position.
   const [open, setOpen] = useState(() => new Set<number>())
+  // The character as formulas read it, from the sheet this list is drawn in.
+  const sheet = useContext(SheetFormulaContext)
 
   const rows: ContentRefValue[] = Array.isArray(value) ? value : []
   const perFields = definition.per_entry_fields || {}
@@ -64,16 +70,21 @@ export default function ContentListField({
       : column
   )
 
-  const add = (picked: ContentRefValue) => {
+  // What a per-entry field's formulas read beside the row: the sheet, or this
+  // list alone when it is drawn outside one.
+  const scope = sheet || { [name]: rows, _entries: entries }
+
+  // A new row starts from its per-entry fields' `default` and `default_from`.
+  const add = (picked: ContentRefValue, entry?: EntryValues) => {
     // Picking something already on the sheet is a no-op rather than a duplicate
     // row: two copies of the same spell is never what was meant.
     if (rows.some((row) => row?._ref === picked._ref)) return
-    onChange?.([...rows, picked])
+    onChange?.([...rows, startEntryRow(definition, picked, entry, scope)])
   }
 
   // A new custom entry opens straight away, ready to be named.
   const addInline = () => {
-    onChange?.([...rows, { _inline: true, name: '' }])
+    onChange?.([...rows, startEntryRow(definition, { _inline: true, name: '' }, null, scope)])
     setOpen((prev) => new Set(prev).add(rows.length))
   }
 
@@ -107,20 +118,44 @@ export default function ContentListField({
     ? typeDefinition.fields!
     : { name: { type: 'text', label: t('characters.name') } }
 
+  // Each row's per-entry fields: drawn or not, editable or not. A field hidden
+  // on every row takes no column.
+  const conditional = Object.values(perFields).some(
+    (perDefinition) => perDefinition.visible_if || perDefinition.disabled_if
+  )
+  const states = rows.map((row) => {
+    const read = conditional ? entryRow(definition, row, scope, entries) : null
+    return Object.fromEntries(
+      Object.entries(perFields).map(([key, perDefinition]) => [
+        key,
+        perEntryState(perDefinition, read, scope),
+      ])
+    )
+  })
+  const perShown = Object.entries(perFields).filter(
+    ([key, perDefinition]) => !perDefinition.visible_if || states.some((state) => state[key].shown)
+  )
+
   const cell: CSSProperties = { padding: '6px 6px', fontSize: 12, verticalAlign: 'middle' }
   const perCells = (row: ContentRefValue, index: number) =>
-    Object.entries(perFields).map(([key, perDefinition]) => (
-      <td key={key} style={{ ...cell, width: perDefinition.type === 'checkbox' ? 1 : 70 }}>
-        <FieldRenderer
-          name={`${name}.${index}.${key}`}
-          definition={perDefinition}
-          value={row?._per?.[key]}
-          onChange={readOnly ? undefined : (v) => setPer(index, key, v)}
-          readOnly={readOnly}
-          hideLabel={columns.length > 0}
-        />
-      </td>
-    ))
+    perShown.map(([key, perDefinition]) => {
+      const { shown, locked } = states[index][key]
+      const fixed = readOnly || locked
+      return (
+        <td key={key} style={{ ...cell, width: perDefinition.type === 'checkbox' ? 1 : 70 }}>
+          {shown ? (
+            <FieldRenderer
+              name={`${name}.${index}.${key}`}
+              definition={perDefinition}
+              value={row?._per?.[key]}
+              onChange={fixed ? undefined : (v) => setPer(index, key, v)}
+              readOnly={fixed}
+              hideLabel={columns.length > 0}
+            />
+          ) : null}
+        </td>
+      )
+    })
 
   return (
     <div className="gc-content-list">
@@ -145,7 +180,7 @@ export default function ContentListField({
                     {column.label}
                   </th>
                 ))}
-                {Object.entries(perFields).map(([key, perDefinition]) => (
+                {perShown.map(([key, perDefinition]) => (
                   <th key={key} style={{ ...cell, ...headCell }}>
                     {perDefinition.label || key}
                   </th>
@@ -257,11 +292,7 @@ export default function ContentListField({
                   </tr>
                   {expanded && (entry || row?._inline) ? (
                     <tr style={{ borderBottom: '1px solid var(--border)' }}>
-                      <td
-                        colSpan={
-                          1 + columns.length + Object.keys(perFields).length + (readOnly ? 0 : 1)
-                        }
-                      >
+                      <td colSpan={1 + columns.length + perShown.length + (readOnly ? 0 : 1)}>
                         {entry ? (
                           // The whole entry - a feat's description, a spell's
                           // text - drawn by the component the browser uses.

@@ -312,8 +312,12 @@ def _fn_contains(haystack: Any, needle: Any) -> bool:
 # a formula still evaluates (to 0/empty) rather than failing.
 
 
-def _resolved(value: Any, entries: Any) -> list[dict]:
-    """Every entry a reference or list of references points at."""
+def _resolved(value: Any, entries: Any, with_ref: bool = False) -> list[dict]:
+    """Every entry a reference or list of references points at.
+
+    `with_ref` keeps a picked entry's id on its row as `_ref`, for the forms
+    that read one row at a time: `count_each(spells, row._ref == 'shield')`.
+    """
     items = value if isinstance(value, list) else [value]
     table = entries if isinstance(entries, dict) else {}
     out = []
@@ -329,7 +333,10 @@ def _resolved(value: Any, entries: Any) -> list[dict]:
         if isinstance(entry, dict):
             # The character's own per-entry notes win over the catalog's, so
             # `ref(spells, 'prepared')` reads what the player set.
-            out.append({**entry, **(item.get("_per") or {})})
+            row = {**entry, **(item.get("_per") or {})}
+            if with_ref:
+                row["_ref"] = str(item.get("_ref"))
+            out.append(row)
     return out
 
 
@@ -577,7 +584,7 @@ def _each_rows(value: Any, entries: Any) -> list[dict]:
     # not held to the row cap, and a nested form would walk all of it each time.
     value = value[:MAX_EACH_ROWS]
     if any(isinstance(item, dict) and ("_ref" in item or item.get("_inline")) for item in value):
-        return _resolved(value, entries)
+        return _resolved(value, entries, with_ref=True)
     return _rows(value)
 
 
@@ -1013,3 +1020,100 @@ def referenced_names(node: tuple) -> set[str]:
             continue
         stack.extend((item, in_row) for item in current[1:])
     return found
+
+
+#: Catalog functions that read a named property of each entry, and where the
+#: property names sit among their arguments.
+_PROPERTY_ARGS: dict[str, tuple[int, ...]] = {
+    "ref": (1,), "sum_refs": (1,), "count_refs": (1,), "sum_qty": (1, 2), "at": (2,),
+}
+
+
+def row_reads(node: tuple) -> set[str]:
+    """Every `row.<name>` an AST reads outside a per-row form, by name."""
+    found: set[str] = set()
+    stack: list[Any] = [node]
+    while stack:
+        current = stack.pop()
+        if isinstance(current, list):
+            stack.extend(current)
+            continue
+        if not isinstance(current, tuple):
+            continue
+        if current[0] == "name":
+            path = current[1]
+            if len(path) > 1 and path[0] == ROW_NAME:
+                found.add(path[1])
+            continue
+        if current[0] == "call" and current[1] in _EACH_FORMS and current[2]:
+            # The rows' own `row` is another row; only the list and the
+            # max_each/min_each fallback read the outer one.
+            args = current[2]
+            stack.append(args[0])
+            if current[1] in ("max_each", "min_each") and len(args) > 3:
+                stack.append(args[3])
+            continue
+        stack.extend(current[1:])
+    return found
+
+
+def each_row_reads(node: tuple, names_by_list: dict[str, set[str]]) -> Optional[tuple[str, str]]:
+    """The first value a formula reads off a list's stored rows that only the screen has.
+
+    `names_by_list` maps a list field to the row names it does not store - a
+    content_list's `row_computed` values, worked out by the sheet on screen and
+    never by a formula here. Returns `(list, name)` for the first such read, or
+    None: `row.<name>` inside a per-row form over that list (named directly, as
+    its first argument), or the name quoted as the property of a catalog
+    function over it - `sum_refs(list, 'name')`. A nested form's `row` is its
+    own row, and `row` outside any form is left alone: there it is whatever
+    row the caller laid in the context.
+    """
+    stack: list[tuple[Any, Optional[str]]] = [(node, None)]
+    while stack:
+        current, row_list = stack.pop()
+        if not isinstance(current, tuple):
+            if isinstance(current, list):
+                stack.extend((item, row_list) for item in current)
+            continue
+        if current[0] == "name":
+            path = current[1]
+            if (
+                row_list is not None
+                and len(path) > 1
+                and path[0] == ROW_NAME
+                and path[1] in names_by_list.get(row_list, ())
+            ):
+                return row_list, path[1]
+            continue
+        if current[0] == "call" and current[1] in _PROPERTY_ARGS and current[2]:
+            args = current[2]
+            over = args[0]
+            if isinstance(over, tuple) and over[0] == "name" and len(over[1]) == 1:
+                stored_only = names_by_list.get(over[1][0], set())
+                for position in _PROPERTY_ARGS[current[1]]:
+                    prop = args[position] if len(args) > position else None
+                    if (
+                        isinstance(prop, tuple)
+                        and prop[0] == "const"
+                        and prop[1] in stored_only
+                    ):
+                        return over[1][0], str(prop[1])
+        if current[0] == "call" and current[1] in _EACH_FORMS and current[2]:
+            args = current[2]
+            over = args[0]
+            inner_list = (
+                over[1][0]
+                if isinstance(over, tuple) and over[0] == "name" and len(over[1]) == 1
+                else None
+            )
+            outer = [args[0]]
+            inner = list(args[1:])
+            if current[1] in ("max_each", "min_each") and len(args) > 3:
+                outer.append(args[3])
+                inner = list(args[1:3]) + list(args[4:])
+            stack.extend((item, row_list) for item in outer)
+            stack.extend((item, inner_list) for item in inner)
+            continue
+        stack.extend((item, row_list) for item in current[1:])
+    return None

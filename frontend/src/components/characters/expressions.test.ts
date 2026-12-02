@@ -510,6 +510,15 @@ describe('per-row forms', () => {
     expect(evaluate('sum_each(groups, max_each(row.items, row.x))', { groups })).toBe(7)
   })
 
+  it('reads a picked entry’s id as row._ref, and ref() the entry alone', () => {
+    const context = ctx({
+      gear: [...gear(['shield', true], ['leather', false]), { _inline: true, name: 'Mine' }],
+    })
+    expect(evaluate("count_each(gear, row._ref == 'shield')", context)).toBe(1)
+    expect(evaluate("count_each(gear, row._ref == '')", context)).toBe(0)
+    expect(evaluate("ref(gear, '_ref')", context)).toBe('')
+  })
+
   it('ignores rows past the limit', () => {
     const rows = Array.from({ length: MAX_EACH_ROWS + 50 }, () => ({ x: 1 }))
     expect(evaluate('sum_each(gear, row.x)', { gear: rows })).toBe(MAX_EACH_ROWS)

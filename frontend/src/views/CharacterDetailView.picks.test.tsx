@@ -148,6 +148,22 @@ describe('CharacterDetailView — picks', () => {
     expect(body.data._granted.background.skills).toEqual(['Insight'])
   })
 
+  it('starts a granted entry against the sheet with the entry just picked', async () => {
+    const feats = {
+      ...DOCUMENT.fields.feats,
+      per_entry_fields: { origin: { type: 'text', default_from: "ref(background, 'name')" } },
+    }
+    mockGetSchema.mockResolvedValue({
+      document: { ...DOCUMENT, fields: { ...DOCUMENT.fields, feats } },
+    })
+    await renderView()
+    await userEvent.click(screen.getByText('pick acolyte'))
+    await waitFor(() => expect(lastSaved()?.data.feats).toBeDefined())
+    expect(lastSaved().data.feats).toEqual([
+      { _ref: 'magic-initiate', _source: 'srd', _per: { origin: 'Acolyte' } },
+    ])
+  })
+
   it('shows the picked entry straight away, before the save returns', async () => {
     await renderView()
     await userEvent.click(screen.getByText('pick acolyte'))

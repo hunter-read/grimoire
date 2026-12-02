@@ -4,6 +4,8 @@ import type { ExprContext, ExpressionDocument } from './expressions'
 import { GRANTED_KEY, asList as listOf, grantInto, rowKey, sameKey } from './onPick'
 import type { ResolvedRefs } from './onPick'
 import { planAction } from './sheetActions'
+import { startEntryRow } from './entryRows'
+import type { EntryListDefinition, SheetValues } from './entryRows'
 import type { ActionStep } from './sheetActions'
 import type { FieldDefinition } from './FieldRenderer'
 
@@ -601,7 +603,9 @@ export function planPrompt(
         if (definition.type === 'content_ref') {
           picks.push({ field, value: picked, entry })
         } else if (definition.type === 'content_list') {
-          picks.push({ field, add: picked, entry })
+          // Its other per-entry fields start as an entry added by hand does.
+          const added = startEntryRow(definition as EntryListDefinition, picked, entry, context)
+          picks.push({ field, add: added, entry })
           granted[field] = [...(granted[field] || []), entry._ref]
         }
       }
@@ -712,10 +716,13 @@ export async function planGrants(
     document,
     data: readData,
     lookup,
+    sheet,
   }: {
     document: PromptDocument | null | undefined
     data: Values | null | undefined | (() => Values | null | undefined)
     lookup?: (ids: string[]) => Promise<ResolvedRefs | null | undefined>
+    // The sheet, for a granted entry's per-entry `default_from`.
+    sheet?: SheetValues
   }
 ): Promise<Values> {
   const fields = document?.fields || {}
@@ -748,6 +755,7 @@ export async function planGrants(
       carried: grant.carried,
       resolved,
       record: (key) => added.push(key),
+      sheet,
     })
     if (!list) continue
     patch[grant.target] = list

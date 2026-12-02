@@ -4,6 +4,8 @@ import FieldRenderer from './FieldRenderer'
 import DerivedCell from './DerivedCell'
 import type { FieldDefinition } from './FieldRenderer'
 import { evaluate, isVisible, computedOverrides } from './expressions'
+import { entryRow, perEntryState } from './entryRows'
+import type { EntryListDefinition } from './entryRows'
 import OverridableValue from './OverridableValue'
 import LayoutTabs from './LayoutTabs'
 import TierSelect from './TierSelect'
@@ -77,6 +79,9 @@ interface RowScope {
   derivedRow: Values
   columns: Record<string, FieldDefinition>
   edit: (key: string, value: unknown) => void
+  // A content_list's row as `row` reads it, for its per-entry fields'
+  // `visible_if` and `disabled_if`. Unset for a list's row.
+  entry?: Values
 }
 
 // What every node is drawn with, handed down the tree.
@@ -364,8 +369,15 @@ function renderDirective(node: LayoutNode, ctx: RenderContext): ReactNode {
       const rowScope = ctx.rowScope
       const scoped = rowScope?.columns?.[name]
       if (rowScope && scoped) {
+        // A per-entry field draws only on the rows its `visible_if` holds for,
+        // and is read-only where its `disabled_if` does.
+        const entryState = rowScope.entry
+          ? perEntryState(scoped, rowScope.entry, context)
+          : { shown: true, locked: false }
+        if (!entryState.shown) return null
         // A `readonly` column is the sheet's record, shown but not typed into.
-        const columnLocked = readOnly || attrs.readonly !== undefined || scoped.readonly === true
+        const columnLocked =
+          readOnly || attrs.readonly !== undefined || scoped.readonly === true || entryState.locked
         return (
           <DerivedCell
             key={key}
@@ -441,6 +453,12 @@ function renderDirective(node: LayoutNode, ctx: RenderContext): ReactNode {
     }
 
     case 'g-value': {
+      // `formula` shows a worked-out expression instead of a named value: a
+      // row's own attack bonus inside a <g-repeat>, which no computed value
+      // can name. A display only; one that cannot be worked out shows a dash.
+      if (attrs.formula !== undefined) {
+        return <span key={key}>{formatValue(evaluate(attrs.formula, context, null))}</span>
+      }
       const value = context?.[name]
       // `markdown` draws text as Markdown - a description kept in a list row -
       // through the same text-only renderer as the GM screen's rules. Only text
@@ -669,8 +687,8 @@ function renderDirective(node: LayoutNode, ctx: RenderContext): ReactNode {
       )
 
     case 'g-repeat': {
-      // Iterates a `list` field's rows. A repeat over anything that is not a
-      // list renders nothing rather than erroring.
+      // Iterates a `list` field's rows, or a `content_list`'s entries. A
+      // repeat over anything else renders nothing rather than erroring.
       const rows = repeatRows(node, ctx)
       if (!rows) return null
       return (
@@ -721,44 +739,119 @@ interface RepeatRow {
  * columns shadow the character's own fields, and an edit is written back into
  * the row. Conditions read the context's copy of the rows, with their
  * `default_from` cells worked out, so a `<g-if test>` on `age` sees the number
- * the cell shows; edits go to the stored rows.
+ * the cell shows; edits go to the stored rows. The row is also `row`, which
+ * `where` reads to choose the rows drawn.
  */
 function repeatRows(node: LayoutNode, ctx: RenderContext): RepeatRow[] | null {
   const listName = node.attrs?.over || ''
   const rows: unknown = ctx.data?.[listName]
   if (!Array.isArray(rows)) return null
-  const derivedRows: unknown = ctx.context?.[listName]
   const listDefinition = ctx.schemaDocument?.fields?.[listName] || {}
+  if (listDefinition.type === 'content_list') {
+    return entryRepeatRows(node, ctx, listName, listDefinition, rows)
+  }
+  const where = node.attrs?.where
+  const derivedRows: unknown = ctx.context?.[listName]
   const columns = (listDefinition.columns || []) as FieldDefinition[]
   const columnsByKey: Record<string, FieldDefinition> = Object.fromEntries(
     columns.map((column) => [column.key, column])
   )
   const firstColumn = typeof columns[0]?.key === 'string' ? (columns[0].key as string) : ''
 
-  return rows.map((row: Values | null, index: number) => {
+  const drawn: RepeatRow[] = []
+  rows.forEach((row: Values | null, index: number) => {
     const derivedRow = (
       Array.isArray(derivedRows) && derivedRows[index] && typeof derivedRows[index] === 'object'
         ? derivedRows[index]
         : row || {}
     ) as Values
+    // `row` first, so a column called `row` keeps reading its own cell.
+    const context = { ...ctx.context, row: derivedRow, ...derivedRow, _index: index }
+    // A `where` that cannot be worked out draws no row.
+    if (where && !evaluate(where, context, false)) return
     const editRow = (columnKey: string, cellValue: unknown) => {
       const next = rows.map((existing: Values, i: number) =>
         i === index ? { ...existing, [columnKey]: cellValue } : existing
       )
       ctx.onChange?.(listName, next)
     }
-    return {
+    drawn.push({
       key: rowBlockKey(listName, row, firstColumn),
       index,
       count: rows.length,
       ctx: {
         ...ctx,
         key: `${ctx.key}-${index}`,
-        context: { ...ctx.context, ...derivedRow, _index: index },
+        context,
         rowScope: { row: row || {}, derivedRow, columns: columnsByKey, edit: editRow },
       },
-    }
+    })
   })
+  return drawn
+}
+
+/**
+ * The rows a `<g-repeat>` over a content_list draws: one per entry, read as
+ * `row` - the catalog entry with the character's per-entry values on top, its
+ * id as `_ref` and the list's `row_computed` values; a freeform entry as
+ * written, `_inline` included, so a sheet can leave it out. Unlike a list row,
+ * the entry is not laid over the character's own names: an item's `name` would
+ * hide the hero's. A `<g-field>` naming a per-entry field edits that entry's
+ * value. A reference whose entry is not to hand - not installed, or not
+ * fetched yet - is still drawn, with its per-entry values and id alone, as the
+ * list itself keeps it.
+ */
+function entryRepeatRows(
+  node: LayoutNode,
+  ctx: RenderContext,
+  listName: string,
+  definition: FieldDefinition,
+  rows: unknown[]
+): RepeatRow[] {
+  const where = node.attrs?.where
+  const table = (ctx.context?._entries || ctx.entries || {}) as Record<string, unknown>
+  const perFields = (definition.per_entry_fields || {}) as Record<string, FieldDefinition>
+  // Drawn as the plain fields they are: a per-entry `default_from` was worked
+  // out once, when the entry was added, and is not a live value.
+  const columns: Record<string, FieldDefinition> = Object.fromEntries(
+    Object.entries(perFields).map(([key, field]) => [
+      key,
+      { ...field, key, default_from: undefined },
+    ])
+  )
+  const drawn: RepeatRow[] = []
+  rows.forEach((item, index) => {
+    const row = entryRow(definition as EntryListDefinition, item, ctx.context, table)
+    // Something that is not a row at all has nothing to draw.
+    if (!row) return
+    const context = { ...ctx.context, row, _index: index }
+    if (where && !evaluate(where, context, false)) return
+    const stored = item as Values
+    const per = (stored._per || {}) as Values
+    const edit = (key: string, value: unknown) => {
+      const next = rows.map((existing, i) =>
+        i === index
+          ? {
+              ...(existing as Values),
+              _per: { ...(((existing as Values)._per as Values | undefined) || {}), [key]: value },
+            }
+          : existing
+      )
+      ctx.onChange?.(listName, next)
+    }
+    drawn.push({
+      key: rowBlockKey(listName, item, ''),
+      index,
+      count: rows.length,
+      ctx: {
+        ...ctx,
+        key: `${ctx.key}-${index}`,
+        context,
+        rowScope: { row: per, derivedRow: per, columns, edit, entry: row },
+      },
+    })
+  })
+  return drawn
 }
 
 // A row's key in a <g-order>: a catalog reference by its id, a list row by its

@@ -145,3 +145,36 @@ describe('actionPrompts', () => {
     expect(actionPrompts(undefined)).toEqual([])
   })
 })
+
+describe('planAction over a content_list', () => {
+  const document = {
+    fields: {
+      bonus: { type: 'number' },
+      items: {
+        type: 'content_list',
+        content_type: 'item',
+        per_entry_fields: { charges_used: { type: 'number' } },
+        row_computed: { spent: 'row.charges_used >= row.charges + bonus' },
+      },
+    },
+  }
+
+  it('reads each row as the layout does: its id and row_computed values too', () => {
+    const data = { bonus: 0, items: DATA.items }
+    const patch = planAction(
+      {
+        name: 'a',
+        label: 'A',
+        steps: [
+          { each: 'items', where: "row.spent || row._ref == 'rope'", set: { charges_used: '0' } },
+        ],
+      },
+      { document, data, context: { ...data }, entries: ENTRIES }
+    )
+    expect(patch.items).toEqual([
+      { _ref: 'wand', _per: { charges_used: 5 } },
+      { _ref: 'rope', _per: { charges_used: 0 } },
+      { _inline: true, name: 'Homebrew staff', charges: 3, _per: { charges_used: 2 } },
+    ])
+  })
+})
