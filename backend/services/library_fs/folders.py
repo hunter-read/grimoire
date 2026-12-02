@@ -106,7 +106,9 @@ def create_folder(
             code="invalid",
         )
 
-    if target.exists():
+    # ``is_symlink`` too: a broken link (or one leading back to itself) does
+    # not exist to ``exists``, but its name is taken all the same.
+    if target.exists() or target.is_symlink():
         raise LibraryFSError(f"'{clean}' already exists", code="conflict")
 
     try:

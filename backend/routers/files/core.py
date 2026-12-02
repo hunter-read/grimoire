@@ -126,7 +126,7 @@ def browse(
 
     entries: list[BrowseEntry] = []
     try:
-        children = sorted(os.scandir(target), key=lambda e: (not e.is_dir(), e.name.lower()))
+        children = sorted(os.scandir(target), key=lambda e: (not _is_dir(e), e.name.lower()))
     except OSError as e:
         logger.warning("Could not read library folder %s: %s", target, e)
         raise HTTPException(status_code=500, detail="Could not read that folder") from e
@@ -140,7 +140,7 @@ def browse(
         c
         for c in children
         if not c.name.startswith(".")
-        and (c.is_dir() or not fs.is_sidecar(Path(c.path), siblings=names))
+        and (_is_dir(c) or not fs.is_sidecar(Path(c.path), siblings=names))
     ]
     total = len(visible)
     children = visible[:limit]
@@ -152,7 +152,7 @@ def browse(
     if model is not None:
         # A path that is not UTF-8 cannot be bound into a query, and the
         # scanner never stores one, so there is no row to find for it anyway.
-        wanted = [c.path for c in children if not c.is_dir() and not is_undecodable(c.path)]
+        wanted = [c.path for c in children if not _is_dir(c) and not is_undecodable(c.path)]
         if wanted:
             for row in db.query(model).filter(model.filepath.in_(wanted)).all():
                 records[row.filepath] = row
@@ -163,7 +163,7 @@ def browse(
             entries.append(_unreadable_entry(child, child_path))
             continue
         link = _link_fields(child, folder_linked)
-        if child.is_dir():
+        if _is_dir(child):
             markers = fs.read_folder_markers(child_path)
             # A books/<system> (or armory/<system>) folder maps to a GameSystem
             # row, which carries editable metadata (description, genres, cover).
@@ -242,6 +242,16 @@ def browse(
     )
 
 
+def _is_dir(child: os.DirEntry) -> bool:
+    """Whether ``child`` is a folder, following a link. A link that leads back
+    to itself (or can't be followed for any other reason) lists as a file, as a
+    broken link does."""
+    try:
+        return child.is_dir()
+    except OSError:
+        return False
+
+
 def _link_fields(child: os.DirEntry, folder_linked: bool) -> dict[str, Any]:
     """A row's link flags (issue #978). Free for an entry that is not a link.
 
@@ -272,7 +282,7 @@ def _unreadable_entry(child: os.DirEntry, child_path: Path) -> BrowseEntry:
     placeholder for each bad byte instead. Nothing is looked up for it: the
     scanner skips such entries, so there is no record, system, or marker to read.
     """
-    is_dir = child.is_dir()
+    is_dir = _is_dir(child)
     size = None
     if not is_dir:
         try:

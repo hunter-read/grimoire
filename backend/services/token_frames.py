@@ -126,7 +126,8 @@ def is_frame_location(path: Path) -> bool:
         root = tokens_root().resolve()
         parent = path.parent.resolve()
         relative = parent.relative_to(root)
-    except (ValueError, OSError):
+    except (ValueError, OSError, RuntimeError):
+        # RuntimeError: a link that leads back to itself, before Python 3.13.
         return False
     if any(part.startswith(".") for part in relative.parts):
         return False
