@@ -135,7 +135,7 @@ def _consent_only(send: Send, browser: Optional[tuple[str, bool]] = None) -> Sen
 
     When ``/authorize`` fails after the client and redirect address check out
     (a bad scope, a ``resource`` that isn't this server's, a host the allow-list
-    no longer has, too many waiting sign-ins), the SDK redirects the browser to
+    no longer has), the SDK redirects the browser to
     the client's redirect address with the error. Registration is open, so that
     address is anyone's: an ``/authorize`` link would bounce a visitor straight
     to any site, before they sign in or see anything (RFC 9700 4.11.2). Such a

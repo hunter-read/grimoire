@@ -116,13 +116,7 @@ class GrimoireOAuthProvider:
             # and then nobody can.
             "browser": digest(value) if (value := codes.browser.get()) else None,
         }
-        try:
-            request_id = await _db(lambda db: codes.create(db, client.client_id, stored))
-        except codes.TooManyRequests:
-            raise AuthorizeError(
-                error="temporarily_unavailable",
-                error_description="Too many sign-ins are waiting for this client - try again later",
-            )
+        request_id = await _db(lambda db: codes.create(db, client.client_id, stored))
         return f"{config.BASE_URL}{CONSENT_PATH}?request={request_id}"
 
     async def load_authorization_code(
