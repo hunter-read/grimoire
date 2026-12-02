@@ -15,6 +15,8 @@ so each one is:
 from __future__ import annotations
 
 import base64
+import json
+import re
 from dataclasses import dataclass
 from typing import Any, Callable, Union
 
@@ -100,8 +102,35 @@ def result(output: ToolOutput, is_error: bool = False) -> dict[str, Any]:
     return {"content": content, "isError": is_error}
 
 
-def truncate(text: str, limit: int) -> str:
-    """``text`` cut to ``limit`` characters, saying so when it was cut."""
-    if len(text) <= limit:
-        return text
-    return text[:limit].rstrip() + f"\n[... cut at {limit} characters]"
+def fenced(text: str, limit: int | None = None) -> str:
+    """``text`` inside a Markdown code fence it cannot close.
+
+    For text people wrote - a wiki page, a book's page or description - set
+    beside the lines a tool writes itself (``[page_id: …]``, ``Linked from:``):
+    inside the fence, nothing in it reads as one of those. The fence is longer
+    than any run of backticks in the text, so the text cannot end it early.
+    Cut to ``limit`` characters first, with the note saying so outside it.
+    """
+    note = ""
+    if limit is not None and len(text) > limit:
+        text, note = text[:limit].rstrip(), f"\n[... cut at {limit} characters]"
+    longest = max((len(run) for run in re.findall(r"`+", text)), default=0)
+    fence = "`" * max(3, longest + 1)
+    return f"{fence}\n{text}\n{fence}{note}"
+
+
+def inline(value: object) -> str:
+    """A name, title or label people wrote, made safe to set inside a tool's line.
+
+    All whitespace - line breaks of every kind included - becomes one space,
+    and square brackets become round ones, so the value stays on its line and
+    cannot pass for an id the tool writes (``[page_id: …]``).
+    """
+    text = " ".join(str(value).split())
+    return text.replace("[", "(").replace("]", ")")
+
+
+def quoted(text: str) -> str:
+    """``text`` as one double-quoted string, its own quotes escaped: for a
+    snippet of what someone wrote, on a line the tool writes."""
+    return json.dumps(text, ensure_ascii=False)
