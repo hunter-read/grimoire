@@ -166,13 +166,16 @@ would for the owner.
 
 **Read-only `POST`s.** A few endpoints use `POST` only to carry a request body
 and change nothing; they count as Read. They are marked in the OpenAPI schema
-with `x-api-key-access: read`: `POST /api/books/{id}/metadata-search`,
-`/api/books/{id}/metadata-fetch`, `/api/systems/{id}/metadata-search`, and
-`/api/systems/{id}/metadata-fetch`.
+with `x-api-key-access: read`: `POST /api/books/{book_id}/metadata-search`,
+`/api/books/{book_id}/metadata-fetch`, `/api/books/{book_id}/export`,
+`/api/systems/{system_id}/metadata-search`, `/api/systems/{system_id}/metadata-fetch`,
+`/api/maps/{map_id}/export` and `/api/naming/preview`.
 
 **Never available to a key**, whatever its permissions (these return `403`):
-the `auth` tag (sign-in, sessions, OIDC) and `api-keys` - a key can never create
-or widen keys - plus routes marked `x-api-key-access: none` because they change a
+the `auth` tag (sign-in, sessions, OIDC), `api-keys` and `oauth` (the MCP sign-in
+consent page's API) - a key can never create or widen keys or grants - `share`
+(public share links, whose token is the credential), `api-docs` (the signed-in API
+documentation, a page for a person), plus routes marked `x-api-key-access: none` because they change a
 credential or the account itself: `/api/users/me/password`, `DELETE /api/users/me`,
 `/api/users/me/opds*`, `/api/campaigns/calendar/subscription`, the guest invite
 code routes (`POST`/`GET /api/campaigns/{id}/guests`,
@@ -1056,7 +1059,7 @@ the armory, and a book whose file is missing.
 | `/api/maps/:id/page/:n` | GET | any | Render page `n` of a PDF map to WebP (`width?` target pixel width, default 1600, 16-3000; outside that range is 422). Image maps stream as-is and only accept page 1; archives return 400. Sends an `ETag` from the map's contents, page and width with `Cache-Control: private, no-cache`, and honours `If-None-Match` (`304`) |
 | `/api/maps/:id/page/:n/size` | GET | any | A PDF map page's `{width, height}` in points. 400 for non-PDF maps |
 | `/api/maps/:id/page/:n/shapes` | GET | any | Suggested cut-outs on a PDF map page, as for [books](#page-export) |
-| `/api/maps/:id/export` | POST | any | Export PDF map pages or cut-outs, as for [books](#page-export). 400 for non-PDF maps |
+| `/api/maps/:id/export` | POST | any | Export PDF map pages or cut-outs, as for [books](#page-export). 400 for non-PDF maps. Read-only, so an API key's Read scope covers it |
 | `/api/maps/:id/export/save` | POST | admin | Save a map export into the library, as for [books](#page-export) |
 | `/api/maps/:id/export.uvtt` | GET | any | Export a map as a Universal VTT file (`application/octet-stream`, attachment named `<slug>.uvtt`). An existing `.uvtt` re-exports, carrying its own embedded image plus any edited geometry. 400 for PDF, video and archive maps, and for a raster map already **variant-linked** to a Universal VTT file |
 | `/api/maps/:id/otfbm` | GET | may share | How to set the map up as an [OTFBM](#otfbm-export) background: whole-cell `width`/`height` (the `-mapsize`), `cell` (the `-options c` value; `?cell=` 20-100, defaults to `suggested_cell`), the map's own `source_px`, `grid_source`, the resized `image_width`/`image_height`, and `truncated` when the map exceeds 99 cells per side. 400 for PDF, video and archive maps |
@@ -4131,7 +4134,7 @@ patterns sit under the `files` API-key permission, variant rules under
 | `/api/naming/folders` | GET | Every folder with a naming pattern, and the fields a pattern may use |
 | `/api/naming/folders` | PUT | Set a folder's naming pattern, replacing any it had |
 | `/api/naming/folders` | DELETE | Remove a folder's naming pattern. `?path=` |
-| `/api/naming/preview` | POST | What a pattern would do to the books it governs. Changes nothing |
+| `/api/naming/preview` | POST | What a pattern would do to the books it governs. Changes nothing, so an API key's Read scope covers it |
 | `/api/naming/apply-titles` | POST | Set the selected books' titles from their filenames |
 | `/api/naming/rename` | POST | Rename the selected books' files onto the folder's pattern |
 | `/api/naming/variant-rules` | GET | The library's own variant filename rules, in the order they are checked |
