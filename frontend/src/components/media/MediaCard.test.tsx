@@ -442,3 +442,33 @@ describe('MediaCard — screen readers', () => {
     expect(screen.getByTestId('dl')).toHaveAttribute('data-name', 'cave.png')
   })
 })
+
+describe('MediaCard - book shelf badge (issue #1008)', () => {
+  it('says a map read from books/ lives there, in grid mode', () => {
+    render(
+      <MediaCard
+        config={MEDIA_CONFIGS.map}
+        item={mapItem({ relative_path: 'books/D&D 5e/Maps/cave.png' })}
+      />
+    )
+    expect(screen.getByText('In books')).toBeInTheDocument()
+  })
+
+  it('says a track read from the armory lives there, in list mode', () => {
+    render(
+      <MediaCard
+        config={MEDIA_CONFIGS.audio}
+        item={audioItem({ relative_path: 'armory/40k/Soundtrack/theme.mp3' })}
+        list
+      />
+    )
+    expect(screen.getByText('In armory')).toBeInTheDocument()
+  })
+
+  it("shows nothing for a file in the gallery's own folder", () => {
+    render(
+      <MediaCard config={MEDIA_CONFIGS.map} item={mapItem({ relative_path: 'maps/fen.png' })} />
+    )
+    expect(screen.queryByText('In books')).toBeNull()
+  })
+})

@@ -92,6 +92,33 @@ NSFW_MARKER = ".nsfw"
 # router, and so every folder marker is spelled out in one place.
 FRAMES_MARKER = ".frames-container"
 
+# Galleries fed from book folders (issue #1008). Adventures and supplements ship
+# their maps, tokens and soundtrack beside the book, and a large library is not
+# going to be reorganised to move them into maps/, tokens/ or audio/. With the
+# ``book_folder_media_in_galleries`` setting on, a folder under books/ or the
+# armory that these markers (or its name) declare is also read into that gallery:
+# its files stay where they are and stay on the shelf too.
+#
+# Like FRAMES_MARKER these say what a folder's *files* are, not how its children
+# relate, so they are not in CONTAINER_MARKERS. A folder and everything beneath
+# it is covered; the innermost declaration wins, so ``Maps/Ambience`` is audio.
+MAPS_FOLDER_MARKER = ".maps-container"
+TOKENS_FOLDER_MARKER = ".tokens-container"
+AUDIO_FOLDER_MARKER = ".audio-container"
+BOOK_FOLDER_MEDIA_MARKERS = {
+    MAPS_FOLDER_MARKER: "maps",
+    TOKENS_FOLDER_MARKER: "tokens",
+    AUDIO_FOLDER_MARKER: "audio",
+}
+# Words that make a folder's *name* declare one, matched as whole words
+# (singular or plural) the way CATEGORY_MAP is: "Battle Maps", "Monster Tokens",
+# "Soundtrack". Maps reuse CATEGORY_MAP's own map words, so a folder the shelf
+# files under the ``map`` category is the same folder the gallery reads.
+BOOK_FOLDER_MEDIA_WORDS = {
+    "tokens": ["token"],
+    "audio": ["audio", "music", "soundtrack", "sound", "ambience", "sfx", "sound effect"],
+}
+
 # Container kinds stored in ``GameSystem.container_kind``.
 CONTAINER_PARENT = "parent"
 CONTAINER_ONE_PAGE = "one-page"

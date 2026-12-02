@@ -74,6 +74,9 @@ class TokenDetailResponse(TokenOut, VariantFamilyMixin):
 
     folder_path: str
     folder_tags: list[str]
+    # The game system whose book folder this token was read from (issue
+    # #1008), or None for a token in tokens/ itself.
+    source_system_id: Optional[str] = None
     pixel_width: Optional[int] = None
     pixel_height: Optional[int] = None
 

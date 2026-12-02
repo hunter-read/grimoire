@@ -8875,6 +8875,8 @@ export interface components {
             is_missing: boolean;
             /** Relative Path */
             relative_path: string;
+            /** Source System Id */
+            source_system_id?: string | null;
             /** Tags */
             tags: string[];
             /** Title */
@@ -14904,6 +14906,8 @@ export interface components {
             pixel_width?: number | null;
             /** Relative Path */
             relative_path: string;
+            /** Source System Id */
+            source_system_id?: string | null;
             /** Tags */
             tags: string[];
             /**
@@ -17676,6 +17680,8 @@ export interface components {
         };
         /** SettingsPatch */
         SettingsPatch: {
+            /** Book Folder Media In Galleries */
+            book_folder_media_in_galleries?: boolean | null;
             /** Campaign Upload Max File Mb */
             campaign_upload_max_file_mb?: number | null;
             /** Campaign Upload Max Total Mb */
@@ -17814,6 +17820,10 @@ export interface components {
          *     admin UI.
          */
         SettingsResponse: {
+            /** Book Folder Media In Galleries */
+            book_folder_media_in_galleries: boolean;
+            /** Book Folder Media In Galleries Env Locked */
+            book_folder_media_in_galleries_env_locked: boolean;
             /** Cleanup On Rescan */
             cleanup_on_rescan: boolean;
             /** Custom Login Message */
@@ -19156,6 +19166,8 @@ export interface components {
             pixel_width?: number | null;
             /** Relative Path */
             relative_path: string;
+            /** Source System Id */
+            source_system_id?: string | null;
             /** Tags */
             tags: string[];
             /**

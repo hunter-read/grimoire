@@ -8,6 +8,7 @@ from ...auth import get_current_user, CurrentUser
 from ...models import Favorite, Book, GenericMap, Token, Audio, Model3D, GameSystem
 from ...services import access_control, tag_service
 from ...services.systems import resolve_cover_book_ids
+from ...services.media import book_folders
 from ..systems.covers import has_cover_file
 from ._schemas import FavoriteIn
 
@@ -38,9 +39,15 @@ def list_favorites(user: CurrentUser = Depends(get_current_user), db: Session = 
             db, db.query(Book).filter(Book.id.in_(book_ids)), access_user
         )
     }
-    maps = {m.id: m for m in db.query(GenericMap).filter(GenericMap.id.in_(map_ids))}
-    tokens = {t.id: t for t in db.query(Token).filter(Token.id.in_(token_ids))}
-    audio = {a.id: a for a in db.query(Audio).filter(Audio.id.in_(audio_ids))}
+    # Maps, tokens and tracks read from a book folder answer to that shelf the
+    # same way (issue #1008).
+    def _shelved(model, ids):
+        q = db.query(model).filter(model.id.in_(ids))
+        return {r.id: r for r in book_folders.narrow(db, access_user, q, model)}
+
+    maps = _shelved(GenericMap, map_ids)
+    tokens = _shelved(Token, token_ids)
+    audio = _shelved(Audio, audio_ids)
     models = {m.id: m for m in db.query(Model3D).filter(Model3D.id.in_(model_ids))}
     systems = {
         s.id: s

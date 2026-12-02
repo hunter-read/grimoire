@@ -29,6 +29,7 @@ from ._helpers import (
     can_view,
     clamp_visibility_for_access,
     get_campaign_or_404,
+    GATED_RESOURCE_TYPES,
     readable_book_ids,
     require_known_users,
 )
@@ -142,7 +143,7 @@ def list_resources(
         _serialize(db, r, share_map, include_shares=is_owner)
         for r in resources
         if _can_see_resource(r, is_owner, current_user.id, share_map)
-        and (r.resource_type != "book" or r.resource_id in readable_books)
+        and (r.resource_type not in GATED_RESOURCE_TYPES or r.resource_id in readable_books)
     ]
     # Order: public, then private, then gm; then by manual sort_order, then name.
     out.sort(key=lambda d: (_VIS_ORDER.get(d["visibility"], 9), d["sort_order"], d["name"].lower()))

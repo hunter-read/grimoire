@@ -357,21 +357,64 @@ export const MEDIA_CONFIGS: Record<MediaType, MediaConfig> = {
   },
 }
 
-/** Folder path helpers — interpret `relative_path` as `<collection>/<top>/<sub>/<file>`. */
-export const getFolderPath = (item: PathItem): string => {
-  const parts = (item.relative_path || '').replace(/\\/g, '/').split('/')
-  return parts.slice(1, -1).join('/')
+/** The book collections a gallery can also read folders from (issue #1008). */
+export type Shelf = 'books' | 'armory'
+
+const SHELVES: Record<string, Shelf> = { books: 'books', armory: 'armory', armoury: 'armory' }
+
+/**
+ * The book collection a library-relative path (or a gallery folder) starts in,
+ * or null. With "Show book-folder media in the galleries" on, a map in
+ * `books/D&D 5e/Maps/` is also a gallery item, and the gallery names its folder
+ * by that whole path - `books/D&D 5e/Maps` - so it never merges with
+ * `maps/D&D 5e/Maps` and can say where it lives.
+ */
+export const shelfOf = (path: string | null | undefined): Shelf | null => {
+  const head = (path || '').replace(/\\/g, '/').replace(/^\/+/, '').split('/')[0].toLowerCase()
+  return SHELVES[head] ?? null
 }
+
+/**
+ * A gallery folder's path from the library root, as the rescan scope takes it.
+ * An own folder named like a shelf already carries its collection (see
+ * `folderParts`), so it is not added twice.
+ */
+export const libraryPathOf = (collection: string, folder: string): string => {
+  if (shelfOf(folder)) return folder
+  const [head, ...rest] = folder.split('/')
+  if (rest.length && head.toLowerCase() === collection.toLowerCase()) {
+    return `${collection}/${rest.join('/')}`
+  }
+  return `${collection}/${folder}`
+}
+
+/**
+ * An item's folder segments as the gallery names it: the collection's own
+ * folder dropped, a book shelf's kept whole (see `shelfOf`). An own folder that
+ * would then read like a shelf - `maps/Armory/Keep` - or like the collection
+ * itself keeps its collection in front, lowercased, so the two never merge.
+ * Mirrors the backend's `own_gallery_key`.
+ */
+const folderParts = (item: PathItem): string[] => {
+  const parts = (item.relative_path || '').replace(/\\/g, '/').split('/').slice(0, -1)
+  if (shelfOf(item.relative_path)) return parts
+  const rest = parts.slice(1)
+  const head = (rest[0] ?? '').toLowerCase()
+  if (rest.length && (SHELVES[head] || head === parts[0].toLowerCase())) {
+    return [parts[0].toLowerCase(), ...rest]
+  }
+  return rest
+}
+
+/** Folder path helpers — interpret `relative_path` as `<collection>/<top>/<sub>/<file>`. */
+export const getFolderPath = (item: PathItem): string => folderParts(item).join('/')
 
 export const getTopFolder = (item: PathItem): string => {
-  const parts = (item.relative_path || '').replace(/\\/g, '/').split('/')
-  return parts.length > 2 ? parts[1] : '(Root)'
+  const parts = folderParts(item)
+  return parts.length > 0 ? parts[0] : '(Root)'
 }
 
-export const getSubPath = (item: PathItem): string => {
-  const parts = (item.relative_path || '').replace(/\\/g, '/').split('/')
-  return parts.slice(2, -1).join('/')
-}
+export const getSubPath = (item: PathItem): string => folderParts(item).slice(1).join('/')
 
 /**
  * Every folder path that owns an item, from its own folder up to the top-level
@@ -380,7 +423,7 @@ export const getSubPath = (item: PathItem): string => {
  * nested below it.
  */
 export const getFolderAncestors = (item: PathItem): string[] => {
-  const parts = (item.relative_path || '').replace(/\\/g, '/').split('/').slice(1, -1)
+  const parts = folderParts(item)
   const out: string[] = []
   for (let i = parts.length; i > 0; i--) out.push(parts.slice(0, i).join('/'))
   return out

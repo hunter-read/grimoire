@@ -285,6 +285,11 @@ def _apply_move(ctx: _ScanContext, model: Any, old: Any, new: Any) -> None:
     # the new row to the ones its new folders name. Read before it is deleted.
     new_factions = list(new.factions) if model is Book else []
     new_game_type = getattr(new, "game_type", None)
+    # A gallery row read from a book folder answers to the shelf it was read
+    # under (issue #1008); the walk set the new row's, so the survivor takes it
+    # - NULL when it moved into the gallery's own folder.
+    has_source = hasattr(model, "source_system_id")
+    new_source = (new.source_system_id, new.source_category) if has_source else None
     session.delete(new)
     session.flush()
 
@@ -292,6 +297,8 @@ def _apply_move(ctx: _ScanContext, model: Any, old: Any, new: Any) -> None:
     old.filename = new_filename
     old.relative_path = new_relative
     old.is_missing = False
+    if new_source is not None:
+        old.source_system_id, old.source_category = new_source
     if model is Book:
         # Remember where the book came from and went: a system that every book
         # left this way was renamed or emptied, not just unvisited (issue #670).

@@ -1794,6 +1794,13 @@
       "perSystemHint": "För att inaktivera kategorisering för ett enskilt system, placera en tom fil med namnet .no-auto-category i det systemets mapprot.",
       "envLocked": "Den här inställningen är låst av miljövariabeln DISABLE_FOLDER_CATEGORY_INFERENCE (för närvarande {{value}}) och kan inte ändras här."
     },
+    "bookFolderMedia": {
+      "title": "Media från bokmappar i gallerierna",
+      "description": "Äventyr och tillägg levererar ofta sina kartor, spelmarker och soundtrack bredvid boken. Slå på detta för att även visa de filerna i gallerierna Kartor, Spelmarker och Ljud, utan att flytta dem ur books/ eller armory/. De ligger kvar på sin hylla och behåller dess åtkomstbegränsningar.",
+      "enable": "Visa kartor, spelmarker och ljud från bokmappar i gallerierna",
+      "hint": "En mapp räknas när namnet säger det (Maps, Battlemaps, Tokens, Soundtrack, Music, Ambience...) eller när den innehåller en tom fil .maps-container, .tokens-container eller .audio-container, och dess undermappar räknas också. Gäller från nästa biblioteksskanning.",
+      "envLocked": "Den här inställningen är låst av miljövariabeln BOOK_FOLDER_MEDIA_IN_GALLERIES (för närvarande {{value}}) och kan inte ändras här."
+    },
     "categoryAccess": {
       "title": "Övergripande Åtkomst",
       "description": "Begränsa eller tillåt åtkomst för kategorier i hela biblioteket. Det här ställer in standardåtkomsten för varje bok i kategorin - detta går att ändra på per bok eller systembasis endera väg; tillåta eller begränsa.",
@@ -5156,5 +5163,15 @@
     "characterSheets": "Rollformulär",
     "newCharacterOn": "Ny rollperson med {{name}}",
     "sheetNotInstalled": "Du har inte det här formuläret installerat"
+  },
+  "media": {
+    "shelf": {
+      "books": "I böcker",
+      "armory": "I vapenkammaren",
+      "booksHint": "Ligger i en bokmapp under books/, inte i galleriets egen mapp. Byt namn, flytta eller radera den från sin hylla.",
+      "armoryHint": "Ligger i en bokmapp under armory/, inte i galleriets egen mapp. Byt namn, flytta eller radera den från sin hylla.",
+      "label": "Bokhylla",
+      "open": "Öppna hyllan"
+    }
   }
 }

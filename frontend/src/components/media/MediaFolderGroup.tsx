@@ -14,6 +14,7 @@ import MediaCard from './MediaCard'
 import VirtualGrid from './VirtualGrid'
 import FolderTagRow from './FolderTagRow'
 import FramesBadge from './FramesBadge'
+import ShelfBadge from './ShelfBadge'
 import FolderCheckbox from '../FolderCheckbox'
 import LoadMoreSentinel from '../LoadMoreSentinel'
 import RescanButton from '../RescanButton'
@@ -23,6 +24,7 @@ import { toTitleCase } from '../../utils'
 import { useAudioPlayer } from '../../context/AudioPlayerContext'
 import useIsMobile from '../../hooks/useIsMobile'
 import useAsyncAction from '../../hooks/useAsyncAction'
+import { libraryPathOf, shelfOf } from './mediaConfig'
 import type { MediaConfig, MediaItem } from './mediaConfig'
 import type { ToggleMods } from './MediaCard'
 import { ROOT_FOLDER } from '../../hooks/useMediaGallery'
@@ -165,6 +167,8 @@ export default function MediaFolderGroup({
   const SubHeading = headingLevel === 3 ? 'h4' : 'h3'
   // The collection root is not a folder that can be opened or pinned.
   const realFolder = folder !== ROOT_FOLDER
+  // A folder read from a book shelf rather than the gallery's own (issue #1008).
+  const shelf = realFolder ? shelfOf(folder) : null
   const groupsBelow = Object.values(subfolders)
   // Loaded items only - the folder may hold more than has been paged in.
   const allInGroup = groupsBelow.flatMap((g) => g.items)
@@ -268,6 +272,7 @@ export default function MediaFolderGroup({
                 {name}
               </span>
               {isFrameFolder(folder) && <FramesBadge label={t('tokens.framesFolder')} />}
+              {shelf && <ShelfBadge shelf={shelf} />}
               {!isMobilePhone && (
                 <span
                   style={{
@@ -328,7 +333,7 @@ export default function MediaFolderGroup({
               <LuDownload size={11} /> {t(`${i18n}.download`)}
             </button>
           )}
-          {!bulkMode && canTag && <RescanButton scope={`${i18n}/${folder}`} />}
+          {!bulkMode && canTag && <RescanButton scope={libraryPathOf(i18n, folder)} />}
         </div>
         {playError && (
           <p
@@ -515,7 +520,9 @@ export default function MediaFolderGroup({
                           >
                             <LuDownload size={11} /> {t(`${i18n}.download`)}
                           </button>
-                          {canTag && <RescanButton scope={`${i18n}/${folder}/${subPath}`} />}
+                          {canTag && (
+                            <RescanButton scope={libraryPathOf(i18n, `${folder}/${subPath}`)} />
+                          )}
                         </>
                       )}
                       {editingFolder === editKey && !isMobilePhone && (

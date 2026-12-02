@@ -351,6 +351,22 @@ describe('GalleryLayout', () => {
       expect(pinState.toggle).toHaveBeenCalledWith('Tom Cartos/Caverns')
     })
 
+    it('badges a folder opened from a book shelf (issue #1008)', () => {
+      render(
+        <GalleryLayout
+          {...baseProps({
+            gallery: makeGallery({
+              folder: 'books/D&D 5e/Maps',
+              allFolders: ['books', 'books/D&D 5e', 'books/D&D 5e/Maps'],
+            }),
+          })}
+        />,
+        '/maps?folder=books%2FD%26D+5e%2FMaps'
+      )
+      expect(screen.getByRole('heading', { level: 1, name: 'Maps' })).toBeInTheDocument()
+      expect(screen.getByText('In books')).toBeInTheDocument()
+    })
+
     it('moves focus to the heading when another folder opens', () => {
       const props = baseProps({ gallery: makeGallery({ folder: null }) })
       const { rerender } = render(<GalleryLayout {...props} />)

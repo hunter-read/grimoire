@@ -6,6 +6,7 @@ import GalleryToolbar from './GalleryToolbar'
 import MediaFolderGroup from './MediaFolderGroup'
 import type { FolderDownload } from './MediaFolderGroup'
 import MediaCard from './MediaCard'
+import ShelfBadge from './ShelfBadge'
 import VirtualGrid from './VirtualGrid'
 import type { VirtualGridHandle } from './VirtualGridRows'
 import BulkActionBar from '../BulkActionBar'
@@ -31,6 +32,7 @@ import { titleCaseTag } from '../../hooks/useTagLabels'
 import useBulkMerge from '../../hooks/useBulkMerge'
 import useAsyncAction from '../../hooks/useAsyncAction'
 import type useMediaGallery from '../../hooks/useMediaGallery'
+import { shelfOf } from './mediaConfig'
 import type { MediaConfig, MediaItem } from './mediaConfig'
 import { RECENTLY_ADDED_DAYS } from '../../utils/recentlyAdded'
 import usePageTitle from '../../hooks/usePageTitle'
@@ -99,6 +101,8 @@ export default function GalleryLayout({
   const lang = i18next?.language
   const openFolder = gallery.folder
   const folderName = openFolder ? toTitleCase(openFolder.split('/').pop() || openFolder) : null
+  // Opened at a folder read from a book shelf (issue #1008).
+  const openShelf = openFolder ? shelfOf(openFolder) : null
   const rootLabel = typeof title === 'string' ? title : t(`nav.${config.collection}`)
   // Every gallery passes its title as a string; RouteAnnouncer reads it out.
   usePageTitle(typeof title === 'string' ? (folderName ? `${folderName} · ${title}` : title) : null)
@@ -308,6 +312,7 @@ export default function GalleryLayout({
               >
                 {folderName ?? title}
               </h1>
+              {openShelf && <ShelfBadge shelf={openShelf} />}
               {openFolder && !bulkMode && (
                 <PinButton
                   name={folderName || openFolder}

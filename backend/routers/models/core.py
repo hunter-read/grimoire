@@ -42,7 +42,7 @@ def list_models(
     # Filtering, ordering and the folder scope all run in SQL (issue #221); see
     # services/browse/media.py.
     browser = MediaBrowser(
-        db, "model", current_user.id, hide_explicit=not allow_explicit(db, current_user.id)
+        db, "model", current_user, hide_explicit=not allow_explicit(db, current_user.id)
     )
     total, rows = browser.page(params, limit, offset)
     model_tags = tag_service.display_tags_for_resources(db, "model", [m.id for m in rows])
@@ -82,7 +82,7 @@ def list_model_groups(
 ):
     """Every folder holding rows that match the filters, with how many."""
     browser = MediaBrowser(
-        db, "model", current_user.id, hide_explicit=not allow_explicit(db, current_user.id)
+        db, "model", current_user, hide_explicit=not allow_explicit(db, current_user.id)
     )
     total, groups = browser.groups(params)
     return {"total": total, "groups": groups}
@@ -94,7 +94,7 @@ def list_model_index(
 ):
     """Where each letter (or added month) starts in the flat list of rows."""
     browser = MediaBrowser(
-        db, "model", current_user.id, hide_explicit=not allow_explicit(db, current_user.id)
+        db, "model", current_user, hide_explicit=not allow_explicit(db, current_user.id)
     )
     return {"entries": browser.index(params)}
 

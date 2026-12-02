@@ -22,6 +22,7 @@ from ...models.game_types import GAME_TYPE_WARGAME
 from ...auth import require_admin, require_not_guest, get_current_user, CurrentUser
 from ...indexer import resolve_scope
 from ...services import access_control, changelog, variants
+from ...services.media import book_folders
 from ...services.library_scan import runner
 from ._schemas import (
     AboutResponse,
@@ -150,6 +151,10 @@ def get_stats(
     def _books(q):
         return access_control.visible_books(db, q, access_user)
 
+    def _shelved(model):
+        q = variants.parents_only(db.query(model), model)
+        return book_folders.narrow(db, access_user, q, model)
+
     def _systems(*criteria) -> int:
         # Container folders are shelves, not systems, so they are excluded — but
         # the systems nested inside them do count (issues #261/#262). A one-page
@@ -208,10 +213,12 @@ def get_stats(
         # older name. The sidebar shows the Armory only once there is
         # something in it.
         "armory_books": wargame_books,
-        "maps": variants.parents_only(db.query(GenericMap), GenericMap).count(),
-        "tokens": variants.parents_only(db.query(Token), Token).count(),
+        # Maps, tokens and tracks read from a book folder count only where
+        # their shelf is visible, like the books (issue #1008).
+        "maps": _shelved(GenericMap).count(),
+        "tokens": _shelved(Token).count(),
         "models": variants.parents_only(db.query(Model3D), Model3D).count(),
-        "audio": variants.parents_only(db.query(Audio), Audio).count(),
+        "audio": _shelved(Audio).count(),
         # The variants the counts above leave out - each a real file, such as
         # a gridless cut of a map. Books are scoped like the book counts.
         "book_variants": _books(

@@ -28,11 +28,13 @@ from ._book_records import (  # noqa: F401  (re-exported for patch compatibility
     _do_book_page_count,
     _do_book_thumbnail,
     _handle_replaced_book,
+    _place_book,
     _refresh_signature,
     _register_book,
     _registered_and_complete,
 )
 from .. import library_links
+from .book_media import note_book_media_dir
 from ..filenames import display_name
 from ._db import DatabaseBusyError, _db_call, lookup_by_path
 from ._context import (
@@ -541,6 +543,21 @@ def _scan_books_in_system(
             dirs[:] = []
         if only_filename is not None:
             files = [f for f in files if f == only_filename]
+        elif ctx.book_media and recurse:
+            # A maps/tokens/audio folder on the shelf also feeds its gallery
+            # (issue #1008); noted here, where the system and category are known.
+            # A container's loose files (``recurse=False``) sit in the container
+            # itself, which is a shelf of systems and never such a folder.
+            note_book_media_dir(
+                ctx,
+                system,
+                root,
+                files,
+                system_depth,
+                lambda rel: _place_book(
+                    ctx, system, system_category_off, is_special_collection, rel, system_depth
+                )[0],
+            )
 
         # Collect cover image filenames declared in any OPF files in this
         # directory so we can skip them — Calibre exports a cover JPG that
@@ -664,4 +681,8 @@ def _scan_books_in_system(
                 _do_book_thumbnail(ctx, book, filepath, filename, thumb_path)
             if needs_page_count:
                 _do_book_page_count(ctx, book, filepath, filename)
+    if recurse and only_filename is None:
+        # Walked to the end: the gallery rows read from this tree can now be
+        # judged by what it claimed (``book_media.drop_unclaimed_book_media``).
+        ctx.book_media_walked.add(os.path.normpath(str(walk_root)))
     return False

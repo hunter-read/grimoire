@@ -29,6 +29,8 @@ import DetailMoreMenu from '../media/DetailMoreMenu'
 import OtfbmExportModal from './OtfbmExportModal'
 import DownloadVersionButton from '../DownloadVersionButton'
 import MetaRow from '../MetaRow'
+import ShelfLocationRow from '../media/ShelfLocationRow'
+import { getFolderPath } from '../media/mediaConfig'
 import TagSection from '../TagSection'
 import useIsMobile from '../../hooks/useIsMobile'
 import usePageTitle from '../../hooks/usePageTitle'
@@ -122,11 +124,8 @@ export default function MapDetailView() {
       </div>
     )
 
-  const folder = (() => {
-    const parts = (map.relative_path || '').replace(/\\/g, '/').split('/')
-    const dirParts = parts.slice(1, -1)
-    return dirParts.length > 0 ? dirParts.join(' / ') : null
-  })()
+  // The gallery folder: a book shelf's whole path for an item read from one.
+  const folder = getFolderPath(map).split('/').join(' / ') || null
 
   const currentFolderTags = map.folder_tags ?? []
   const isArchive = isArchiveMedia(map)
@@ -402,6 +401,7 @@ export default function MapDetailView() {
           <h2 style={{ fontSize: 15, marginTop: 0, marginBottom: 20 }}>{t('maps.detail.title')}</h2>
 
           {folder && <MetaRow label={t('maps.detail.location')} value={folder} />}
+          <ShelfLocationRow relativePath={map.relative_path} systemId={map.source_system_id} />
           <MetaRow label={t('maps.detail.fileSize')} value={formatSize(map.file_size as number)} />
           {map.pixel_width != null && (
             <MetaRow

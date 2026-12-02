@@ -88,6 +88,17 @@ always forced to **GM-only** visibility there, and cannot be made public or priv
 to the players. If you restrict a book, system or folder that was already shared, its
 existing shares are demoted to GM-only for you.
 
+### Maps, tokens and audio from book folders
+
+With [book-folder media in the galleries](library-structure.md#maps-tokens-and-audio-kept-with-your-books)
+turned on, a map, token or track read from a folder under `books/` or `armory/` answers
+to the same restrictions as the shelf it sits on. A map image that is also a book follows
+that book exactly, its own level included; a track or video, which the shelf does not
+list, follows its system, category and any folder rule. Hidden items drop out of the
+galleries, favourites, tag pages and counts, their pages answer "not found", and linking
+one into a campaign makes it GM-only. Files in `maps/`, `tokens/` and `audio/` themselves
+are not affected.
+
 ---
 
 ## Seeing who has been active

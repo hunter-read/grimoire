@@ -1794,6 +1794,13 @@
       "perSystemHint": "Om afleiden alleen voor één systeem uit te schakelen, plaats je een leeg bestand met de naam .no-auto-category in de hoofdmap van dat systeem.",
       "envLocked": "Deze instelling is vergrendeld door de omgevingsvariabele DISABLE_FOLDER_CATEGORY_INFERENCE (momenteel {{value}}) en kan hier niet worden gewijzigd."
     },
+    "bookFolderMedia": {
+      "title": "Media uit boekmappen in de galerijen",
+      "description": "Avonturen en supplementen leveren hun kaarten, tokens en soundtrack vaak naast het boek. Zet dit aan om die bestanden ook in de galerijen Kaarten, Tokens en Audio te tonen, zonder ze uit books/ of armory/ te verplaatsen. Ze blijven op hun plank en houden de toegangsbeperkingen daarvan.",
+      "enable": "Kaarten, tokens en audio uit boekmappen in de galerijen tonen",
+      "hint": "Een map telt mee als de naam het zegt (Maps, Battlemaps, Tokens, Soundtrack, Music, Ambience...) of als er een leeg bestand .maps-container, .tokens-container of .audio-container in staat, en de submappen tellen ook mee. Wordt van kracht bij de volgende bibliotheekscan.",
+      "envLocked": "Deze instelling is vergrendeld door de omgevingsvariabele BOOK_FOLDER_MEDIA_IN_GALLERIES (momenteel {{value}}) en kan hier niet worden gewijzigd."
+    },
     "categoryAccess": {
       "title": "Categoriebeperkingen",
       "description": "Beperk hele categorieën in de bibliotheek. Dit stelt de standaard in voor elk boek in de categorie — een afzonderlijk boek of systeem kan dit in beide richtingen overschrijven.",
@@ -5156,5 +5163,15 @@
     "characterSheets": "Karakterbladen",
     "newCharacterOn": "Nieuw personage op {{name}}",
     "sheetNotInstalled": "Je hebt dit blad niet geïnstalleerd"
+  },
+  "media": {
+    "shelf": {
+      "books": "In boeken",
+      "armory": "In wapenkamer",
+      "booksHint": "Staat in een boekmap onder books/, niet in de eigen map van deze galerij. Hernoem, verplaats of verwijder het vanaf de plank.",
+      "armoryHint": "Staat in een boekmap onder armory/, niet in de eigen map van deze galerij. Hernoem, verplaats of verwijder het vanaf de plank.",
+      "label": "Boekenplank",
+      "open": "Plank openen"
+    }
   }
 }

@@ -48,6 +48,9 @@ from ..models import Audio
 
 logger = logging.getLogger("grimoire.indexer")
 
+# ``(system id, category)`` of the book shelf a gallery folder was read from.
+Source = tuple[str, str]
+
 
 def _thumbnail_on_disk(ctx: _ScanContext, section: str, title: str, filepath: str) -> bool:
     """Whether any cached thumbnail exists for ``filepath``.
@@ -178,6 +181,62 @@ def _scan_media(
 
     Returns early if a stop is requested mid-walk.
     """
+    for root, dirs, files in library_links.walk(walk_dir):
+        dirs[:] = _prune_dirs(root, dirs, ctx.ignore)
+        if "tags.json" in files:
+            ctx.tags_json_dirs.setdefault(section, []).append(root)
+        if _scan_media_dir(ctx, root, files, section, exts, model, thumb_size, enrich):
+            return
+
+
+def _sync_source(ctx: _ScanContext, model: Any, row: Any, source: Optional[Source]) -> None:
+    """Bring a registered row's book-shelf source in line with this scan's.
+
+    A shelf renamed to another system, or a folder re-read under another
+    category, moves the file's access with it, so this is rewritten in place
+    whenever it differs - one UPDATE, the row is not loaded.
+    """
+    # A row from the gallery's own folder has no source; one that moved there
+    # from a book folder sheds the one it had.
+    if not hasattr(model, "source_system_id"):
+        return
+    wanted = source or (None, None)
+    if (row.source_system_id, row.source_category) == wanted:
+        return
+    try:
+        _db_call(
+            lambda: ctx.session.query(model)
+            .filter(model.id == row.id)
+            .update(
+                {model.source_system_id: wanted[0], model.source_category: wanted[1]},
+                synchronize_session=False,
+            ),
+            f"update source of '{row.filepath}'",
+            ctx.session,
+        )
+        _db_call(ctx.session.commit, f"commit source of '{row.filepath}'", ctx.session)
+    except DatabaseBusyError as e:
+        logger.error(f"DB error: {e} - rolling back '{row.filepath}'")
+        ctx.session.rollback()
+
+
+def _scan_media_dir(
+    ctx: _ScanContext,
+    root: str,
+    files: list[str],
+    section: str,
+    exts: AbstractSet[str],
+    model: Any,
+    thumb_size: tuple,
+    enrich: Optional[Callable[[Any, str], None]] = None,
+    source: Optional[Source] = None,
+) -> bool:
+    """Register the collection's files directly in ``root``. True when a stop was requested.
+
+    ``source`` is ``(system id, category)`` for a folder read from a book shelf
+    (issue #1008, see ``book_media``): stored on every row it registers, and
+    kept current on the ones already there. None for the collection's own tree.
+    """
     session = ctx.session
     ignore = ctx.ignore
     stats = ctx.stats
@@ -185,186 +244,189 @@ def _scan_media(
     columns = [model.id, model.filepath, model.has_thumbnail]
     if hasattr(model, "thumbnail_pending"):
         columns.append(model.thumbnail_pending)
+    # Read for the own tree too: a row that moved there from a book folder
+    # sheds its shelf (``_sync_source``). 3D models are never read from one.
+    if hasattr(model, "source_system_id"):
+        columns += [model.source_system_id, model.source_category]
     # Checked once: the per-file debug lines are otherwise formatted for every
     # file of every rescan, with nobody reading them.
     debug = logger.isEnabledFor(logging.DEBUG)
-    for root, dirs, files in library_links.walk(walk_dir):
-        dirs[:] = _prune_dirs(root, dirs, ignore)
-        if "tags.json" in files:
-            ctx.tags_json_dirs.setdefault(section, []).append(root)
+    candidates = _candidates(root, files, exts, ignore)
+    if not candidates:
+        return False
 
-        candidates = _candidates(root, files, exts, ignore)
-        if not candidates:
+    # The directory's registered rows in one query, as the few columns the
+    # skip decision reads. A whole row is loaded only for the rare file
+    # that needs a write, so a rescan of an unchanged folder hydrates none.
+    known: Optional[dict[str, Any]]
+    try:
+        known = lookup_by_path(
+            _db_call, session, columns, [c[1] for c in candidates], f"query {singular}"
+        )
+    except DatabaseBusyError:
+        logger.error(
+            "The database stayed locked looking up %d %s in '%s' - skipping them",
+            len(candidates),
+            section,
+            root,
+        )
+        known = None
+
+    for filename, filepath, ext, arc_ext in candidates:
+        ctx.scanned[section] += 1
+        ctx.saw(section, filepath)
+        ctx.emit_progress()
+        if ctx.stop_requested():
+            logger.debug("scan_library: stop requested during %s scan.", section)
+            return True
+        if known is None:
+            stats["errors"] += 1
             continue
 
-        # The directory's registered rows in one query, as the few columns the
-        # skip decision reads. A whole row is loaded only for the rare file
-        # that needs a write, so a rescan of an unchanged folder hydrates none.
-        known: Optional[dict[str, Any]]
-        try:
-            known = lookup_by_path(
-                _db_call, session, columns, [c[1] for c in candidates], f"query {singular}"
+        relative_path = os.path.relpath(filepath, ctx.library_path)
+        if debug:
+            logger.debug(
+                "Scanning %s (%d/%d): %s",
+                singular,
+                ctx.scanned[section],
+                ctx.totals[section],
+                filepath,
             )
-        except DatabaseBusyError:
-            logger.error(
-                "The database stayed locked looking up %d %s in '%s' - skipping them",
-                len(candidates),
-                section,
-                root,
-            )
-            known = None
+        title = _title_from_filename(filename)
 
-        for filename, filepath, ext, arc_ext in candidates:
-            ctx.scanned[section] += 1
-            ctx.saw(section, filepath)
-            ctx.emit_progress()
-            if ctx.stop_requested():
-                logger.debug("scan_library: stop requested during %s scan.", section)
-                return
-            if known is None:
+        row = known.get(filepath)
+        existing = None
+        if row is not None:
+            _sync_source(ctx, model, row, source)
+            if not _existing_needs_work(ctx, section, title, filepath, row, ext, arc_ext):
+                if debug:
+                    logger.debug("Already registered, skipping: %s", filename)
+                continue
+            try:
+                existing = _db_call(
+                    lambda: session.get(model, row.id), f"query {singular} '{filepath}'",
+                    session,
+                )
+            except DatabaseBusyError as e:
+                logger.error(f"DB error: {e} - skipping '{filename}'")
                 stats["errors"] += 1
                 continue
+            if existing is None:
+                # Deleted since the directory was looked up.
+                continue
 
-            relative_path = os.path.relpath(filepath, ctx.library_path)
-            if debug:
-                logger.debug(
-                    "Scanning %s (%d/%d): %s",
-                    singular,
-                    ctx.scanned[section],
-                    ctx.totals[section],
-                    filepath,
-                )
-            title = _title_from_filename(filename)
-
-            row = known.get(filepath)
-            existing = None
-            if row is not None:
-                if not _existing_needs_work(ctx, section, title, filepath, row, ext, arc_ext):
-                    if debug:
-                        logger.debug("Already registered, skipping: %s", filename)
-                    continue
+        if existing:
+            # Backfill a thumbnail for a record registered before its format
+            # was thumbnailable. A Universal VTT map scanned by an older
+            # build sits at has_thumbnail=0 even though the battlemap is
+            # embedded in the file, and the walk would otherwise skip it
+            # forever — existing rows never re-enter the insert path below.
+            # Mirrors the same backfill for books (see books.py).
+            # A mesh with no preview goes back on the deferred queue rather
+            # than being rasterised here: it is the expensive case, and the
+            # queue already exists to keep it out of the walk.
+            if _needs_model_thumbnail_requeue(existing, ext):
+                existing.thumbnail_pending = True
                 try:
-                    existing = _db_call(
-                        lambda: session.get(model, row.id), f"query {singular} '{filepath}'",
-                        session,
-                    )
+                    _db_call(session.commit, f"commit {singular} requeue '{filepath}'", session)
+                    logger.debug(f"Requeued model preview: {filepath}")
                 except DatabaseBusyError as e:
-                    logger.error(f"DB error: {e} - skipping '{filename}'")
-                    stats["errors"] += 1
-                    continue
-                if existing is None:
-                    # Deleted since the directory was looked up.
-                    continue
-
-            if existing:
-                # Backfill a thumbnail for a record registered before its format
-                # was thumbnailable. A Universal VTT map scanned by an older
-                # build sits at has_thumbnail=0 even though the battlemap is
-                # embedded in the file, and the walk would otherwise skip it
-                # forever — existing rows never re-enter the insert path below.
-                # Mirrors the same backfill for books (see books.py).
-                # A mesh with no preview goes back on the deferred queue rather
-                # than being rasterised here: it is the expensive case, and the
-                # queue already exists to keep it out of the walk.
-                if _needs_model_thumbnail_requeue(existing, ext):
-                    existing.thumbnail_pending = True
-                    try:
-                        _db_call(session.commit, f"commit {singular} requeue '{filepath}'", session)
-                        logger.debug(f"Requeued model preview: {filepath}")
-                    except DatabaseBusyError as e:
-                        logger.error(f"DB error: {e} - rolling back '{filename}'")
-                        session.rollback()
-                    continue
-                # A row can also claim a thumbnail whose file is no longer
-                # there — a rename that stranded it under the old stem, or a
-                # cache wiped from disk. The flag is what gates the backfill
-                # below, so clearing it here is what lets the same scan render
-                # the file again rather than skipping the row forever.
-                if getattr(existing, "has_thumbnail", False) and not arc_ext:
-                    if not _thumbnail_on_disk(ctx, section, title, filepath):
-                        logger.debug(f"Thumbnail missing on disk, re-rendering: {filepath}")
-                        existing.has_thumbnail = False
-                if _needs_thumbnail_backfill(existing, ext, arc_ext):
-                    thumb_path = ctx.thumb_path(section, title, filepath)
-                    logger.debug(f"Backfilling thumbnail: {filepath}")
-                    if indexer.generate_thumbnail(
-                        filepath, thumb_path, size=thumb_size, should_stop=ctx.should_stop
-                    ):
-                        existing.has_thumbnail = True
-                        ctx.note_thumbnail(section, filepath)
-                        try:
-                            _db_call(
-                                session.commit,
-                                f"commit {singular} thumbnail '{filepath}'",
-                                session,
-                            )
-                            stats[f"updated_{section}"] += 1
-                        except DatabaseBusyError as e:
-                            logger.error(f"DB error: {e} - rolling back '{filename}'")
-                            session.rollback()
-                    continue
-                logger.debug(f"Already registered, skipping: {filename}")
+                    logger.error(f"DB error: {e} - rolling back '{filename}'")
+                    session.rollback()
                 continue
-
-            signature = file_signature(filepath)
-            if signature is None:
-                logger.warning(f"Cannot stat file, skipping: {filepath}")
-                continue
-            file_mtime, file_size = signature
-
-            record = model(
-                filename=filename,
-                filepath=filepath,
-                relative_path=relative_path,
-                file_size=file_size,
-                file_mtime=file_mtime,
-                # Hashed once on insert so a later move of this file is
-                # recognised rather than read as a delete plus an add.
-                content_hash=hash_file(filepath, should_stop=ctx.should_stop),
-                added_at=added_at_for_insert(ctx.date_inserts),
-            )
-
-            if enrich is not None:
-                enrich(record, filepath)
-
-            # Archives are the only opaque case left: there is no single image
-            # in a map pack to call the cover. Universal VTT files carry the
-            # battlemap as base64 inside the JSON, and animated maps decode to a
-            # frame, so both thumbnail like any other image.
-            if not arc_ext and not getattr(record, "thumbnail_pending", False):
+            # A row can also claim a thumbnail whose file is no longer
+            # there — a rename that stranded it under the old stem, or a
+            # cache wiped from disk. The flag is what gates the backfill
+            # below, so clearing it here is what lets the same scan render
+            # the file again rather than skipping the row forever.
+            if getattr(existing, "has_thumbnail", False) and not arc_ext:
+                if not _thumbnail_on_disk(ctx, section, title, filepath):
+                    logger.debug(f"Thumbnail missing on disk, re-rendering: {filepath}")
+                    existing.has_thumbnail = False
+            if _needs_thumbnail_backfill(existing, ext, arc_ext):
                 thumb_path = ctx.thumb_path(section, title, filepath)
-                logger.debug(f"Generating thumbnail: {filepath}")
+                logger.debug(f"Backfilling thumbnail: {filepath}")
                 if indexer.generate_thumbnail(
                     filepath, thumb_path, size=thumb_size, should_stop=ctx.should_stop
                 ):
-                    record.has_thumbnail = True
+                    existing.has_thumbnail = True
                     ctx.note_thumbnail(section, filepath)
-                elif ext in MODEL_THUMBNAIL_EXTS:
-                    # A mesh judged small enough to rasterise inline still runs
-                    # against the scan's 30s budget, and that budget is sized for
-                    # this machine, not the slowest NAS Grimoire runs on. When it
-                    # is missed there is nothing else to try — an unflagged model
-                    # with no thumbnail is revisited by no code path — so hand it
-                    # to the deferred queue, which has minutes rather than
-                    # seconds. A mesh that is genuinely unreadable fails there
-                    # too, once, and has its flag cleared for good.
-                    logger.debug(f"Inline mesh render failed, deferring: {filepath}")
-                    record.thumbnail_pending = True
+                    try:
+                        _db_call(
+                            session.commit,
+                            f"commit {singular} thumbnail '{filepath}'",
+                            session,
+                        )
+                        stats[f"updated_{section}"] += 1
+                    except DatabaseBusyError as e:
+                        logger.error(f"DB error: {e} - rolling back '{filename}'")
+                        session.rollback()
+                continue
+            logger.debug(f"Already registered, skipping: {filename}")
+            continue
 
-            session.add(record)
-            logger.debug(f"DB: committing new {singular} '{filename}'")
-            try:
-                _db_call(session.commit, f"commit {singular} '{filepath}'", session)
-                ctx.inserted_ids.add(record.id)
-                stats[f"new_{section}"] += 1
-                logger.info(f"Added {singular}: {title}")
-            except DatabaseBusyError as e:
-                logger.error(f"DB error: {e} - rolling back '{filename}'")
-                session.rollback()
-                stats["errors"] += 1
-            except IntegrityError:
-                session.rollback()
-                logger.debug(f"{singular.capitalize()} already exists, skipping: {filepath}")
+        signature = file_signature(filepath)
+        if signature is None:
+            logger.warning(f"Cannot stat file, skipping: {filepath}")
+            continue
+        file_mtime, file_size = signature
+
+        record = model(
+            filename=filename,
+            filepath=filepath,
+            relative_path=relative_path,
+            file_size=file_size,
+            file_mtime=file_mtime,
+            # Hashed once on insert so a later move of this file is
+            # recognised rather than read as a delete plus an add.
+            content_hash=hash_file(filepath, should_stop=ctx.should_stop),
+            added_at=added_at_for_insert(ctx.date_inserts),
+        )
+        if source is not None:
+            record.source_system_id, record.source_category = source
+
+        if enrich is not None:
+            enrich(record, filepath)
+
+        # Archives are the only opaque case left: there is no single image
+        # in a map pack to call the cover. Universal VTT files carry the
+        # battlemap as base64 inside the JSON, and animated maps decode to a
+        # frame, so both thumbnail like any other image.
+        if not arc_ext and not getattr(record, "thumbnail_pending", False):
+            thumb_path = ctx.thumb_path(section, title, filepath)
+            logger.debug(f"Generating thumbnail: {filepath}")
+            if indexer.generate_thumbnail(
+                filepath, thumb_path, size=thumb_size, should_stop=ctx.should_stop
+            ):
+                record.has_thumbnail = True
+                ctx.note_thumbnail(section, filepath)
+            elif ext in MODEL_THUMBNAIL_EXTS:
+                # A mesh judged small enough to rasterise inline still runs
+                # against the scan's 30s budget, and that budget is sized for
+                # this machine, not the slowest NAS Grimoire runs on. When it
+                # is missed there is nothing else to try — an unflagged model
+                # with no thumbnail is revisited by no code path — so hand it
+                # to the deferred queue, which has minutes rather than
+                # seconds. A mesh that is genuinely unreadable fails there
+                # too, once, and has its flag cleared for good.
+                logger.debug(f"Inline mesh render failed, deferring: {filepath}")
+                record.thumbnail_pending = True
+
+        session.add(record)
+        logger.debug(f"DB: committing new {singular} '{filename}'")
+        try:
+            _db_call(session.commit, f"commit {singular} '{filepath}'", session)
+            ctx.inserted_ids.add(record.id)
+            stats[f"new_{section}"] += 1
+            logger.info(f"Added {singular}: {title}")
+        except DatabaseBusyError as e:
+            logger.error(f"DB error: {e} - rolling back '{filename}'")
+            session.rollback()
+            stats["errors"] += 1
+        except IntegrityError:
+            session.rollback()
+            logger.debug(f"{singular.capitalize()} already exists, skipping: {filepath}")
+    return False
 
 
 # Why a registered track is loaded again on a rescan (see ``_audio_work``).
@@ -429,137 +491,149 @@ def _update_existing_audio(
 
 def _scan_audio(ctx: _ScanContext, walk_dir: Path) -> None:
     """Walk the audio tree, registering tracks with their metadata and artwork flag."""
+    for root, dirs, files in library_links.walk(walk_dir):
+        dirs[:] = _prune_dirs(root, dirs, ctx.ignore)
+        if "tags.json" in files:
+            ctx.tags_json_dirs.setdefault("audio", []).append(root)
+        if _scan_audio_dir(ctx, root, files):
+            return
+
+
+def _scan_audio_dir(
+    ctx: _ScanContext, root: str, files: list[str], source: Optional[Source] = None
+) -> bool:
+    """Register the tracks directly in ``root``. True when a stop was requested.
+
+    ``source`` as for ``_scan_media_dir``.
+    """
     session = ctx.session
     ignore = ctx.ignore
     stats = ctx.stats
     debug = logger.isEnabledFor(logging.DEBUG)
-    for root, dirs, files in library_links.walk(walk_dir):
-        dirs[:] = _prune_dirs(root, dirs, ignore)
-        if "tags.json" in files:
-            ctx.tags_json_dirs.setdefault("audio", []).append(root)
+    columns: list[Any] = [
+        Audio.id,
+        Audio.filepath,
+        Audio.track_number,
+        Audio.file_mtime,
+        Audio.file_size,
+    ]
+    columns += [Audio.source_system_id, Audio.source_category]
+    candidates = _candidates(root, files, AUDIO_EXTS, ignore)
+    if not candidates:
+        return False
 
-        candidates = _candidates(root, files, AUDIO_EXTS, ignore)
-        if not candidates:
+    # One query for the directory - see the same step in _scan_media_dir.
+    known: Optional[dict[str, Any]]
+    try:
+        known = lookup_by_path(
+            _db_call, session, columns, [c[1] for c in candidates], "query audio"
+        )
+    except DatabaseBusyError:
+        logger.error(
+            "The database stayed locked looking up %d audio file(s) in '%s' - skipping them",
+            len(candidates),
+            root,
+        )
+        known = None
+
+    for filename, filepath, _ext, arc_ext in candidates:
+        ctx.scanned["audio"] += 1
+        ctx.saw("audio", filepath)
+        ctx.emit_progress()
+        if ctx.stop_requested():
+            logger.debug("scan_library: stop requested during audio scan.")
+            return True
+        if known is None:
+            stats["errors"] += 1
             continue
 
-        # One query for the directory - see the same step in _scan_media.
-        known: Optional[dict[str, Any]]
-        try:
-            known = lookup_by_path(
-                _db_call,
-                session,
-                (
-                    Audio.id,
-                    Audio.filepath,
-                    Audio.track_number,
-                    Audio.file_mtime,
-                    Audio.file_size,
-                ),
-                [c[1] for c in candidates],
-                "query audio",
+        relative_path = os.path.relpath(filepath, ctx.library_path)
+        if debug:
+            logger.debug(
+                "Scanning audio (%d/%d): %s",
+                ctx.scanned["audio"],
+                ctx.totals["audio"],
+                filepath,
             )
-        except DatabaseBusyError:
-            logger.error(
-                "The database stayed locked looking up %d audio file(s) in '%s' - skipping them",
-                len(candidates),
-                root,
-            )
-            known = None
-
-        for filename, filepath, _ext, arc_ext in candidates:
-            ctx.scanned["audio"] += 1
-            ctx.saw("audio", filepath)
-            ctx.emit_progress()
-            if ctx.stop_requested():
-                logger.debug("scan_library: stop requested during audio scan.")
-                return
-            if known is None:
-                stats["errors"] += 1
+        row = known.get(filepath)
+        if row is not None:
+            _sync_source(ctx, Audio, row, source)
+            work = _audio_work(ctx, row, filepath, bool(arc_ext))
+            if work is None:
+                if debug:
+                    logger.debug("Already registered, skipping: %s", filename)
                 continue
-
-            relative_path = os.path.relpath(filepath, ctx.library_path)
-            if debug:
-                logger.debug(
-                    "Scanning audio (%d/%d): %s",
-                    ctx.scanned["audio"],
-                    ctx.totals["audio"],
-                    filepath,
-                )
-            row = known.get(filepath)
-            if row is not None:
-                work = _audio_work(ctx, row, filepath, bool(arc_ext))
-                if work is None:
-                    if debug:
-                        logger.debug("Already registered, skipping: %s", filename)
-                    continue
-                try:
-                    existing = _db_call(
-                        lambda: session.get(Audio, row.id), f"query audio '{filepath}'",
-                        session,
-                    )
-                except DatabaseBusyError as e:
-                    logger.error(f"DB error: {e} - skipping '{filename}'")
-                    stats["errors"] += 1
-                    continue
-                if existing is not None:
-                    _update_existing_audio(ctx, existing, filepath, bool(arc_ext), work)
-                continue
-
-            signature = file_signature(filepath)
-            if signature is None:
-                logger.warning(f"Cannot stat file, skipping: {filepath}")
-                continue
-            file_mtime, file_size = signature
-
-            # Archives carry no tags/duration and no embedded art (issue #250):
-            # register them as opaque, downloadable items with empty metadata.
-            if arc_ext:
-                meta = {
-                    "duration": 0.0,
-                    "title": "",
-                    "artist": "",
-                    "album": "",
-                    "track_number": 0,
-                    "disc_number": 0,
-                    "embedded_art": None,
-                }
-                has_artwork = False
-            else:
-                meta = _read_audio_metadata(filepath)
-                has_artwork = bool(meta["embedded_art"]) or _find_folder_artwork(root) is not None
-
-            track = Audio(
-                filename=filename,
-                filepath=filepath,
-                relative_path=relative_path,
-                file_size=file_size,
-                file_mtime=file_mtime,
-                # Hashed once on insert — see the note in _scan_media.
-                content_hash=hash_file(filepath, should_stop=ctx.should_stop),
-                duration=meta["duration"],
-                title=meta["title"],
-                artist=meta["artist"],
-                album=meta["album"],
-                track_number=meta["track_number"],
-                disc_number=meta["disc_number"],
-                has_artwork=has_artwork,
-                added_at=added_at_for_insert(ctx.date_inserts),
-            )
-
-            session.add(track)
-            logger.debug(f"DB: committing new audio '{filename}'")
             try:
-                _db_call(session.commit, f"commit audio '{filepath}'", session)
-                ctx.inserted_ids.add(track.id)
-                stats["new_audio"] += 1
-                logger.info(f"Added audio: {meta['title'] or filename}")
+                existing = _db_call(
+                    lambda: session.get(Audio, row.id), f"query audio '{filepath}'",
+                    session,
+                )
             except DatabaseBusyError as e:
-                logger.error(f"DB error: {e} - rolling back '{filename}'")
-                session.rollback()
+                logger.error(f"DB error: {e} - skipping '{filename}'")
                 stats["errors"] += 1
-            except IntegrityError:
-                session.rollback()
-                logger.debug(f"Audio already exists, skipping: {filepath}")
+                continue
+            if existing is not None:
+                _update_existing_audio(ctx, existing, filepath, bool(arc_ext), work)
+            continue
+
+        signature = file_signature(filepath)
+        if signature is None:
+            logger.warning(f"Cannot stat file, skipping: {filepath}")
+            continue
+        file_mtime, file_size = signature
+
+        # Archives carry no tags/duration and no embedded art (issue #250):
+        # register them as opaque, downloadable items with empty metadata.
+        if arc_ext:
+            meta = {
+                "duration": 0.0,
+                "title": "",
+                "artist": "",
+                "album": "",
+                "track_number": 0,
+                "disc_number": 0,
+                "embedded_art": None,
+            }
+            has_artwork = False
+        else:
+            meta = _read_audio_metadata(filepath)
+            has_artwork = bool(meta["embedded_art"]) or _find_folder_artwork(root) is not None
+
+        track = Audio(
+            filename=filename,
+            filepath=filepath,
+            relative_path=relative_path,
+            file_size=file_size,
+            file_mtime=file_mtime,
+            # Hashed once on insert — see the note in _scan_media.
+            content_hash=hash_file(filepath, should_stop=ctx.should_stop),
+            duration=meta["duration"],
+            title=meta["title"],
+            artist=meta["artist"],
+            album=meta["album"],
+            track_number=meta["track_number"],
+            disc_number=meta["disc_number"],
+            has_artwork=has_artwork,
+            added_at=added_at_for_insert(ctx.date_inserts),
+        )
+        if source is not None:
+            track.source_system_id, track.source_category = source
+
+        session.add(track)
+        logger.debug(f"DB: committing new audio '{filename}'")
+        try:
+            _db_call(session.commit, f"commit audio '{filepath}'", session)
+            ctx.inserted_ids.add(track.id)
+            stats["new_audio"] += 1
+            logger.info(f"Added audio: {meta['title'] or filename}")
+        except DatabaseBusyError as e:
+            logger.error(f"DB error: {e} - rolling back '{filename}'")
+            session.rollback()
+            stats["errors"] += 1
+        except IntegrityError:
+            session.rollback()
+            logger.debug(f"Audio already exists, skipping: {filepath}")
+    return False
 
 
 # Presupported/unsupported detection. Checked against the filename *and* the

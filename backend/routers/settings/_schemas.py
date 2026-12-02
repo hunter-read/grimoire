@@ -45,6 +45,9 @@ class SettingsPatch(BaseModel):
     share_links_role_gm: Optional[bool] = None
     share_links_role_player: Optional[bool] = None
     disable_folder_category_inference: Optional[bool] = None
+    # Read maps/tokens/audio folders under books/ and armory/ into their
+    # galleries too (issue #1008).
+    book_folder_media_in_galleries: Optional[bool] = None
     custom_login_message_enabled: Optional[bool] = None
     custom_login_message: Optional[str] = None  # HTML (sanitized on save)
     # OIDC config
@@ -144,6 +147,8 @@ class SettingsResponse(BaseModel):
     share_links_role_player: bool
     disable_folder_category_inference: bool
     disable_folder_category_inference_env_locked: bool
+    book_folder_media_in_galleries: bool
+    book_folder_media_in_galleries_env_locked: bool
     custom_login_message_enabled: bool
     custom_login_message: str
     # OIDC config (`_helpers._oidc_to_typed`) — the client secret is never

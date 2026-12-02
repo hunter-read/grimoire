@@ -22,6 +22,8 @@ import VariantPicker from '../VariantPicker'
 import DownloadVersionButton from '../DownloadVersionButton'
 import DetailMoreMenu from '../media/DetailMoreMenu'
 import MetaRow from '../MetaRow'
+import ShelfLocationRow from '../media/ShelfLocationRow'
+import { getFolderPath } from '../media/mediaConfig'
 import TagSection from '../TagSection'
 import ArchivePlaceholder from '../media/ArchivePlaceholder'
 import SiblingNavButtons from '../media/SiblingNavButtons'
@@ -97,11 +99,8 @@ export default function TokenDetailView() {
       </div>
     )
 
-  const folder = (() => {
-    const parts = (token.relative_path || '').replace(/\\/g, '/').split('/')
-    const dirParts = parts.slice(1, -1)
-    return dirParts.length > 0 ? dirParts.join(' / ') : null
-  })()
+  // The gallery folder: a book shelf's whole path for an item read from one.
+  const folder = getFolderPath(token).split('/').join(' / ') || null
 
   const currentFolderTags = token.folder_tags ?? []
   const isArchive = isArchiveMedia(token)
@@ -359,6 +358,7 @@ export default function TokenDetailView() {
             </div>
           )}
           {folder && <MetaRow label={t('tokens.detail.location')} value={folder} />}
+          <ShelfLocationRow relativePath={token.relative_path} systemId={token.source_system_id} />
           <MetaRow
             label={t('tokens.detail.fileSize')}
             value={formatSize(token.file_size as number)}

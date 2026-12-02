@@ -297,6 +297,15 @@ the covering indexes on `tokens` and `models_3d`, the tables that have it.
 None of these tables carry foreign keys; they are linked to campaigns polymorphically via
 `campaign_resources`.
 
+`generic_maps`, `tokens` and `audio` also carry `source_system_id` (indexed) and
+`source_category` (issue #1008). Both are NULL for a file in the collection's own folder.
+With the `book_folder_media_in_galleries` setting on, the scan also registers files from
+maps, tokens and audio folders under `books/` and `armory/`, and records there the game
+system whose folder holds the file and the category its shelf files it under - a soft
+reference, like `variant_parent_id`, kept current by every scan. The shelf's access
+restrictions are resolved from them (or from the `books` row at the same `filepath`, when
+there is one), and a row no folder claims any more is deleted by the scan that walked it.
+
 | Table | Purpose | Key columns / constraints |
 | --- | --- | --- |
 | `generic_maps` | A map image not tied to a system. | `filepath` unique. `content_hash`/`file_mtime` and `added_at` as on `books`. `grid_width`/`grid_height`/`grid_px` are a **manual grid override** (issue #125): all three nullable, and NULL means "no override" — the API falls back to inferring the grid from the filename, DPI, or pixel dimensions. Floats rather than ints because maps commonly bleed a partial cell past the nominal grid (a 33×24 map with a quarter-cell margin is really 33.25×24.25), and UVTT's own `map_size` is numeric. Distinct from the free-text `grid_size`, which is a display label. `vtt_data` holds **authored Universal VTT geometry** (issues #126/#127) — walls, portals, lights and environment drawn in the in-app editor — as one JSON document; NULL means nothing has been authored. It lives here rather than in a sidecar file beside the image because the library is routinely mounted read-only and authoring must never write into it; the export endpoint builds a `.uvtt` from this column on demand. Coordinates are stored in grid units (as the format itself uses) alongside the `pixels_per_grid` they were authored at, since everything is scale-relative and a replaced or resized source image would otherwise invalidate them undetectably. |

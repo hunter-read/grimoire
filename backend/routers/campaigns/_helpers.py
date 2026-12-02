@@ -351,13 +351,23 @@ def clamp_visibility_for_access(db, resource_type: str, resource_id: str, visibi
     Anything other than ``gm`` is clamped rather than rejected, so linking one is
     a silent, correct downgrade instead of an error the GM has to decode.
 
-    Only books carry access levels, so every other resource type passes through.
+    Books carry access levels, and so do maps, tokens and audio read from a
+    book folder, which answer to their shelf (issue #1008). Every other
+    resource type passes through.
     """
-    if resource_type != "book" or visibility == "gm":
+    if visibility == "gm":
         return visibility
-    from ...models import Book
     from ...models.access import LEVEL_OPEN
     from ...services import access_control
+    from ...services.media import book_folders
+
+    if resource_type in book_folders.MODELS:
+        if book_folders.required_level_id(db, resource_type, resource_id) == LEVEL_OPEN:
+            return visibility
+        return "gm"
+    if resource_type != "book":
+        return visibility
+    from ...models import Book
 
     book = db.query(Book).filter_by(id=resource_id).first()
     if book is None:
@@ -373,8 +383,13 @@ def can_link_resource(
     """Whether ``user`` may link this item into the campaign.
 
     A book must be one the user can read themselves, and a campaign file must
-    belong to this campaign. Other library media is open to every non-guest.
+    belong to this campaign. Other library media is open to every non-guest,
+    except a map, token or track read from a book folder the user cannot see.
     """
+    from ...services.media import book_folders
+
+    if resource_type in book_folders.MODELS:
+        return book_folders.can_read_id(db, user, resource_type, resource_id)
     if resource_type == "book":
         from ...models import Book
         from ...services.books.access import can_read_book
@@ -391,20 +406,33 @@ def can_link_resource(
     return True
 
 
+# The resource types whose rows carry an access level of their own: books, and
+# library media read from a book folder (issue #1008).
+GATED_RESOURCE_TYPES = frozenset({"book", "map", "token", "audio"})
+
+
 def readable_book_ids(db, user: CurrentUser, resources) -> set[str]:
-    """The ids of the linked books among ``resources`` that ``user`` can read.
+    """The ids of the gated resources among ``resources`` that ``user`` can read.
 
     A book stays linked when its access level changes later, so each viewer's
-    resource list is narrowed to the books they can open.
+    resource list is narrowed to the books they can open - and to the maps,
+    tokens and tracks whose book shelf they can see. Filter with
+    :data:`GATED_RESOURCE_TYPES`: a resource of another type is not listed here.
     """
     from ...models import Book
     from ...services.books.access import can_read_book
+    from ...services.media import book_folders
 
+    readable: set[str] = set()
     ids = {r.resource_id for r in resources if r.resource_type == "book"}
-    if not ids:
-        return set()
-    books = db.query(Book).filter(Book.id.in_(ids)).all()
-    return {b.id for b in books if can_read_book(db, b, user)}
+    if ids:
+        books = db.query(Book).filter(Book.id.in_(ids)).all()
+        readable |= {b.id for b in books if can_read_book(db, b, user)}
+    for rtype in book_folders.MODELS:
+        media_ids = [r.resource_id for r in resources if r.resource_type == rtype]
+        if media_ids:
+            readable |= book_folders.readable_ids(db, user, rtype, media_ids)
+    return readable
 
 
 def build_members(c: Campaign, db) -> list:

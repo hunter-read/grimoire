@@ -218,6 +218,15 @@ class _ScanContext:
     # The folders each media walk found a ``tags.json`` in, in walk order, so
     # applying them needs no second walk of the tree - see ``tags``.
     tags_json_dirs: dict[str, list[str]] = field(default_factory=dict)
+    # Book folders feeding the galleries (issue #1008, see ``book_media``):
+    # whether the setting is on, the folders the books walk noted, and each
+    # folder's resolved gallery so a deep tree reads every folder once.
+    book_media: bool = False
+    book_media_dirs: list[Any] = field(default_factory=list)
+    book_media_kinds: dict[str, Optional[str]] = field(default_factory=dict)
+    # The book trees walked to the end this scan: only their gallery rows are
+    # judged unclaimed, so a system whose walk failed keeps its rows.
+    book_media_walked: set[str] = field(default_factory=set)
     # Seconds between real stop checks and progress reports. Read when the
     # context is built, so a test can set ``STATUS_INTERVAL`` - see
     # ``__post_init__`` and ``emit_progress``.

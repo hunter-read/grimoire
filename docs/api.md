@@ -1016,7 +1016,7 @@ books-only and are not indexed here.
 | `/api/maps` | GET | any | Paginated map list (items include `is_archive`). Query: `limit`, `offset`, `map_type`, and the [browse parameters](#browsing-the-media-collections) |
 | `/api/maps/groups` | GET | any (not guest) | Folders holding matching maps, with counts. Query: `map_type` and the browse filters |
 | `/api/maps/index` | GET | any (not guest) | Where each letter (or added month) starts in the flat list of maps, for a jump rail. Query: `map_type` and the browse filters, `sort`, `order` |
-| `/api/maps/:id` | GET | any | Map detail: filename, tags, `map_type`, `grid_size`, `file_size`, `has_thumbnail`, `is_archive`, `is_pdf`, `page_count` (PDF maps only; `null` otherwise) |
+| `/api/maps/:id` | GET | any | Map detail: filename, tags, `map_type`, `grid_size`, `file_size`, `has_thumbnail`, `is_archive`, `is_pdf`, `page_count` (PDF maps only; `null` otherwise), `folder_path`, and `source_system_id` - the system whose book folder the map was read from, or `null` (see [Maps, tokens and audio from book folders](#maps-tokens-and-audio-from-book-folders)) |
 **Changing a book's category moves its file.** The folder a book sits in is what
 the next rescan reads, so recording a new category without moving the file would
 let the scan silently revert the edit. The book is moved into the sibling folder
@@ -1258,7 +1258,7 @@ all is stored as `null`.
 | `/api/tokens` | GET | any | Paginated token list (items include `is_archive`). Query: `limit`, `offset`, and the [browse parameters](#browsing-the-media-collections) |
 | `/api/tokens/groups` | GET | any (not guest) | Folders holding matching tokens, with counts. Query: the browse filters |
 | `/api/tokens/index` | GET | any (not guest) | Where each letter (or added month) starts in the flat list of tokens, for a jump rail. Query: the browse filters, `sort`, `order` |
-| `/api/tokens/:id` | GET | any | Token detail incl. `is_archive` (`pixel_width`/`pixel_height` are `null` for archives) |
+| `/api/tokens/:id` | GET | any | Token detail incl. `is_archive`, `folder_path` and `source_system_id` (as for maps) (`pixel_width`/`pixel_height` are `null` for archives) |
 | `/api/tokens/:id` | PATCH | gm/admin | Update `description`, `tags`, `is_explicit` |
 | `/api/tokens/:id/file` | GET | any | Download the token image, or the archive (served with the archive's MIME type) |
 | `/api/tokens/:id/thumbnail` | GET | any | WebP thumbnail |
@@ -1323,7 +1323,7 @@ Audio tracks behave like maps/tokens, with embedded metadata. Supported formats:
 | `/api/audio` | GET | any | Paginated audio list (collection key `audio`). Query: `limit`, `offset`, and the [browse parameters](#browsing-the-media-collections) (`sort` also takes `track`, `title` and `duration`). Items include `duration`, `title`, `artist`, `album`, `track_number`, `disc_number`, `has_artwork`, `is_archive`. `track_number`/`disc_number` come from the file's track/disc tags and are `null` when it has none |
 | `/api/audio/groups` | GET | any (not guest) | Folders holding matching tracks, with counts. Query: the browse filters |
 | `/api/audio/index` | GET | any (not guest) | Where each letter (or added month) starts in the flat list of tracks, for a jump rail. Query: the browse filters, `sort`, `order` |
-| `/api/audio/:id` | GET | any | Track detail incl. `track_number`, `disc_number`, `folder_path` and `folder_tags` |
+| `/api/audio/:id` | GET | any | Track detail incl. `track_number`, `disc_number`, `folder_path`, `folder_tags` and `source_system_id` (as for maps) |
 | `/api/audio/:id` | PATCH | gm/admin | Update `description`, `tags` |
 | `/api/audio/:id/chapters` | GET | any | Chapter markers embedded in the file, read on request: `{chapters: [{start, title}]}` ordered by `start` (seconds). Reads `.m4b`/`.m4a` QuickTime chapter tracks and Nero `chpl` lists, and MP3 ID3 `CHAP` frames. `title` is `""` when the file names none. Empty for a track without chapters, an archive, or a missing file |
 | `/api/audio/:id/file` | GET | any | Stream/download the audio file (supports HTTP range requests), or the archive (served with the archive's MIME type) |
@@ -1411,6 +1411,29 @@ route's results for the same filters and `order`, so the rail can open the list
 right there with `offset=`. `count` is the run's length. A label that comes up
 again further down (symbols sorting after `z`) is a run of its own with a
 unique `key` (`#~1`). Any other sort returns no entries.
+
+#### Maps, tokens and audio from book folders
+
+With the `book_folder_media_in_galleries` setting on (issue #1008), the map,
+token and audio collections also hold files read from folders under `books/`
+and `armory/` - see [Maps, tokens and audio kept with your books](library-structure.md#maps-tokens-and-audio-kept-with-your-books).
+Such an item:
+
+- Has a `relative_path` starting `books/` or `armory/`, and its folder keeps
+  that whole path wherever a collection-relative folder is used: `/groups`
+  paths, the `folder` parameter, folder tags (`PATCH /api/map-folders` and
+  friends), folder downloads (`type=map_folder` and friends) and the detail
+  route's `folder_path`. `books/D&D 5e/Maps` is therefore never the same folder
+  as `maps/D&D 5e/Maps`.
+- Reports the system whose folder it was read from as `source_system_id` on its
+  detail route (`null` for every other item).
+- Is visible only to users who may see it on its shelf. When a book row holds
+  the same file (an image or PDF), the item follows that book's access exactly;
+  otherwise it follows its system's level, its category's restriction and any
+  folder rule over its path. A hidden item is left out of the list, `/groups`,
+  `/index`, favourites, tag listings, folder downloads and `/api/stats`, its
+  by-id routes answer 404, linking it into a campaign is refused for a user who
+  cannot see it, and a link is forced to GM-only while its shelf is restricted.
 
 #### Browsing a system's shelf
 
@@ -2166,6 +2189,7 @@ than appearing and failing.
 | `share_links_role_gm` | bool | Whether GMs may create [share links](#share-links-1) without a per-user override. Default `true`. Admins always may. |
 | `share_links_role_player` | bool | Whether players may create share links without a per-user override. Default `false`. |
 | `disable_folder_category_inference` | bool | When `true`, the indexer does not infer a book's category from its folder names; books fall back to `uncategorized`. Cannot be patched if `DISABLE_FOLDER_CATEGORY_INFERENCE` is set in the environment (returns 400). The `disable_folder_category_inference_env_locked` field on the GET response indicates whether the env override is active. A per-system `.no-auto-category` marker file disables inference for just that system. |
+| `book_folder_media_in_galleries` | bool | When `true`, the scan also reads maps, tokens and audio kept in folders under `books/` and `armory/` into their galleries (issue #1008); see [Maps, tokens and audio kept with your books](library-structure.md#maps-tokens-and-audio-kept-with-your-books). Off by default, and takes effect at the next scan; turning it off removes those gallery items then. Cannot be patched if `BOOK_FOLDER_MEDIA_IN_GALLERIES` is set in the environment (returns 400); `book_folder_media_in_galleries_env_locked` on the GET response says whether it is. |
 | `custom_login_message_enabled` | bool | Show a custom message above the sign-in form |
 | `custom_login_message` | string | HTML for the login message. Sanitized server-side: only `<b>`, `<strong>`, `<i>`, `<em>`, `<s>`, `<strike>`, `<del>`, `<u>`, `<p>`, `<br>`, `<ul>`, `<ol>`, `<li>`, and `<a href>` (http/https/mailto/relative) are allowed; everything else is dropped. |
 | `oidc_enabled` | bool | Master toggle for OIDC sign-in. Has no effect until issuer / client id / client secret are also set. |

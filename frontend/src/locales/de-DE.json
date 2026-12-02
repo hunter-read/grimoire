@@ -1794,6 +1794,13 @@
       "perSystemHint": "Um die Erkennung nur für ein einzelnes System zu deaktivieren, legen Sie eine leere Datei namens .no-auto-category im Stammordner dieses Systems ab.",
       "envLocked": "Diese Einstellung ist durch die Umgebungsvariable DISABLE_FOLDER_CATEGORY_INFERENCE festgelegt (derzeit {{value}}) und kann hier nicht geändert werden."
     },
+    "bookFolderMedia": {
+      "title": "Medien aus Buchordnern in den Galerien",
+      "description": "Abenteuer und Ergänzungen bringen ihre Karten, Spielmarken und Musik oft neben dem Buch mit. Schalte dies ein, um diese Dateien auch in den Galerien für Karten, Spielmarken und Audio zu zeigen, ohne sie aus books/ oder armory/ zu verschieben. Sie bleiben in ihrem Regal und behalten dessen Zugriffsbeschränkungen.",
+      "enable": "Karten, Spielmarken und Audio aus Buchordnern in den Galerien zeigen",
+      "hint": "Ein Ordner zählt, wenn sein Name es sagt (Maps, Battlemaps, Tokens, Soundtrack, Music, Ambience ...) oder wenn er eine leere Datei .maps-container, .tokens-container oder .audio-container enthält; seine Unterordner zählen mit. Wirkt beim nächsten Bibliotheksscan.",
+      "envLocked": "Diese Einstellung ist durch die Umgebungsvariable BOOK_FOLDER_MEDIA_IN_GALLERIES festgelegt (derzeit {{value}}) und kann hier nicht geändert werden."
+    },
     "categoryAccess": {
       "title": "Kategorie-Einschränkungen",
       "description": "Schränke ganze Kategorien in der gesamten Bibliothek ein. Dies legt die Voreinstellung für jedes Buch der Kategorie fest — einzelne Bücher oder Systeme können sie in beide Richtungen überschreiben.",
@@ -5156,5 +5163,15 @@
     "characterSheets": "Charakterbögen",
     "newCharacterOn": "Neuer Charakter mit {{name}}",
     "sheetNotInstalled": "Du hast diesen Bogen nicht installiert"
+  },
+  "media": {
+    "shelf": {
+      "books": "In Bücher",
+      "armory": "In Waffenkammer",
+      "booksHint": "Liegt in einem Buchordner unter books/, nicht im eigenen Ordner dieser Galerie. Umbenennen, Verschieben oder Löschen geht über sein Regal.",
+      "armoryHint": "Liegt in einem Buchordner unter armory/, nicht im eigenen Ordner dieser Galerie. Umbenennen, Verschieben oder Löschen geht über sein Regal.",
+      "label": "Bücherregal",
+      "open": "Regal öffnen"
+    }
   }
 }

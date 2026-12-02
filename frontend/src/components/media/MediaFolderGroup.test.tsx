@@ -26,7 +26,9 @@ vi.mock('./VirtualGrid', () => ({
     renderItem: (item: MediaItem) => ReactNode
   }) => <div>{items.map(renderItem)}</div>,
 }))
-vi.mock('../RescanButton', () => ({ default: () => <span data-testid="rescan" /> }))
+vi.mock('../RescanButton', () => ({
+  default: ({ scope }: { scope: string }) => <span data-testid="rescan" data-scope={scope} />,
+}))
 // Real-ish FolderTagRow: exposes its edit + save affordances so the editing
 // branches of the folder group are exercised.
 vi.mock('./FolderTagRow', () => ({
@@ -581,5 +583,39 @@ describe('MediaFolderGroup - opening and pinning folders', () => {
     )
     expect(screen.queryByRole('link', { name: /^Open/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^Pin/ })).not.toBeInTheDocument()
+  })
+})
+
+describe('MediaFolderGroup - book shelf folders (issue #1008)', () => {
+  const scopes = () => screen.getAllByTestId('rescan').map((el) => el.getAttribute('data-scope'))
+
+  it('badges a folder read from books/ and rescans it where it lives', () => {
+    render(
+      <MemoryRouter>
+        <MediaFolderGroup
+          config={MEDIA_CONFIGS.map}
+          folder="books"
+          subfolders={{ 'D&D 5e/Maps': [{ id: 'm1', filename: 'cave.png' }] }}
+          {...baseProps({ canTag: true })}
+        />
+      </MemoryRouter>
+    )
+    expect(screen.getByText('In books')).toBeInTheDocument()
+    expect(scopes()).toEqual(['books', 'books/D&D 5e/Maps'])
+  })
+
+  it("leaves the gallery's own folders unbadged, rescanned under the collection", () => {
+    render(
+      <MemoryRouter>
+        <MediaFolderGroup
+          config={MEDIA_CONFIGS.map}
+          folder="Swamps"
+          subfolders={{ Bog: [{ id: 'm2', filename: 'fen.png' }] }}
+          {...baseProps({ canTag: true })}
+        />
+      </MemoryRouter>
+    )
+    expect(screen.queryByText('In books')).toBeNull()
+    expect(scopes()).toEqual(['maps/Swamps', 'maps/Swamps/Bog'])
   })
 })

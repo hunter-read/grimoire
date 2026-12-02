@@ -17,6 +17,7 @@ This page is the full reference. For the shape at a glance, see the
 - [The armory - wargame books](#the-armory---wargame-books), with [factions](#factions)
 - [Book metadata from OPF files](#book-metadata-from-opf-files)
 - [Maps](#maps---organize-by-creator-or-collection), [tokens](#tokens---organize-by-type), [audio](#audio---organize-by-category-or-creator), [3D models](#3d-models---organize-by-creature-set-or-creator)
+- [Maps, tokens and audio kept with your books](#maps-tokens-and-audio-kept-with-your-books)
 - [Tagging with tags.json](#tagging-with-tagsjson)
 - [Ignoring files with .grimoireignore](#ignoring-files-with-grimoireignore)
 - [Symbolic links - keeping your own layout](#symbolic-links---keeping-your-own-layout)
@@ -552,6 +553,54 @@ audio/
 ```
 
 The folder name is shown as a group header in the audio library. Supported formats: `.mp3`, `.ogg`, `.opus`, `.flac`, `.wav`, `.m4a`, `.m4b`, `.aac`. Duration and embedded title/artist/album tags are read on scan. For artwork, Grimoire uses a `cover.*` or `folder.*` image in the track's folder if present, otherwise falls back to embedded album art.
+
+## Maps, tokens and audio kept with your books
+
+Adventures and supplements often ship their maps, tokens and soundtrack beside the book,
+and a large library is not going to be reorganised to move them out. Turn on
+**Settings → Library → Files & folders → Book-Folder Media in the Galleries** (or pin it
+with the `BOOK_FOLDER_MEDIA_IN_GALLERIES` env var) and those folders feed the Maps, Tokens
+and Audio galleries too, as of the next scan:
+
+```
+books/
+└── D&D 5e/
+    ├── Maps/                  # → Maps gallery
+    │   └── Dungeons/          #   (and everything beneath it)
+    ├── Adventures/
+    │   └── Curse of Strahd/
+    │       ├── Battle Maps/   # → Maps gallery
+    │       └── Soundtrack/    # → Audio gallery
+    └── Extras/
+        ├── .tokens-container  # → Tokens gallery, though the name doesn't say so
+        └── goblin.png
+```
+
+- **Which folders.** Any folder inside a game system (or below one of its category
+  folders) whose name says so: a map word as for the [map category](#books---one-folder-per-game-system)
+  (`Maps`, `Battlemaps`, `Dungeon Maps`), `Tokens`, or `Audio`, `Music`, `Soundtrack`,
+  `Sound`, `Ambience`, `SFX`. A folder whose name doesn't say can carry an empty
+  `.maps-container`, `.tokens-container` or `.audio-container` file instead. A folder's
+  subfolders count too, and the closest one wins, so `Maps/Ambience/` is audio. The
+  system's own folder never counts. The armory works the same way.
+- **Nothing moves.** The files stay where they are, and an image or PDF stays a book on
+  its shelf as well. Audio, animated maps and Universal VTT files, which the shelf does not
+  list, appear only in the gallery.
+- **Where they show.** A gallery names these folders by their whole path, so they sit
+  under a **books** (or **armory**) folder at the top of the gallery, never merged with a
+  `maps/` folder of the same name. They carry an **In books** or **In armory** badge, and
+  an item's detail panel links to its shelf. Rename, move or delete them from the shelf or
+  the [file manager](file-management.md); a move there carries the gallery item along. A
+  gallery's own folder that happens to be called `Books` or `Armory` (`maps/Armory/Keep/`)
+  is shown with its collection in front - `maps/Armory/Keep` - so it is never taken for a
+  shelf.
+- **Access follows the shelf.** A file hidden from someone on its shelf - by the system's,
+  the category's or a folder's [access restriction](users-and-permissions.md#restricting-books), or the book's own
+  level - is hidden from them in the gallery too, and is linked into a campaign as GM-only.
+  So is explicit content: a file from an [explicit system](#marking-a-system-as-explicit),
+  or beside an explicit book, is hidden from anyone with explicit content turned off.
+- **Turning it off** removes these items from the galleries at the next scan, with their
+  gallery tags and favourites. The files and their shelf are untouched.
 
 ## 3D Models - organize by creature, set, or creator
 

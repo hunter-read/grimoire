@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime
+from types import SimpleNamespace
 from typing import Any, Optional
 
 from sqlalchemy import false, func, literal_column, nullslast, or_, select
@@ -28,7 +29,8 @@ from ...models.collections import COLLECTIONS
 from ...models.dialect import is_postgres
 from ..search_query import MEDIA_FIELDS, parse_query
 from .. import variants
-from .paths import exact_clause, folder_column, folder_prefixes, relative_folder
+from ..media import book_folders
+from .paths import folder_column, media_exact_clause, media_prefixes, media_relative_folder
 from .tag_query import TagMatcher
 from ..sql_like import contains, icontains, ilike
 
@@ -88,11 +90,14 @@ def rowid(model: Any, db: Session) -> Any:
 class MediaBrowser:
     """Builds the browse queries for one collection and one user."""
 
-    def __init__(self, db: Session, resource_type: str, user_id: str, *, hide_explicit: bool):
+    def __init__(self, db: Session, resource_type: str, user: Any, *, hide_explicit: bool):
+        """``user`` is the caller (anything with ``id`` and ``role``); a bare id
+        string is read as a user with no role, which sees what a player sees."""
         self.db = db
         self.resource_type = resource_type
         self.model = COLLECTIONS[resource_type].model
-        self.user_id = user_id
+        self.user = SimpleNamespace(id=user, role=None) if isinstance(user, str) else user
+        self.user_id = self.user.id
         self.hide_explicit = hide_explicit
         self._prefixes: Optional[list[str]] = None
         self._tags: Optional[TagMatcher] = None
@@ -101,10 +106,14 @@ class MediaBrowser:
 
     @property
     def prefixes(self) -> list[str]:
-        """The collection's top-level directory as stored (``tokens/``, ``Tokens/``)."""
+        """The collection's top-level directory as stored (``tokens/``, ``Tokens/``).
+
+        Book shelf folders feeding the gallery (issue #1008) are not among
+        them: theirs is the whole path, see ``paths.media_starts``.
+        """
         if self._prefixes is None:
-            self._prefixes = folder_prefixes(
-                self.db, self.model, [variants.parent_filter(self.model)], 1
+            self._prefixes = media_prefixes(
+                self.db, self.model, [variants.parent_filter(self.model)]
             )
         return self._prefixes
 
@@ -122,7 +131,7 @@ class MediaBrowser:
         """
         needle = text.lower()
         return [
-            f for f in self.tag_matcher.all_folders() if needle in relative_folder(f, 1).lower()
+            f for f in self.tag_matcher.all_folders() if needle in media_relative_folder(f).lower()
         ]
 
     def _name_columns(self) -> list:
@@ -177,6 +186,17 @@ class MediaBrowser:
         q = q.filter(variants.parent_filter(model))
         if self.hide_explicit and hasattr(model, "is_explicit"):
             q = q.filter(model.is_explicit != True)  # noqa: E712
+        # Rows read from a book folder answer to that shelf's restrictions, and
+        # its explicit flag. Maps and audio have no flag of their own, so their
+        # routes pass ``hide_explicit=False``: the preference is looked up then.
+        shelf = book_folders.visible_clause(
+            self.db,
+            self.user,
+            model,
+            hide_explicit=self.hide_explicit if hasattr(model, "is_explicit") else None,
+        )
+        if shelf is not None:
+            q = q.filter(shelf)
         if params.favorites:
             favs = select(Favorite.item_id).where(
                 Favorite.user_id == self.user_id, Favorite.item_type == self.resource_type
@@ -190,7 +210,7 @@ class MediaBrowser:
             search = self._search_clause(params.q)
             q = q.filter(*search) if isinstance(search, list) else q.filter(search)
         if params.folder is not None:
-            q = q.filter(exact_clause(model, self.prefixes, params.folder))
+            q = q.filter(media_exact_clause(model, self.prefixes, params.folder))
         if params.extra:
             q = q.filter(*params.extra)
         return q
@@ -268,7 +288,7 @@ class MediaBrowser:
         )
         merged: dict[str, int] = {}
         for folder, count in rows:
-            path = relative_folder(folder or "", 1)
+            path = media_relative_folder(folder or "")
             merged[path] = merged.get(path, 0) + count
         groups = [{"path": p, "count": n} for p, n in sorted(merged.items())]
         return sum(merged.values()), groups

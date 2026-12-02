@@ -42,6 +42,15 @@ def _visible_ids(db: Session, resource_type: str, user: Any) -> Any:
         return access_control.visible_books(db, db.query(Book.id), user).statement
     if resource_type == "system":
         return access_control.visible_systems(db, db.query(GameSystem.id), user).statement
+    from ..media import book_folders
+
+    model = book_folders.MODELS.get(resource_type)
+    if model is not None:
+        # A map, token or track read from a book shelf counts only for those who
+        # can see that shelf (issue #1008). Explicit content is not filtered
+        # here, as it is not for books.
+        clause = book_folders.visible_clause(db, user, model, hide_explicit=False)
+        return None if clause is None else db.query(model.id).filter(clause).statement
     return None
 
 
@@ -60,7 +69,8 @@ def live_links(db: Session, resource_type: str, user: Any = None) -> Any:
     against the narrow ``(id, variant_parent_id)`` index instead - about
     fifteen times faster. ``None`` for a type with no table.
 
-    With ``user``, only links to books and systems that user can see count.
+    With ``user``, only links to items that user can see count: books,
+    systems, and gallery rows read from a book shelf.
     """
     model, has_variants = _resource_model(resource_type)
     if model is None:

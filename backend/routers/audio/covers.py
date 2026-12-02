@@ -21,6 +21,7 @@ from ...auth import CurrentUser, require_gm_or_admin
 from ...config import AUDIO_COVER_DIR, get_db, logger
 from ...file_cache import cached_file_response
 from ...models import Audio
+from ...services.media.access import assert_shelf_readable
 from ...services.image_source import (
     load_source_image,
     source_ext,
@@ -46,10 +47,13 @@ _MEDIA_TYPES = {
 }
 
 
-def _get_audio_or_404(db: Session, audio_id: str) -> Audio:
+def _get_audio_or_404(db: Session, audio_id: str, user: CurrentUser) -> Audio:
     a = db.query(Audio).filter_by(id=audio_id).first()
     if not a:
         raise HTTPException(404, "Audio not found")
+    # A track read from a book shelf the user cannot see is not theirs to edit
+    # (issue #1008).
+    assert_shelf_readable(db, user, "audio", a.id)
     return a
 
 
@@ -96,11 +100,11 @@ def _store_cover(track: Audio, data: bytes, ext: str) -> str:
 def upload_audio_cover(
     audio_id: str,
     file: UploadFile = File(...),
-    _: CurrentUser = Depends(require_gm_or_admin),
+    current_user: CurrentUser = Depends(require_gm_or_admin),
     db: Session = Depends(get_db),
 ):
     """Store a cover image uploaded from the user's device for a track."""
-    track = _get_audio_or_404(db, audio_id)
+    track = _get_audio_or_404(db, audio_id, current_user)
     if file.content_type not in _IMAGE_TYPES:
         raise HTTPException(400, f"Unsupported file type: {file.content_type}")
     data = file.file.read(_MAX_COVER_BYTES + 1)
@@ -122,7 +126,7 @@ def set_audio_cover_from_source(
     db: Session = Depends(get_db),
 ):
     """Set a track's cover from an image Grimoire already holds (issue #286)."""
-    track = _get_audio_or_404(db, audio_id)
+    track = _get_audio_or_404(db, audio_id, current_user)
     data = load_source_image(db, current_user, body.source_type, body.source_id)
     validate_image(data, source_formats(body.source_type))
     filename = _store_cover(track, data, source_ext(data))
@@ -132,13 +136,13 @@ def set_audio_cover_from_source(
 
 def delete_audio_cover(
     audio_id: str,
-    _: CurrentUser = Depends(require_gm_or_admin),
+    current_user: CurrentUser = Depends(require_gm_or_admin),
     db: Session = Depends(get_db),
 ):
     """Remove the set cover. Folder and embedded art are untouched and take over."""
     from ...indexer import _extract_embedded_art, _find_folder_artwork
 
-    track = _get_audio_or_404(db, audio_id)
+    track = _get_audio_or_404(db, audio_id, current_user)
     _remove_existing(track.id)
     track.cover_image = ""
     # `has_artwork` must go back to describing what is actually left, or the UI
@@ -154,7 +158,7 @@ def delete_audio_cover(
 def serve_audio_cover(
     audio_id: str,
     request: Request,
-    _: CurrentUser = Depends(require_gm_or_admin),
+    current_user: CurrentUser = Depends(require_gm_or_admin),
     db: Session = Depends(get_db),
 ):
     """Serve only the *set* cover, for the editor's preview. 404 when there is none.
@@ -163,7 +167,7 @@ def serve_audio_cover(
     precedence chain; this one deliberately does not, so the editor can tell
     "a cover was set here" apart from "the folder happens to have one".
     """
-    track = _get_audio_or_404(db, audio_id)
+    track = _get_audio_or_404(db, audio_id, current_user)
     path = resolve_cover_file(track)
     if not path:
         raise HTTPException(404, "No cover image")

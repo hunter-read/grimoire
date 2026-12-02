@@ -16,6 +16,8 @@ from ...filenames import is_undecodable
 from ...models import Model3D, Audio, Book, GameSystem, GenericMap, Token, User
 from ...models.collections import COLLECTIONS
 from ...services import access_control, book_links, tag_service
+from ...services.browse.paths import gallery_folder
+from ...services.media import book_folders
 
 
 _FORMATS = {
@@ -388,63 +390,45 @@ def _files_for_book_folder(
     return files, f"{_safe_name(system.name)}_{_safe_name(folder)}"
 
 
-def _files_for_map_folder(db, folder: str) -> tuple[list, str]:
-    prefix = folder.strip("/") + "/"
-    maps = db.query(GenericMap).all()
+def _files_for_gallery_folder(
+    db, model, label: str, folder: str, user, *, see_explicit: bool = True
+) -> tuple[list, str]:
+    """A gallery folder's files and everything beneath it, as the gallery groups them.
 
-    def _arcname(m: GenericMap) -> str:
-        rp = m.relative_path.replace("\\", "/")
-        rel = rp.split("/", 1)[1] if "/" in rp else rp
-        raw = rel[len(prefix):] if rel.startswith(prefix) else (rel or m.filename)
-        return _safe_arcname(raw)
-
-    files = [
-        (safe, _arcname(m))
-        for m in maps
-        if m.relative_path.replace("\\", "/").lstrip("/").lower().startswith("maps/" + prefix.lower())
-        and (safe := _safe_filepath(m.filepath))
-    ]
-    return files, f"maps_{_safe_name(folder)}"
-
-
-def _files_for_token_folder(db, folder: str, see_explicit: bool) -> tuple[list, str]:
-    prefix = folder.strip("/") + "/"
-    q = db.query(Token)
-    if not see_explicit:
-        q = q.filter(Token.is_explicit != True)
-
-    def _arcname(t: Token) -> str:
-        rp = t.relative_path.replace("\\", "/")
-        rel = rp.split("/", 1)[1] if "/" in rp else rp
-        raw = rel[len(prefix):] if rel.startswith(prefix) else (rel or t.filename)
-        return _safe_arcname(raw)
-
-    files = [
-        (safe, _arcname(t))
-        for t in q.all()
-        if t.relative_path.replace("\\", "/").lstrip("/").lower().startswith("tokens/" + prefix.lower())
-        and (safe := _safe_filepath(t.filepath))
-    ]
-    return files, f"tokens_{_safe_name(folder)}"
+    The folder is gallery-relative (``Swamps/Bog``), or a book shelf folder's
+    whole path for files the gallery reads from one (``books/D&D 5e/Maps``,
+    issue #1008) - those answer to the shelf's access restrictions, so the
+    rows are narrowed to what ``user`` may see.
+    """
+    sub = folder.strip("/")
+    q = book_folders.narrow(db, user, db.query(model), model)
+    if not see_explicit and hasattr(model, "is_explicit"):
+        q = q.filter(model.is_explicit != True)  # noqa: E712
+    wanted = sub.lower()
+    files = []
+    for row in q.all():
+        where = gallery_folder(row.relative_path)
+        if where.lower() != wanted and not where.lower().startswith(wanted + "/"):
+            continue
+        inside = (where + "/" if where else "") + row.filename
+        safe = _safe_filepath(row.filepath)
+        if safe:
+            files.append((safe, _safe_arcname(inside[len(sub) + 1 :] or row.filename)))
+    return files, f"{label}_{_safe_name(folder)}"
 
 
-def _files_for_audio_folder(db, folder: str) -> tuple[list, str]:
-    prefix = folder.strip("/") + "/"
-    tracks = db.query(Audio).all()
+def _files_for_map_folder(db, folder: str, user=None) -> tuple[list, str]:
+    return _files_for_gallery_folder(db, GenericMap, "maps", folder, user)
 
-    def _arcname(a: Audio) -> str:
-        rp = a.relative_path.replace("\\", "/")
-        rel = rp.split("/", 1)[1] if "/" in rp else rp
-        raw = rel[len(prefix):] if rel.startswith(prefix) else (rel or a.filename)
-        return _safe_arcname(raw)
 
-    files = [
-        (safe, _arcname(a))
-        for a in tracks
-        if a.relative_path.replace("\\", "/").lstrip("/").lower().startswith("audio/" + prefix.lower())
-        and (safe := _safe_filepath(a.filepath))
-    ]
-    return files, f"audio_{_safe_name(folder)}"
+def _files_for_token_folder(db, folder: str, see_explicit: bool, user=None) -> tuple[list, str]:
+    return _files_for_gallery_folder(
+        db, Token, "tokens", folder, user, see_explicit=see_explicit
+    )
+
+
+def _files_for_audio_folder(db, folder: str, user=None) -> tuple[list, str]:
+    return _files_for_gallery_folder(db, Audio, "audio", folder, user)
 
 
 # The file manager can point at any folder, including the library root, so its
@@ -567,6 +551,10 @@ def _tag_items_by_type(
             q = q.filter(model.is_explicit != True)  # noqa: E712
         if model is Book:
             q = _visible(db, q, user)
+        elif user is not None:
+            # A map, token or track read from a book folder answers to that
+            # shelf (issue #1008), as the book beside it does.
+            q = book_folders.narrow(db, user, q, model)
         rows = q.all()
         if rows:
             by_type[rtype] = rows

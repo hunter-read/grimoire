@@ -23,7 +23,7 @@ from ...models import ResourceTag, Tag
 from .. import variants
 from ..tag_service import FolderResolver, normalize_internal, tagged_folders
 from ..tag_service._folder_scopes import outermost
-from .paths import folder_column
+from .paths import folder_column, media_starts
 from ..sql_like import contains, ilike
 
 FILTER_NONE = "__grim:none__"
@@ -133,7 +133,7 @@ class TagMatcher:
         if not paths:
             return false()
         prefixes = self.resolver.media_prefixes(self.resource_type)
-        starts = tuple(p + path.strip("/") + "/" for p in prefixes for path in paths)
+        starts = tuple(start for path in paths for start in media_starts(prefixes, path))
         return self.in_folders([f for f in self.all_folders() if f.startswith(starts)])
 
     def _any_tag(self) -> Any:

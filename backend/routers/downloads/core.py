@@ -85,12 +85,12 @@ def download_archive(
     elif type == "map_folder":
         if not folder:
             raise HTTPException(400, "folder is required for type=map_folder")
-        files, base = _files_for_map_folder(db, folder)
+        files, base = _files_for_map_folder(db, folder, user)
 
     elif type == "token_folder":
         if not folder:
             raise HTTPException(400, "folder is required for type=token_folder")
-        files, base = _files_for_token_folder(db, folder, see_explicit)
+        files, base = _files_for_token_folder(db, folder, see_explicit, user)
 
     elif type == "model_folder":
         if not folder:
@@ -100,7 +100,7 @@ def download_archive(
     elif type == "audio_folder":
         if not folder:
             raise HTTPException(400, "folder is required for type=audio_folder")
-        files, base = _files_for_audio_folder(db, folder)
+        files, base = _files_for_audio_folder(db, folder, user)
 
     elif type == "tag":
         # The whole tag, every type at once — the tag browser's top level.

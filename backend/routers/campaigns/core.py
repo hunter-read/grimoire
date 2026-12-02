@@ -32,6 +32,7 @@ from ._helpers import (
     is_gm_or_admin,
     member_summaries,
     members_for,
+    GATED_RESOURCE_TYPES,
     readable_book_ids,
     require_known_users,
     serialize_campaign,
@@ -272,7 +273,7 @@ def get_campaign(
         }
         for r in all_resources
         if can_see_resource(r, is_owner, current_user.id, share_map)
-        and (r.resource_type != "book" or r.resource_id in readable_books)
+        and (r.resource_type not in GATED_RESOURCE_TYPES or r.resource_id in readable_books)
     ]
 
     result = serialize_campaign(c, members, db, current_user)

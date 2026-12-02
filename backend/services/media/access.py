@@ -25,18 +25,52 @@ def assert_media_access(db: Session, user: Any, resource_type: str, resource_id:
       * Non-guests keep library-wide read access, but an item flagged explicit is
         denied when the user has disabled explicit content (allow_explicit=false).
 
+    An item read from a book folder (issue #1008) must also clear that shelf's
+    access restrictions, for every role - see ``book_folders``. Answered as a
+    404, like a restricted book, so the gallery does not confirm what it hides.
+
     `resource_type` is the CampaignResource type: "map", "token", or "audio".
     Raises HTTPException(403) when access is not permitted.
     """
+    from .book_folders import can_read_id, is_explicit_id
+
     if getattr(user, "role", None) == "guest":
         from ..campaigns.access import user_can_access_resource
 
         if not user_can_access_resource(db, user.id, resource_type, resource_id):
             raise HTTPException(403, "This item is not shared with you")
+        if not can_read_id(db, user, resource_type, resource_id):
+            raise HTTPException(404)
         return
 
-    if is_explicit and not allow_explicit(db, user.id):
+    if not can_read_id(db, user, resource_type, resource_id):
+        raise HTTPException(404)
+    if not allow_explicit(db, user.id) and (
+        is_explicit or is_explicit_id(db, resource_type, resource_id)
+    ):
         raise HTTPException(403, "Explicit content is disabled for your account")
+
+
+def assert_shelf_readable(db: Session, user: Any, resource_type: str, resource_id: str) -> None:
+    """404 unless ``user`` may see the gallery row, by its book shelf (issue #1008).
+
+    For the edit routes: a GM must not change - or learn the existence of - an
+    item read from a shelf they cannot see.
+    """
+    from .book_folders import can_read_id
+
+    if not can_read_id(db, user, resource_type, resource_id):
+        raise HTTPException(404)
+
+
+def shelf_scope(db: Session, user: Any, resource_type: str) -> Callable[[Any], Any]:
+    """A bulk-edit ``scope`` hiding the rows ``user`` may not see on their shelf."""
+    from .. import access_control
+    from .book_folders import MODELS, narrow
+
+    model = MODELS[resource_type]
+    access_user = access_control.load_user(db, user)
+    return lambda q: narrow(db, access_user, q, model)
 
 
 def guest_visible_variants(
