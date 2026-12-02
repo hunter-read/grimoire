@@ -56,14 +56,14 @@ def create_genre(
     existing = db.query(Genre).filter(iequals(Genre.name, name)).first()
     if existing:
         raise HTTPException(409, "A genre with that name already exists")
-    if data.parent_id:
-        parent = db.query(Genre).filter_by(id=data.parent_id).first()
+    # An empty string is no parent: the genre is a top-level one.
+    parent_id = data.parent_id or None
+    if parent_id:
+        parent = db.query(Genre).filter_by(id=parent_id).first()
         if not parent:
             raise HTTPException(404, "Parent genre not found")
     max_order = db.query(Genre).count()
-    genre = Genre(
-        name=name, parent_id=data.parent_id, is_default=False, sort_order=max_order
-    )
+    genre = Genre(name=name, parent_id=parent_id, is_default=False, sort_order=max_order)
     db.add(genre)
     db.commit()
     return serialize_genre(genre)

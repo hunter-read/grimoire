@@ -322,12 +322,18 @@ unless it can't be written back as JSON (`NaN`, `Infinity`, or a value nested
 thousands deep). JSON text that isn't valid Unicode - a lone surrogate escape
 such as `"\ud800"` - is a `422` of type `unicode_error`, whatever the route. A NUL
 (`"\u0000"`) in a JSON body is dropped from the text before it is validated, so a
-name of nothing else is blank.
+name of nothing else is blank. A query parameter longer than 10,000 characters is
+a `422` of type `string_too_long` on every route; some routes take less.
 
 **Names and links.** A campaign's, league's or army's `name` is trimmed, and a
 `422` when nothing is left. An optional link to another row sent as `""` -
 `system_id` or `parent_campaign_id` on a new campaign, `game_system_id` on a
-league, an army's system or faction - means none.
+league, an army's system or faction, `campaign_id` on a new character, a genre's
+`parent_id` - means none.
+
+**Tags.** A request sets at most 200 tags on one item or folder (`tags` on a book,
+system, map, token, audio or model edit, a folder's tags, or a bulk tag add);
+more is a `422`.
 
 ### Health
 
@@ -1537,7 +1543,7 @@ preset default clears the flag on any sibling in the same scope.
 | Endpoint | Method | Auth | Description |
 |----------|--------|------|-------------|
 | `/api/saved-filters` | GET | any | List the user's saved filters. Optional query `scope` limits to one scope. Returns `{filters: [{id, scope, name, state, is_default}]}` |
-| `/api/saved-filters` | POST | any | Create a preset. Body `{scope, name, state, is_default?}`. Re-saving an existing `(scope, name)` overwrites its `state`. |
+| `/api/saved-filters` | POST | any | Create a preset. Body `{scope, name, state, is_default?}`. Re-saving an existing `(scope, name)` overwrites its `state`. `state` nests at most 10 levels and is at most 64 KB as JSON (`422` otherwise), here and on `PATCH`. |
 | `/api/saved-filters/:id` | PATCH | any | Rename, replace `state`, and/or set as the scope default. Body `{name?, state?, is_default?}` |
 | `/api/saved-filters/:id` | DELETE | any | Delete one of the user's saved filters |
 
@@ -1680,7 +1686,8 @@ Rules:
   and returns an empty `results`; `text:`/`content:` forces the page-text search
   back on, and combines with any leftover free text.
 * **Filters are ANDed; repeated values for one field are ORed.**
-  `system:pbta category:core` narrows, `tag:forest tag:swamp` widens.
+  `system:pbta category:core` narrows, `tag:forest tag:swamp` widens. A query
+  keeps its first 64 filters, all fields together; any past that are dropped.
 * **`system:` matches the systems the caller can see**, by name or slug. A book
   that is open inside a GM-only system is not found by that system's name.
 * **Quoted phrases** (`author:"Gary Gygax"`, single or double quotes) keep spaces
@@ -1862,7 +1869,7 @@ reopen. Only whoever may change the token reads its recipe or its art.
 | `/api/campaigns/resources/suggested/:system_id` | GET | any | Books in a game system for the create wizard. Core-category books are flagged `suggested` and ordered first. |
 | `/api/campaigns/:id/resources` | GET | member or owner | List linked resources (each with `visibility`, `category_id`, `sort_order`, `has_thumbnail`; owner items also include `shared_user_ids`). Ordered public → private → gm, then by `sort_order`. Players see only what their visibility allows. A linked book is listed only to viewers who can read it themselves (its access level, and explicit content for accounts that turned it off), the owner included - the same filter applies to `resources` on the campaign detail. |
 | `/api/campaigns/:id/resources` | POST | owner | Link a resource. Body: `{resource_type, resource_id, visibility?, shared_user_ids?, category_id?}`. A book must be one the caller can read, and a `file` must belong to this campaign - otherwise 404, the same as an id that does not exist. A restricted book is linked at `gm` visibility whatever was asked. A `shared_user_ids` entry that names no user is `400`. |
-| `/api/campaigns/:id/resources/bulk` | POST | owner | Link many resources at once. Body: `{resources: [{resource_type, resource_id, visibility?, ...}]}`. Duplicates, unknown types, and items the single add would refuse are skipped; returns the rows created. A `shared_user_ids` entry that names no user is `400` for the whole batch. |
+| `/api/campaigns/:id/resources/bulk` | POST | owner | Link many resources at once. Body: `{resources: [{resource_type, resource_id, visibility?, ...}]}`. Duplicates, unknown types, and items the single add would refuse are skipped; returns the rows created. A `shared_user_ids` entry that names no user is `400` for the whole batch. At most 1000 resources per call, and 500 `shared_user_ids` per resource (`422` beyond). |
 | `/api/campaigns/:id/resources/reorder` | PUT | owner | Drag-and-drop order. Body: `{ordered_ids}` |
 | `/api/campaigns/:id/resources/:res_id` | PATCH | owner | Update visibility/shares/category. Body: `{visibility?, shared_user_ids?, category_id?}` (each optional; `category_id: ""` clears it). A `shared_user_ids` entry that names no user is `400` |
 | `/api/campaigns/:id/resources/:res_id` | DELETE | owner | Unlink resource (deletes the underlying file for `file` resources) |
@@ -2565,7 +2572,9 @@ user's own copy always wins over it. The browse listing marks each sheet with
 follow. YAML is the friendlier of the two for a hand-written sheet: no quoting
 every key, no trailing-comma errors, and comments are allowed. YAML aliases
 (`*name`) are not supported, and a document nested more than 100 levels deep is
-refused; either is a 400, as is text over 512 KB.
+refused; either is a 400, as is text over 512 KB. A `document` sent already
+parsed is held to the same nesting limit and to 2 MB as JSON, here and on
+`POST /api/rulesets/:id/import`.
 
 `layout` and `styles` carry a custom sheet's HTML and CSS as their own fields
 rather than escaped into the document, which is how the community repository
@@ -3491,7 +3500,7 @@ about them (issues #304, #306).
 | `/api/duplicates/merge-batch` | POST | Several merges behind one confirmation, each committed on its own. Body: `merges: [{resource_type, keep_id, merge_ids}]` (max 200), plus `fields`, `delete_files`, `dry_run` for all of them. Returns `{results: [{keep_id, ok, detail, result}], merged, failed}` - a refused merge is reported and the rest still run |
 | `/api/duplicates/merge-metadata` | POST | Copy chosen metadata fields between two records |
 | `/api/duplicates/items/:type/:id` | DELETE | Delete one record, optionally its file |
-| `/api/duplicates/dismiss` | POST | Record that a group is *not* duplicates |
+| `/api/duplicates/dismiss` | POST | Record that a group is *not* duplicates. Body `{resource_type, member_ids, note?}`: 2-500 ids and a note of at most 2000 characters (`422` otherwise) |
 | `/api/duplicates/dismissals` | GET | List dismissed groups |
 | `/api/duplicates/dismissals/:id` | DELETE | Undo a dismissal |
 

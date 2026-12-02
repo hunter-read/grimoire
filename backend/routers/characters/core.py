@@ -154,7 +154,10 @@ def import_schema(
         except svc.DocumentError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
     else:
-        document = dict(data.document or {})
+        try:
+            document = svc.check_document(dict(data.document or {}), what="sheet")
+        except svc.DocumentError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     if not document:
         raise HTTPException(status_code=400, detail="There is no sheet here")
@@ -457,7 +460,9 @@ def create_character(
     if not schema:
         raise HTTPException(status_code=400, detail="That schema is not installed")
 
-    helpers.assert_in_campaign(db, current_user.id, data.campaign_id)
+    # An empty string is no campaign, as when a character is edited.
+    campaign_id = data.campaign_id or None
+    helpers.assert_in_campaign(db, current_user.id, campaign_id)
 
     document = _validated_document(schema)
     initial = _starting_data(document, _coerce_all(document, data.data or {}), data.name or "")
@@ -467,7 +472,7 @@ def create_character(
         schema_ref=data.schema_ref,
         name=(data.name or "").strip()[:200],
         data=initial,
-        campaign_id=data.campaign_id,
+        campaign_id=campaign_id,
     )
     db.add(row)
     db.commit()
@@ -780,7 +785,12 @@ def import_character(
                 detail="That schema is not installed and the file does not carry one",
             )
         try:
+            embedded = svc.check_document(embedded, what="sheet")
             validated = svc.validate_schema(embedded)
+        except svc.DocumentError as exc:
+            raise HTTPException(
+                status_code=400, detail=f"The file's schema is not valid: {exc}"
+            ) from exc
         except svc.SchemaError as exc:
             raise HTTPException(
                 status_code=400, detail=f"The file's schema is not valid: {exc}"

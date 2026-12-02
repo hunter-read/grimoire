@@ -144,6 +144,10 @@ _FTS_OPERATORS = frozenset({"AND", "OR", "NOT", "NEAR"})
 # search needs anywhere near either; terms past the cap are dropped.
 MAX_QUERY_LENGTH = 500
 MAX_FTS_TERMS = 64
+# The most field filters (``tag:``, ``system:`` …) one query keeps, all fields
+# together. Each becomes a clause of its own, and SQLite refuses an expression
+# past a fixed depth; a search with this many is already far past useful.
+MAX_FILTER_TERMS = 64
 
 
 def to_fts_query(raw: str | Sequence[str]) -> str:
@@ -267,10 +271,12 @@ def parse_query(raw: str) -> ParsedQuery:
     Unknown prefixes and empty values fall back to free text, so a title
     containing a colon still searches for itself rather than erroring. Control
     characters are read as spaces, so they separate terms like a tab does.
+    Only the first ``MAX_FILTER_TERMS`` field filters are kept.
     """
     raw = _CONTROL_CHARS.sub(" ", raw or "")
     parsed = ParsedQuery(raw=raw)
     free: list[str] = []
+    kept = 0
 
     for match in _TOKEN_RE.finditer(raw):
         prefix = match.group("field")
@@ -283,7 +289,10 @@ def parse_query(raw: str) -> ParsedQuery:
 
         canonical = FIELD_ALIASES.get(prefix.lower()) if prefix else None
         if canonical and value.strip():
-            parsed.filters.setdefault(canonical, []).append(value.strip())
+            # Past the cap a filter is dropped rather than searched as text.
+            if kept < MAX_FILTER_TERMS:
+                parsed.filters.setdefault(canonical, []).append(value.strip())
+                kept += 1
             continue
 
         # Not a recognised filter. Put the token back the way the user typed it

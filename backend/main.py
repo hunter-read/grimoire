@@ -26,6 +26,7 @@ from . import (
 from ._health_schemas import HealthResponse
 from .auth import get_current_user, require_not_guest
 from .log_context import LogUserMiddleware
+from .query_limits import QueryLengthMiddleware
 from .unicode_guard import JsonTextMiddleware
 from .validation_errors import request_validation_handler
 from .security import (
@@ -407,6 +408,9 @@ app.add_exception_handler(RequestValidationError, request_validation_handler)
 # reads it, rather than a UnicodeEncodeError wherever the text is used. Added
 # before the security headers so its answer carries them too.
 app.add_middleware(JsonTextMiddleware)
+# A query parameter longer than any route takes is a 422 before a route reads
+# it, rather than a database error wherever it is searched for.
+app.add_middleware(QueryLengthMiddleware)
 app.add_middleware(SecurityHeadersMiddleware)
 # Attributes each request's log lines to the user it authenticates as, for the
 # log viewer's user filter (issue #576).

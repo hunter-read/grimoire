@@ -7,11 +7,12 @@ from pydantic import BaseModel, field_validator
 from ...services import tag_service
 from .._bulk_schemas import bulk_update_model
 from .._variant_schemas import VariantCountMixin, VariantFamilyMixin
+from .._tag_input import TagList
 
 
 class Model3DUpdate(BaseModel):
     description: Optional[str] = None
-    tags: Optional[list[str]] = None
+    tags: Optional[TagList] = None
     is_explicit: Optional[bool] = None
     # Editable because the scan can only infer it from the filename and folder.
     # A library that does not follow the naming convention leaves every model at
@@ -32,7 +33,7 @@ Model3DBulkUpdate = bulk_update_model(Model3DUpdate, "Model3D")
 
 class FolderTagsUpdate(BaseModel):
     path: str
-    tags: list[str]
+    tags: TagList
 
     @field_validator("tags", mode="before")
     @classmethod

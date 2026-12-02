@@ -6,11 +6,12 @@ from pydantic import BaseModel, field_validator
 from ...services import tag_service
 from .._bulk_schemas import bulk_update_model
 from .._variant_schemas import VariantCountMixin, VariantFamilyMixin
+from .._tag_input import TagList
 
 
 class AudioUpdate(BaseModel):
     description: Optional[str] = None
-    tags: Optional[list[str]] = None
+    tags: Optional[TagList] = None
 
     @field_validator("tags", mode="before")
     @classmethod
@@ -24,7 +25,7 @@ AudioBulkUpdate = bulk_update_model(AudioUpdate, "Audio")
 
 class FolderTagsUpdate(BaseModel):
     path: str
-    tags: list[str]
+    tags: TagList
 
     @field_validator("tags", mode="before")
     @classmethod

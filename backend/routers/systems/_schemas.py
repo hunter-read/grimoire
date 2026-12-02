@@ -16,6 +16,7 @@ from .._json_list_coercion import (
 )
 from .._link_urls import LinkEntry, LinkRef, http_url_or_none, require_http_url
 from .._variant_schemas import VariantCountMixin
+from .._tag_input import TagList
 
 
 class PublisherEntry(BaseModel):
@@ -30,7 +31,7 @@ class PublisherEntry(BaseModel):
 
 class BookFolderUpdate(BaseModel):
     path: str
-    tags: list[str]
+    tags: TagList
 
     @field_validator("tags", mode="before")
     @classmethod
@@ -72,7 +73,7 @@ class GameSystemUpdate(BaseModel):
     urls: Optional[list[LinkEntry]] = None
 
     _http_builder_url = field_validator("character_builder_url")(require_http_url)
-    tags: Optional[list[str]] = None
+    tags: Optional[TagList] = None
     # Legacy single-value genre; still accepted. New clients send ``genres``.
     genre: Optional[str] = None
     genres: Optional[list[str]] = None
