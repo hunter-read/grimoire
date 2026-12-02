@@ -26,7 +26,7 @@ from typing import Any, Optional
 from sqlalchemy.exc import SQLAlchemyError
 
 from ._context import _ScanContext
-from ._db import DatabaseBusyError, _db_call
+from ._db import DatabaseBusyError, _db_call, end_read
 from ..models import Book, GameSystem
 from ..models.campaigns import Campaign
 
@@ -123,7 +123,7 @@ def _adopt_renamed_systems(ctx: _ScanContext) -> int:
     systems on it.
     """
     session = ctx.session
-    adopted = 0
+    adopted = tried = 0
     vacated: dict = {k: set(v) for k, v in ctx.vacated_systems.items()}
     while vacated:
         claims: dict[str, list[str]] = {}
@@ -150,6 +150,7 @@ def _adopt_renamed_systems(ctx: _ScanContext) -> int:
             ):
                 continue
             old_parent, new_parent = old.parent_id, new.parent_id
+            tried += 1
             try:
                 with session.begin_nested():
                     _adopt_rename(ctx, old, new)
@@ -161,7 +162,11 @@ def _adopt_renamed_systems(ctx: _ScanContext) -> int:
                 parents.setdefault(old_parent, set()).add(new_parent)
         vacated = parents
 
-    if adopted:
+    if not adopted:
+        if tried:
+            # Every pair failed: end the transaction their savepoints opened.
+            end_read(session)
+    else:
         try:
             _db_call(session.commit, "commit renamed systems", session)
         except SQLAlchemyError as e:
