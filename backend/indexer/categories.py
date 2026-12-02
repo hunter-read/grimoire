@@ -2,11 +2,13 @@
 import re
 import logging
 from pathlib import Path
+from typing import AbstractSet
 
 from sqlalchemy.orm import Session
 
 from .. import config
 from ..models import AppSetting
+from ..services.access_control import category_defaults
 from ..text import slugs
 from .constants import (
     BOOK_FOLDER_MEDIA_WORDS,
@@ -348,7 +350,9 @@ def standard_category_named(folder_name: str) -> str | None:
     return None
 
 
-def agnostic_category(relative_path: str, system_depth: int = 2) -> str:
+def agnostic_category(
+    relative_path: str, system_depth: int = 2, kept: AbstractSet[str] = frozenset()
+) -> str:
     """Return the category for a book inside the system-agnostic folder.
 
     Path structure: books/{SystemName}/{CategoryFolder}/.../{file}
@@ -363,11 +367,24 @@ def agnostic_category(relative_path: str, system_depth: int = 2) -> str:
 
     ``system_depth`` is the index of that subfolder: 2 for a top-level system,
     one more for each container around it.
+
+    A folder whose own slug is in ``kept`` keeps it: ``Maps/`` stays ``maps``
+    while an admin has restricted ``maps``, so the books filed there go on
+    being covered by that restriction rather than taking ``map``, which it
+    does not name. Pass :func:`restricted_category_slugs`.
     """
     # relative_path is relative to library root: books/<agnostic folder>/<cat>/.../<file>
     parts = relative_path.replace("\\", "/").split("/")
     # parts[0]=books, parts[1]=system dir, parts[2]=category dir or filename
     if len(parts) > system_depth + 1:
         folder = parts[system_depth]
-        return standard_category_named(folder) or slugify(folder)
+        slug = slugify(folder)
+        if slug in kept:
+            return slug
+        return standard_category_named(folder) or slug
     return UNCATEGORIZED
+
+
+def restricted_category_slugs(db: Session) -> frozenset[str]:
+    """The category slugs an admin has restricted app-wide, for ``agnostic_category``."""
+    return frozenset(category_defaults(db))

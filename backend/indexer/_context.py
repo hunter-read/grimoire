@@ -28,7 +28,7 @@ from ..filenames import is_undecodable, warn_skipped
 from ..library_ignore import IgnoreMatcher
 from ..sql_paths import path_under
 from ..services.filename_rules.folders import RuleSet, rule_set
-from .categories import slugify
+from .categories import restricted_category_slugs, slugify
 from .metadata import is_exported_cover_name
 from .thumbnails import archive_ext
 
@@ -236,6 +236,9 @@ class _ScanContext:
     # Folder naming patterns (issue #521), loaded on first use: most libraries
     # have none, and a scan that inserts no books never needs them.
     _naming: Optional[RuleSet] = field(default=None, init=False, repr=False)
+    # The app-wide restricted category slugs, loaded on first use - see
+    # ``kept_categories``.
+    _kept: Optional[frozenset[str]] = field(default=None, init=False, repr=False)
     # Path hashes of the thumbnails on disk, per media section, listed once on
     # first use - see ``thumbnail_hashes``. Hashes only, never names or paths,
     # so a 33,000-map library costs a few MB for the length of one scan.
@@ -252,6 +255,15 @@ class _ScanContext:
         if self._naming is None:
             self._naming = rule_set(self.session)
         return self._naming
+
+    def kept_categories(self) -> frozenset[str]:
+        """The category slugs a special collection's folder keeps as they stand.
+
+        See :func:`backend.indexer.categories.agnostic_category`.
+        """
+        if self._kept is None:
+            self._kept = restricted_category_slugs(self.session)
+        return self._kept
 
     def saw(self, section: str, filepath: str) -> None:
         """Record that the walk found ``filepath`` on disk and kept it."""

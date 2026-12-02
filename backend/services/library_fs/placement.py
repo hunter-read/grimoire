@@ -23,6 +23,7 @@ from ...indexer.categories import (
     guess_category,
     is_shared_library_folder,
     is_special_collection_folder,
+    restricted_category_slugs,
     slugify,
     strip_container_suffix,
     strip_sort_prefix,
@@ -267,7 +268,8 @@ def read_book_placement(db: Session, dest_file: Path) -> BookPlacement:
     # The folder the categories sit in: the system's own, or a container's
     # ``shared-library/``, which the scanner reads with keywords like any shelf.
     if _reads_folder_names(library_root().joinpath(*parts[:depth])):
-        return BookPlacement(system, agnostic_category(rel, depth), game_type)
+        kept = restricted_category_slugs(db)
+        return BookPlacement(system, agnostic_category(rel, depth, kept), game_type)
     if game_type == GAME_TYPE_WARGAME:
         # The armory's paths have the same depth as books/'s, so the scanner's
         # ``system_depth`` is the same number here.
@@ -374,12 +376,19 @@ def category_folder_for(
     # Read each folder the way the scanner will read the book once it is there:
     # in a special collection "OSR Zines" is its own heading, not a magazine
     # shelf (issue #1013).
-    infer = agnostic_category if _reads_folder_names(root) else guess_category
+    agnostic = _reads_folder_names(root)
+    kept = restricted_category_slugs(db) if agnostic else frozenset()
     try:
         for child in sorted(root.iterdir(), key=lambda c: c.name.lower()):
             if not child.is_dir() or child.name.startswith("."):
                 continue
-            if infer(f"{to_relative(child)}/x.pdf", root_depth) == category:
+            probe = f"{to_relative(child)}/x.pdf"
+            read = (
+                agnostic_category(probe, root_depth, kept)
+                if agnostic
+                else guess_category(probe, system_depth=root_depth)
+            )
+            if read == category:
                 return child if _within(root, child) else None
     except OSError as e:
         logger.warning("Could not read %s while resolving a category folder: %s", root, e)
@@ -394,8 +403,14 @@ def category_folder_for(
     target = root / name
     if target.parent != root:
         return None
+    if target.exists():
+        # The canonical folder is there but reads as another category: in a
+        # special collection, ``Maps/`` while ``maps`` is restricted (see
+        # ``agnostic_category``'s ``kept``). Moving the book into it would not
+        # file it as ``category``, so it stays where it is.
+        return None
     try:
-        target.mkdir(exist_ok=True)
+        target.mkdir()
     except OSError as e:
         logger.warning("Could not create category folder %s: %s", target, e)
         return None

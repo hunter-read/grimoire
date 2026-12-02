@@ -14,7 +14,7 @@ package namespace (``indexer.NAME``).
 """
 import logging
 from pathlib import Path
-from typing import Any, Optional
+from typing import AbstractSet, Any, Optional
 
 from sqlalchemy.exc import IntegrityError
 
@@ -54,12 +54,16 @@ def _derive_category(
     is_special_collection: bool,
     relative_path: str,
     system_depth: int,
+    kept: AbstractSet[str] = frozenset(),
 ) -> str:
-    """The category slug for a book, given how its owning system infers them."""
+    """The category slug for a book, given how its owning system infers them.
+
+    ``kept`` is passed on to ``agnostic_category`` for a special collection.
+    """
     if system_category_off:
         return UNCATEGORIZED
     if is_special_collection:
-        return agnostic_category(relative_path, system_depth)
+        return agnostic_category(relative_path, system_depth, kept)
     return guess_category(relative_path, system_depth)
 
 
@@ -85,7 +89,11 @@ def _place_book(
     ):
         return place_wargame_book(relative_path, system_depth, ctx.library_path)
     category = _derive_category(
-        system_category_off, is_special_collection, relative_path, system_depth
+        system_category_off,
+        is_special_collection,
+        relative_path,
+        system_depth,
+        ctx.kept_categories() if is_special_collection else frozenset(),
     )
     return category, []
 

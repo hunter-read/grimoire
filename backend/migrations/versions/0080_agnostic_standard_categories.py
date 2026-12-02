@@ -16,7 +16,9 @@ left alone.
 Access is never changed. Category restrictions are keyed by slug, so a book
 moved from a restricted ``maps`` to an unrestricted ``map`` would open up to
 players. A plural category an admin has restricted is therefore left as it is,
-with a warning in the log saying how to move it over by hand.
+and the scanner keeps filing that folder's new books under it too
+(``agnostic_category``'s ``kept``). The log says how to move it over by hand.
+Folder tags on the renamed categories' subfolders move in 0082.
 
 Revision ID: 2b8e6d4a9c17
 Revises: 7c4e2a9f1b63
@@ -85,9 +87,11 @@ def upgrade() -> None:
     for old, new in _RENAMES.items():
         if old in restricted:
             logger.warning(
-                f"System-agnostic books in the restricted category '{old}' keep it: "
-                f"moving them to '{new}' would change who can see them. Restrict "
-                f"'{new}' if it should be, then set those books' category to '{new}'"
+                f"System-agnostic books in the restricted category '{old}' keep it, "
+                f"and so will new ones filed in its folder: moving them to '{new}' "
+                f"would change who can see them. To move them over, restrict '{new}', "
+                f"set those books' category to '{new}', then lift the restriction "
+                f"on '{old}'"
             )
             continue
         # The boolean is bound rather than written as 1/TRUE, so the same
