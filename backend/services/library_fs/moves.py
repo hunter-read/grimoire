@@ -64,38 +64,15 @@ def _under_link(path: Path) -> bool:
     return library_links.first_link(path, library_root()) is not None
 
 
-def relocate_book_for_category(db: Session, book: Any, category: str) -> Optional[str]:
-    """Move a book into the folder matching its new category, best-effort.
-
-    Changing a book's category in the metadata editor previously changed only the
-    row, which the next rescan would then overwrite from the unchanged folder —
-    the edit silently reverted. Moving the file makes the folder the source of
-    truth it already was, so the category sticks.
-
-    **Never raises.** This is a side effect of a metadata save that has already
-    succeeded, and a read-only library is a supported configuration: a user on a
-    read-only mount should get their category change recorded, not an error about
-    a move they never asked for. Every failure path returns None and leaves the
-    file where it is.
-
-    A book whose folders already read as ``category`` stays put, however deep it
-    sits below the category folder.
-
-    Returns the new library-relative path when the file moved, else None.
-    """
-    filepath = getattr(book, "filepath", "") or ""
-    if not filepath or not category:
-        return None
-    src = Path(filepath)
+def _relocation_target(db: Session, src: Path, category: str) -> Optional[Path]:
+    """Where ``src`` goes for ``category``, or None when it stays where it is."""
     if not src.is_file() or not in_book_section(src):
         return None
-
     # A read-only library must degrade silently: this is the documented
     # behaviour, not a failure to report. A book in a linked folder is in the
     # same position (issue #978): Grimoire reads through links, never writes.
     if not os.access(src.parent, os.W_OK | os.X_OK) or _under_link(src):
         return None
-
     # A wargame book's folders name its factions too, so it moves within its
     # innermost faction rather than to the system's folder for the category.
     if is_armory(src):
@@ -112,10 +89,47 @@ def relocate_book_for_category(db: Session, book: Any, category: str) -> Optiona
         return None
     if not os.access(dest_dir, os.W_OK | os.X_OK) or _under_link(dest_dir):
         return None
-
     try:
-        dest = _dest_for(dest_dir, src.name, on_conflict="rename")
+        return _dest_for(dest_dir, src.name, on_conflict="rename")
     except LibraryFSError:
+        return None
+
+
+def relocate_book_for_category(db: Session, book: Any, category: str) -> Optional[str]:
+    """Move a book into the folder matching its new category, best-effort.
+
+    Changing a book's category in the metadata editor previously changed only the
+    row, which the next rescan would then overwrite from the unchanged folder —
+    the edit silently reverted. Moving the file makes the folder the source of
+    truth it already was, so the category sticks.
+
+    **Never raises while the file stays put.** This is a side effect of a
+    metadata save that has already succeeded, and a read-only library is a
+    supported configuration: a user on a read-only mount should get their
+    category change recorded, not an error about a move they never asked for.
+    A filesystem failure before the file moves returns None and leaves it where
+    it is. Once it has moved, a failure to carry its sidecars or write the row
+    (which is flushed here) puts the file back and raises, so the caller rolls
+    the row back with it rather than committing a row that names a path the
+    file is not at. A database error before the move raises too.
+
+    A book whose folders already read as ``category`` stays put, however deep it
+    sits below the category folder.
+
+    Returns the new library-relative path when the file moved, else None.
+    """
+    filepath = getattr(book, "filepath", "") or ""
+    if not filepath or not category:
+        return None
+    src = Path(filepath)
+    try:
+        dest = _relocation_target(db, src, category)
+    except (OSError, LibraryFSError) as e:
+        # Nothing has moved; the edit stands. A database error is not caught:
+        # it has spoiled the transaction, so the caller must roll back.
+        logger.warning("Could not work out where %s goes for category %s: %s", src, category, e)
+        return None
+    if dest is None:
         return None
 
     try:
@@ -131,16 +145,21 @@ def relocate_book_for_category(db: Session, book: Any, category: str) -> Optiona
             logger.warning("Could not relocate %s for category %s: %s", src, category, e)
             return None
 
-    carried = _carry_sidecars(src, dest, is_dir=False)
+    carried = None
     try:
+        carried = _carry_sidecars(src, dest, is_dir=False)
         library_fs._relink(db, Book, book, dest)
         # ``_relink`` re-derives the category from the destination path. That is
         # right for a drag-and-drop move, but here the user's explicit choice is
         # the input: keep it, so a folder whose name infers to something else
         # cannot quietly overrule the edit that caused the move.
         book.category = category
+        # Written now, so a database that refuses it does so while the file
+        # can still be put back; only the caller's COMMIT is left after this.
+        db.flush()
     except Exception:
-        _restore_sidecars(carried)
+        if carried is not None:
+            _restore_sidecars(carried)
         try:
             os.replace(dest, src)
         except OSError:

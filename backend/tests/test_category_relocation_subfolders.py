@@ -307,3 +307,123 @@ class TestMovedPathAsTheEditorSeesIt:
         assert entry["id"] == book_id
         assert name not in entry["relative_path"]
         assert entry["relative_path"].endswith("/bulk-book.pdf")
+
+
+class TestBulkRelocationFailure:
+    """A move that fails partway through a bulk edit leaves every row on its file."""
+
+    def test_rows_follow_the_files_around_a_failed_move(
+        self, client, gm_headers, plain_system, monkeypatch
+    ):
+        system, name = plain_system
+        ids = [_book_at(system, f"books/{name}/Maps/b{i}.pdf", "map") for i in range(3)]
+        real_relink = fs._relink
+        calls = []
+
+        def flaky_relink(db, model, record, dest):
+            calls.append(record.id)
+            if len(calls) == 2:
+                raise OSError("network share went away")
+            return real_relink(db, model, record, dest)
+
+        monkeypatch.setattr(fs, "_relink", flaky_relink)
+
+        resp = client.post(
+            "/api/books/bulk",
+            json={"items": [{"id": i, "category": "adventure"} for i in ids]},
+            headers=gm_headers,
+        )
+
+        assert resp.status_code == 200, resp.text
+        assert len(resp.json()["moved"]) == 2
+        for book_id in ids:
+            row = _row(book_id)
+            assert os.path.exists(row.filepath), row.relative_path
+            assert os.path.exists(os.path.join(LIB, row.relative_path))
+
+    def test_a_failure_working_out_the_folder_leaves_the_book_put(
+        self, client, gm_headers, plain_system, monkeypatch
+    ):
+        system, name = plain_system
+        rel = f"books/{name}/Maps/b.pdf"
+        book_id = _book_at(system, rel, "map")
+        from backend.services.library_fs import moves
+
+        def boom(*_a, **_k):
+            raise OSError("I/O error")
+
+        monkeypatch.setattr(moves, "read_book_placement", boom)
+
+        resp = client.patch(
+            f"/api/books/{book_id}", json={"category": "adventure"}, headers=gm_headers
+        )
+
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["moved_to"] is None
+        assert _row(book_id).relative_path == rel
+        assert os.path.exists(os.path.join(LIB, rel))
+
+    def test_a_failed_move_keeps_a_single_edit(
+        self, client, gm_headers, plain_system, monkeypatch
+    ):
+        """The category edit is saved first; a move that fails after it is undone."""
+        system, name = plain_system
+        rel = f"books/{name}/Maps/edit.pdf"
+        book_id = _book_at(system, rel, "map")
+
+        def broken_relink(*_a, **_k):
+            raise OSError("network share went away")
+
+        monkeypatch.setattr(fs, "_relink", broken_relink)
+
+        resp = client.patch(
+            f"/api/books/{book_id}",
+            json={"category": "adventure", "title": "Kept Title"},
+            headers=gm_headers,
+        )
+
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["moved_to"] is None
+        row = _row(book_id)
+        assert (row.category, row.title, row.relative_path) == ("adventure", "Kept Title", rel)
+        assert os.path.exists(os.path.join(LIB, rel))
+
+    def test_a_commit_that_fails_after_a_move_puts_the_file_back(
+        self, client, gm_headers, plain_system, monkeypatch
+    ):
+        from sqlalchemy.orm import Session
+
+        from backend.routers.books import core as books_core
+
+        system, name = plain_system
+        rel = f"books/{name}/Maps/commit.pdf"
+        book_id = _book_at(system, rel, "map")
+        real_relocate = fs.relocate_book_for_category
+        real_commit = Session.commit
+        armed = []
+
+        def relocate(db, book, category):
+            dest = real_relocate(db, book, category)
+            armed.append(bool(dest))
+            return dest
+
+        def commit(self):
+            if armed and armed.pop():
+                raise OSError("database went away")
+            return real_commit(self)
+
+        monkeypatch.setattr(books_core.library_fs, "relocate_book_for_category", relocate)
+        monkeypatch.setattr(Session, "commit", commit)
+
+        resp = client.post(
+            "/api/books/bulk",
+            json={"items": [{"id": book_id, "category": "adventure"}]},
+            headers=gm_headers,
+        )
+
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["moved"] == []
+        row = _row(book_id)
+        assert row.relative_path == rel
+        assert os.path.exists(os.path.join(LIB, rel))
+        assert not os.path.exists(os.path.join(LIB, f"books/{name}/Adventures/commit.pdf"))

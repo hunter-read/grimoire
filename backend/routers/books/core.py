@@ -13,7 +13,7 @@ from ...http_headers import content_disposition
 from ...auth import CurrentUser, get_current_user, require_gm_or_admin
 from ...clock import to_naive_utc
 from ...codex import collection as codex_collection
-from ...config import _PAGE_CACHE_HEADERS, get_db, release_connection
+from ...config import _PAGE_CACHE_HEADERS, get_db, logger, release_connection
 from ...security import SAME_ORIGIN_FRAME_HEADERS
 
 from ...file_cache import etag_matches
@@ -319,14 +319,14 @@ def update_book(
     # A category change moves the file into the matching folder, because the
     # folder is what the next rescan reads: leaving the file put would let the
     # scan overwrite the edit with the old category. Best-effort by design — a
-    # read-only library records the change without moving anything.
-    moved_to = None
-    if book.category and book.category != previous_category:
-        if library_fs.relocate_book_for_category(db, book, book.category):
-            # As the book's own path reads to this editor: a system folder
-            # they cannot see stays out of it.
-            moved_to = book_relative_path(db, book, visible_book_system(db, book, current_user))
+    # read-only library records the change without moving anything — so the
+    # edit is committed first and the move is a step of its own.
     db.commit()
+    moved_to = None
+    if book.category and book.category != previous_category and _relocate(db, book):
+        # As the book's own path reads to this editor: a system folder they
+        # cannot see stays out of it.
+        moved_to = book_relative_path(db, book, visible_book_system(db, book, current_user))
     codex_collection.push_link_changes(db, "book", links)
     # Refresh sidecars this book already has (issue #300). After the commit, so a
     # rollback can never leave a sidecar describing metadata that was not saved,
@@ -383,6 +383,37 @@ def bulk_update_books(
     return {**result, "moved": moved}
 
 
+def _relocate(db: Session, book: Book) -> bool:
+    """Move ``book`` into the folder for its (committed) category, and commit.
+
+    Whether the file moved. A failure leaves the file and the row agreeing, at
+    the book's old place: the relocation puts the file back before it raises,
+    and a COMMIT that fails after it is undone here. Either way the category
+    edit, committed before this, stands.
+    """
+    book_id, src = book.id, book.filepath
+    try:
+        dest = library_fs.relocate_book_for_category(db, book, book.category or "")
+    except Exception:  # noqa: BLE001 - a side effect of a save that succeeded
+        db.rollback()
+        logger.exception("Could not move book %s for its new category", book_id)
+        return False
+    if not dest:
+        return False
+    moved = book.filepath
+    try:
+        db.commit()
+    except Exception:  # noqa: BLE001 - put the file back where the row says it is
+        db.rollback()
+        logger.exception("Could not record the move of book %s", book_id)
+        try:
+            os.replace(moved, src)
+        except OSError:
+            logger.error("Could not put book %s back at %s", book_id, src)
+        return False
+    return True
+
+
 def _relocate_recategorised(
     db: Session, book_ids: list[str], before: dict[str, Optional[str]], user: CurrentUser
 ) -> list[dict[str, str]]:
@@ -402,10 +433,8 @@ def _relocate_recategorised(
         return moved
     relocated: list[Book] = []
     for book in db.query(Book).filter(Book.id.in_(book_ids)).all():
-        if book.category and book.category != before.get(book.id):
-            if library_fs.relocate_book_for_category(db, book, book.category):
-                relocated.append(book)
-    db.commit()
+        if book.category and book.category != before.get(book.id) and _relocate(db, book):
+            relocated.append(book)
     systems = visible_systems_by_id(db, [b.game_system_id for b in relocated], user)
     for book in relocated:
         system = systems.get(book.game_system_id or "")
