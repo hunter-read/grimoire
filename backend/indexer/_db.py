@@ -36,8 +36,31 @@ _BUSY_MESSAGES = ("database is locked", "database table is locked", "database is
 _BUSY_SQLSTATES = ("55P03", "40P01", "40001")
 
 
+# SQLite's SQLITE_BUSY_SNAPSHOT: a transaction that has only read cannot start
+# writing, because another connection committed since its first read. SQLite
+# refuses at once, whatever busy_timeout says - there is nothing to wait for.
+_BUSY_SNAPSHOT = 517
+
+
 class DatabaseBusyError(SQLAlchemyError):
-    """A scan step gave up waiting for another connection's lock."""
+    """A scan step gave up waiting for another connection's lock.
+
+    ``stale_snapshot`` marks SQLite's refusal to let a transaction that has
+    only read start writing (see :func:`is_stale_snapshot`): another connection
+    committed since its first read. Such a transaction has written nothing - one
+    that has written keeps the write lock, so nobody else could have committed -
+    so ending it loses nothing, and the step can be tried again in a fresh one.
+    """
+
+    def __init__(self, message: str, *, stale_snapshot: bool = False) -> None:
+        super().__init__(message)
+        self.stale_snapshot = stale_snapshot
+
+
+def is_stale_snapshot(exc: BaseException) -> bool:
+    """Whether ``exc`` is SQLite refusing a write on a read transaction gone stale."""
+    orig = getattr(exc, "orig", None)
+    return getattr(orig, "sqlite_errorcode", None) == _BUSY_SNAPSHOT
 
 
 def is_busy(exc: BaseException) -> bool:
@@ -62,8 +85,23 @@ def _db_call(fn: Callable[[], T], label: str, session: Session) -> T:
     except OperationalError as exc:
         if is_busy(exc):
             _roll_back(session)
-            raise DatabaseBusyError(f"database stayed locked: {label}") from exc
+            raise DatabaseBusyError(
+                f"database stayed locked: {label}", stale_snapshot=is_stale_snapshot(exc)
+            ) from exc
         raise
+
+
+def end_read(session: Session) -> None:
+    """End a transaction that wrote nothing, so its read view does not linger.
+
+    On SQLite a transaction a savepoint opened stays open after the savepoint is
+    rolled back, still seeing the database as it stood then; the next write in
+    it would be refused once another connection commits (:func:`is_stale_snapshot`).
+    """
+    try:
+        session.commit()
+    except SQLAlchemyError:
+        session.rollback()
 
 
 def _roll_back(session: Session) -> None:

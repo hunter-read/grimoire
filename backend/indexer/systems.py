@@ -31,7 +31,7 @@ from .constants import (
     CONTAINER_ONE_PAGE,
 )
 from .metadata import _find_folder_artwork
-from ._db import _db_call
+from ._db import DatabaseBusyError, _db_call, end_read
 from ..models import GameSystem
 from ..models.game_types import GAME_TYPE_TTRPG
 
@@ -172,30 +172,48 @@ def _register_system(
     here used to roll back - or abort - the registration of every other folder
     in the library along with it (issue #547). That includes a locked database:
     ``_db_call`` rolls back only the savepoint, which closes it, so the steps
-    inside let :class:`DatabaseBusyError` leave it rather than carry on. The
-    keyword arguments are :func:`_register_system_row`'s.
+    inside let :class:`DatabaseBusyError` leave it rather than carry on. A
+    stale read view (``DatabaseBusyError.stale_snapshot``) is tried once more in
+    a fresh transaction. The keyword arguments are :func:`_register_system_row`'s.
     """
-    try:
-        with ctx.session.begin_nested():
-            return _register_system_row(
-                ctx,
-                folder,
-                display_name=display_name,
-                parent=parent,
-                edition=edition,
-                system_family=system_family,
-                publisher=publisher,
-                attribute_parent=attribute_parent,
-                game_type=game_type,
-            )
-    except Exception as e:
-        logger.error(
-            "Could not register the system folder '%s', skipping it: %s",
-            safe_name(str(folder.path)),
-            e,
-        )
-        ctx.stats["errors"] += 1
-        return None
+    error: Exception | None = None
+    for attempt in (1, 2):
+        try:
+            with ctx.session.begin_nested():
+                return _register_system_row(
+                    ctx,
+                    folder,
+                    display_name=display_name,
+                    parent=parent,
+                    edition=edition,
+                    system_family=system_family,
+                    publisher=publisher,
+                    attribute_parent=attribute_parent,
+                    game_type=game_type,
+                )
+        except DatabaseBusyError as e:
+            if attempt == 1 and e.stale_snapshot:
+                # Another connection committed while this savepoint had only
+                # read (a request, or a startup task such as the session
+                # purge). The savepoint is gone and nothing of its own was
+                # written; ending the transaction gives the retry a current
+                # view. A commit rather than a rollback: on SQLite each earlier
+                # registration's savepoint was the outermost transaction and is
+                # already committed, so committing keeps the ORM agreeing with
+                # the database about those rows.
+                end_read(ctx.session)
+                continue
+            error = e
+        except Exception as e:
+            error = e
+        break
+    logger.error(
+        "Could not register the system folder '%s', skipping it: %s",
+        safe_name(str(folder.path)),
+        error,
+    )
+    ctx.stats["errors"] += 1
+    return None
 
 
 def _register_system_row(
@@ -332,6 +350,10 @@ def _register_system_row(
     new_folder_cover = os.path.relpath(artwork, ctx.library_path) if artwork else ""
     if (system.folder_cover_path or "") != new_folder_cover:
         system.folder_cover_path = new_folder_cover
+    # Written here rather than as the savepoint closes, so a refused write is
+    # told apart like any other step's (see ``_register_system``).
+    if session.is_modified(system):
+        _db_call(session.flush, f"flush system '{system.name}'", session)
     # This folder exists, so the row is backed by something on disk.
     ctx.seen_system_ids.add(system.id)
     return system

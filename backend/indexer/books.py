@@ -36,7 +36,7 @@ from ._book_records import (  # noqa: F401  (re-exported for patch compatibility
 from .. import library_links
 from .book_media import note_book_media_dir
 from ..filenames import display_name
-from ._db import DatabaseBusyError, _db_call, lookup_by_path
+from ._db import DatabaseBusyError, _db_call, end_read, lookup_by_path
 from ._context import (
     _ScanContext,
     _keep_entry,
@@ -112,7 +112,9 @@ def _scan_books(ctx: _ScanContext, books_dir: Path, game_type: str = GAME_TYPE_T
             continue
         registered.append((system_dir, folder, system))
 
-    if registered:
+    if not registered:
+        end_read(session)
+    else:
         try:
             _db_call(session.commit, "commit top-level systems", session)
         except SQLAlchemyError as e:
@@ -324,7 +326,12 @@ def _scan_container(
 
     # Persist the rows now, so a stop (or a crash) during pass 2 still leaves the
     # shelf complete rather than rolling the registrations back with it.
-    if registered:
+    if not registered:
+        # A nested shelf's registration runs inside its parent's pass, which
+        # ends the transaction itself.
+        if not register_only:
+            end_read(ctx.session)
+    else:
         try:
             _db_call(ctx.session.commit, f"commit child systems of '{container.name}'", ctx.session)
         except SQLAlchemyError as e:
