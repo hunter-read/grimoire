@@ -106,6 +106,11 @@ def safe_join(relative: str, *, must_exist: bool = False) -> Path:
         # filesystem cannot even look up (too long as a whole, say) is invalid
         # input now rather than an OSError from whatever touches it next.
         exists = candidate.exists()
+    except RuntimeError as e:
+        # A link that leads back to itself, before Python 3.13 (later ones
+        # resolve it as they find it, and ``exists`` says no). Nothing is there,
+        # as for any broken link.
+        raise LibraryFSError(f"Path does not exist: {cleaned}", code="not_found") from e
     except (OSError, UnicodeError) as e:
         raise LibraryFSError(f"Path is not valid: {cleaned}", code="invalid") from e
     if not lexical.is_relative_to(os.path.normpath(str(root))) or lexical_resolved != resolved:

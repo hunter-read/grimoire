@@ -101,7 +101,7 @@ class IgnoreMatcher:
             else:
                 try:
                     matched = Path(directory).resolve()
-                except OSError:
+                except (OSError, RuntimeError):  # RuntimeError: a link loop, before 3.13
                     matched = Path(directory)
                 root = self._root
             rules = []

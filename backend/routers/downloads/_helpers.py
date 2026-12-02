@@ -51,7 +51,8 @@ def _safe_filepath(raw: str) -> Optional[str]:
 
     try:
         resolved = Path(raw).resolve()
-    except (TypeError, ValueError, OSError):
+    except (TypeError, ValueError, OSError, RuntimeError):
+        # RuntimeError: a link that leads back to itself, before Python 3.13.
         return None
     inside = resolved == _LIBRARY_ROOT or _LIBRARY_ROOT in resolved.parents
     if not inside and not library_links.contained(raw, _LIBRARY_DIR):
