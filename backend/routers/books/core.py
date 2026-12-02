@@ -36,6 +36,7 @@ from ...services.content_cache import content_token
 from ...services.factions import factions_for_books
 from ...services.reader_paths import ReaderPaths
 from ...services.systems import (
+    book_relative_path,
     visible_book_system,
     visible_systems_by_id,
 )
@@ -321,7 +322,10 @@ def update_book(
     # read-only library records the change without moving anything.
     moved_to = None
     if book.category and book.category != previous_category:
-        moved_to = library_fs.relocate_book_for_category(db, book, book.category)
+        if library_fs.relocate_book_for_category(db, book, book.category):
+            # As the book's own path reads to this editor: a system folder
+            # they cannot see stays out of it.
+            moved_to = book_relative_path(db, book, visible_book_system(db, book, current_user))
     db.commit()
     codex_collection.push_link_changes(db, "book", links)
     # Refresh sidecars this book already has (issue #300). After the commit, so a
@@ -374,13 +378,13 @@ def bulk_update_books(
         not_found_detail="Book not found",
     )
     codex_collection.push_link_changes(db, "book", links)
-    moved = _relocate_recategorised(db, result["updated"], before)
+    moved = _relocate_recategorised(db, result["updated"], before, current_user)
     _refresh_sidecars(db, result["updated"])
     return {**result, "moved": moved}
 
 
 def _relocate_recategorised(
-    db: Session, book_ids: list[str], before: dict[str, Optional[str]]
+    db: Session, book_ids: list[str], before: dict[str, Optional[str]], user: CurrentUser
 ) -> list[dict[str, str]]:
     """Move every book whose category actually changed into its new folder.
 
@@ -390,17 +394,22 @@ def _relocate_recategorised(
     unwritable folder must not undo the other thirty-nine.
 
     Returns ``{id, relative_path}`` for each file that moved, so the caller can
-    tell a category edit that re-filed books from one that left them put.
+    tell a category edit that re-filed books from one that left them put. The
+    path reads as it does to ``user``: without a system folder they cannot see.
     """
     moved: list[dict[str, str]] = []
     if not book_ids:
         return moved
+    relocated: list[Book] = []
     for book in db.query(Book).filter(Book.id.in_(book_ids)).all():
         if book.category and book.category != before.get(book.id):
-            dest = library_fs.relocate_book_for_category(db, book, book.category)
-            if dest:
-                moved.append({"id": book.id, "relative_path": dest})
+            if library_fs.relocate_book_for_category(db, book, book.category):
+                relocated.append(book)
     db.commit()
+    systems = visible_systems_by_id(db, [b.game_system_id for b in relocated], user)
+    for book in relocated:
+        system = systems.get(book.game_system_id or "")
+        moved.append({"id": book.id, "relative_path": book_relative_path(db, book, system)})
     return moved
 
 

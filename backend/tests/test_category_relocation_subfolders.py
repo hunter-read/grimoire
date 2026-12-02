@@ -238,3 +238,72 @@ class TestAgnosticStandardFolders:
         moved_to = f"books/{name}/Random Tables/m.pdf"
         assert resp.json()["moved_to"] == moved_to
         assert _placement(moved_to).category == "random-tables"
+
+
+@pytest.fixture
+def hidden_system():
+    """An admin-only system folder; yields (system, folder name)."""
+    name = f"Secret-{str(uuid.uuid4())[:8]}"
+    os.makedirs(os.path.join(LIB, "books", name, "Maps"))
+    yield make_game_system(name=name, access_level="admin"), name
+    shutil.rmtree(os.path.join(LIB, "books", name), ignore_errors=True)
+
+
+def _open_book_at(system, rel: str, category: str) -> str:
+    """A book explicitly open to everyone, inside ``system``."""
+    book_id = _book_at(system, rel, category)
+    db = SessionLocal()
+    try:
+        db.query(Book).filter(Book.id == book_id).update({Book.access_level: ""})
+        db.commit()
+    finally:
+        db.close()
+    return book_id
+
+
+class TestMovedPathAsTheEditorSeesIt:
+    """A system folder hidden from the editor stays out of the paths a move returns."""
+
+    def test_a_single_edit(self, client, gm_headers, admin_headers, hidden_system):
+        system, name = hidden_system
+        book_id = _open_book_at(system, f"books/{name}/Maps/open-book.pdf", "map")
+        assert client.get(f"/api/systems/{system.id}", headers=gm_headers).status_code == 404
+
+        resp = client.patch(
+            f"/api/books/{book_id}", json={"category": "adventure"}, headers=gm_headers
+        )
+
+        assert resp.status_code == 200, resp.text
+        moved_to = resp.json()["moved_to"]
+        assert moved_to and name not in moved_to
+        assert moved_to.endswith("/open-book.pdf")
+        assert _row(book_id).relative_path == f"books/{name}/Adventures/open-book.pdf"
+        # The path matches what the editor's own book view shows.
+        shown = client.get(f"/api/books/{book_id}", headers=gm_headers).json()["relative_path"]
+        assert moved_to == shown
+
+    def test_an_admin_sees_the_whole_path(self, client, admin_headers, hidden_system):
+        system, name = hidden_system
+        book_id = _open_book_at(system, f"books/{name}/Maps/admin-book.pdf", "map")
+
+        resp = client.patch(
+            f"/api/books/{book_id}", json={"category": "adventure"}, headers=admin_headers
+        )
+
+        assert resp.json()["moved_to"] == f"books/{name}/Adventures/admin-book.pdf"
+
+    def test_bulk(self, client, gm_headers, hidden_system):
+        system, name = hidden_system
+        book_id = _open_book_at(system, f"books/{name}/Maps/bulk-book.pdf", "map")
+
+        resp = client.post(
+            "/api/books/bulk",
+            json={"items": [{"id": book_id, "category": "adventure"}]},
+            headers=gm_headers,
+        )
+
+        assert resp.status_code == 200, resp.text
+        [entry] = resp.json()["moved"]
+        assert entry["id"] == book_id
+        assert name not in entry["relative_path"]
+        assert entry["relative_path"].endswith("/bulk-book.pdf")
