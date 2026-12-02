@@ -15,6 +15,7 @@ from ...auth import CurrentUser, get_current_user
 from ...config import get_db
 from ...models import Audio, Book, GameSystem, GenericMap, Token
 from ...services import access_control, book_links, tag_service, variants
+from ...services.media import book_folders
 from ...services.systems import path_without_hidden_system
 
 # Hard ceiling on how many rows one search may return per resource type. The
@@ -137,6 +138,7 @@ def search_resources_global(
     q_lower = q.lower()
     per_type = max(1, min(limit, MAX_LIMIT))
     like = f"%{_escape_like(q)}%" if q else None
+    media_user = access_control.load_user(db, current_user)
 
     if not resource_type or resource_type == "book":
         access_user = access_control.load_user(db, current_user)
@@ -250,7 +252,7 @@ def search_resources_global(
             return rows
         children = {}
         for item in (
-            db.query(model)
+            book_folders.narrow(db, media_user, db.query(model), model)
             .filter(model.variant_parent_id.in_(ids))
             .order_by(model.variant_kind, model.variant_label, model.filename)
             .all()
@@ -273,7 +275,11 @@ def search_resources_global(
 
     # Maps/tokens/audio: prefer folder-path matches, then filename matches.
     def _media_results(rtype, model):
-        query = variants.parents_only(db.query(model), model)
+        # One read from a book folder answers to its shelf (issue #1008): the
+        # picker must not name what the gallery hides.
+        query = book_folders.narrow(
+            db, media_user, variants.parents_only(db.query(model), model), model
+        )
         if like is not None:
             conditions = [
                 model.filename.ilike(like, escape="\\"),

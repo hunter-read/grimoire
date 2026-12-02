@@ -227,6 +227,12 @@ WRITERS: dict[str, Writer] = {
         "DISABLE_FOLDER_CATEGORY_INFERENCE environment variable",
         _store(),
     ),
+    "book_folder_media_in_galleries": _pinned(
+        lambda: config.BOOK_FOLDER_MEDIA_IN_GALLERIES_ENV,
+        "Reading book folders into the galleries is locked by the "
+        "BOOK_FOLDER_MEDIA_IN_GALLERIES environment variable",
+        _store(),
+    ),
     "custom_login_message": _store(sanitize_login_message),
     **_oidc_writers(),
 }

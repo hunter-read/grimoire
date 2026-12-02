@@ -1794,6 +1794,13 @@
       "perSystemHint": "Para desativar a inferência apenas num sistema, coloque um ficheiro vazio chamado .no-auto-category na raiz da pasta desse sistema.",
       "envLocked": "Esta definição está bloqueada pela variável de ambiente DISABLE_FOLDER_CATEGORY_INFERENCE (atualmente {{value}}) e não pode ser alterada aqui."
     },
+    "bookFolderMedia": {
+      "title": "Multimédia das pastas de livros nas galerias",
+      "description": "Aventuras e suplementos trazem muitas vezes mapas, fichas e banda sonora junto ao livro. Ative isto para mostrar também esses ficheiros nas galerias de Mapas, Fichas e Áudio, sem os tirar de books/ ou armory/. Continuam na estante e mantêm as restrições de acesso dela.",
+      "enable": "Mostrar nas galerias os mapas, fichas e áudio das pastas de livros",
+      "hint": "Uma pasta conta quando o nome o diz (Maps, Battlemaps, Tokens, Soundtrack, Music, Ambience...) ou quando contém um ficheiro vazio .maps-container, .tokens-container ou .audio-container, e as subpastas também contam. Aplica-se na próxima análise da biblioteca.",
+      "envLocked": "Esta definição está bloqueada pela variável de ambiente BOOK_FOLDER_MEDIA_IN_GALLERIES (atualmente {{value}}) e não pode ser alterada aqui."
+    },
     "categoryAccess": {
       "title": "Restrições por categoria",
       "description": "Restrinja categorias inteiras em toda a biblioteca. Isto define a predefinição de cada livro da categoria — um livro ou sistema específico pode substituí-la em qualquer direção.",
@@ -5156,5 +5163,15 @@
     "characterSheets": "Fichas de personagem",
     "newCharacterOn": "Nova personagem com {{name}}",
     "sheetNotInstalled": "Não tem esta ficha instalada"
+  },
+  "media": {
+    "shelf": {
+      "books": "Nos livros",
+      "armory": "No arsenal",
+      "booksHint": "Está numa pasta de livro em books/, não na pasta própria desta galeria. Mude o nome, mova ou elimine a partir da estante.",
+      "armoryHint": "Está numa pasta de livro em armory/, não na pasta própria desta galeria. Mude o nome, mova ou elimine a partir da estante.",
+      "label": "Estante",
+      "open": "Abrir a estante"
+    }
   }
 }

@@ -13,7 +13,9 @@ import LazyImg from '../LazyImg'
 import CardLink from '../CardLink'
 import { useAudioPlayer } from '../../context/AudioPlayerContext'
 import VariantBadge from './VariantBadge'
+import ShelfBadge from './ShelfBadge'
 import RecentlyAddedBadge from '../RecentlyAddedBadge'
+import { shelfOf } from './mediaConfig'
 import type { BadgeCorner, MediaConfig, MediaItem } from './mediaConfig'
 
 /** The modifier keys held when a card is toggled in bulk mode. */
@@ -102,6 +104,8 @@ export default function MediaCard({
   const activeBadges = config.badges.filter((b) => item[b.flag])
   const cornerBadges = activeBadges.filter((b) => b.corner)
   const footerBadges = activeBadges.filter((b) => b.footer)
+  // Read from a book folder rather than the gallery's own (issue #1008).
+  const shelf = shelfOf(item.relative_path)
 
   // Which item field signals an available thumbnail/artwork (audio uses artwork).
   const hasThumbnail = item[config.thumbnailFlag || 'has_thumbnail']
@@ -242,6 +246,7 @@ export default function MediaCard({
             {footerBadges.map((b) => (
               <VariantBadge key={b.flag} item={item} />
             ))}
+            {shelf && <ShelfBadge shelf={shelf} compact />}
           </div>
         </div>
         {!bulkMode && (
@@ -460,6 +465,7 @@ export default function MediaCard({
           {footerBadges.map((b) => (
             <VariantBadge key={b.flag} item={item} />
           ))}
+          {shelf && <ShelfBadge shelf={shelf} compact />}
         </div>
       </div>
     </div>

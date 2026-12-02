@@ -1794,6 +1794,13 @@
       "perSystemHint": "To disable inference for a single system only, place an empty file named .no-auto-category at that system's folder root.",
       "envLocked": "This setting is locked by the DISABLE_FOLDER_CATEGORY_INFERENCE environment variable (currently {{value}}) and cannot be changed here."
     },
+    "bookFolderMedia": {
+      "title": "Book-Folder Media in the Galleries",
+      "description": "Adventures and supplements often ship their maps, tokens and soundtrack beside the book. Turn this on to show those files in the Maps, Tokens and Audio galleries too, without moving them out of books/ or armory/. They stay on their shelf, and keep its access restrictions.",
+      "enable": "Show maps, tokens and audio from book folders in the galleries",
+      "hint": "A folder counts when its name says so (Maps, Battlemaps, Tokens, Soundtrack, Music, Ambience...) or when it holds an empty .maps-container, .tokens-container or .audio-container file, and its subfolders count too. Takes effect at the next library scan.",
+      "envLocked": "This setting is locked by the BOOK_FOLDER_MEDIA_IN_GALLERIES environment variable (currently {{value}}) and cannot be changed here."
+    },
     "categoryAccess": {
       "title": "Category Restrictions",
       "description": "Restrict whole categories across the library. This sets the default for every book in the category — an individual book or system can still override it in either direction.",
@@ -5156,5 +5163,15 @@
     "characterSheets": "Character sheets",
     "newCharacterOn": "New character on {{name}}",
     "sheetNotInstalled": "You do not have this sheet installed"
+  },
+  "media": {
+    "shelf": {
+      "books": "In books",
+      "armory": "In armory",
+      "booksHint": "Lives in a book folder under books/, not in this gallery's own folder. Rename, move or delete it from its shelf.",
+      "armoryHint": "Lives in a book folder under armory/, not in this gallery's own folder. Rename, move or delete it from its shelf.",
+      "label": "Book shelf",
+      "open": "Open the shelf"
+    }
   }
 }

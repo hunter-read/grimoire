@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from ...models import Audio, Book, GameSystem, GenericMap, Model3D, Token, User
 from ...services.systems import resolve_cover_book_ids
+from ...services.media import book_folders
 
 
 def can_see_explicit(db: Session, user_id: str) -> bool:
@@ -29,9 +30,15 @@ def enrich_tagged_items(
     system_ids = [r["resource_id"] for r in refs if r["resource_type"] == "system"]
 
     books = {b.id: b for b in db.query(Book).filter(Book.id.in_(book_ids))}
-    maps = {m.id: m for m in db.query(GenericMap).filter(GenericMap.id.in_(map_ids))}
-    tokens = {t.id: t for t in db.query(Token).filter(Token.id.in_(token_ids))}
-    audio = {a.id: a for a in db.query(Audio).filter(Audio.id.in_(audio_ids))}
+    # Maps, tokens and tracks read from a book folder answer to that shelf's
+    # restrictions (issue #1008).
+    def _shelved(model, ids):
+        q = db.query(model).filter(model.id.in_(ids))
+        return {r.id: r for r in book_folders.narrow(db, access_user, q, model)}
+
+    maps = _shelved(GenericMap, map_ids)
+    tokens = _shelved(Token, token_ids)
+    audio = _shelved(Audio, audio_ids)
     models = {m.id: m for m in db.query(Model3D).filter(Model3D.id.in_(model_ids))}
     systems = {s.id: s for s in db.query(GameSystem).filter(GameSystem.id.in_(system_ids))}
     system_covers = resolve_cover_book_ids(db, systems.values(), access_user)

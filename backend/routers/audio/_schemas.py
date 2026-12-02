@@ -80,6 +80,9 @@ class AudioDetailResponse(AudioOut, VariantFamilyMixin):
 
     folder_path: str
     folder_tags: list[str]
+    # The game system whose book folder this was read from (issue #1008), or
+    # None for a file in the collection's own folder.
+    source_system_id: Optional[str] = None
 
 
 class AudioChapterOut(BaseModel):

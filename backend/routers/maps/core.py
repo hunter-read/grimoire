@@ -29,13 +29,19 @@ from ...models.base import utc_iso
 from ...render.ops import MIN_RENDER_WIDTH
 from ...services import bulk_service, tag_service, variants
 from ...services.browse.media import MediaBrowse, MediaBrowser
+from ...services.browse.paths import gallery_folder
 from ...services.content_cache import content_token
 from ...file_cache import etag_matches
 from ...auth import require_gm_or_admin, get_current_user, CurrentUser
 from ...indexer import MAP_OPAQUE_EXTS, archive_ext, archive_mime, is_vtt_data, slugify
 from .._browse import MAX_MEDIA_LIMIT, MAX_OFFSET, media_browse_params
 from .._bulk_schemas import BulkAddTags, BulkFolderTags
-from ...services.media.access import assert_media_access, guest_visible_variants
+from ...services.media.access import (
+    assert_media_access,
+    assert_shelf_readable,
+    guest_visible_variants,
+    shelf_scope,
+)
 from .._thumbnails import clear_stale_thumbnail_flag as _clear_stale_thumbnail_flag
 from ...services.media.maps import (
     is_pdf,
@@ -60,8 +66,11 @@ router = APIRouter()
 
 
 def _folder_path(relative_path: str) -> str:
-    """Folder portion of a map's relative_path (drops game system and filename)."""
-    return "/".join(Path(relative_path.replace("\\", "/")).parts[1:-1])
+    """A map's gallery folder: its path without ``maps/`` and the filename.
+
+    A map read from a book shelf keeps its whole folder path (issue #1008).
+    """
+    return gallery_folder(relative_path)
 
 
 def list_maps(
@@ -77,7 +86,7 @@ def list_maps(
     # #306) - the browser restricts to variant parents first.
     if map_type:
         params.extra.append(GenericMap.map_type == map_type)
-    browser = MediaBrowser(db, "map", current_user.id, hide_explicit=False)
+    browser = MediaBrowser(db, "map", current_user, hide_explicit=False)
     total, maps = browser.page(params, limit, offset)
     map_tags = tag_service.display_tags_for_resources(db, "map", [m.id for m in maps])
     vcounts = variants.variant_counts(db, GenericMap, [m.id for m in maps])
@@ -114,7 +123,7 @@ def list_map_groups(
     """Every folder holding maps that match the filters, with how many."""
     if map_type:
         params.extra.append(GenericMap.map_type == map_type)
-    total, groups = MediaBrowser(db, "map", current_user.id, hide_explicit=False).groups(params)
+    total, groups = MediaBrowser(db, "map", current_user, hide_explicit=False).groups(params)
     return {"total": total, "groups": groups}
 
 def list_map_index(
@@ -126,7 +135,7 @@ def list_map_index(
     """Where each letter (or added month) starts in the flat map list."""
     if map_type:
         params.extra.append(GenericMap.map_type == map_type)
-    browser = MediaBrowser(db, "map", current_user.id, hide_explicit=False)
+    browser = MediaBrowser(db, "map", current_user, hide_explicit=False)
     return {"entries": browser.index(params)}
 
 
@@ -173,6 +182,7 @@ def get_map(
         "filename": m.filename,
         "relative_path": m.relative_path,
         "folder_path": folder_path,
+        "source_system_id": m.source_system_id,
         "folder_tags": tag_service.folder_display_tags(db, folder.tags if folder else []),
         "description": m.description,
         "tags": tag_service.display_tags_for_resource(db, "map", m.id),
@@ -565,7 +575,7 @@ def get_map_authoring(
 def update_map_authoring(
     map_id: str,
     payload: VttAuthoringUpdate,
-    _: CurrentUser = Depends(require_gm_or_admin),
+    current_user: CurrentUser = Depends(require_gm_or_admin),
     db: Session = Depends(get_db),
 ):
     """Replace a map's authored Universal VTT geometry.
@@ -580,6 +590,7 @@ def update_map_authoring(
     m = db.query(GenericMap).filter_by(id=map_id).first()
     if not m:
         raise HTTPException(404)
+    assert_shelf_readable(db, current_user, "map", m.id)
     try:
         doc = normalize_vtt_data(payload.data.model_dump() if payload.data else None)
     except VttDataError as e:
@@ -641,12 +652,13 @@ def serve_map_thumbnail(
 def update_map(
     map_id: str,
     data: MapUpdate,
-    _: CurrentUser = Depends(require_gm_or_admin),
+    current_user: CurrentUser = Depends(require_gm_or_admin),
     db: Session = Depends(get_db),
 ):
     m = db.query(GenericMap).filter_by(id=map_id).first()
     if not m:
         raise HTTPException(404)
+    assert_shelf_readable(db, current_user, "map", m.id)
     payload = data.model_dump(exclude_none=True)
     # A grid field sent explicitly as 0 means "drop the override and go back to
     # detection". The validator normalises that 0 to None, which exclude_none
@@ -671,7 +683,7 @@ def update_map(
 
 def bulk_update_maps(
     data: MapBulkUpdate,  # type: ignore[valid-type]
-    _: CurrentUser = Depends(require_gm_or_admin),
+    current_user: CurrentUser = Depends(require_gm_or_admin),
     db: Session = Depends(get_db),
 ):
     """Apply per-map edits for a whole selection in one transaction (issue #270)."""
@@ -680,18 +692,24 @@ def bulk_update_maps(
         "map",
         list(data.items),  # type: ignore[attr-defined]
         payload_for=lambda item: item.model_dump(exclude_none=True, exclude={"id"}),
+        scope=shelf_scope(db, current_user, "map"),
         not_found_detail="Map not found",
     )
 
 
 def bulk_add_map_tags(
     data: BulkAddTags,
-    _: CurrentUser = Depends(require_gm_or_admin),
+    current_user: CurrentUser = Depends(require_gm_or_admin),
     db: Session = Depends(get_db),
 ):
     """Additively tag a whole selection of maps in one transaction."""
     return bulk_service.run_bulk_add_tags(
-        db, "map", data.ids, data.tags, not_found_detail="Map not found"
+        db,
+        "map",
+        data.ids,
+        data.tags,
+        scope=shelf_scope(db, current_user, "map"),
+        not_found_detail="Map not found",
     )
 
 

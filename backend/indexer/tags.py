@@ -27,6 +27,7 @@ from ..models import (
 )
 from ..models.game_types import GAME_TYPE_TTRPG, GAME_TYPE_WARGAME
 from ..services import tag_service
+from ..services.browse.paths import own_gallery_key
 from .categories import slugify
 from .metadata import resolve_armory_dir, resolve_collection_dir
 
@@ -175,13 +176,15 @@ def _apply_tags_from_library(
 
                 rtype = _section_resource[section]
                 if key == ".":
-                    folder_rel = str(os.path.relpath(root, section_dir))
+                    folder_rel = own_gallery_key(section, os.path.relpath(root, section_dir))
                     _apply_folder_tags(session, folder_model, folder_rel, tags, rtype)
                     logger.debug(f"tags.json: folder {folder_rel} += {tags}")
                 else:
                     target = root_path / key
                     if target.is_dir():
-                        folder_rel = str(os.path.relpath(target, section_dir))
+                        folder_rel = own_gallery_key(
+                            section, os.path.relpath(target, section_dir)
+                        )
                         _apply_folder_tags(session, folder_model, folder_rel, tags, rtype)
                         logger.debug(f"tags.json: folder {folder_rel} += {tags}")
                     else:

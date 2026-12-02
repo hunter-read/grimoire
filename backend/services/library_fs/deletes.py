@@ -19,7 +19,7 @@ from ...config import logger
 from ...indexer.constants import CONTAINER_MARKERS, NSFW_MARKER
 from ...models.campaigns import Campaign
 from ...models.library import Book, GameSystem
-from ...models.media import GenericMap
+from ...models.media import AudioFolder, GenericMap, MapFolder, TokenFolder
 from ..campaigns.map_copies import PlannedCopy, keep_campaign_copies, plan_map_copies
 from ...sql_paths import path_at_or_under
 from ..filename_rules.folders import purge_rules
@@ -32,6 +32,7 @@ from .paths import (
     assert_not_linked,
     assert_writable,
     collection_of,
+    in_book_section,
     is_sidecar,
     library_root,
     safe_join,
@@ -360,10 +361,20 @@ def _purge_folders(db: Session, target: Path) -> int:
     folder_access.purge_rules(db, to_relative(target))
 
     section, rel = _folder_rel(target)
+    purged = 0
+    if in_book_section(target):
+        # A shelf folder read into a gallery is tagged there under its whole
+        # path (issue #1008); those tag rows go with it.
+        for gallery_folder_model in (MapFolder, TokenFolder, AudioFolder):
+            purged += (
+                db.query(gallery_folder_model)
+                .filter(path_at_or_under(gallery_folder_model.path, to_relative(target)))
+                .delete(synchronize_session=False)
+            )
     folder_model = FOLDER_MODELS.get(section)
     if folder_model is None or not rel:
-        return 0
-    return (
+        return purged
+    return purged + (
         db.query(folder_model)
         .filter(path_at_or_under(folder_model.path, rel))
         .delete(synchronize_session=False)

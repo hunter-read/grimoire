@@ -6,6 +6,7 @@ import RescanSection from '../RescanSection'
 import WatchLibrarySection from '../WatchLibrarySection'
 import ScheduledRescanSection from '../ScheduledRescanSection'
 import FolderCategorySection from '../FolderCategorySection'
+import BookFolderMediaSection from '../BookFolderMediaSection'
 import FolderNamingSection from '../FolderNamingSection'
 import VariantRulesSection from '../VariantRulesSection'
 import FileManagerSection from '../FileManagerSection'
@@ -49,6 +50,9 @@ export default function LibraryArea() {
         <div className="settings-stack">
           <SettingsSection id="folder-category">
             <FolderCategorySection />
+          </SettingsSection>
+          <SettingsSection id="book-folder-media">
+            <BookFolderMediaSection />
           </SettingsSection>
           <SettingsSection
             id="folder-naming"

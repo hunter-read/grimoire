@@ -43,6 +43,7 @@ treats an unrecognised stored level as open; see its docstring.
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 from typing import Any, Iterable, Optional
 
 from sqlalchemy import ColumnElement, and_, event, false, func, or_, true
@@ -370,14 +371,50 @@ def _forget_book_filters(session: Session, _flush_context: Any) -> None:
 
 def _book_filter(db: Session, user: Any) -> Optional[ColumnElement[bool]]:
     """The WHERE clause :func:`visible_books` applies for ``user``, or None for no filter."""
-    key = (getattr(user, "id", None), getattr(user, "role", None))
+    return _cached_filter(db, user, BOOK_SHELF)
+
+
+@dataclass(frozen=True)
+class Shelf:
+    """The columns the cascade reads, wherever they live.
+
+    Books carry all five. A gallery row read from a book folder (issue #1008)
+    carries the system and category of the shelf it came from but no level or
+    grants of its own, so ``level`` and ``item_id`` are None: it always
+    inherits, and only a system grant can lift it.
+    """
+
+    key: str
+    system_id: Any
+    category: Any
+    relative_path: Any
+    level: Any = None
+    item_id: Any = None
+
+
+BOOK_SHELF = Shelf(
+    "books", Book.game_system_id, Book.category, Book.relative_path, Book.access_level, Book.id
+)
+
+
+def _cached_filter(db: Session, user: Any, shelf: Shelf) -> Optional[ColumnElement[bool]]:
+    key = (getattr(user, "id", None), getattr(user, "role", None), shelf.key)
     cache = db.info.setdefault(_FILTER_CACHE_KEY, {})
     if key not in cache:
-        cache[key] = _build_book_filter(db, user)
+        cache[key] = _build_filter(db, user, shelf)
     return cache[key]
 
 
-def _build_book_filter(db: Session, user: Any) -> Optional[ColumnElement[bool]]:
+def shelf_filter(db: Session, user: Any, shelf: Shelf) -> Optional[ColumnElement[bool]]:
+    """:func:`visible_books`'s rule over another table's ``shelf`` columns, or None.
+
+    For rows that sit on a book shelf without being books - see
+    ``services/media/book_folders``. None when ``user`` clears everything.
+    """
+    return _cached_filter(db, user, shelf)
+
+
+def _build_filter(db: Session, user: Any, shelf: Shelf) -> Optional[ColumnElement[bool]]:
     ceiling = role_ceiling(getattr(user, "role", None))
     if ceiling == LEVEL_ADMIN:
         return None  # admins see everything; no filter, no joins
@@ -418,19 +455,19 @@ def _build_book_filter(db: Session, user: Any) -> Optional[ColumnElement[bool]]:
     # A book with no system has a NULL game_system_id, and ``NULL IN (...)`` is
     # NULL - which would leave ``hidden`` NULL and drop the book from every list
     # as soon as any system is restricted. Hence the IS NOT NULL guards.
-    has_system = Book.game_system_id.isnot(None)
+    has_system = shelf.system_id.isnot(None)
     in_restricted_system = (
-        and_(has_system, Book.game_system_id.in_(restricted_system_ids))
+        and_(has_system, shelf.system_id.in_(restricted_system_ids))
         if restricted_system_ids
         else false()
     )
     in_levelled_system = (
-        and_(has_system, Book.game_system_id.in_(levelled_system_ids))
+        and_(has_system, shelf.system_id.in_(levelled_system_ids))
         if levelled_system_ids
         else false()
     )
     in_blocked_category = (
-        Book.category.in_(blocked_categories) if blocked_categories else false()
+        shelf.category.in_(blocked_categories) if blocked_categories else false()
     )
     # ``path_under`` rather than LIKE, which ignores case and treats ``_`` and
     # ``%`` in a folder name as wildcards (see sql_paths). ``relative_path`` is
@@ -438,7 +475,7 @@ def _build_book_filter(db: Session, user: Any) -> Optional[ColumnElement[bool]]:
     # forward slashes, as ``FolderRules.level_for`` compares a book by id, so a
     # path stored with backslashes (a library scanned on Windows) is covered too.
     blocked_folders = folder_access.load(db).paths_at(blocked)
-    forward = func.replace(Book.relative_path, "\\", "/")
+    forward = func.replace(shelf.relative_path, "\\", "/")
     in_blocked_folder = (
         or_(*[path_under(forward, path + "/") for path in blocked_folders])
         if blocked_folders
@@ -449,29 +486,31 @@ def _build_book_filter(db: Session, user: Any) -> Optional[ColumnElement[bool]]:
     # a bare IN drops every inheriting book instead of keeping it. Each branch
     # is therefore written to produce a definite true/false for a NULL level —
     # branch 1 tests non-NULL explicitly, and branches 2 and 3 test IS NULL.
-    has_explicit_level = Book.access_level.isnot(None)
+    # A shelf with no level column always inherits.
+    inherits = shelf.level.is_(None) if shelf.level is not None else true()
+    explicit_blocked = (
+        and_(shelf.level.isnot(None), shelf.level.in_(blocked))
+        if shelf.level is not None
+        else false()
+    )
     hidden = or_(
         # 1. Explicit book level that the user cannot clear.
-        and_(has_explicit_level, Book.access_level.in_(blocked)),
+        explicit_blocked,
         # 2. Inherit → restricted system.
-        and_(Book.access_level.is_(None), in_restricted_system),
+        and_(inherits, in_restricted_system),
         # 3. Inherit → system that sets no level → restricted category. Guarded
         #    on ``levelled`` rather than ``restricted``: a system the user *can*
         #    clear still terminates the cascade, so its books must not pick up a
         #    stricter category default. A book with no system row at all reaches
         #    the default here, matching resolve_level.
-        and_(
-            Book.access_level.is_(None),
-            ~in_levelled_system,
-            in_blocked_category,
-        ),
+        and_(inherits, ~in_levelled_system, in_blocked_category),
         # 4. Inherit → a folder rule the user cannot clear. Independent of the
         #    system and category branches: a folder rule only ever adds a
         #    restriction, so whatever those resolve to, this one still applies.
-        and_(Book.access_level.is_(None), in_blocked_folder),
+        and_(inherits, in_blocked_folder),
     )
 
-    book_grants = _grant_scope_ids(db, user, SCOPE_BOOK)
+    book_grants = _grant_scope_ids(db, user, SCOPE_BOOK) if shelf.item_id is not None else {}
     system_grants = _grant_scope_ids(db, user, SCOPE_SYSTEM)
     granted_book_ids = [bid for bid, level in book_grants.items() if rank(level) > rank(ceiling)]
     granted_system_ids = [
@@ -485,12 +524,12 @@ def _build_book_filter(db: Session, user: Any) -> Optional[ColumnElement[bool]]:
         # hidden — the book's own (absent) grant is the more specific statement.
         exempt: list[ColumnElement[bool]] = []
         if granted_book_ids:
-            exempt.append(Book.id.in_(granted_book_ids))
+            exempt.append(shelf.item_id.in_(granted_book_ids))
         if granted_system_ids:
             exempt.append(
                 and_(
-                    Book.game_system_id.in_(granted_system_ids),
-                    ~Book.id.in_(list(book_grants)) if book_grants else true(),
+                    shelf.system_id.in_(granted_system_ids),
+                    ~shelf.item_id.in_(list(book_grants)) if book_grants else true(),
                 )
             )
         return or_(~hidden, or_(*exempt))

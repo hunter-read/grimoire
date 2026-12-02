@@ -645,6 +645,14 @@ DISABLE_FOLDER_CATEGORY_INFERENCE_ENV: Optional[bool] = _bool_env(
     "DISABLE_FOLDER_CATEGORY_INFERENCE"
 )
 
+# Optional override for reading maps, tokens and audio kept in folders under
+# books/ and armory/ into their galleries (issue #1008). When set it pins the
+# value and the admin UI shows it read-only; unset leaves the DB setting
+# (book_folder_media_in_galleries, off by default) in charge.
+BOOK_FOLDER_MEDIA_IN_GALLERIES_ENV: Optional[bool] = _bool_env(
+    "BOOK_FOLDER_MEDIA_IN_GALLERIES"
+)
+
 
 # Watching the library for changes (issue #670). Each pins its setting and
 # locks it in the admin UI when set; unset leaves the DB setting in charge.

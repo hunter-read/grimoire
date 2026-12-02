@@ -23,6 +23,7 @@ from ...config import get_db
 from ...models import RESOURCE_TYPES, GameSystem, ResourceTag, Tag
 from ...models.collections import COLLECTIONS
 from ...services import access_control, tag_service, variants
+from ...services.media import book_folders
 from ._helpers import can_see_explicit, enrich_tagged_items
 
 # The order the tags view presents its sections in.
@@ -51,6 +52,8 @@ class _Visibility:
             q = q.filter(model.is_explicit != True)  # noqa: E712
         if resource_type == "book":
             q = access_control.visible_books(self.db, q, self.access_user)
+        elif resource_type in book_folders.MODELS:
+            q = book_folders.narrow(self.db, self.access_user, q, model)
         elif resource_type == "system":
             q = access_control.visible_systems(self.db, q, self.access_user)
         return q

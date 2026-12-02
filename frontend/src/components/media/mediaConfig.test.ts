@@ -6,6 +6,8 @@ import {
   getSubPath,
   getFolderAncestors,
   getEffectiveTags,
+  libraryPathOf,
+  shelfOf,
 } from './mediaConfig'
 
 describe('MEDIA_CONFIGS', () => {
@@ -120,5 +122,47 @@ describe('getEffectiveTags', () => {
 
   it('returns just the item tags when no folder tags are given', () => {
     expect(getEffectiveTags(nested)).toEqual(['night'])
+  })
+})
+
+describe('book shelf folders (issue #1008)', () => {
+  const item = (rp: string) => ({ relative_path: rp })
+
+  it('shelfOf names the book collection a path starts in', () => {
+    expect(shelfOf('books/D&D 5e/Maps/cave.png')).toBe('books')
+    expect(shelfOf('Books/D&D 5e/Maps')).toBe('books')
+    expect(shelfOf('armoury\\40k\\Maps\\a.png')).toBe('armory')
+    expect(shelfOf('armory')).toBe('armory')
+    expect(shelfOf('maps/Swamps/fen.jpg')).toBeNull()
+    expect(shelfOf('Swamps')).toBeNull()
+    expect(shelfOf(null)).toBeNull()
+  })
+
+  it("keeps a shelf item's whole folder path", () => {
+    const shelved = item('books/D&D 5e/Maps/Caves/cave.png')
+    expect(getFolderPath(shelved)).toBe('books/D&D 5e/Maps/Caves')
+    expect(getTopFolder(shelved)).toBe('books')
+    expect(getSubPath(shelved)).toBe('D&D 5e/Maps/Caves')
+    expect(getFolderAncestors(shelved)).toEqual([
+      'books/D&D 5e/Maps/Caves',
+      'books/D&D 5e/Maps',
+      'books/D&D 5e',
+      'books',
+    ])
+  })
+
+  it('libraryPathOf prefixes the collection only for its own folders', () => {
+    expect(libraryPathOf('maps', 'Swamps/Bog')).toBe('maps/Swamps/Bog')
+    expect(libraryPathOf('maps', 'books/D&D 5e/Maps')).toBe('books/D&D 5e/Maps')
+  })
+
+  it('keeps the collection on an own folder named like a shelf', () => {
+    const armory = item('Maps/Armory/Keep/hall.png')
+    expect(getFolderPath(armory)).toBe('maps/Armory/Keep')
+    expect(shelfOf(getFolderPath(armory))).toBeNull()
+    expect(getFolderPath(item('maps/Maps/Inner/a.png'))).toBe('maps/Maps/Inner')
+    expect(getFolderPath(item('maps/Armoryish/a.png'))).toBe('Armoryish')
+    expect(libraryPathOf('maps', 'maps/Armory/Keep')).toBe('maps/Armory/Keep')
+    expect(libraryPathOf('maps', 'maps/Maps/Inner')).toBe('maps/Maps/Inner')
   })
 })

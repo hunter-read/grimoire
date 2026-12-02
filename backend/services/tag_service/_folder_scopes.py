@@ -25,7 +25,14 @@ from sqlalchemy import func
 from sqlalchemy.orm import Query, Session
 
 from .. import access_control, variants
-from ..browse.paths import folder_prefixes, relative_folder, subtree_clause
+from ..browse.paths import (
+    folder_prefixes,
+    media_prefixes,
+    media_starts,
+    media_subtree_clause,
+    relative_folder,
+    subtree_clause,
+)
 from ...models import Book, BookFolder, GameSystem
 from ._catalog import default_display, normalize_internal
 from ._folders import _BOOK_RESOURCE_TYPE, _FOLDER_SOURCES, _catalog_display_map
@@ -98,7 +105,8 @@ class FolderResolver:
     system category, however many folders are resolved.
 
     With ``user``, :meth:`count` counts only the books that user can see, and
-    nothing in a system hidden from them.
+    nothing in a system hidden from them - nor any map, token or track read
+    from such a shelf.
     """
 
     def __init__(self, db: Session, user: Any = None):
@@ -120,8 +128,8 @@ class FolderResolver:
         """The stored top-level directories of a media collection (``maps/``...)."""
         model = _MEDIA_MODELS[resource_type]
         if resource_type not in self._media_prefixes:
-            self._media_prefixes[resource_type] = folder_prefixes(
-                self.db, model, [variants.parent_filter(model)], 1
+            self._media_prefixes[resource_type] = media_prefixes(
+                self.db, model, [variants.parent_filter(model)]
             )
         return self._media_prefixes[resource_type]
 
@@ -137,7 +145,20 @@ class FolderResolver:
         if model is None:
             return None
         prefixes = self.media_prefixes(resource_type)
-        return model, [variants.parent_filter(model), subtree_clause(model, prefixes, path)]
+        return model, [
+            variants.parent_filter(model),
+            media_subtree_clause(model, prefixes, path),
+            *self._shelf_criteria(model),
+        ]
+
+    def _shelf_criteria(self, model: Any) -> list[Any]:
+        """Hides the gallery rows read from a book shelf the user cannot see (issue #1008)."""
+        if self.user is None:
+            return []
+        from ..media import book_folders
+
+        clause = book_folders.visible_clause(self.db, self.user, model, hide_explicit=False)
+        return [] if clause is None else [clause]
 
     def _book_scope(self, path: str) -> Optional[tuple[Any, list]]:
         parts = path.split("/", 2)
@@ -171,6 +192,7 @@ class FolderResolver:
             rows = (
                 self.db.query(model.folder_path, func.count())
                 .filter(variants.parent_filter(model), model.folder_path.isnot(None))
+                .filter(*self._shelf_criteria(model))
                 .group_by(model.folder_path)
                 .order_by(model.folder_path)
                 .all()
@@ -225,8 +247,7 @@ class FolderResolver:
         keys, totals = self._media_histogram(resource_type)
         total = 0
         sub = path.strip("/")
-        for prefix in self.media_prefixes(resource_type):
-            start = prefix + sub + "/" if sub else prefix
+        for start in media_starts(self.media_prefixes(resource_type), sub):
             lo = bisect_left(keys, start)
             hi = bisect_left(keys, start[:-1] + chr(ord("/") + 1))
             total += totals[hi] - totals[lo]

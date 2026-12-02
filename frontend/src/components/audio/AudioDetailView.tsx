@@ -17,6 +17,8 @@ import VariantPicker from '../VariantPicker'
 import DownloadVersionButton from '../DownloadVersionButton'
 import DetailMoreMenu from '../media/DetailMoreMenu'
 import MetaRow from '../MetaRow'
+import ShelfLocationRow from '../media/ShelfLocationRow'
+import { getFolderPath } from '../media/mediaConfig'
 import TagSection from '../TagSection'
 import AudioPlayer from './AudioPlayer'
 import AddToSoundboardButton from './AddToSoundboardButton'
@@ -99,11 +101,8 @@ export default function AudioDetailView() {
       </div>
     )
 
-  const folder = (() => {
-    const parts = (track.relative_path || '').replace(/\\/g, '/').split('/')
-    const dirParts = parts.slice(1, -1)
-    return dirParts.length > 0 ? dirParts.join(' / ') : null
-  })()
+  // The gallery folder: a book shelf's whole path for an item read from one.
+  const folder = getFolderPath(track).split('/').join(' / ') || null
 
   const currentFolderTags = track.folder_tags ?? []
   const isArchive = isArchiveMedia(track)
@@ -349,6 +348,7 @@ export default function AudioDetailView() {
           </h2>
 
           {folder && <MetaRow label={t('audio.detail.location')} value={folder} />}
+          <ShelfLocationRow relativePath={track.relative_path} systemId={track.source_system_id} />
           {track.title && <MetaRow label={t('audio.detail.trackTitle')} value={track.title} />}
           {track.artist && <MetaRow label={t('audio.detail.artist')} value={track.artist} />}
           {track.album && <MetaRow label={t('audio.detail.album')} value={track.album} />}

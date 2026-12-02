@@ -319,6 +319,13 @@ export const SETTINGS_ENTRIES: readonly SettingsEntry[] = [
     description: 'appSettings.folderCategory.description',
   },
   {
+    id: 'book-folder-media',
+    area: 'library',
+    group: 'files-and-folders',
+    title: 'appSettings.bookFolderMedia.title',
+    description: 'appSettings.bookFolderMedia.description',
+  },
+  {
     id: 'folder-naming',
     area: 'library',
     group: 'files-and-folders',

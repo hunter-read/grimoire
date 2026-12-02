@@ -13,6 +13,7 @@ from ...security import inert_svg_headers
 from ...models.base import utc_iso
 from ...services import bulk_service, tag_service, variants
 from ...services.browse.media import MediaBrowse, MediaBrowser
+from ...services.browse.paths import gallery_folder
 from ...auth import require_gm_or_admin, get_current_user, CurrentUser
 from ...indexer import (
     _extract_embedded_art,
@@ -24,7 +25,12 @@ from ...indexer import (
 from .._browse import MAX_MEDIA_LIMIT, MAX_OFFSET, media_browse_params
 from .._bulk_schemas import BulkAddTags, BulkFolderTags
 from ...services.media.audio import AUDIO_MIME
-from ...services.media.access import assert_media_access, guest_visible_variants
+from ...services.media.access import (
+    assert_media_access,
+    assert_shelf_readable,
+    guest_visible_variants,
+    shelf_scope,
+)
 from ._schemas import AudioBulkUpdate, AudioUpdate, FolderTagsUpdate
 
 
@@ -62,7 +68,7 @@ def list_audio(
 ):
     # Filtering, ordering and the folder scope all run in SQL (issue #221); see
     # services/browse/media.py.
-    browser = MediaBrowser(db, "audio", current_user.id, hide_explicit=False)
+    browser = MediaBrowser(db, "audio", current_user, hide_explicit=False)
     total, tracks = browser.page(params, limit, offset)
     audio_tags = tag_service.display_tags_for_resources(db, "audio", [a.id for a in tracks])
     vcounts = variants.variant_counts(db, Audio, [a.id for a in tracks])
@@ -86,7 +92,7 @@ def list_audio_groups(
     db: Session = Depends(get_db),
 ):
     """Every folder holding tracks that match the filters, with how many."""
-    browser = MediaBrowser(db, "audio", current_user.id, hide_explicit=False)
+    browser = MediaBrowser(db, "audio", current_user, hide_explicit=False)
     total, groups = browser.groups(params)
     return {"total": total, "groups": groups}
 
@@ -97,7 +103,7 @@ def list_audio_index(
 ):
     """Where each letter (or added month) starts in the flat list of tracks."""
     browser = MediaBrowser(
-        db, "audio", current_user.id, hide_explicit=False
+        db, "audio", current_user, hide_explicit=False
     )
     return {"entries": browser.index(params)}
 
@@ -133,13 +139,15 @@ def get_audio(
     if not a:
         raise HTTPException(404)
     assert_media_access(db, current_user, "audio", a.id)
-    folder_path = "/".join(Path(a.relative_path).parts[1:-1])
+    # A file read from a book shelf keeps its whole folder path (issue #1008).
+    folder_path = gallery_folder(a.relative_path)
     folder = db.query(AudioFolder).filter_by(path=folder_path).first()
     variant_parent, siblings = variants.family_for(db, Audio, a)
     siblings = guest_visible_variants(db, current_user, "audio", a.id, siblings)
     return {
         **_serialize(a, tags=tag_service.display_tags_for_resource(db, "audio", a.id)),
         "folder_path": folder_path,
+        "source_system_id": a.source_system_id,
         "folder_tags": tag_service.folder_display_tags(db, folder.tags if folder else []),
         "variant_parent_id": a.variant_parent_id,
         "variant_kind": a.variant_kind or "",
@@ -229,12 +237,13 @@ def serve_audio_artwork(
 def update_audio(
     audio_id: str,
     data: AudioUpdate,
-    _: CurrentUser = Depends(require_gm_or_admin),
+    current_user: CurrentUser = Depends(require_gm_or_admin),
     db: Session = Depends(get_db),
 ):
     a = db.query(Audio).filter_by(id=audio_id).first()
     if not a:
         raise HTTPException(404)
+    assert_shelf_readable(db, current_user, "audio", a.id)
     bulk_service.apply_updates(db, "audio", a, data.model_dump(exclude_none=True))
     db.commit()
     return {"status": "ok"}
@@ -242,7 +251,7 @@ def update_audio(
 
 def bulk_update_audio(
     data: AudioBulkUpdate,  # type: ignore[valid-type]
-    _: CurrentUser = Depends(require_gm_or_admin),
+    current_user: CurrentUser = Depends(require_gm_or_admin),
     db: Session = Depends(get_db),
 ):
     """Apply per-track edits for a whole selection in one transaction (issue #270)."""
@@ -251,18 +260,24 @@ def bulk_update_audio(
         "audio",
         list(data.items),  # type: ignore[attr-defined]
         payload_for=lambda item: item.model_dump(exclude_none=True, exclude={"id"}),
+        scope=shelf_scope(db, current_user, "audio"),
         not_found_detail="Audio not found",
     )
 
 
 def bulk_add_audio_tags(
     data: BulkAddTags,
-    _: CurrentUser = Depends(require_gm_or_admin),
+    current_user: CurrentUser = Depends(require_gm_or_admin),
     db: Session = Depends(get_db),
 ):
     """Additively tag a whole selection of audio tracks in one transaction."""
     return bulk_service.run_bulk_add_tags(
-        db, "audio", data.ids, data.tags, not_found_detail="Audio not found"
+        db,
+        "audio",
+        data.ids,
+        data.tags,
+        scope=shelf_scope(db, current_user, "audio"),
+        not_found_detail="Audio not found",
     )
 
 

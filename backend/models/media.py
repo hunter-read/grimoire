@@ -96,6 +96,16 @@ class GenericMap(Base):
     sort_name: Mapped[Optional[str]] = mapped_column(SORT_KEY_TYPE, nullable=True)
     folder_path: Mapped[Optional[str]] = mapped_column(FOLDER_PATH_TYPE, nullable=True)
 
+    # Set when the file lives in a book folder under books/ or the armory rather
+    # than in this collection's own folder (issue #1008): the system whose shelf
+    # holds it and the category the shelf files it under. Access restrictions on
+    # that shelf apply to the gallery item too (services/media/book_folders.py).
+    # Both NULL for the collection's own files. No ForeignKey, like the variant
+    # columns: the scan keeps them current and drops a row whose folder stops
+    # qualifying.
+    source_system_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    source_category: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+
     __table_args__ = _browse_indexes("generic_maps")
 
 
@@ -139,6 +149,16 @@ class Token(Base):
     # models/browse.py for paged browsing (issue #221).
     sort_name: Mapped[Optional[str]] = mapped_column(SORT_KEY_TYPE, nullable=True)
     folder_path: Mapped[Optional[str]] = mapped_column(FOLDER_PATH_TYPE, nullable=True)
+
+    # Set when the file lives in a book folder under books/ or the armory rather
+    # than in this collection's own folder (issue #1008): the system whose shelf
+    # holds it and the category the shelf files it under. Access restrictions on
+    # that shelf apply to the gallery item too (services/media/book_folders.py).
+    # Both NULL for the collection's own files. No ForeignKey, like the variant
+    # columns: the scan keeps them current and drops a row whose folder stops
+    # qualifying.
+    source_system_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    source_category: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
 
     __table_args__ = _browse_indexes("tokens", explicit=True)
 
@@ -197,6 +217,16 @@ class Audio(Base):
     # models/browse.py for paged browsing (issue #221).
     sort_name: Mapped[Optional[str]] = mapped_column(SORT_KEY_TYPE, nullable=True)
     folder_path: Mapped[Optional[str]] = mapped_column(FOLDER_PATH_TYPE, nullable=True)
+
+    # Set when the file lives in a book folder under books/ or the armory rather
+    # than in this collection's own folder (issue #1008): the system whose shelf
+    # holds it and the category the shelf files it under. Access restrictions on
+    # that shelf apply to the gallery item too (services/media/book_folders.py).
+    # Both NULL for the collection's own files. No ForeignKey, like the variant
+    # columns: the scan keeps them current and drops a row whose folder stops
+    # qualifying.
+    source_system_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True)
+    source_category: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
 
     __table_args__ = (
         *_browse_indexes("audio"),

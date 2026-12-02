@@ -71,6 +71,9 @@ _DEFAULTS = {
     # When true, the indexer does not infer a book's category from its folder
     # names (books fall back to the neutral "uncategorized" category).
     "disable_folder_category_inference": "false",
+    # When true, maps/tokens/audio folders inside books/ and armory/ feed their
+    # galleries as well as the shelf (issue #1008).
+    "book_folder_media_in_galleries": "false",
     "custom_login_message_enabled": "false",
     "custom_login_message": "",
     # OIDC — all stored as strings; "" means unset
@@ -226,6 +229,10 @@ def to_typed(raw: dict) -> dict:
         "disable_folder_category_inference_env_locked": (
             DISABLE_FOLDER_CATEGORY_INFERENCE_ENV is not None
         ),
+        "book_folder_media_in_galleries": book_folder_media_effective(raw),
+        "book_folder_media_in_galleries_env_locked": (
+            config.BOOK_FOLDER_MEDIA_IN_GALLERIES_ENV is not None
+        ),
         "custom_login_message_enabled": raw.get("custom_login_message_enabled", "false") == "true",
         "custom_login_message": raw.get("custom_login_message", ""),
         # OIDC
@@ -291,6 +298,13 @@ def disable_folder_category_inference_effective(raw: dict) -> bool:
     if DISABLE_FOLDER_CATEGORY_INFERENCE_ENV is not None:
         return DISABLE_FOLDER_CATEGORY_INFERENCE_ENV
     return raw.get("disable_folder_category_inference", "false") == "true"
+
+
+def book_folder_media_effective(raw: dict) -> bool:
+    """Whether book folders feed the galleries: the env pin, else the DB setting."""
+    if config.BOOK_FOLDER_MEDIA_IN_GALLERIES_ENV is not None:
+        return config.BOOK_FOLDER_MEDIA_IN_GALLERIES_ENV
+    return raw.get("book_folder_media_in_galleries", "false") == "true"
 
 
 def oidc_effective(raw: dict) -> dict:

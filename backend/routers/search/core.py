@@ -141,9 +141,10 @@ def search_library(
     audio = []
     models = []
     if not book_id and not system_id:
-        maps = _search_maps(db, parsed)
-        tokens = _search_tokens(db, parsed, hide_explicit=hide_explicit)
-        audio = _search_audio(db, parsed)
+        # Gallery rows read from a book folder answer to that shelf (issue #1008).
+        maps = _search_maps(db, parsed, hide_explicit=hide_explicit, user=user)
+        tokens = _search_tokens(db, parsed, hide_explicit=hide_explicit, user=user)
+        audio = _search_audio(db, parsed, hide_explicit=hide_explicit, user=user)
         models = _search_models(db, parsed, hide_explicit=hide_explicit)
 
     return {

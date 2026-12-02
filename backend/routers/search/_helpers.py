@@ -18,6 +18,7 @@ from ...models import (
 )
 from ...models.dialect import is_postgres
 from ...services import pg_search, tag_service, variants
+from ...services.media import book_folders
 from ...services.search_query import MEDIA_FIELDS, ParsedQuery
 from ...services.sql_like import contains, icontains, ilike
 
@@ -276,7 +277,13 @@ def _escape_like(text: str) -> str:
 
 
 def _folder_matches(
-    db, model, folder_model, terms: dict, seen: set, limit: int = MEDIA_RESULT_LIMIT
+    db,
+    model,
+    folder_model,
+    terms: dict,
+    seen: set,
+    limit: int = MEDIA_RESULT_LIMIT,
+    visible=None,
 ) -> list:
     """Rows living under a folder whose path or tags match the query.
 
@@ -307,13 +314,21 @@ def _folder_matches(
     # Folder records are collection-relative ("Swamps") while folder_path keeps
     # the collection prefix ("maps/Swamps/Bog/"); anything at or below the
     # folder has "/Swamps/" inside its folder_path.
+    # A folder read from a book shelf (issue #1008) is keyed by its whole path
+    # ("books/D&D 5e/Maps"), which starts the stored folder_path instead.
     under = or_(
         *[
-            model.folder_path.like(f"%/{_escape_like(p.strip('/'))}/%", escape="!")
+            like
             for p in sorted(paths)
+            for like in (
+                model.folder_path.like(f"%/{_escape_like(p.strip('/'))}/%", escape="!"),
+                model.folder_path.like(f"{_escape_like(p.strip('/'))}/%", escape="!"),
+            )
         ]
     )
     q = db.query(model).filter(under, variants.parent_filter(model))
+    if visible is not None:
+        q = q.filter(visible)
     if seen:
         q = q.filter(~model.id.in_(seen))
     rows = q.limit(limit).all()
@@ -331,6 +346,7 @@ def _search_media(
     extra_fields: Optional[dict] = None,
     serialize=None,
     hide_explicit: bool = False,
+    user: Any = None,
 ) -> list:
     """Shared body of the map/token/audio searches.
 
@@ -349,6 +365,11 @@ def _search_media(
         return []
     if hide_explicit and hasattr(model, "is_explicit"):
         clauses.append(model.is_explicit.isnot(True))
+    # A row read from a book folder answers to its shelf's restrictions (issue
+    # #1008), so a search must not list what the gallery hides.
+    visible = book_folders.visible_clause(db, user, model, hide_explicit=hide_explicit)
+    if visible is not None:
+        clauses.append(visible)
 
     direct = (
         db.query(model)
@@ -357,20 +378,32 @@ def _search_media(
         .all()
     )
     seen = {row.id for row in direct}
-    extra = _folder_matches(db, model, folder_model, terms, seen, limit=MEDIA_RESULT_LIMIT - len(direct))
+    extra = _folder_matches(
+        db,
+        model,
+        folder_model,
+        terms,
+        seen,
+        limit=MEDIA_RESULT_LIMIT - len(direct),
+        visible=visible,
+    )
 
     results = (direct + extra)[:MEDIA_RESULT_LIMIT]
     tags = tag_service.display_tags_for_resources(db, resource_type, [r.id for r in results])
     return [serialize(row, tags.get(row.id, [])) for row in results]
 
 
-def _search_maps(db, parsed: ParsedQuery) -> list:
+def _search_maps(
+    db, parsed: ParsedQuery, *, hide_explicit: bool = False, user: Any = None
+) -> list:
     return _search_media(
         db,
         parsed,
         GenericMap,
         MapFolder,
         "map",
+        hide_explicit=hide_explicit,
+        user=user,
         serialize=lambda m, tags: {
             "id": m.id,
             "filename": m.filename,
@@ -381,7 +414,9 @@ def _search_maps(db, parsed: ParsedQuery) -> list:
     )
 
 
-def _search_tokens(db, parsed: ParsedQuery, hide_explicit: bool = False) -> list:
+def _search_tokens(
+    db, parsed: ParsedQuery, hide_explicit: bool = False, user: Any = None
+) -> list:
     return _search_media(
         db,
         parsed,
@@ -389,6 +424,7 @@ def _search_tokens(db, parsed: ParsedQuery, hide_explicit: bool = False) -> list
         TokenFolder,
         "token",
         hide_explicit=hide_explicit,
+        user=user,
         serialize=lambda t, tags: {
             "id": t.id,
             "filename": t.filename,
@@ -399,13 +435,17 @@ def _search_tokens(db, parsed: ParsedQuery, hide_explicit: bool = False) -> list
     )
 
 
-def _search_audio(db, parsed: ParsedQuery) -> list:
+def _search_audio(
+    db, parsed: ParsedQuery, *, hide_explicit: bool = False, user: Any = None
+) -> list:
     return _search_media(
         db,
         parsed,
         Audio,
         AudioFolder,
         "audio",
+        hide_explicit=hide_explicit,
+        user=user,
         extra_fields={
             "title": Audio.title,
             "artist": Audio.artist,

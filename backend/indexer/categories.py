@@ -9,6 +9,7 @@ from .. import config
 from ..models import AppSetting
 from ..text import slugs
 from .constants import (
+    BOOK_FOLDER_MEDIA_WORDS,
     CATEGORY_EXACT_NAMES,
     CATEGORY_MAP,
     CONTAINER_MARKERS,
@@ -260,6 +261,39 @@ def folder_category_inference_disabled(session: Session) -> bool:
         .first()
     )
     return row is not None and row.value == "true"
+
+
+def book_folder_media_enabled(session: Session) -> bool:
+    """Whether folders under books/ and the armory also feed the galleries (issue #1008).
+
+    The BOOK_FOLDER_MEDIA_IN_GALLERIES env var, when set, pins the value over the
+    ``book_folder_media_in_galleries`` AppSetting. Off unless turned on: it adds
+    rows to three galleries, which a library that keeps its media apart does
+    not want.
+    """
+    if config.BOOK_FOLDER_MEDIA_IN_GALLERIES_ENV is not None:
+        return config.BOOK_FOLDER_MEDIA_IN_GALLERIES_ENV
+    row = session.query(AppSetting).filter_by(key="book_folder_media_in_galleries").first()
+    return row is not None and row.value == "true"
+
+
+def book_folder_media_kind(folder_name: str) -> str | None:
+    """The gallery a book folder's *name* feeds - ``maps``, ``tokens``, ``audio`` - or None.
+
+    Whole words, singular or plural, anywhere in the name: ``Battle Maps`` and
+    ``Adventure Maps`` are maps (the latter would be an adventure to
+    :func:`guess_category`, which tries the adventure words first), ``Monster
+    Tokens`` are tokens and ``Soundtrack`` is audio. Maps come first, so
+    ``Map Tokens`` reads as maps. Marker files (``.maps-container`` ...) say
+    the same of a folder whose name does not.
+    """
+    tokens = _normalize_folder(folder_name).split()
+    if any(_keyword_matches(kw, tokens) for kw in CATEGORY_MAP["map"]):
+        return "maps"
+    for kind, words in BOOK_FOLDER_MEDIA_WORDS.items():
+        if any(_keyword_matches(kw, tokens) for kw in words):
+            return kind
+    return None
 
 
 def guess_category(filepath: str, system_depth: int = 2) -> str:

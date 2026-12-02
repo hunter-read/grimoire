@@ -17,13 +17,19 @@ from ...models.base import utc_iso
 from ...services import bulk_service, tag_service, variants
 from ...services.token_frames import frame_folder_paths
 from ...services.browse.media import MediaBrowse, MediaBrowser
+from ...services.browse.paths import gallery_folder
 from ...services.content_cache import content_token
 from ...file_cache import etag_matches
 from ...auth import require_gm_or_admin, get_current_user, CurrentUser
 from ...indexer import archive_ext, archive_mime, slugify
 from .._browse import MAX_MEDIA_LIMIT, MAX_OFFSET, media_browse_params
 from .._bulk_schemas import BulkAddTags, BulkFolderTags
-from ...services.media.access import assert_media_access, guest_visible_variants
+from ...services.media.access import (
+    assert_media_access,
+    assert_shelf_readable,
+    guest_visible_variants,
+    shelf_scope,
+)
 from .._thumbnails import clear_stale_thumbnail_flag as _clear_stale_thumbnail_flag
 from ...services.media.access import allow_explicit
 from ._schemas import FolderTagsUpdate, TokenBulkUpdate, TokenUpdate
@@ -41,7 +47,7 @@ def list_tokens(
     # Filtering, ordering and the folder scope all run in SQL (issue #221); see
     # services/browse/media.py.
     browser = MediaBrowser(
-        db, "token", current_user.id, hide_explicit=not allow_explicit(db, current_user.id)
+        db, "token", current_user, hide_explicit=not allow_explicit(db, current_user.id)
     )
     total, tokens = browser.page(params, limit, offset)
     token_tags = tag_service.display_tags_for_resources(db, "token", [t.id for t in tokens])
@@ -77,7 +83,7 @@ def list_token_groups(
 ):
     """Every folder holding tokens that match the filters, with how many."""
     browser = MediaBrowser(
-        db, "token", current_user.id, hide_explicit=not allow_explicit(db, current_user.id)
+        db, "token", current_user, hide_explicit=not allow_explicit(db, current_user.id)
     )
     total, groups = browser.groups(params)
     return {"total": total, "groups": groups}
@@ -89,7 +95,7 @@ def list_token_index(
 ):
     """Where each letter (or added month) starts in the flat list of tokens."""
     browser = MediaBrowser(
-        db, "token", current_user.id, hide_explicit=not allow_explicit(db, current_user.id)
+        db, "token", current_user, hide_explicit=not allow_explicit(db, current_user.id)
     )
     return {"entries": browser.index(params)}
 
@@ -129,7 +135,8 @@ def get_token(
     if not t:
         raise HTTPException(404)
     assert_media_access(db, current_user, "token", t.id, is_explicit=bool(t.is_explicit))
-    folder_path = "/".join(Path(t.relative_path).parts[1:-1])
+    # A file read from a book shelf keeps its whole folder path (issue #1008).
+    folder_path = gallery_folder(t.relative_path)
     folder = db.query(TokenFolder).filter_by(path=folder_path).first()
 
     is_archive = bool(archive_ext(t.filename))
@@ -151,6 +158,7 @@ def get_token(
         "filename": t.filename,
         "relative_path": t.relative_path,
         "folder_path": folder_path,
+        "source_system_id": t.source_system_id,
         "folder_tags": tag_service.folder_display_tags(db, folder.tags if folder else []),
         "description": t.description,
         "tags": tag_service.display_tags_for_resource(db, "token", t.id),
@@ -234,12 +242,13 @@ def serve_token_thumbnail(
 def update_token(
     token_id: str,
     data: TokenUpdate,
-    _: CurrentUser = Depends(require_gm_or_admin),
+    current_user: CurrentUser = Depends(require_gm_or_admin),
     db: Session = Depends(get_db),
 ):
     t = db.query(Token).filter_by(id=token_id).first()
     if not t:
         raise HTTPException(404)
+    assert_shelf_readable(db, current_user, "token", t.id)
     bulk_service.apply_updates(db, "token", t, data.model_dump(exclude_none=True))
     db.commit()
     return {"status": "ok"}
@@ -247,7 +256,7 @@ def update_token(
 
 def bulk_update_tokens(
     data: TokenBulkUpdate,  # type: ignore[valid-type]
-    _: CurrentUser = Depends(require_gm_or_admin),
+    current_user: CurrentUser = Depends(require_gm_or_admin),
     db: Session = Depends(get_db),
 ):
     """Apply per-token edits for a whole selection in one transaction (issue #270).
@@ -260,18 +269,24 @@ def bulk_update_tokens(
         "token",
         list(data.items),  # type: ignore[attr-defined]
         payload_for=lambda item: item.model_dump(exclude_none=True, exclude={"id"}),
+        scope=shelf_scope(db, current_user, "token"),
         not_found_detail="Token not found",
     )
 
 
 def bulk_add_token_tags(
     data: BulkAddTags,
-    _: CurrentUser = Depends(require_gm_or_admin),
+    current_user: CurrentUser = Depends(require_gm_or_admin),
     db: Session = Depends(get_db),
 ):
     """Additively tag a whole selection of tokens in one transaction."""
     return bulk_service.run_bulk_add_tags(
-        db, "token", data.ids, data.tags, not_found_detail="Token not found"
+        db,
+        "token",
+        data.ids,
+        data.tags,
+        scope=shelf_scope(db, current_user, "token"),
+        not_found_detail="Token not found",
     )
 
 

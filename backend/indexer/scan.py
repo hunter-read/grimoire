@@ -84,6 +84,8 @@ from .hashing import (  # noqa: F401  (re-exported: patched as backend.indexer.s
     signature_matches,
 )
 from .media import _enrich_model, _scan_audio, _scan_media  # noqa: F401
+from .book_media import drop_unclaimed_book_media, scan_book_media
+from .categories import book_folder_media_enabled
 from .metadata import resolve_armory_dir, resolve_collection_dir, resolve_scope
 from .moves import reconciled_at
 from .reconcile import (  # noqa: F401  (re-exported for patch compatibility)
@@ -219,6 +221,24 @@ def scan_library(
     def count_books(walk: Path) -> int:
         return count(Book, walk, DOC_EXTS | IMAGE_EXTS | ARCHIVE_EXTS, skip_exported_covers=True)
 
+    # Folders of maps, tokens and audio on the shelves feed their galleries too
+    # (issue #1008). Read once, so the whole scan agrees on it.
+    book_media = book_folder_media_enabled(session)
+    book_roots = [
+        walk
+        for walk, walked in (
+            (books_walk_dir, scan_books and books_dir.exists()),
+            (armory_walk_dir, scan_armory and armory_dir.exists()),
+        )
+        if walked and walk.exists()
+    ]
+
+    def count_book_media(model: Any) -> int:
+        """The shelf files the last scan read into this gallery: rows only, never a walk."""
+        if not book_media:
+            return 0
+        return sum(_count_registered(session, model, root) for root in book_roots)
+
     totals = {
         # Armory books are books: they count, and report progress, with books/.
         "books": (count_books(books_walk_dir) if scan_books else 0)
@@ -227,13 +247,16 @@ def scan_library(
             count(GenericMap, maps_walk_dir, MAP_IMAGE_EXTS | MEDIA_ARCHIVE_EXTS)
             if scan_maps
             else 0
-        ),
+        )
+        + count_book_media(GenericMap),
         "tokens": (
             count(Token, tokens_walk_dir, IMAGE_EXTS | MEDIA_ARCHIVE_EXTS) if scan_tokens else 0
-        ),
+        )
+        + count_book_media(Token),
         "audio": (
             count(Audio, audio_walk_dir, AUDIO_EXTS | MEDIA_ARCHIVE_EXTS) if scan_audio else 0
-        ),
+        )
+        + count_book_media(Audio),
         "models": (
             count(Model3D, models_walk_dir, MODEL_EXTS | MEDIA_ARCHIVE_EXTS) if scan_models else 0
         ),
@@ -255,6 +278,7 @@ def scan_library(
         totals=totals,
         date_inserts=first_import_done(session),
         reconciled_at=reconciled_at(session),
+        book_media=book_media,
     )
 
     ctx.emit_progress(force=True)
@@ -269,6 +293,13 @@ def scan_library(
         _scan_books(ctx, armory_dir, GAME_TYPE_WARGAME)
         ctx.emit_progress(force=True)
         if ctx.stop_requested():
+            return stats
+
+    # The shelf folders the two walks above noted, read into their galleries.
+    if ctx.book_media_dirs:
+        stopped = scan_book_media(ctx)
+        ctx.emit_progress(force=True)
+        if stopped or ctx.stop_requested():
             return stats
 
     if scan_maps and maps_walk_dir.exists():
@@ -328,9 +359,22 @@ def scan_library(
     if ctx.stop_requested():
         return stats
 
+    # A walk of a book tree reconciles the gallery rows read from it, too: a
+    # scoped books rescan otherwise never looks at them.
+    shelves = bool(book_roots)
     _reconcile_missing(
-        ctx, scan_books or scan_armory, scan_maps, scan_tokens, scan_audio, scan_models
+        ctx,
+        scan_books or scan_armory,
+        scan_maps or shelves,
+        scan_tokens or shelves,
+        scan_audio or shelves,
+        scan_models,
     )
+
+    # --- Drop gallery rows whose book folder no longer feeds the gallery ---
+    # After the sweep, so a moved file has been paired with its new row first.
+    if shelves:
+        stats["removed_book_media"] = drop_unclaimed_book_media(ctx, book_roots)
 
     # --- Drop systems whose folder is gone or now ignored ---
     # Only meaningful after a full walk of books/: that walk is what populates

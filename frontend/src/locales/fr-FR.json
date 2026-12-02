@@ -1794,6 +1794,13 @@
       "perSystemHint": "Pour désactiver la déduction pour un seul système, placez un fichier vide nommé .no-auto-category à la racine du dossier de ce système.",
       "envLocked": "Ce paramètre est verrouillé par la variable d'environnement DISABLE_FOLDER_CATEGORY_INFERENCE (actuellement {{value}}) et ne peut pas être modifié ici."
     },
+    "bookFolderMedia": {
+      "title": "Médias des dossiers de livres dans les galeries",
+      "description": "Les aventures et suppléments fournissent souvent leurs cartes, jetons et musiques à côté du livre. Activez ceci pour afficher aussi ces fichiers dans les galeries Cartes, Jetons et Audio, sans les sortir de books/ ou armory/. Ils restent sur leur étagère et en gardent les restrictions d'accès.",
+      "enable": "Afficher dans les galeries les cartes, jetons et fichiers audio des dossiers de livres",
+      "hint": "Un dossier compte quand son nom l'indique (Maps, Battlemaps, Tokens, Soundtrack, Music, Ambience...) ou qu'il contient un fichier vide .maps-container, .tokens-container ou .audio-container, et ses sous-dossiers comptent aussi. Prend effet à la prochaine analyse de la bibliothèque.",
+      "envLocked": "Ce paramètre est verrouillé par la variable d'environnement BOOK_FOLDER_MEDIA_IN_GALLERIES (actuellement {{value}}) et ne peut pas être modifié ici."
+    },
     "categoryAccess": {
       "title": "Restrictions par catégorie",
       "description": "Restreignez des catégories entières dans toute la bibliothèque. Ceci définit la valeur par défaut de chaque livre de la catégorie — un livre ou un système peut toujours la remplacer dans un sens ou dans l'autre.",
@@ -5156,5 +5163,15 @@
     "characterSheets": "Fiches de personnage",
     "newCharacterOn": "Nouveau personnage sur {{name}}",
     "sheetNotInstalled": "Vous n'avez pas installé cette fiche"
+  },
+  "media": {
+    "shelf": {
+      "books": "Dans les livres",
+      "armory": "Dans l'armurerie",
+      "booksHint": "Se trouve dans un dossier de livre sous books/, pas dans le dossier propre à cette galerie. Renommez-le, déplacez-le ou supprimez-le depuis son étagère.",
+      "armoryHint": "Se trouve dans un dossier de livre sous armory/, pas dans le dossier propre à cette galerie. Renommez-le, déplacez-le ou supprimez-le depuis son étagère.",
+      "label": "Étagère",
+      "open": "Ouvrir l'étagère"
+    }
   }
 }
