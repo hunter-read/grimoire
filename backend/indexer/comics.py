@@ -130,19 +130,25 @@ def _within_size_cap(
     return True
 
 
-def read_page(filepath: str, arc_ext: str, index: int) -> Optional[tuple[bytes, str]]:
+def read_page(
+    filepath: str, arc_ext: str, index: int, cap: Optional[int] = None
+) -> Optional[tuple[bytes, str]]:
     """Return ``(image_bytes, mime_type)`` for 1-based page *index*, or None.
 
     Only the single requested member is decompressed. Returns None when the
-    archive is unreadable or the index is out of range. Never raises.
+    archive is unreadable, the index is out of range, or the page is over
+    ``cap`` bytes (by default ``_COMIC_PAGE_SIZE_CAP``). Never raises.
     """
+    if cap is None:
+        cap = _COMIC_PAGE_SIZE_CAP
     names = list_pages(filepath, arc_ext)
     if index < 1 or index > len(names):
         return None
     name = names[index - 1]
     try:
-        data = _read_member(filepath, arc_ext, name, _COMIC_PAGE_SIZE_CAP)
-        return (data, page_mime(name)) if data is not None else None
+        data = _read_member(filepath, arc_ext, name, cap)
+        # A member whose size the archive doesn't declare is read regardless.
+        return (data, page_mime(name)) if data is not None and len(data) <= cap else None
     except Exception as exc:
         logger.debug(f"Could not read page {index} from comic archive '{filepath}': {exc}")
     return None
