@@ -14,6 +14,7 @@ from backend.models import (
     GameSystem,
     Pin,
     ResourceTag,
+    User,
     UserAccessGrant,
 )
 from backend.models.compendium import SystemContentPack
@@ -81,6 +82,22 @@ class TestDeleteEmptySystem:
         )
         assert resp.status_code == 200
 
+    def test_a_variant_in_another_system_stands_on_its_own(self, client, admin_headers):
+        system = make_game_system()
+        parent = make_book(system.id, is_missing=True)
+        other = make_game_system()
+        child = make_book(other.id, variant_parent_id=parent.id, variant_kind="scan")
+
+        resp = client.delete(f"/api/systems/{system.id}", headers=admin_headers)
+
+        assert resp.status_code == 200
+        db = SessionLocal()
+        try:
+            row = db.query(Book).filter_by(id=child.id).one()
+            assert row.variant_parent_id is None and row.variant_kind == ""
+        finally:
+            db.close()
+
     def test_unlinks_the_codex_record(self, client, admin_headers, monkeypatch):
         from backend.routers.systems import delete as delete_module
 
@@ -106,7 +123,7 @@ class TestDeleteRefused:
         resp = client.delete(f"/api/systems/{system.id}", headers=admin_headers)
 
         assert resp.status_code == 409
-        assert "2 book(s)" in resp.json()["detail"]
+        assert "still holds books" in resp.json()["detail"]
         assert _exists(GameSystem, id=system.id)
 
     def test_a_system_whose_only_book_the_gm_cannot_see(self, client, gm_headers):
@@ -119,6 +136,97 @@ class TestDeleteRefused:
         assert resp.status_code == 409
         assert _exists(GameSystem, id=system.id)
 
+    def test_a_missing_book_the_gm_cannot_see(self, client, gm_headers, admin_headers):
+        """Its row would go with the system, and its access level with it: a file
+        that came back would start afresh, open to everyone."""
+        system = make_game_system()
+        book = make_book(system.id, access_level="admin", is_missing=True)
+        assert client.get(f"/api/books/{book.id}", headers=gm_headers).status_code == 404
+
+        resp = client.delete(f"/api/systems/{system.id}", headers=gm_headers)
+
+        assert resp.status_code == 409
+        assert _exists(GameSystem, id=system.id) and _exists(Book, id=book.id)
+
+        resp = client.delete(f"/api/systems/{system.id}", headers=admin_headers)
+
+        assert resp.status_code == 200
+        assert not _exists(Book, id=book.id)
+
+    def test_a_missing_book_the_gm_can_see_goes_with_it(self, client, gm_headers):
+        system = make_game_system()
+        book = make_book(system.id, is_missing=True)
+
+        resp = client.delete(f"/api/systems/{system.id}", headers=gm_headers)
+
+        assert resp.status_code == 200
+        assert not _exists(Book, id=book.id)
+
+    def test_the_reason_counts_nothing_the_gm_cannot_see(
+        self, client, gm_headers, admin_id
+    ):
+        system = make_game_system(name="Hidden Shelf")
+        for _ in range(3):
+            make_book(system.id, access_level="admin")
+        resp = client.delete(f"/api/systems/{system.id}", headers=gm_headers)
+        assert resp.status_code == 409
+        assert not any(ch.isdigit() for ch in resp.json()["detail"])
+
+        other = make_game_system(name="Played Shelf")
+        make_campaign(admin_id, system_id=other.id)
+        make_campaign(admin_id, system_id=other.id)
+        resp = client.delete(f"/api/systems/{other.id}", headers=gm_headers)
+        assert resp.status_code == 409
+        assert not any(ch.isdigit() for ch in resp.json()["detail"])
+
+    def test_a_restricted_system_is_an_admins_to_delete(self, client, gm_headers, admin_headers):
+        """Its level goes with it, and a folder that comes back would be open."""
+        system = make_game_system(access_level="gm")
+
+        resp = client.delete(f"/api/systems/{system.id}", headers=gm_headers)
+
+        assert resp.status_code == 409
+        assert "only an admin" in resp.json()["detail"]
+        assert client.delete(f"/api/systems/{system.id}", headers=admin_headers).status_code == 200
+
+    def test_missing_books_with_their_own_settings_are_an_admins_to_let_go(
+        self, client, gm_headers, admin_headers
+    ):
+        for marks in ({"access_level": "gm"}, {"is_explicit": True}):
+            system = make_game_system()
+            book = make_book(system.id, is_missing=True, **marks)
+
+            resp = client.delete(f"/api/systems/{system.id}", headers=gm_headers)
+
+            assert resp.status_code == 409, marks
+            assert _exists(Book, id=book.id)
+            assert (
+                client.delete(f"/api/systems/{system.id}", headers=admin_headers).status_code
+                == 200
+            )
+
+    def test_an_explicit_system_hidden_from_the_editor_is_unknown(self, client, gm_headers, gm_id):
+        system = make_game_system(is_explicit=True)
+        db = SessionLocal()
+        try:
+            user = db.query(User).filter_by(id=gm_id).one()
+            before = user.allow_explicit
+            user.allow_explicit = False
+            db.commit()
+        finally:
+            db.close()
+        try:
+            resp = client.delete(f"/api/systems/{system.id}", headers=gm_headers)
+            assert resp.status_code == 404
+            assert _exists(GameSystem, id=system.id)
+        finally:
+            db = SessionLocal()
+            try:
+                db.query(User).filter_by(id=gm_id).one().allow_explicit = before
+                db.commit()
+            finally:
+                db.close()
+
     def test_a_container_with_systems_inside(self, client, admin_headers):
         container = make_game_system(container_kind="family")
         make_game_system(parent_id=container.id)
@@ -126,7 +234,7 @@ class TestDeleteRefused:
         resp = client.delete(f"/api/systems/{container.id}", headers=admin_headers)
 
         assert resp.status_code == 409
-        assert "1 other system(s)" in resp.json()["detail"]
+        assert "holds other systems" in resp.json()["detail"]
         assert _exists(GameSystem, id=container.id)
 
     def test_a_system_a_campaign_is_played_in(self, client, admin_headers, admin_id):
@@ -136,7 +244,7 @@ class TestDeleteRefused:
         resp = client.delete(f"/api/systems/{system.id}", headers=admin_headers)
 
         assert resp.status_code == 409
-        assert "campaign" in resp.json()["detail"]
+        assert "Campaigns are played in" in resp.json()["detail"]
         assert _exists(GameSystem, id=system.id)
 
     def test_a_player(self, client, player_headers):
