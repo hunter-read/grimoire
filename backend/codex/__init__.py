@@ -7,7 +7,7 @@ local records and corrections back. See ``docs/codex.md``.
 """
 from .client import CodexDisabled, CodexError, http_error
 from .lookup import SOURCE_ID
-from .settings import DEFAULT_URL, CodexSettings, load, save
+from .settings import DEFAULT_URL, CodexSettings, load, normalize_url, save
 
 __all__ = [
     "CodexDisabled",
@@ -17,5 +17,6 @@ __all__ = [
     "SOURCE_ID",
     "http_error",
     "load",
+    "normalize_url",
     "save",
 ]

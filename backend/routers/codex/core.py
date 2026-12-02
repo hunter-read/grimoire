@@ -11,7 +11,7 @@ from typing import Any, Union
 from fastapi import Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from ... import codex
+from ... import api_keys, codex
 from ...auth import CurrentUser, require_admin, require_gm_or_admin, require_not_guest
 from ...codex import client as codex_client
 from ...codex import collection as codex_collection
@@ -48,16 +48,32 @@ def get_settings(
 
 def update_settings(
     data: CodexSettingsUpdate,
-    _: CurrentUser = Depends(require_admin),  # noqa: ARG001
+    current_user: CurrentUser = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
-    """Change the connection. The token is set by ``GRIMOIRE_CODEX_DB_API_TOKEN`` only."""
+    """Change the connection. The token is set by ``GRIMOIRE_CODEX_DB_API_TOKEN`` only.
+
+    The address is a signed-in admin's to change, not a key's: requests to it
+    carry that token. The other settings are a key's too.
+    """
+    if data.url is not None and _changes_url(db, data.url):
+        api_keys.assert_session(
+            current_user, "The Grimoire Codex DB address needs a signed-in session"
+        )
     try:
         codex.save(db, url=data.url, send_hashes=data.send_hashes, sync_collection=data.sync_collection)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
     db.commit()
     return codex.load(db).public()
+
+
+def _changes_url(db: Session, url: str) -> bool:
+    """Whether ``url`` differs from the address in use. An invalid one is left to ``save``."""
+    try:
+        return codex.normalize_url(url) != codex.load(db).url
+    except ValueError:
+        return False
 
 
 def test_connection(

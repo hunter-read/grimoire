@@ -7,6 +7,7 @@ list on a correction). The ``fake`` fixture sets ``GRIMOIRE_CODEX_DB_API_TOKEN``
 it the integration is off and hidden (``TestUnconfigured``).
 """
 import json
+import uuid
 
 import httpx
 import pytest
@@ -138,6 +139,35 @@ class TestSettings:
         r = client.put("/api/codex/settings", json={"url": "https://x.test"}, headers=admin_headers)
         assert r.status_code == 400
         assert "GRIMOIRE_CODEX_DB_URL" in r.json()["detail"]
+
+    def test_an_api_key_cannot_change_the_address(self, client, admin_headers, fake):
+        """Requests to the address carry the token, so moving it needs a session."""
+        r = client.post(
+            "/api/api-keys",
+            json={"name": f"codex-{uuid.uuid4().hex[:6]}", "permissions": {"codex": "write"}},
+            headers=admin_headers,
+        )
+        assert r.status_code in (200, 201), r.text
+        key = {"X-API-Key": r.json()["key"]}
+
+        r = client.put("/api/codex/settings", json={"url": "http://127.0.0.1:43127"}, headers=key)
+        assert r.status_code == 403
+        assert "signed-in session" in r.json()["detail"]
+        assert client.get("/api/codex/settings", headers=admin_headers).json()["url"] == (
+            "https://codex.test"
+        )
+        # The address in use, however it is spelled, and the other settings are fine.
+        r = client.put(
+            "/api/codex/settings",
+            json={"url": "https://codex.test/", "send_hashes": True},
+            headers=key,
+        )
+        assert r.status_code == 200, r.text
+        assert r.json()["send_hashes"] is True
+        # A signed-in admin still changes it.
+        r = client.put("/api/codex/settings", json={"url": "https://x.test"}, headers=admin_headers)
+        assert r.status_code == 200
+        assert r.json()["url"] == "https://x.test"
 
     def test_invalid_stored_url_falls_back_to_default(self, fake):
         db = SessionLocal()
