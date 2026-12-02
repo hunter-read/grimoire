@@ -199,6 +199,8 @@ the rest of the route works as usual:
   login message, and every `oidc_*` field.
 - `POST /api/addons/{id}/install` with `approve_script: true`, and
   `PATCH /api/addons/{id}` with `script_approved: true`.
+- `PUT /api/codex/settings`: a changed `url`. A key can still set `send_hashes`
+  and `sync_collection`.
 
 **Routes a key cannot use at all** beyond the excluded tags: `GET /api/share-links/all`
 and `GET /api/share-links/users/{user_id}`. They list every user's live share
@@ -2284,7 +2286,7 @@ reached or fails.
 |----------|--------|------|-------------|
 | `/api/codex/status` | GET | not guest | `{enabled, url}` - whether Grimoire Codex DB is on (`GRIMOIRE_CODEX_DB_API_TOKEN` is set), and where it is. Always answers, so the UI knows whether to show anything |
 | `/api/codex/settings` | GET | admin | `{url, send_hashes, sync_collection, locked}`. The token is never returned. `locked` lists settings pinned by a `GRIMOIRE_CODEX_DB_*` environment variable |
-| `/api/codex/settings` | PUT | admin | Body `{url?, send_hashes?, sync_collection?}`. The token can only be set through `GRIMOIRE_CODEX_DB_API_TOKEN`. `400` for an invalid URL or a pinned setting. Returns the settings |
+| `/api/codex/settings` | PUT | admin | Body `{url?, send_hashes?, sync_collection?}`. The token can only be set through `GRIMOIRE_CODEX_DB_API_TOKEN`. `400` for an invalid URL or a pinned setting; `403` for an API key changing `url`. Returns the settings |
 | `/api/codex/test` | POST | admin | Reaches Grimoire Codex DB with the token. Returns `{ok, url, account}`, where `account` is `{name, role}` for the token's Grimoire Codex DB account. `400` if Grimoire Codex DB rejects the token |
 | `/api/codex/books/:id/compare` | GET | gm/admin | What sending the book would change. Returns `{linked, codex_id, codex_url, revision, fields, cover, attributions, attribution_sources, system}`. `fields` is `[{field, local, remote, status}]` for every sendable field either side has, `status` being `only_local` (Grimoire Codex DB has nothing), `differs`, `same` or `only_remote` (this library has nothing); unlinked, every field is `only_local`. `cover` is `{local, remote_url, status}` (`status` as for fields, or `none`), compared by content hash. `attributions` are the credits already on the record; `attribution_sources` the enabled scrapers for this target as `{id, name, url}`, `url` being the book's own link on that scraper's site, or `""`. `system` (unlinked books only) is `{id, name, codex_id, candidates}`, `candidates` being `[{codex_id, name, label, url}]` from a Grimoire Codex DB name search while the system is not linked; `null` for a book in no system or in one the caller cannot see. `404` if the linked record is gone |
 | `/api/codex/systems/:id/compare` | GET | gm/admin | The same for a game system (`system` is always `null`) |

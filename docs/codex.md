@@ -74,7 +74,7 @@ is set):
 
 | Setting | Default | What it does |
 | ------- | ------- | ------------ |
-| Grimoire Codex DB address | `https://db.grimoirecodex.org` | Change only to use a self-hosted Grimoire Codex DB. Plain `http://` is accepted for a server on your network. |
+| Grimoire Codex DB address | `https://db.grimoirecodex.org` | Change only to use a self-hosted Grimoire Codex DB. Plain `http://` is accepted for a server on your network. Changed from a signed-in session, not with an API key. |
 | Send file hashes when looking up books | off | Recommended on. See [What is sent](#what-is-sent-and-when). |
 | Keep my Grimoire Codex DB collection in sync | off | Marks the linked books and systems as owned in the token account's collection. See [Keeping your collection in sync](#keeping-your-collection-in-sync). |
 
