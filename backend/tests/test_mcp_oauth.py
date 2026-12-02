@@ -378,16 +378,34 @@ class TestAuthorizeNeverBouncesAway:
         assert "set-cookie" not in resp.headers
         assert resp.json()["error"] == error
 
-    def test_too_many_waiting_sign_ins_is_a_400_too(self, oauth_client, monkeypatch):
+    def test_a_new_sign_in_replaces_the_oldest_waiting_one(
+        self, oauth_client, admin_headers, monkeypatch
+    ):
+        """Requests left waiting can't keep a client from signing in."""
+        from backend.mcp_oauth import codes
+
+        monkeypatch.setattr(codes, "MAX_PENDING_PER_CLIENT", 2)
+        flow = Flow(oauth_client, admin_headers)
+        oldest, middle = flow.request_id(), flow.request_id()
+        newest = flow.request_id()
+
+        def shown(rid):
+            return oauth_client.get(f"/api/oauth/requests/{rid}", headers=admin_headers)
+
+        assert shown(oldest).status_code == 404
+        assert shown(middle).status_code == 200
+        assert shown(newest).status_code == 200
+        assert flow.exchange(flow.approve(newest)).status_code == 200
+
+    def test_an_approved_sign_in_is_never_replaced(self, oauth_client, admin_headers, monkeypatch):
         from backend.mcp_oauth import codes
 
         monkeypatch.setattr(codes, "MAX_PENDING_PER_CLIENT", 1)
-        client_id = register(oauth_client, redirect=self.EVIL).json()["client_id"]
-        _, challenge = _pkce()
-        assert authorize(oauth_client, client_id, challenge, redirect=self.EVIL).status_code == 302
-        resp = authorize(oauth_client, client_id, challenge, redirect=self.EVIL)
-        assert resp.status_code == 400 and "location" not in resp.headers
-        assert resp.json()["error"] == "temporarily_unavailable"
+        flow = Flow(oauth_client, admin_headers)
+        code = flow.approve()
+        flow.request_id()
+        flow.request_id()
+        assert flow.exchange(code).status_code == 200
 
     def test_a_good_request_still_goes_to_the_consent_page(self, oauth_client):
         client_id = register(oauth_client, redirect=self.EVIL).json()["client_id"]

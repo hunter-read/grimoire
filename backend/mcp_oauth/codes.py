@@ -60,10 +60,6 @@ def _same_browser(row: Any, presented: Optional[str]) -> bool:
     return hmac.compare_digest(stored, digest(presented))
 
 
-class TooManyRequests(Exception):
-    pass
-
-
 def delete_expired(db: Any) -> None:
     from ..models import OAuthCode
 
@@ -71,18 +67,29 @@ def delete_expired(db: Any) -> None:
 
 
 def create(db: Any, client_id: str, params: dict[str, Any]) -> str:
-    """Store a pending request and return its id, for the consent page's URL."""
+    """Store a pending request and return its id, for the consent page's URL.
+
+    A client already at ``MAX_PENDING_PER_CLIENT`` loses its oldest waiting
+    requests to make room, as ``clients.make_room`` does for clients: a new
+    sign-in is the one someone is looking at, while the oldest has most likely
+    been abandoned.
+    """
     from ..models import OAuthCode
 
     delete_expired(db)
-    pending = (
-        db.query(OAuthCode)
-        .filter(OAuthCode.client_id == client_id, OAuthCode.user_id.is_(None))
-        .count()
+    waiting = db.query(OAuthCode).filter(
+        OAuthCode.client_id == client_id, OAuthCode.user_id.is_(None)
     )
-    if pending >= MAX_PENDING_PER_CLIENT:
-        db.commit()
-        raise TooManyRequests()
+    excess = waiting.count() - MAX_PENDING_PER_CLIENT + 1
+    if excess > 0:
+        oldest = [
+            row.id
+            for row in waiting.order_by(OAuthCode.created_at, OAuthCode.id).limit(excess)
+        ]
+        # Still unapproved: one approved since it was read above keeps its code.
+        db.query(OAuthCode).filter(
+            OAuthCode.id.in_(oldest), OAuthCode.user_id.is_(None)
+        ).delete(synchronize_session=False)
     request_id = new_token()
     db.add(
         OAuthCode(
