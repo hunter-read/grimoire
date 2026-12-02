@@ -28,6 +28,8 @@ from .tools.campaigns import campaign_rows, describe_campaign
 from .. import api_keys
 
 MAX_COMPLETIONS = 100
+# A prompt argument's longest value: a campaign's name, which a prompt repeats.
+ARGUMENT_MAX_LENGTH = 200
 
 
 @dataclass(frozen=True)
@@ -174,6 +176,11 @@ def get_prompt(name: str, arguments: dict[str, str], ctx: ToolContext) -> dict[s
     if prompt is None or not _allowed(prompt, ctx):
         raise errors.ProtocolError(errors.INVALID_PARAMS, f"Unknown prompt: {name}")
     args = {k: str(v) for k, v in arguments.items() if v not in (None, "")}
+    if any(len(v) > ARGUMENT_MAX_LENGTH for v in args.values()):
+        raise errors.ProtocolError(
+            errors.INVALID_PARAMS,
+            f"A prompt argument is at most {ARGUMENT_MAX_LENGTH} characters",
+        )
     missing = [a.name for a in prompt.arguments if a.required and a.name not in args]
     if missing:
         raise errors.ProtocolError(

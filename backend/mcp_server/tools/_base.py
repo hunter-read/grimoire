@@ -24,6 +24,10 @@ from sqlalchemy.orm import Session
 from ... import api_keys
 from ...auth import CurrentUser
 
+# The longest id argument a tool takes. Grimoire's ids are 36-character UUIDs;
+# anything past this is not one, and is refused before it reaches a query.
+ID_MAX_LENGTH = 64
+
 # A tool answers with plain text, or with a list of MCP content blocks when it
 # has something other than text to hand back (a page image).
 ToolOutput = Union[str, list[dict[str, Any]]]

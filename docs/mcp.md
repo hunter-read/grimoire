@@ -118,7 +118,7 @@ The assistant decides when to call these.
 | `list_books`         | Books: Read         | Your books by title, optionally one system or category                                                          |
 | `get_book`           | Books: Read         | A book's details and its table of contents with page numbers                                                    |
 | `read_pages`         | Books: Read         | The text of up to 10 pages                                                                                      |
-| `view_page`          | Books: Read         | A page as an image, for maps, stat blocks and tables                                                            |
+| `view_page`          | Books: Read         | A page as an image, for maps, stat blocks and tables. An image file or comic page over 5 MB is refused          |
 | `list_campaigns`     | Campaigns: Read     | The campaigns you run or play in                                                                                |
 | `get_campaign`       | Campaigns: Read     | A campaign's description, players, and an outline of its wiki, including dated session notes                    |
 | `read_wiki_page`     | Campaigns: Read     | One wiki page                                                                                                   |

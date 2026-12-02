@@ -15,7 +15,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from ... import api_keys
-from ._base import Tool, ToolContext, truncate
+from ._base import ID_MAX_LENGTH, Tool, ToolContext, truncate
 
 WIKI_BODY_LIMIT = 30_000
 LIST_LIMIT = 100
@@ -51,7 +51,7 @@ def list_campaigns(args: ListCampaignsArgs, ctx: ToolContext) -> str:
 
 
 class CampaignArgs(BaseModel):
-    campaign_id: str = Field(description="The campaign's id, from list_campaigns.")
+    campaign_id: str = Field(max_length=ID_MAX_LENGTH, description="The campaign's id, from list_campaigns.")
 
 
 def describe_campaign(ctx: ToolContext, campaign_id: str) -> str:
@@ -124,8 +124,8 @@ def get_campaign(args: CampaignArgs, ctx: ToolContext) -> str:
 
 
 class WikiPageArgs(BaseModel):
-    campaign_id: str = Field(description="The campaign the page belongs to.")
-    page_id: str = Field(description="The page's id, from get_campaign.")
+    campaign_id: str = Field(max_length=ID_MAX_LENGTH, description="The campaign the page belongs to.")
+    page_id: str = Field(max_length=ID_MAX_LENGTH, description="The page's id, from get_campaign.")
 
 
 def describe_wiki_page(ctx: ToolContext, campaign_id: str, page_id: str) -> str:
@@ -148,7 +148,7 @@ def read_wiki_page(args: WikiPageArgs, ctx: ToolContext) -> str:
 
 
 class SearchWikiArgs(BaseModel):
-    campaign_id: str = Field(description="The campaign whose wiki to search.")
+    campaign_id: str = Field(max_length=ID_MAX_LENGTH, description="The campaign whose wiki to search.")
     query: str = Field(
         min_length=1, max_length=200, description="Text to find in page titles and bodies."
     )
@@ -170,7 +170,7 @@ def search_campaign_wiki(args: SearchWikiArgs, ctx: ToolContext) -> str:
 
 
 class CreateWikiPageArgs(BaseModel):
-    campaign_id: str = Field(description="The campaign to add the page to.")
+    campaign_id: str = Field(max_length=ID_MAX_LENGTH, description="The campaign to add the page to.")
     title: str = Field(min_length=1, max_length=200)
     body: str = Field(
         "", max_length=100_000, description="The page in Markdown. [[Page Title]] links pages."

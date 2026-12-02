@@ -312,6 +312,32 @@ class TestViewPage:
         assert res["isError"] is True
         assert res["content"][0]["text"] == message
 
+    def test_an_image_over_the_cap_is_refused_unread(
+        self, mcp_client, read_key, library, monkeypatch
+    ):
+        from backend.mcp_server.tools import pages as page_tools
+
+        monkeypatch.setattr(page_tools, "VIEW_IMAGE_MAX_BYTES", 10)
+
+        def no_reading(*_a, **_k):
+            raise AssertionError("the file was opened")
+
+        monkeypatch.setattr(page_tools, "open", no_reading, raising=False)
+        res = self._view(mcp_client, read_key, library["image"])
+        assert res["isError"] is True
+        assert "too large to view here" in res["content"][0]["text"]
+
+    def test_a_comic_page_over_the_cap_is_refused(self, mcp_client, read_key, library, monkeypatch):
+        from backend.mcp_server.tools import pages as page_tools
+
+        monkeypatch.setattr(page_tools, "VIEW_IMAGE_MAX_BYTES", 10)
+        res = self._view(mcp_client, read_key, library["comic"])
+        assert res["isError"] is True
+        assert "too large to view here" in res["content"][0]["text"]
+        # A page past the end is still named as one.
+        res = self._view(mcp_client, read_key, library["comic"], 2)
+        assert res["content"][0]["text"] == "No page 2 in this archive"
+
 
 # ---------------------------------------------------------------------------
 # Library writes
@@ -649,3 +675,75 @@ class TestCreateWikiPage:
             {"campaign_id": campaign["campaign"].id, "title": "Hi"},
         )
         assert msg == "Not a member of this campaign"
+
+
+# ---------------------------------------------------------------------------
+# Argument bounds
+# ---------------------------------------------------------------------------
+
+
+class TestArgumentBounds:
+    """Tool arguments carry the bounds their REST routes have."""
+
+    def test_an_over_long_search_is_refused(self, mcp_client, read_key):
+        message = call_error(mcp_client, read_key, "search_library", {"query": "a" * 501})
+        assert message.startswith("Invalid arguments for search_library")
+
+    def test_a_huge_offset_is_refused(self, mcp_client, read_key):
+        message = call_error(
+            mcp_client, read_key, "list_books", {"limit": 100, "offset": 10**30}
+        )
+        assert message.startswith("Invalid arguments for list_books")
+
+    def test_an_over_long_id_is_refused(self, mcp_client, read_key):
+        message = call_error(mcp_client, read_key, "get_book", {"book_id": "x" * 65})
+        assert message.startswith("Invalid arguments for get_book")
+
+    def test_every_string_and_number_argument_is_bounded(self):
+        from backend.mcp_server.tools import TOOLS
+
+        def unbounded(schema, defs, where):
+            if "$ref" in schema:
+                schema = defs[schema["$ref"].rsplit("/", 1)[-1]]
+            if "enum" in schema or "const" in schema:
+                return
+            for key in ("anyOf", "oneOf", "allOf", "prefixItems"):
+                for option in schema.get(key, []):
+                    yield from unbounded(option, defs, where)
+            kind = schema.get("type")
+            if kind == "string" and "maxLength" not in schema:
+                yield where
+            if kind == "integer" and "maximum" not in schema:
+                yield where
+            if kind == "array":
+                yield from unbounded(schema.get("items", {}), defs, where + "[]")
+            for field, prop in schema.get("properties", {}).items():
+                yield from unbounded(prop, defs, f"{where}.{field}")
+            if isinstance(schema.get("additionalProperties"), dict):
+                yield from unbounded(schema["additionalProperties"], defs, where + "{}")
+            if not kind and not schema.get("anyOf") and not schema.get("oneOf") \
+                    and not schema.get("allOf") and "properties" not in schema:
+                yield where + " (untyped)"
+
+        missing = []
+        for name, tool in TOOLS.items():
+            schema = tool.arguments.model_json_schema()
+            missing += list(unbounded(schema, schema.get("$defs", {}), name))
+        assert missing == []
+
+    def test_an_over_long_prompt_argument_is_refused(self, mcp_client, read_key):
+        from backend.tests._mcp import error_of
+
+        error = error_of(
+            mcp_client, read_key, "prompts/get",
+            {"name": "prep_session", "arguments": {"campaign": "x" * 201}},
+        )
+        assert "at most 200 characters" in error["message"]
+
+    def test_an_over_long_resource_id_is_unknown(self, mcp_client, read_key):
+        from backend.tests._mcp import error_of
+
+        error = error_of(
+            mcp_client, read_key, "resources/read", {"uri": "grimoire://books/" + "a" * 65}
+        )
+        assert error["code"] != 0

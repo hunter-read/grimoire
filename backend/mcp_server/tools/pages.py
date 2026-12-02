@@ -13,21 +13,36 @@ from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
 from ... import api_keys
-from ._base import Tool, ToolContext, ToolOutput, image_block, text_block, truncate
+from ._base import ID_MAX_LENGTH, Tool, ToolContext, ToolOutput, image_block, text_block, truncate
 from .library import load_book
 
 MAX_PAGES_PER_READ = 10
 READ_CHAR_LIMIT = 60_000
 # Wide enough to read body text; a model shrinks anything much larger anyway.
 VIEW_WIDTH = 1000
+# The largest image file or comic page view_page sends as it is. It goes out
+# whole, base64'd into one response; past this it is more than an assistant
+# takes anyway.
+VIEW_IMAGE_MAX_BYTES = 5 * 1024 * 1024
+# The highest page number a tool takes, as for a bookmark in the REST API.
+MAX_PAGE = 1_000_000
+
+
+def _too_large() -> HTTPException:
+    return HTTPException(
+        400,
+        f"This page is over {VIEW_IMAGE_MAX_BYTES // (1024 * 1024)} MB, too large to view "
+        "here. Open it in Grimoire instead",
+    )
 
 
 class ReadPagesArgs(BaseModel):
-    book_id: str = Field(description="The book to read.")
-    start_page: int = Field(ge=1, description="First page to read.")
+    book_id: str = Field(max_length=ID_MAX_LENGTH, description="The book to read.")
+    start_page: int = Field(ge=1, le=MAX_PAGE, description="First page to read.")
     end_page: Optional[int] = Field(
         None,
         ge=1,
+        le=MAX_PAGE,
         description=f"Last page to read, at most {MAX_PAGES_PER_READ} pages after start_page. "
         "Leave out to read one page.",
     )
@@ -57,8 +72,8 @@ def read_pages(args: ReadPagesArgs, ctx: ToolContext) -> str:
 
 
 class ViewPageArgs(BaseModel):
-    book_id: str = Field(description="The book to look at.")
-    page: int = Field(ge=1, description="The page number.")
+    book_id: str = Field(max_length=ID_MAX_LENGTH, description="The book to look at.")
+    page: int = Field(ge=1, le=MAX_PAGE, description="The page number.")
 
 
 def _render(filepath: str, mime_type: str, page: int) -> tuple[bytes, str]:
@@ -72,13 +87,18 @@ def _render(filepath: str, mime_type: str, page: int) -> tuple[bytes, str]:
     if not os.path.exists(filepath):
         raise HTTPException(404, "The book's file is missing from the library")
     if is_comic_path(filepath):
-        found = comics.read_page(filepath, archive_ext(filepath), page)
+        ext = archive_ext(filepath)
+        found = comics.read_page(filepath, ext, page, cap=VIEW_IMAGE_MAX_BYTES)
         if found is None:
+            if page <= comics.page_count(filepath, ext):
+                raise _too_large()
             raise HTTPException(400, f"No page {page} in this archive")
         return found
     if mime_type.startswith("image/") and not is_fitz_mime(mime_type):
         if page != 1:
             raise HTTPException(400, "An image file has only one page")
+        if os.path.getsize(filepath) > VIEW_IMAGE_MAX_BYTES:
+            raise _too_large()
         with open(filepath, "rb") as fh:
             return fh.read(), mime_type
     if not is_fitz_mime(mime_type):
