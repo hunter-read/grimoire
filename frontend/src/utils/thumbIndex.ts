@@ -78,7 +78,9 @@ const BASE_LETTER: Record<string, string> = {
  * its own first letter.
  */
 export function indexLetter(name: string | null | undefined, locale?: string): string {
-  const first = (name || '').trimStart().normalize('NFKD')[0]
+  // By code point, not UTF-16 unit, so a letter outside the Basic Multilingual
+  // Plane (𠮷) is read whole rather than as half a surrogate pair.
+  const [first] = (name || '').trimStart().normalize('NFKD')
   if (!first) return '#'
   const base = BASE_LETTER[first] || first
   if (!/\p{L}/u.test(base)) return '#'
@@ -187,6 +189,6 @@ export function tabMatches(tab: Pick<RailTab, 'label'>, char: string, locale?: s
   const c = indexLetter(char, locale)
   const [first, last = first] = tab.label.split('–')
   if (first === c || last === c) return true
-  if (first.length !== 1 || last.length !== 1) return false
+  if ([...first].length !== 1 || [...last].length !== 1) return false
   return first.localeCompare(c, locale) <= 0 && c.localeCompare(last, locale) <= 0
 }

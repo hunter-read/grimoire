@@ -102,6 +102,13 @@ describe('ThumbIndex', () => {
     expect(document.activeElement).toBe(tabs[1])
   })
 
+  it('jumps to a letter outside the Basic Multilingual Plane by typing it', () => {
+    const { tabs } = setup({ entries: [...ENTRIES, entry('𠮷', 1, ['𠮷野家 RPG'])] })
+    tabs[0].focus()
+    fireEvent.keyDown(tabs[0], { key: '𠮷' })
+    expect(document.activeElement).toBe(tabs[3])
+  })
+
   it('previews a letter on keyboard focus, and Escape closes it', () => {
     keyboardFocus()
     const { tabs } = setup()

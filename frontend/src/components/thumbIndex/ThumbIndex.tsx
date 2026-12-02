@@ -163,7 +163,8 @@ export default function ThumbIndex({
       keys[e.key]()
       return
     }
-    if (e.key.length === 1 && /[\p{L}\p{N}#]/u.test(e.key)) {
+    // One character, counted by code point: a letter such as 𠮷 is two UTF-16 units.
+    if ([...e.key].length === 1 && /[\p{L}\p{N}#]/u.test(e.key)) {
       const found = tabs.findIndex((tab) => tabMatches(tab, e.key, i18n?.language))
       if (found >= 0) {
         e.preventDefault()
