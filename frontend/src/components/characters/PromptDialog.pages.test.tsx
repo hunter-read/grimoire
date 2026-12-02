@@ -167,6 +167,124 @@ describe('PromptDialog - pages', () => {
     )
   })
 
+  it('confirms when skipping a page hides every page after it', async () => {
+    // The feat page shows only for the answer the skipped page drops.
+    const prompt: SheetPrompt = {
+      label: 'Improve',
+      paged: true,
+      pages: {
+        kind: { label: 'Improvement', later: 'improve_later' },
+        feat: { label: 'Feat' },
+      },
+      steps: [
+        { key: 'kind', type: 'select', label: 'Kind', options: ['asi', 'feat'], page: 'kind' },
+        {
+          key: 'feat',
+          type: 'select',
+          label: 'Which feat',
+          options: ['Alert'],
+          page: 'feat',
+          visible_if: "answer.kind == 'feat'",
+        },
+      ],
+      apply: [],
+    }
+    const onConfirm = vi.fn()
+    render(
+      <PromptDialog
+        prompt={prompt}
+        document={DOCUMENT}
+        data={{}}
+        context={{}}
+        onConfirm={onConfirm}
+      />
+    )
+    await userEvent.click(screen.getByLabelText('feat'))
+    expect(screen.getByText('Page 1 of 2 · Improvement')).toBeInTheDocument()
+    await userEvent.click(button('Skip, choose later'))
+    expect(onConfirm).toHaveBeenCalledWith({}, { later: ['improve_later'], skipped: ['kind'] })
+  })
+
+  it('reports only the skipped pages still showing when a skip confirms', async () => {
+    const prompt: SheetPrompt = {
+      label: 'Improve',
+      paged: true,
+      pages: {
+        kind: { label: 'Improvement', later: 'improve_later' },
+        feat: { label: 'Feat', later: 'feat_later' },
+      },
+      steps: [
+        { key: 'kind', type: 'select', label: 'Kind', options: ['asi', 'feat'], page: 'kind' },
+        {
+          key: 'feat',
+          type: 'select',
+          label: 'Which feat',
+          options: ['Alert'],
+          page: 'feat',
+          visible_if: "answer.kind == 'feat'",
+        },
+      ],
+      apply: [],
+    }
+    const onConfirm = vi.fn()
+    render(
+      <PromptDialog
+        prompt={prompt}
+        document={DOCUMENT}
+        data={{}}
+        context={{}}
+        initialAnswers={{ kind: 'feat' }}
+        initialSkipped={['feat']}
+        onConfirm={onConfirm}
+      />
+    )
+    await userEvent.click(button('Skip, choose later'))
+    expect(onConfirm).toHaveBeenCalledWith({}, { later: ['improve_later'], skipped: ['kind'] })
+  })
+
+  it('goes to the page still waiting when the last page is skipped', async () => {
+    const onConfirm = vi.fn()
+    render(
+      <PromptDialog
+        prompt={LEVEL_UP}
+        document={DOCUMENT}
+        data={{}}
+        context={{ casts: false }}
+        initialAnswers={{ sub: 'Champion' }}
+        startAtEnd
+        onConfirm={onConfirm}
+      />
+    )
+    expect(screen.getByText('Page 3 of 3 · Feat')).toBeInTheDocument()
+    await userEvent.click(button('Skip, choose later'))
+    expect(onConfirm).not.toHaveBeenCalled()
+    expect(screen.getByText('Page 1 of 3')).toBeInTheDocument()
+    await userEvent.click(screen.getByLabelText('6'))
+    expect(screen.getByLabelText('6')).toBeChecked()
+  })
+
+  it('asks a skipped page again when it is left on show and answered', async () => {
+    // The spells page follows the skipped feat page only for a caster.
+    const props = {
+      prompt: LEVEL_UP,
+      document: DOCUMENT,
+      data: {},
+      onConfirm: vi.fn(),
+    }
+    const { rerender } = render(<PromptDialog {...props} context={{ casts: true }} />)
+    await userEvent.click(screen.getByLabelText('5'))
+    await userEvent.click(next())
+    await userEvent.click(screen.getByLabelText('Champion'))
+    await userEvent.click(next())
+    await userEvent.click(button('Skip, choose later'))
+    expect(screen.getByText('Page 4 of 4')).toBeInTheDocument()
+    // The spells page goes, leaving the skipped page on show.
+    rerender(<PromptDialog {...props} context={{ casts: false }} />)
+    expect(screen.getByText('Page 3 of 3 · Feat')).toBeInTheDocument()
+    await userEvent.click(screen.getByLabelText('asi'))
+    expect(screen.getByLabelText('asi')).toBeChecked()
+  })
+
   it('goes back past its first page to the prompt before it, when there is one', async () => {
     const onBack = vi.fn()
     const onSkip = vi.fn()

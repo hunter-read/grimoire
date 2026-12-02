@@ -193,16 +193,32 @@ export default function PromptDialog({
   const dialogRef = useRef<HTMLDivElement>(null)
   useDialogFocus(dialogRef, { onClose: onSkip })
 
-  const answer = (key: string, value: unknown) =>
+  const answer = (key: string, value: unknown) => {
+    // Answering a skipped page's question asks the page again, as going back
+    // to it does: a skipped page's answers are set aside, so its controls
+    // would otherwise take nothing. A page can be on show skipped when the
+    // one after it disappears and leaves it the last.
+    const page = pages.find((item) => item.keys.includes(key))
+    if (page && skipped.has(page.name)) {
+      setSkipped((prev) => {
+        const next = new Set(prev)
+        next.delete(page.name)
+        return next
+      })
+    }
     setAnswers((prev) => {
       const next = { ...prev }
       if (value === undefined) delete next[key]
       else next[key] = value
       return next
     })
+  }
 
-  const outcome = (skippedNow: Set<string>): PromptOutcome => {
-    const pagesSkipped = shown.map((item) => item.page).filter((page) => skippedNow.has(page.name))
+  // `showing` is the pages on show as it confirms: a skip can hide some.
+  const outcome = (showing: typeof shown, skippedNow: Set<string>): PromptOutcome => {
+    const pagesSkipped = showing
+      .map((item) => item.page)
+      .filter((page) => skippedNow.has(page.name))
     return {
       later: [
         ...new Set(pagesSkipped.map((page) => page.later).filter((name): name is string => !!name)),
@@ -213,7 +229,10 @@ export default function PromptDialog({
 
   const goTo = (target: number) => {
     const page = shown[target]?.page
-    if (!page) return
+    if (page) goToPage(page)
+  }
+
+  const goToPage = (page: PromptPage) => {
     // A skipped page gone back to is asked again.
     if (skipped.has(page.name)) {
       setSkipped((prev) => {
@@ -231,7 +250,10 @@ export default function PromptDialog({
   }
 
   // Skipping a page drops what it was answering; its `later` prompt asks it
-  // again. Skipping the last page confirms, when nothing else is waiting.
+  // again. The pages after it are the ones still showing once its answers are
+  // gone - a page that only followed from them goes too. With none left,
+  // skipping confirms when nothing else is waiting, and otherwise goes to the
+  // page that is.
   const skipPage = () => {
     if (!current) return
     const nextSkipped = new Set(skipped).add(current.page.name)
@@ -239,10 +261,6 @@ export default function PromptDialog({
     for (const key of current.page.keys) delete nextAnswers[key]
     setSkipped(nextSkipped)
     setAnswers(nextAnswers)
-    if (!last) {
-      goTo(index + 1)
-      return
-    }
     const after = promptState(prompt, {
       context,
       answers: nextAnswers,
@@ -252,9 +270,19 @@ export default function PromptDialog({
       catalogs,
       skipped: nextSkipped,
     })
-    if (after.steps.length && after.steps.every((step) => step.answered)) {
-      onConfirm?.(after.answers, outcome(nextSkipped))
+    const remaining = shownPages(pages, after.steps)
+    const order = pages.indexOf(current.page)
+    const following = remaining.findIndex((item) => pages.indexOf(item.page) > order)
+    if (following >= 0) {
+      goToPage(remaining[following].page)
+      return
     }
+    if (after.steps.length && after.steps.every((step) => step.answered)) {
+      onConfirm?.(after.answers, outcome(remaining, nextSkipped))
+      return
+    }
+    const waiting = remaining.find((item) => item.steps.some((step) => !step.answered))
+    if (waiting) goToPage(waiting.page)
   }
 
   const rendered = (current?.steps || []).map((item) => {
@@ -347,7 +375,7 @@ export default function PromptDialog({
           {last ? (
             <button
               type="button"
-              onClick={() => onConfirm?.(state.answers, outcome(skipped))}
+              onClick={() => onConfirm?.(state.answers, outcome(shown, skipped))}
               disabled={!complete}
               style={complete ? goldBtn : disabledGold}
             >
