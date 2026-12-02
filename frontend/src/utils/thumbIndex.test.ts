@@ -26,6 +26,17 @@ describe('indexLetter', () => {
     expect(indexLetter('apple')).toBe('A')
   })
 
+  it('reads a letter outside the Basic Multilingual Plane whole', () => {
+    expect(indexLetter('𠮷野家 RPG')).toBe('𠮷')
+    expect(indexLetter('吉野家')).toBe('吉')
+    expect(indexLetter('𝔄rcane')).toBe('A')
+  })
+
+  it('jumps to a tab whose letter is outside the Basic Multilingual Plane', () => {
+    expect(tabMatches({ label: '𐐀' }, '𐐨')).toBe(true)
+    expect(tabMatches({ label: '𐐀–𐐂' }, '𐐁')).toBe(true)
+  })
+
   it('files digits, symbols and blanks under #', () => {
     expect(indexLetter('13th Age')).toBe('#')
     expect(indexLetter('7th Sea')).toBe('#')
