@@ -658,7 +658,7 @@ def browse(
             if row.id in order
             or (row.ruleset and query.matches_text(row, search, search_fields))
         ]
-        rows.sort(key=lambda row: order.get(row.id, len(order)))
+        rows.sort(key=lambda row: (order.get(row.id, len(order)), query.tie_break(row)))
     else:
         rows = query.sort_entries(rows, sort_fields)
 

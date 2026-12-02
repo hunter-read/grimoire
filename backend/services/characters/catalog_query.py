@@ -165,7 +165,7 @@ def _fts_entry_ids(
         sql = (
             "SELECT entry_row FROM content_search "
             f"WHERE content_search MATCH :match AND {where} "
-            "ORDER BY rank"
+            "ORDER BY rank, content_search.rowid"
         )
     if limit:
         params["limit"] = int(limit)
@@ -290,10 +290,25 @@ def _facet_order(item: tuple[str, int]) -> tuple:
         return (1, 0.0, value.lower())
 
 
+def tie_break(entry: Any) -> tuple:
+    """What orders entries whose sort values are all the same.
+
+    The order rows come back from the database in is not fixed - PostgreSQL
+    gives no order without ``ORDER BY`` - so without this two entries with the
+    same name could swap between reads, and a page could repeat one and skip the
+    other.
+    """
+    return (
+        str(getattr(entry, "entry_id", "") or ""),
+        str(getattr(entry, "origin", "") or ""),
+        str(getattr(entry, "id", "") or ""),
+    )
+
+
 def sort_entries(entries: Sequence[Any], sort_fields: list[str]) -> list[Any]:
     """Order entries by a content type's `sort_default`, falling back to name."""
     if not sort_fields:
-        return sorted(entries, key=lambda entry: entry.name.lower())
+        return sorted(entries, key=lambda entry: (entry.name.lower(), tie_break(entry)))
 
     def key(entry: Any) -> tuple:
         data = entry.data if isinstance(entry.data, dict) else {}
@@ -308,7 +323,7 @@ def sort_entries(entries: Sequence[Any], sort_fields: list[str]) -> list[Any]:
             else:
                 parts.append((1, 0.0, _as_text(value).lower()))
         parts.append((1, 0.0, entry.name.lower()))
-        return tuple(parts)
+        return (*parts, tie_break(entry))
 
     return sorted(entries, key=key)
 

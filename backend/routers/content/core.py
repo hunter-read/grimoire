@@ -207,7 +207,7 @@ def browse_content(
             if entry.id in order
             or (entry.ruleset and helpers.matches_text(entry, search, definition_fields))
         ]
-        matched.sort(key=lambda entry: order.get(entry.id, len(order)))
+        matched.sort(key=lambda entry: (order.get(entry.id, len(order)), helpers.tie_break(entry)))
         entries = matched
     else:
         sort_fields = (
