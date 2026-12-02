@@ -235,6 +235,15 @@ what each level gave, shown but not typed into; the rest of the row is still
 yours. And longer text, such as notes or a feature's description, can be laid
 out with lists, emphasis, tables and links.
 
+What you note against a catalog entry can depend on the entry. An **Attuned**
+box can show only on the magic items that need attunement, and stop letting
+you tick another once you're at the limit - the ones already ticked can still
+be let go. A sheet can also draw a line of its own for each entry you hold,
+such as an attack for each magic weapon you have equipped, worked out from the
+weapon and your character. An entry you add can start with its notes already
+filled in from the entry, such as a wand's charges; you can change them
+afterwards like anything else.
+
 Some sheets let you put a list in your own order - your attacks, say, with
 your favourite weapon first. Drag a row by the handle beside it, or focus the
 handle and use the arrow keys. Something new, such as a weapon you just added,

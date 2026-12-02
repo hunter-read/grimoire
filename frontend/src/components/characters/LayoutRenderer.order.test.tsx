@@ -346,7 +346,8 @@ describe('<g-order>', () => {
         initial={{ gear: [{ _ref: 'mace' }, { _inline: true, name: ' Big\n stick ' }, null] }}
       />
     )
-    expect(order(container)).toEqual(['gear:ref:mace', 'gear:Big stick', 'gear:'])
+    // Something that is not an entry is no row to draw.
+    expect(order(container)).toEqual(['gear:ref:mace', 'gear:Big stick'])
   })
 
   it('draws its contents as they are when the field is unknown', () => {

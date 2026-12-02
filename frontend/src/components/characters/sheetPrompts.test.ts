@@ -771,3 +771,60 @@ describe('listPick', () => {
     })
   })
 })
+
+describe('a prompt pick into a content_list', () => {
+  const document = {
+    fields: {
+      level: { type: 'number' },
+      feats: {
+        type: 'content_list',
+        content_type: 'feat',
+        per_entry_fields: {
+          from_level: { type: 'number' },
+          uses: { type: 'number', default_from: 'row.uses_per_level * level' },
+          ready: { type: 'checkbox', default: true },
+        },
+      },
+    },
+  }
+
+  it('starts the per-entry fields it does not set, as an entry added by hand', () => {
+    const entry = { _ref: 'lucky', name: 'Lucky', uses_per_level: 2 }
+    const plan = planPrompt(
+      {
+        label: 'Feat',
+        steps: [{ key: 'feat', type: 'entry', content_type: 'feat' }],
+        apply: [{ pick: 'feats', entry: 'answer.feat', values: { from_level: 'level' } }],
+      },
+      { document, data: {}, context: { level: 3 }, answers: { feat: entry } }
+    )
+    expect(plan.picks).toEqual([
+      {
+        field: 'feats',
+        add: { _ref: 'lucky', _per: { from_level: 3, uses: 6, ready: true } },
+        entry,
+      },
+    ])
+  })
+
+  it('starts a granted entry too, from the entry the catalog sends', async () => {
+    const patch = await planGrants(
+      [{ target: 'feats', pairs: [['lucky', 'Lucky']], carried: {} }],
+      {
+        document,
+        data: {},
+        lookup: async () => ({
+          lucky: {
+            content_type: 'feat',
+            source: 'srd',
+            missing: false,
+            name: 'Lucky',
+            data: { uses_per_level: 1 },
+          },
+        }),
+        sheet: () => ({ level: 4 }),
+      }
+    )
+    expect(patch.feats).toEqual([{ _ref: 'lucky', _source: 'srd', _per: { uses: 4, ready: true } }])
+  })
+})

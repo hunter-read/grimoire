@@ -2845,8 +2845,8 @@ When one column is not enough - a total that depends on two columns, a filter
 on more than one, or a row's value combined with the character's - four
 **per-row forms** work a formula out once per row. Their second and later
 arguments are formulas, not strings: inside them `row` names the current row
-(a list row, or a catalog entry with the character's per-entry values on top)
-and every other name still reads the character.
+(a list row, or a catalog entry with the character's per-entry values on top
+and its id as `row._ref`) and every other name still reads the character.
 
 | Form | Returns |
 |---|---|
@@ -2857,7 +2857,9 @@ and every other name still reads the character.
 
 `list` may be a `list` field, a `content_list`, or a single `content_ref`.
 Inside the forms `row` shadows a field called `row`; a nested form sees its own
-row. To give `max_each`/`min_each` an `empty` value without filtering, pass
+row. A content_list's `row_computed` values are worked out only on screen, so a
+form over that list cannot read them, nor can a catalog function that names one
+(`sum_refs(magic_items, 'to_hit')`): either is refused at install. To give `max_each`/`min_each` an `empty` value without filtering, pass
 `true` as `where`. A list or reference is never equal to text, so test for an
 empty one with `row.tags == 0` rather than `row.tags == ''`.
 
@@ -2933,7 +2935,20 @@ and returned as derived `layout_ast` / `styles_css`:
 Directives include `g-field`, `g-computed`, `g-label`, `g-value`, `g-section`,
 `g-if`, `g-repeat`, `g-order` and `g-order-item`. Inside a `g-repeat` over a list field, a `g-field`
 naming one of that list's columns addresses **that row's** cell, so a custom
-layout can draw an editable table of its own. `<g-value name="notes" markdown />`
+layout can draw an editable table of its own. A `g-repeat` may also go over a
+`content_list`: each pass reads the entry as `row` - the catalog entry with the
+character's per-entry values on top, its id as `row._ref` and the list's
+`row_computed` values (a freeform entry as written, `_inline` included) - and a
+`g-field` naming a per-entry field edits that entry's value, honouring the
+field's `visible_if` and `disabled_if`. The entry is read only through `row`,
+so an item's `name` never hides the character's. A reference whose entry is not
+installed is still drawn, with its per-entry values and id alone. Inside a
+repeat over a list, the row's columns are also `row` (a column called `row`
+keeps reading its own cell). `where` on a `g-repeat`
+is a condition on `row` choosing the rows drawn
+(`where="row.equipped && row.attack_bonus"`); one that cannot be worked out
+draws none. `<g-value formula="signed(proficiency + row.attack_bonus)" />`
+shows an expression's value instead of a named one, as a display only. `<g-value name="notes" markdown />`
 draws a text value as Markdown - lists, emphasis, tables and links - with the
 same renderer as the GM screen's reference panel: raw HTML is never markup, an
 image shows as its description, and a link opens in a new tab. Only text is
@@ -3106,6 +3121,56 @@ kit); `content_list` takes many (spells known, feats). Both name the
 `per_entry_fields` are the **character's own** notes on an entry - prepared,
 equipped, uses remaining. They are ordinary field definitions, validated and
 coerced like any other.
+
+On a `content_list`, three formulas on a per-entry field read the row as `row`
+(the catalog entry with the per-entry values on top, its id as `row._ref`, and
+the list's `row_computed` values) beside the character's own fields and
+computed values:
+
+- `visible_if` draws the field only on the rows it holds for. A field hidden on
+  every row takes no column.
+- `disabled_if` shows the field read-only on the rows it holds for.
+- `default_from` is worked out once, when the entry is added - from the catalog
+  browser, as a freeform entry, by a prompt's `pick` or by a grant - with the
+  added entry as `row`. A value the addition already sets (a prompt's `values`)
+  wins; an empty result leaves the field's `default`. For a per-entry
+  `content_ref` a text result is the id of the entry to pick.
+
+```json
+"attuned": {
+  "type": "checkbox",
+  "visible_if": "row.attunement",
+  "disabled_if": "not row.attuned && count_refs(magic_items, 'attuned') >= 3"
+}
+```
+
+A broken `visible_if` shows the field and a broken `disabled_if` leaves it
+editable, as a field's own condition does. All three are checked at install
+like any formula, and refused on a `content_ref`, which draws no per-entry
+fields.
+
+`row_computed` on a `content_list` works values out for each row, so a value
+the rows share is written once: each key a name, each value a formula (or
+`{"formula": ...}`) reading the row as `row` beside the character's names. They
+are worked out in order, so a later one reads an earlier one - and only an
+earlier one: reading itself or a later value is refused at install. They are read as
+`row.<name>` by a `g-repeat` over the list, by the per-entry fields' formulas
+and by an action's `each` step over it.
+
+```json
+"magic_items": {
+  "type": "content_list", "content_type": "item",
+  "row_computed": { "to_hit": "proficiency + row.attack_bonus" }
+}
+```
+
+A name starts with a letter, holds only letters, digits and underscores, and is
+neither a per-entry field's nor one of the entry's own properties (its content
+type's fields, and `name`). A list holds at most 40. Only the screen works them
+out: the server's `computed`, validators and per-row forms never see them, and
+a per-row form or catalog function over the list that reads one is refused at
+install. A sheet installed before these keys meant anything is not checked for
+them again, so it still loads.
 
 `entry_note` is a formula shown beside each entry's name in the catalog
 browser, for the property a player picks by that the name doesn't show - a

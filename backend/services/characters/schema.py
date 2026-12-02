@@ -22,7 +22,9 @@ from .expressions import (
     EVALUATION_ERRORS,
     each_work_budget,
     each_work_refusals,
+    each_row_reads,
     evaluate,
+    row_reads,
     parse,
     referenced_names,
 )
@@ -298,6 +300,166 @@ def _validate_definition(
             if key in seen:
                 raise SchemaError(f"{what} has two columns keyed {key!r}")
             seen.add(key)
+
+
+#: A per-entry field's formulas, each read with the entry as `row`: whether it
+#: is drawn on a row, whether it is read-only there, and its starting value
+#: when the entry is added.
+_PER_ENTRY_FORMULAS: tuple[str, ...] = ("visible_if", "disabled_if", "default_from")
+#: The name those formulas, and a list's `row_computed`, read the row by.
+ENTRY_ROW_NAME = "row"
+#: The most values a content_list may work out for each of its rows.
+MAX_ROW_COMPUTED = 40
+#: What a `row_computed` value may be called: an identifier with no leading
+#: underscore, which is how a row's own bookkeeping (`_ref`, `_inline`) is named.
+_ROW_COMPUTED_NAME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
+
+
+def _row_computed_formula(definition: Any) -> Any:
+    """A `row_computed` value's formula, written bare or as `{"formula": ...}`."""
+    return definition.get("formula") if isinstance(definition, dict) else definition
+
+
+def _validate_row_computed_shape(what: str, field_type: Any, definition: dict) -> None:
+    """A content_list's `row_computed`: name -> formula, worked out on screen.
+
+    Each is worked out for every row, in order, with the row as `row`, and read
+    by the layout and the per-entry fields as `row.<name>`. Here only the shape;
+    `_check_entry_rows` checks the names against the sheet and the entry.
+    """
+    if field_type != "content_list":
+        raise SchemaError(f"{what} has 'row_computed', which only a content_list can have")
+    formulas = definition["row_computed"]
+    if not isinstance(formulas, dict) or not formulas:
+        raise SchemaError(f"{what} 'row_computed' must be a non-empty object")
+    if len(formulas) > MAX_ROW_COMPUTED:
+        raise SchemaError(f"{what} has more than {MAX_ROW_COMPUTED} 'row_computed' values")
+    per_entry = definition.get("per_entry_fields") or {}
+    for row_name, formula in formulas.items():
+        label = f"{what} row_computed {row_name!r}"
+        if not isinstance(row_name, str) or not _ROW_COMPUTED_NAME_RE.match(row_name):
+            raise SchemaError(
+                f"{label} must start with a letter and contain only letters, digits "
+                "and underscores"
+            )
+        if row_name in per_entry:
+            raise SchemaError(f"{label} has the name of a per-entry field")
+        source = _row_computed_formula(formula)
+        if not isinstance(source, str) or not source.strip():
+            raise SchemaError(f"{label} must be a non-empty expression")
+
+
+def _check_entry_rows(
+    fields: dict, content_types: dict, known: set[str], images: frozenset
+) -> None:
+    """Check the formulas that read a content_list's row as `row`.
+
+    A per-entry field's `visible_if`, `disabled_if` and `default_from`, and the
+    list's `row_computed` values, read the row (the entry with the character's
+    per-entry values on top) beside the sheet's own names. A `row_computed`
+    name may not hide one of the entry's own properties, or `name`, which every
+    entry has: `row.<name>` would read one where the author meant the other.
+    Nor may a value read itself or one declared after it, which is not worked
+    out yet when it is.
+
+    Not run on a stored document: these keys were accepted, and ignored,
+    before they meant anything, and a sheet that saved then must not come
+    back empty now.
+    """
+    names = known | {ENTRY_ROW_NAME}
+    for field_name, definition in fields.items():
+        if not isinstance(definition, dict):
+            continue
+        field_type = definition.get("type")
+        what = f"Field {field_name!r}"
+        if "row_computed" in definition:
+            _validate_row_computed_shape(what, field_type, definition)
+        if field_type not in _CONTENT_TYPES_FIELDS:
+            continue
+        for per_name, per_definition in (definition.get("per_entry_fields") or {}).items():
+            if not isinstance(per_definition, dict):
+                continue
+            for key in _PER_ENTRY_FORMULAS:
+                if key not in per_definition:
+                    continue
+                label = f"{what} per-entry field {per_name!r} {key}"
+                if field_type != "content_list":
+                    raise SchemaError(
+                        f"{label}: only a content_list's per-entry fields can have one"
+                    )
+                formula = per_definition[key]
+                if not isinstance(formula, str) or not formula.strip():
+                    raise SchemaError(f"{label} must be a non-empty expression")
+                _validate_condition(formula, label, names, images)
+        formulas = definition.get("row_computed")
+        if not isinstance(formulas, dict):
+            continue
+        content_type = content_types.get(definition.get("content_type")) or {}
+        own = set((content_type.get("fields") or {}) if isinstance(content_type, dict) else {})
+        own.add("name")
+        order = list(formulas)
+        for index, (row_name, formula) in enumerate(formulas.items()):
+            label = f"{what} row_computed {row_name!r}"
+            if row_name in own:
+                raise SchemaError(f"{label} has the name of one of the entry's own properties")
+            source = _row_computed_formula(formula)
+            _validate_condition(source, label, names, images)
+            ahead = set(order[index:]) & row_reads(parse(source))
+            if ahead:
+                raise SchemaError(
+                    f"{label} reads {', '.join(f'row.{n}' for n in sorted(ahead))}, which "
+                    "is worked out at the same time or later - a value reads only the "
+                    "ones declared before it"
+                )
+
+
+#: A string that may be a formula reading a list's rows: worth parsing.
+_READS_ROWS_RE = re.compile(r"\b(?:\w+_each|ref|sum_refs|count_refs|sum_qty|at)\s*\(")
+#: Keys whose text is prose for people, never a formula.
+_PROSE_KEYS: frozenset = frozenset(
+    {"label", "description", "help", "placeholder", "message", "confirm", "title", "text"}
+)
+
+
+def _refuse_each_reading_row_computed(document: Any, fields: dict) -> None:
+    """Refuse a formula that reads a content_list's `row_computed` values as stored.
+
+    Those are worked out on screen, for the layout and the per-entry fields;
+    `sum_each(magic_items, row.bonus)` or `sum_refs(magic_items, 'bonus')`
+    would read nothing there, and nothing on the server either. Every formula
+    in the document is looked at - they sit in a dozen places, and the
+    layout's - so any string outside prose keys that names a per-row form or a
+    catalog function and parses is checked; one that does not parse is someone
+    else's to report, or is not a formula at all.
+    """
+    names_by_list = {
+        field_name: set(definition["row_computed"])
+        for field_name, definition in fields.items()
+        if isinstance(definition, dict) and isinstance(definition.get("row_computed"), dict)
+    }
+    if not names_by_list:
+        return
+    stack: list[Any] = [document]
+    while stack:
+        current = stack.pop()
+        if isinstance(current, dict):
+            stack.extend(value for key, value in current.items() if key not in _PROSE_KEYS)
+        elif isinstance(current, list):
+            stack.extend(current)
+        elif isinstance(current, str) and _READS_ROWS_RE.search(current):
+            try:
+                ast = parse(current)
+            except EVALUATION_ERRORS:
+                continue
+            found = each_row_reads(ast, names_by_list)
+            if found:
+                list_name, row_name = found
+                raise SchemaError(
+                    f"The formula {current!r} reads {row_name} from {list_name!r} as "
+                    "stored, but row_computed values are worked out only on screen, for "
+                    "the layout and the per-entry fields: write the formula out in full "
+                    "there"
+                )
 
 
 #: Rules one pick may carry. A pick is one player action, so this is generous.
@@ -1554,6 +1716,8 @@ def validate_schema(document: Any, *, scope: str = "gc-sheet", stored: bool = Fa
 
     _check_content_pickers(fields, content_types, per_entry=not stored)
     _check_entry_notes(fields, known, images)
+    if not stored:
+        _check_entry_rows(fields, content_types, known, images)
 
     prompts = document.get("prompts")
     prompt_names = set(prompts) if isinstance(prompts, dict) else set()
@@ -1614,6 +1778,8 @@ def validate_schema(document: Any, *, scope: str = "gc-sheet", stored: bool = Fa
     normalised.update(_derive_html_layouts(document, scope))
     _check_action_buttons(normalised, document.get("actions"), document.get("prompts"))
     _check_order_blocks(normalised, fields)
+    if not stored:
+        _refuse_each_reading_row_computed(normalised, fields)
 
     if "layout" not in document and document.get("layout_html") is None:
         # Neither layout given: the renderer falls back to listing fields in

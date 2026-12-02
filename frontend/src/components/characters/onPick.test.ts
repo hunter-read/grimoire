@@ -498,3 +498,70 @@ describe('grantInto', () => {
     expect(added).toEqual(['Elvish'])
   })
 })
+
+describe('grantInto a content_list with per-entry defaults', () => {
+  const definition = {
+    type: 'content_list',
+    content_type: 'feature',
+    per_entry_fields: {
+      uses: { type: 'number', default_from: 'row.uses + bonus' },
+      ready: { type: 'checkbox', default: true },
+    },
+  }
+  const resolved = {
+    surge: { content_type: 'feature', source: 'srd', missing: false, data: { uses: 1 } },
+  }
+
+  it('starts each row it adds against the sheet, the entry read as row', () => {
+    const list = grantInto({
+      definition,
+      list: [],
+      pairs: [
+        ['surge', 'Action Surge'],
+        ['', 'Second Wind'],
+      ],
+      carried: { uses: 2 },
+      resolved,
+      record: () => {},
+      sheet: { bonus: 1 },
+    })
+    expect(list).toEqual([
+      { _ref: 'surge', _source: 'srd', _per: { uses: 2, ready: true } },
+      { _inline: true, uses: 2, name: 'Second Wind', _per: { uses: 3, ready: true } },
+    ])
+  })
+
+  it('still starts each row without a sheet, reading the row alone', () => {
+    const list = grantInto({
+      definition,
+      list: [],
+      pairs: [['surge', 'Action Surge']],
+      resolved,
+      record: () => {},
+    })
+    // `bonus` is unknown there and reads as 0.
+    expect(list).toEqual([{ _ref: 'surge', _source: 'srd', _per: { uses: 1, ready: true } }])
+  })
+
+  it('reaches a pick’s grants through planPick', async () => {
+    const { patch } = await planPick({
+      document: {
+        fields: {
+          klass: {
+            type: 'content_ref',
+            on_pick: [{ grant: 'features', from: 'features' }],
+          },
+          features: definition,
+        },
+      },
+      data: {},
+      field: 'klass',
+      entry: { features: ['surge'] },
+      lookup: async () => resolved,
+      sheet: () => ({ bonus: 2 }),
+    })
+    expect(patch.features).toEqual([
+      { _ref: 'surge', _source: 'srd', _per: { uses: 3, ready: true } },
+    ])
+  })
+})
