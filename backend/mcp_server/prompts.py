@@ -24,6 +24,7 @@ from fastapi import HTTPException
 
 from . import errors
 from .tools import ToolContext
+from .tools._base import inline, quoted
 from .tools.campaigns import campaign_rows, describe_campaign
 from .. import api_keys
 
@@ -90,7 +91,7 @@ def _prep_session(args: dict[str, str], ctx: ToolContext) -> list[dict[str, Any]
     if campaign is None:
         # Not named, or not uniquely: the model can ask, which beats an error
         # the user has to decode and retype.
-        said = f' (I said "{wanted}")' if wanted else ""
+        said = f" (I said {quoted(inline(wanted))})" if wanted else ""
         return [
             _user_text(
                 f"Help me prepare the next session of one of my campaigns{said}. Find it "
@@ -105,7 +106,7 @@ def _prep_session(args: dict[str, str], ctx: ToolContext) -> list[dict[str, Any]
         raise errors.ProtocolError(errors.INVALID_PARAMS, str(exc.detail))
     return [
         _user_text(
-            f"Help me prepare the next session of my campaign {campaign['name']}. "
+            f"Help me prepare the next session of my campaign {inline(campaign['name'])}. "
             "Its overview is attached. " + _PREP_ASK
         ),
         {

@@ -15,7 +15,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from ... import api_keys
-from ._base import ID_MAX_LENGTH, Tool, ToolContext, truncate
+from ._base import ID_MAX_LENGTH, Tool, ToolContext, fenced, inline, quoted
 
 WIKI_BODY_LIMIT = 30_000
 LIST_LIMIT = 100
@@ -40,13 +40,14 @@ def list_campaigns(args: ListCampaignsArgs, ctx: ToolContext) -> str:
         return "The user has no campaigns."
     lines = [f"Campaigns ({len(rows)}):"]
     for c in rows:
-        role = "runs it" if c["owner_id"] == ctx.user.id else f"GM: {c['owner_display_name']}"
+        owner = inline(c["owner_display_name"])
+        role = "runs it" if c["owner_id"] == ctx.user.id else f"GM: {owner}"
         if c.get("invitation_status") == "invited":
             role += ", invitation not yet accepted"
         bits = [b for b in (c["system_display_name"], role) if b]
         if c.get("next_session"):
             bits.append(f"next session {c['next_session']}")
-        lines.append(f"- {c['name']} ({'; '.join(bits)}) [campaign_id: {c['id']}]")
+        lines.append(f"- {inline(c['name'])} ({'; '.join(bits)}) [campaign_id: {c['id']}]")
     return "\n".join(lines)
 
 
@@ -60,14 +61,14 @@ def describe_campaign(ctx: ToolContext, campaign_id: str) -> str:
     from ...routers.campaigns.wiki import list_pages
 
     c = get_campaign(campaign_id=campaign_id, current_user=ctx.user, db=ctx.db)
-    lines = [f"# {c['name']}", f"campaign_id: {c['id']}"]
+    lines = [f"# {inline(c['name'])}", f"campaign_id: {c['id']}"]
     if c["system_display_name"]:
-        lines.append(f"System: {c['system_display_name']}")
-    lines.append(f"GM: {c['owner_display_name']}")
+        lines.append(f"System: {inline(c['system_display_name'])}")
+    lines.append(f"GM: {inline(c['owner_display_name'])}")
     if c.get("next_session"):
         lines.append(f"Next session: {c['next_session']}")
     if c["description"]:
-        lines += ["", truncate(c["description"].strip(), 3000)]
+        lines += ["", "The description, as written:", fenced(c["description"].strip(), 3000)]
 
     players = [
         m for m in c.get("members", []) if not m.get("is_owner") and m["status"] == "accepted"
@@ -76,7 +77,7 @@ def describe_campaign(ctx: ToolContext, campaign_id: str) -> str:
         lines += ["", "Players:"]
         for m in players:
             who = m.get("display_name") or m.get("username") or "?"
-            role = f" playing {m['character_name']}" if m.get("character_name") else ""
+            role = f" playing {inline(m['character_name'])}" if m.get("character_name") else ""
             lines.append(f"- {who}{role}")
 
     pages = list_pages(
@@ -97,7 +98,7 @@ def describe_campaign(ctx: ToolContext, campaign_id: str) -> str:
 
 def _page_line(page: dict[str, Any]) -> str:
     dated = f" (session {page['session_date']})" if page.get("session_date") else ""
-    return f"{page['title']}{dated} [page_id: {page['id']}]"
+    return f"{inline(page['title'])}{dated} [page_id: {page['id']}]"
 
 
 def _page_tree(pages: list[dict[str, Any]]) -> list[str]:
@@ -133,13 +134,16 @@ def describe_wiki_page(ctx: ToolContext, campaign_id: str, page_id: str) -> str:
     from ...routers.campaigns.wiki import get_page
 
     p = get_page(campaign_id=campaign_id, page_id=page_id, current_user=ctx.user, db=ctx.db)
-    lines = [f"# {p['title']}"]
+    lines = [f"# {inline(p['title'])}"]
     if p.get("created_by_name"):
-        lines.append(f"Written by {p['created_by_name']}, updated {p['updated_at']}")
-    lines += ["", truncate(p["body"] or "(empty page)", WIKI_BODY_LIMIT)]
+        lines.append(f"Written by {inline(p['created_by_name'])}, updated {p['updated_at']}")
+    if p["body"]:
+        lines += ["", "The page, as written:", fenced(p["body"], WIKI_BODY_LIMIT)]
+    else:
+        lines += ["", "(empty page)"]
     if p["backlinks"]:
         lines += ["", "Linked from:"]
-        lines += [f"- {b['title']} [page_id: {b['id']}]" for b in p["backlinks"]]
+        lines += [f"- {inline(b['title'])} [page_id: {b['id']}]" for b in p["backlinks"]]
     return "\n".join(lines)
 
 
@@ -161,11 +165,11 @@ def search_campaign_wiki(args: SearchWikiArgs, ctx: ToolContext) -> str:
         campaign_id=args.campaign_id, q=args.query, current_user=ctx.user, db=ctx.db
     )["results"]
     if not found:
-        return f'No wiki pages mention "{args.query}".'
-    lines = [f'Wiki pages mentioning "{args.query}" ({len(found)}):']
+        return f"No wiki pages mention {quoted(args.query)}."
+    lines = [f"Wiki pages mentioning {quoted(args.query)} ({len(found)}):"]
     for p in found[:LIST_LIMIT]:
         snippet = " ".join((p.get("snippet") or "").split())
-        lines.append(f"- {_page_line(p)}" + (f": {snippet}" if snippet else ""))
+        lines.append(f"- {_page_line(p)}" + (f": {quoted(snippet)}" if snippet else ""))
     return "\n".join(lines)
 
 
@@ -189,7 +193,7 @@ def create_wiki_page(args: CreateWikiPageArgs, ctx: ToolContext) -> str:
         current_user=ctx.user,
         db=ctx.db,
     )
-    return f"Created wiki page {page['title']!r} [page_id: {page['id']}]."
+    return f"Created wiki page {quoted(inline(page['title']))} [page_id: {page['id']}]."
 
 
 TOOLS = (

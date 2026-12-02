@@ -17,7 +17,7 @@ from ... import api_keys
 from ...routers._browse import MAX_OFFSET
 from ...services.search_query import MAX_QUERY_LENGTH
 from ...services.systems import visible_systems_by_id
-from ._base import ID_MAX_LENGTH, Tool, ToolContext, truncate
+from ._base import ID_MAX_LENGTH, Tool, ToolContext, fenced, inline, quoted
 
 # Most contents entries get_book lists; a long rulebook's full outline would
 # crowd out everything else in the model's context.
@@ -30,7 +30,7 @@ TAG_MAX_LENGTH = 200
 def _book_label(row: dict[str, Any]) -> str:
     """A search row's title with its system, e.g. ``Player's Handbook (D&D 5e)``."""
     system = row.get("game_system")
-    return f"{row['title']} ({system})" if system else str(row["title"])
+    return f"{inline(row['title'])} ({inline(system)})" if system else inline(row["title"])
 
 
 def load_book(ctx: ToolContext, book_id: str) -> dict[str, Any]:
@@ -83,7 +83,7 @@ def search_library(args: SearchLibraryArgs, ctx: ToolContext) -> str:
     pages = found["results"]
     if not books and not pages:
         return (
-            f'No books or pages matched "{args.query}". Try fewer or different words, '
+            f"No books or pages matched {quoted(args.query)}. Try fewer or different words, "
             "or drop field filters."
         )
 
@@ -92,7 +92,9 @@ def search_library(args: SearchLibraryArgs, ctx: ToolContext) -> str:
         lines.append(f"Books whose title or metadata match ({len(books)}):")
         for b in books:
             pages_note = f", {b['page_count']} pages" if b.get("page_count") else ""
-            lines.append(f"- {_book_label(b)}, {b['category']}{pages_note} [book_id: {b['id']}]")
+            lines.append(
+                f"- {_book_label(b)}, {inline(b['category'])}{pages_note} [book_id: {b['id']}]"
+            )
     if pages:
         if lines:
             lines.append("")
@@ -100,7 +102,7 @@ def search_library(args: SearchLibraryArgs, ctx: ToolContext) -> str:
         for p in pages:
             lines.append(
                 f"- {_book_label(p)}, page {p['page_number']} [book_id: {p['id']}]: "
-                f"{_plain_snippet(p['snippet'])}"
+                f"{quoted(_plain_snippet(p['snippet']))}"
             )
     return "\n".join(lines)
 
@@ -143,10 +145,10 @@ def list_game_systems(args: ListGameSystemsArgs, ctx: ToolContext) -> str:
         return "The library has no game systems yet."
     lines = [f"Game systems in the library ({len(systems)}):"]
     for s in systems:
-        edition = f", {s['edition']}" if s.get("edition") else ""
+        edition = f", {inline(s['edition'])}" if s.get("edition") else ""
         kind = " (wargame)" if s.get("game_type") == "wargame" else ""
         lines.append(
-            f"- {s['name']}{edition}{kind}: {s['book_count']} books [system_id: {s['id']}]"
+            f"- {inline(s['name'])}{edition}{kind}: {s['book_count']} books [system_id: {s['id']}]"
         )
     return "\n".join(lines)
 
@@ -200,9 +202,9 @@ def list_books(args: ListBooksArgs, ctx: ToolContext) -> str:
     lines = [f"Books {first}-{args.offset + len(books)} of {total}, by title:"]
     for b in books:
         system = names.get(b["game_system_id"], "")
-        where = f"{system}, {b['category']}" if system else b["category"]
+        where = f"{inline(system)}, {inline(b['category'])}" if system else inline(b["category"])
         pages = f", {b['page_count']} pages" if b.get("page_count") else ""
-        lines.append(f"- {b['title']} ({where}{pages}) [book_id: {b['id']}]")
+        lines.append(f"- {inline(b['title'])} ({where}{pages}) [book_id: {b['id']}]")
     if args.offset + len(books) < total:
         lines.append(f"More books: call again with offset={args.offset + len(books)}.")
     return "\n".join(lines)
@@ -234,7 +236,7 @@ def _toc_lines(ctx: ToolContext, book_id: str) -> list[str]:
         for node in nodes:
             if len(lines) >= TOC_LIMIT:
                 return
-            lines.append(f"{'  ' * depth}- {node['title']} (p. {node['page']})")
+            lines.append(f"{'  ' * depth}- {inline(node['title'])} (p. {node['page']})")
             walk(node["children"], depth + 1)
 
     walk(tree, 0)
@@ -254,17 +256,19 @@ def describe_book(ctx: ToolContext, book_id: str) -> str:
         ("Product code", b["product_code"]),
         ("Tags", ", ".join(b["tags"])),
     ]
-    lines = [f"# {b['title']}", f"book_id: {b['id']}"]
-    lines += [f"{label}: {value}" for label, value in facts if value]
+    lines = [f"# {inline(b['title'])}", f"book_id: {b['id']}"]
+    lines += [f"{label}: {inline(value)}" for label, value in facts if value]
     if not b["indexed"]:
         lines.append("Text: not indexed - search and read_pages may find nothing; try view_page.")
     if b["description"]:
-        lines += ["", truncate(b["description"].strip(), DESCRIPTION_LIMIT)]
+        lines += ["", "The description, as written:"]
+        lines.append(fenced(b["description"].strip(), DESCRIPTION_LIMIT))
     others = [v for v in b["variants"] if v["id"] != b["id"]]
     if others:
         lines += ["", "Other versions of this book:"]
         lines += [
-            f"- {v['label'] or v['kind'] or v['filename']} [book_id: {v['id']}]" for v in others
+            f"- {inline(v['label'] or v['kind'] or v['filename'])} [book_id: {v['id']}]"
+            for v in others
         ]
     toc = _toc_lines(ctx, book_id)
     if toc:
@@ -312,7 +316,8 @@ def tag_books(args: TagBooksArgs, ctx: ToolContext) -> str:
             data=BulkAddTags(ids=readable, tags=args.tags), current_user=ctx.user, db=ctx.db
         )
         for book_id in done["updated"]:
-            lines.append(f"- {book_id}: now tagged {', '.join(done['tags'].get(book_id, []))}")
+            tags = ", ".join(inline(t) for t in done["tags"].get(book_id, []))
+            lines.append(f"- {book_id}: now tagged {tags}")
         refused.extend(error["id"] for error in done["errors"])
     if refused:
         lines.append(f"Not found: {', '.join(refused)}")
@@ -345,7 +350,7 @@ def add_bookmark(args: AddBookmarkArgs, ctx: ToolContext) -> str:
         user=ctx.user,
         db=ctx.db,
     )
-    return f"Bookmarked page {args.page} of {book['title']} [bookmark_id: {bm['id']}]."
+    return f"Bookmarked page {args.page} of {inline(book['title'])} [bookmark_id: {bm['id']}]."
 
 
 TOOLS = (

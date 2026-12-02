@@ -13,7 +13,16 @@ from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
 from ... import api_keys
-from ._base import ID_MAX_LENGTH, Tool, ToolContext, ToolOutput, image_block, text_block, truncate
+from ._base import (
+    ID_MAX_LENGTH,
+    Tool,
+    ToolContext,
+    ToolOutput,
+    fenced,
+    image_block,
+    inline,
+    text_block,
+)
 from .library import load_book
 
 MAX_PAGES_PER_READ = 10
@@ -58,17 +67,26 @@ def read_pages(args: ReadPagesArgs, ctx: ToolContext) -> str:
         raise HTTPException(400, f"Read at most {MAX_PAGES_PER_READ} pages at a time")
     book = load_book(ctx, args.book_id)
     if book["page_count"] and args.start_page > book["page_count"]:
-        raise HTTPException(400, f"{book['title']} has {book['page_count']} pages")
+        raise HTTPException(400, f"{inline(book['title'])} has {book['page_count']} pages")
     end = min(end, book["page_count"] or end)
 
-    parts = [f"{book['title']}, pages {args.start_page}-{end}:"]
+    parts = [f"{inline(book['title'])}, pages {args.start_page}-{end}:"]
+    # Each page's text is cut inside its own fence, so a fence always closes.
+    budget = READ_CHAR_LIMIT
     for page in range(args.start_page, end + 1):
+        if budget <= 0:
+            parts.append(f"\n[pages {page}-{end} not shown: over {READ_CHAR_LIMIT} characters]")
+            break
         text = get_page_text(
             book_id=args.book_id, page_num=page, current_user=ctx.user, db=ctx.db
         )["text"].strip()
         parts.append(f"\n--- Page {page} ---")
-        parts.append(text or "(no text on this page - it may be an image; try view_page)")
-    return truncate("\n".join(parts), READ_CHAR_LIMIT)
+        if text:
+            parts.append(fenced(text, budget))
+            budget -= len(text)
+        else:
+            parts.append("(no text on this page - it may be an image; try view_page)")
+    return "\n".join(parts)
 
 
 class ViewPageArgs(BaseModel):
@@ -120,7 +138,8 @@ def view_page(args: ViewPageArgs, ctx: ToolContext) -> ToolOutput:
     book = load_book(ctx, args.book_id)
     row: Any = ctx.db.query(Book.filepath, Book.mime_type).filter_by(id=args.book_id).first()
     data, mime_type = _render(row.filepath, row.mime_type or "", args.page)
-    return [text_block(f"{book['title']}, page {args.page}:"), image_block(data, mime_type)]
+    caption = f"{inline(book['title'])}, page {args.page}:"
+    return [text_block(caption), image_block(data, mime_type)]
 
 
 TOOLS = (
