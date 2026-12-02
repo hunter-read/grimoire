@@ -7,6 +7,10 @@ from pydantic.json_schema import JsonDict
 
 from .._link_urls import require_http_url
 from .._names import Name, OptionalId
+from ...services.bulk_service import MAX_BULK_ITEMS
+
+# Who a private resource is shared with: a campaign's own members.
+MAX_SHARED_USERS = 500
 
 # Icon tint accepted from clients: a preset palette token (resolved to a themed
 # CSS variable in the UI) or a "#rrggbb" literal. "" clears the tint.
@@ -32,7 +36,7 @@ class CampaignResourceInput(BaseModel):
     resource_type: str  # book | map | token | audio | file
     resource_id: str
     visibility: str = "gm"  # public | private | gm
-    shared_user_ids: Optional[List[str]] = None  # for private visibility
+    shared_user_ids: Optional[List[str]] = Field(default=None, max_length=MAX_SHARED_USERS)  # for private visibility
 
 
 class CampaignCreate(BaseModel):
@@ -45,7 +49,7 @@ class CampaignCreate(BaseModel):
     system_name: Optional[str] = None  # free text for a system not in the library
     # Explicit resources chosen in the create wizard. When omitted (None), no
     # resources are linked. An empty list also links nothing.
-    resources: Optional[List[CampaignResourceInput]] = None
+    resources: Optional[List[CampaignResourceInput]] = Field(default=None, max_length=MAX_BULK_ITEMS)
 
 
 class CampaignUpdate(BaseModel):
@@ -92,19 +96,19 @@ class ResourceAdd(BaseModel):
     resource_type: str  # book | map | token | audio | file
     resource_id: str
     visibility: str = "gm"  # public | private | gm
-    shared_user_ids: Optional[List[str]] = None  # for private visibility
+    shared_user_ids: Optional[List[str]] = Field(default=None, max_length=MAX_SHARED_USERS)  # for private visibility
     category_id: Optional[str] = None
 
 
 class ResourceUpdate(BaseModel):
     visibility: Optional[str] = None  # public | private | gm
-    shared_user_ids: Optional[List[str]] = None
+    shared_user_ids: Optional[List[str]] = Field(default=None, max_length=MAX_SHARED_USERS)
     # Use the sentinel "" to clear the category (move back to the built-in type group).
     category_id: Optional[str] = None
 
 
 class ResourceBulkAdd(BaseModel):
-    resources: List[ResourceAdd]
+    resources: List[ResourceAdd] = Field(..., max_length=MAX_BULK_ITEMS)
 
 
 class ResourceReorder(BaseModel):
@@ -222,7 +226,7 @@ class WikiPageCreate(BaseModel):
     # campaign's own image files. Ignored on any other page type.
     map_id: Optional[str] = None
     map_file_id: Optional[str] = None
-    shared_user_ids: Optional[List[str]] = None  # read access, members visibility
+    shared_user_ids: Optional[List[str]] = Field(default=None, max_length=MAX_SHARED_USERS)  # read access, members visibility
     # Subset of the share list that also gets write. Listing a user here alone is
     # enough — write implies read, so the server adds the read grant.
     shared_write_user_ids: Optional[List[str]] = None
@@ -240,7 +244,7 @@ class WikiPageUpdate(BaseModel):
     visibility: Optional[str] = None
     page_type: Optional[str] = None
     session_date: Optional[str] = None
-    shared_user_ids: Optional[List[str]] = None
+    shared_user_ids: Optional[List[str]] = Field(default=None, max_length=MAX_SHARED_USERS)
     shared_write_user_ids: Optional[List[str]] = None
     # Use the sentinel "" to move the page back to the top level (no parent).
     parent_id: Optional[str] = None

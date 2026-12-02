@@ -13,6 +13,7 @@ from .._bulk_schemas import BulkItemError, bulk_update_model
 from .._codex_schemas import codex_id_validator
 from .._json_list_coercion import coerce_link_list, coerce_str_list
 from .._link_urls import LinkEntry, LinkRef, http_url_or_none, require_http_url
+from .._tag_input import TagList
 from .._variant_schemas import VariantEntry
 
 
@@ -33,6 +34,8 @@ MAX_LANGUAGE_INPUT = 200
 # present in the schema, which would bypass every guard in services/variants.py
 # (two-level rule, self-parenting, cycles). Variant links are set only through
 # the /api/duplicates endpoints.
+
+
 class BookUpdate(BaseModel):
     title: Optional[str] = None
     category: Optional[str] = None
@@ -52,7 +55,7 @@ class BookUpdate(BaseModel):
     year: Optional[int] = Field(default=None, ge=0, le=9999)
     month: Optional[int] = None
     day: Optional[int] = None
-    tags: Optional[list[str]] = None
+    tags: Optional[TagList] = None
     is_explicit: Optional[bool] = None
     # Who may see this book (issue #258). Three-state, and the states cannot be
     # expressed with a bare Optional[str]: the handlers drop None fields so an

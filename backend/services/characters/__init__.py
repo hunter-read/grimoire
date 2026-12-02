@@ -10,7 +10,7 @@ Split by concern so no one file carries both the parsing and the policy:
 
 ``from backend.services import characters`` gets the whole public surface.
 """
-from .documents import DocumentError, parse_document
+from .documents import DocumentError, check_document, parse_document
 from .expressions import ExpressionError, evaluate, parse, referenced_names
 from .layout_html import (
     ALLOWED_TAGS,
@@ -37,6 +37,7 @@ from .styles import ALLOWED_PROPERTIES, StylesError, scope_styles
 
 __all__ = [
     "DocumentError",
+    "check_document",
     "parse_document",
     "ExpressionError",
     "evaluate",

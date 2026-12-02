@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from ..services import tag_service
 from ..services.bulk_service import MAX_BULK_ITEMS
+from ._tag_input import TagList
 
 
 class BulkAddTags(BaseModel):
@@ -20,7 +21,7 @@ class BulkAddTags(BaseModel):
     """
 
     ids: list[str] = Field(..., min_length=1, max_length=MAX_BULK_ITEMS)
-    tags: list[str] = Field(..., min_length=1)
+    tags: TagList = Field(..., min_length=1)
 
     @field_validator("tags", mode="before")
     @classmethod
@@ -37,7 +38,7 @@ class BulkFolderTags(BaseModel):
 
 class FolderTagsEntry(BaseModel):
     path: str
-    tags: list[str]
+    tags: TagList
 
     @field_validator("tags", mode="before")
     @classmethod

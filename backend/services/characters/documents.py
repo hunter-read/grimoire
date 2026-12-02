@@ -20,7 +20,7 @@ import yaml
 from ...unicode_guard import holds_lone_surrogate
 from .. import untrusted_yaml
 
-__all__ = ["DocumentError", "parse_document"]
+__all__ = ["DocumentError", "check_document", "parse_document"]
 
 #: Bounds what one paste can hand the parser. Matches the catalogue's own cap on
 #: a downloaded sheet, so pasting and installing are held to the same limit.
@@ -73,6 +73,16 @@ def parse_document(text: str, *, what: str = "document") -> dict[str, Any]:
 
     if not isinstance(parsed, dict):
         raise DocumentError(f"A {what} must be a mapping of fields, not a list or a value")
+    return check_document(parsed, what=what)
+
+
+def check_document(parsed: dict[str, Any], *, what: str = "document") -> dict[str, Any]:
+    """``parsed`` when it is within the limits a pasted document is held to.
+
+    For a document that arrives already parsed - a request's JSON body - as
+    well as for one :func:`parse_document` read from text, so the two ways in
+    meet the same bounds.
+    """
     # Everything downstream walks the document recursively, so the nesting
     # limit applies to JSON too, not only to YAML as it is composed.
     if untrusted_yaml.too_deep(parsed):

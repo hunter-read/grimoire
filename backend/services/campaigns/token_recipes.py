@@ -84,12 +84,20 @@ class TokenRecipe(BaseModel):
     source: RecipeSource
 
 
+# A recipe is a handful of settings; this is many times what one takes.
+MAX_RECIPE_LENGTH = 16 * 1024
+
+
 def parse_recipe(raw: str) -> TokenRecipe:
     """The recipe a request sent as a JSON form field, or a 400."""
+    if len(raw) > MAX_RECIPE_LENGTH:
+        raise HTTPException(400, "Invalid token recipe: too large")
     try:
         recipe = TokenRecipe.model_validate(json.loads(raw))
     except (ValueError, ValidationError) as e:
         raise HTTPException(400, f"Invalid token recipe: {e}") from e
+    except RecursionError:
+        raise HTTPException(400, "Invalid token recipe: nested too deep") from None
     if recipe.source.type != "upload" and not recipe.source.id:
         raise HTTPException(400, "Invalid token recipe: a library source needs an id")
     return recipe

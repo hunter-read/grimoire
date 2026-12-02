@@ -278,10 +278,15 @@ class GroupListResponse(BaseModel):
     groups: list[DuplicateGroupOut] = []
 
 
+# The most items one dismissal names. Every pair among them is recorded, so
+# the work grows with the square: 500 is about 125,000 pairs.
+MAX_DISMISS_MEMBERS = 500
+
+
 class DismissRequest(BaseModel):
     resource_type: ResourceType
-    member_ids: list[str] = Field(..., min_length=2)
-    note: str = ""
+    member_ids: list[str] = Field(..., min_length=2, max_length=MAX_DISMISS_MEMBERS)
+    note: str = Field("", max_length=2000)
 
 
 class DismissalOut(BaseModel):

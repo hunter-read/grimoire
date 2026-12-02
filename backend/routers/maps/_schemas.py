@@ -7,11 +7,12 @@ from ...services import tag_service
 from .._bulk_schemas import bulk_update_model
 from .._variant_schemas import VariantCountMixin, VariantFamilyMixin
 from ...services.media.otfbm import MIN_SOURCE_PX
+from .._tag_input import TagList
 
 
 class MapUpdate(BaseModel):
     description: Optional[str] = None
-    tags: Optional[list[str]] = None
+    tags: Optional[TagList] = None
     map_type: Optional[str] = None
     grid_size: Optional[str] = None
     # Manual grid override (issue #125). Fractional to allow the partial-cell
@@ -50,7 +51,7 @@ MapBulkUpdate = bulk_update_model(MapUpdate, "Map")
 
 class FolderTagsUpdate(BaseModel):
     path: str
-    tags: list[str]
+    tags: TagList
 
     @field_validator("tags", mode="before")
     @classmethod

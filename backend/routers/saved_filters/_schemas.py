@@ -1,10 +1,29 @@
 """Pydantic schemas for the saved-filters API."""
+import json
 from typing import Any, Optional
 
 from pydantic import BaseModel, field_validator
 
+from ...services import untrusted_yaml
+
 # Browsable content areas a saved filter can belong to.
 VALID_SCOPES = {"systems", "books", "maps", "tokens", "audio", "models"}
+
+# A filter's state is a page's handful of filter values. These bound what one
+# can hold, so a state that could not be sent back is never stored: nested too
+# deep, it would fail every later read of the user's filters.
+STATE_MAX_DEPTH = 10
+STATE_MAX_BYTES = 64 * 1024
+
+
+def _bounded_state(v: Optional[dict[str, Any]]) -> Optional[dict[str, Any]]:
+    if v is None:
+        return v
+    if untrusted_yaml.too_deep(v, STATE_MAX_DEPTH):
+        raise ValueError(f"state is nested more than {STATE_MAX_DEPTH} levels deep")
+    if len(json.dumps(v, default=str).encode()) > STATE_MAX_BYTES:
+        raise ValueError("state is too large")
+    return v
 
 
 class SavedFilterCreate(BaseModel):
@@ -12,6 +31,8 @@ class SavedFilterCreate(BaseModel):
     name: str
     state: dict[str, Any] = {}
     is_default: bool = False
+
+    _state = field_validator("state")(_bounded_state)
 
     @field_validator("scope")
     @classmethod
@@ -33,6 +54,8 @@ class SavedFilterUpdate(BaseModel):
     name: Optional[str] = None
     state: Optional[dict[str, Any]] = None
     is_default: Optional[bool] = None
+
+    _state = field_validator("state")(_bounded_state)
 
     @field_validator("name")
     @classmethod

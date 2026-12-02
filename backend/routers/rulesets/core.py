@@ -664,7 +664,10 @@ def import_into_ruleset(
             except svc.DocumentError as exc:
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
         else:
-            payload = data.document or {}
+            try:
+                payload = svc.check_document(dict(data.document or {}), what="ruleset")
+            except svc.DocumentError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
         entries = payload.get("entries") if isinstance(payload, dict) else None
         if entries is None:
             raise HTTPException(
