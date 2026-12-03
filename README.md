@@ -31,7 +31,7 @@ never writes to it.
 
 ### Library
 
-- **Library browser** - Organizes your collection by game system from the folder structure, with card, compact, and list layouts.
+- **Library browser** - Organizes your collection by game system from the folder structure, with card, compact, and list layouts. Keep your own folder layout by [linking it into place](docs/library-structure.md#symbolic-links---keeping-your-own-layout).
 - **Full-text search** - Every page of every PDF is indexed for full-text search. Also finds books by title, author, or publisher, and maps, tokens, audio, and models by filename, folder, or tag. Narrow with `title:`, `author:`, `tag:` and friends - see [Searching your library](docs/search.md).
 - **Sort, filter, and saved presets** - Filter on genre, system family, edition, dice/materials, tags, favourites, and explicit content. Tag filters are boolean groups (`Building` AND `store OR shop`), and named presets save to your account with one default per view.
 - **Shared tags** - One tag catalog across every resource type, with a Tags page to rename, merge, delete, and browse by tag, and per-tag downloads.
@@ -56,7 +56,7 @@ never writes to it.
 ### Tokens
 
 - **Token browser** - Browse and tag character tokens and portrait assets.
-- **Token editor** - Turn any picture into a VTT-ready token: position the art, pick a frame and output size, and export it. See [Token editor](docs/token-editor.md).
+- **Token editor** - Turn any picture into a VTT-ready token: position the art, pick a frame and output size, and export it. Tokens saved to a campaign can be reopened and changed later. See [Token editor](docs/token-editor.md).
 
 ### Audio
 
@@ -67,11 +67,12 @@ never writes to it.
 
 ### Campaigns
 
-- **Campaigns** - Track GM-run and personal campaigns with character art and sheets, linked resources, and scheduling.
+- **Campaigns** - Track GM-run and personal campaigns with character art and sheets, linked resources, and scheduling, including rotating weeks.
 - **Wiki** - A markdown notes wiki with deep linking, map pages with pins that link to other pages, Mermaid diagrams, and Markdown/JSON/LegendKeeper import and export.
 - **GM screen** - A GM-only board of tools for each campaign: party stats, counters, clocks, an initiative tracker, a rules reference and random tables, with community presets. See [GM screen](docs/gm-screen.md).
 - **Wiki note templates** - Start a page from a community template, write your own, or upload a Markdown file or `.zip`. Templates belong to the campaign, so downloaded ones are yours to edit. See [Wiki note templates](docs/wiki-templates.md).
-- **Character sheets** - A schema-driven character builder: install a sheet for your system, build characters against it, browse a content catalogue, and give each table its own ruleset of allowed content. Sheets are per user, so no admin approval is involved. Import characters from Forge Steel, Pathbuilder and other tools through community importers. See [Character sheets](docs/characters.md).
+- **Character sheets** - A schema-driven character builder: install a sheet for your system, build characters against it, browse a content catalogue, and give each table its own ruleset of allowed content. Sheets can carry buttons and step-by-step questions, such as for a level gained. Anyone can install their own, and an admin can install one for everyone. Import characters from Forge Steel, Pathbuilder and other tools through community importers. See [Character sheets](docs/characters.md).
+- **Compendium** - Link content packs to a game system to browse and search its spells, conditions, monsters, and rules, outside any character. See [Compendium](docs/compendium.md).
 
 ### Wargames
 
@@ -84,7 +85,7 @@ never writes to it.
 - **Book restrictions** - Restrict a book, folder, system, or category to _GMs and admins_ or _admins only_. Restricted content is hidden outright - from library, search, downloads, favourites, and OPDS - since the title and cover are the spoiler. See [Restricting books](docs/users-and-permissions.md#restricting-books).
 - **Grimoire Codex DB** - Look books and systems up in the built-in community catalogue, link them, and send corrections back. Turned on with a Grimoire Codex DB API token. See [Grimoire Codex DB](docs/codex.md).
 - **Community add-ons** - Install community metadata scrapers to fill in system and book details from external sources, reviewing a field-by-field diff before anything is written. See [Community add-ons](docs/addons.md).
-- **MCP server** - Let an AI assistant such as Claude search and read your library, with an API key whose permissions you choose. Off unless you turn it on. See [MCP server](docs/mcp.md).
+- **MCP server** - Let an AI assistant such as Claude search and read your library, with an API key whose permissions you choose, or by signing in from hosted apps such as claude.ai. Off unless you turn it on. See [MCP server](docs/mcp.md).
 
 ### Everywhere
 
@@ -244,7 +245,7 @@ docker pull hunterreadca/grimoire:latest
 Or pin to a specific release:
 
 ```bash
-docker pull hunterreadca/grimoire:1.11.1
+docker pull hunterreadca/grimoire:1.12.0
 ```
 
 Release and `nightly` tags are mirrored to the GitHub Container Registry, if you'd rather pull from there:
@@ -253,7 +254,7 @@ Release and `nightly` tags are mirrored to the GitHub Container Registry, if you
 docker pull ghcr.io/hunter-read/grimoire:latest
 ```
 
-**Image variants:** the default tags (`latest`, `1.11.1`, …) include the Tesseract OCR engine, so image-only PDFs are searchable (see [OCR](docs/performance.md#ocr)). If you don't need OCR and want a smaller image, use the `-slim` tag that matches - `:slim` for `:latest`, or `:1.11.1-slim` for a pinned release. See [Docker image tags](docs/dockerhub.md).
+**Image variants:** the default tags (`latest`, `1.12.0`, …) include the Tesseract OCR engine, so image-only PDFs are searchable (see [OCR](docs/performance.md#ocr)). If you don't need OCR and want a smaller image, use the `-slim` tag that matches - `:slim` for `:latest`, or `:1.12.0-slim` for a pinned release. See [Docker image tags](docs/dockerhub.md).
 
 ### 4. Minimal `docker-compose.yml`
 
