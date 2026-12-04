@@ -10,6 +10,8 @@ import MultiSelectField from './MultiSelectField'
 import ContentRefField from './ContentRefField'
 import ContentListField from './ContentListField'
 import ImageField from './ImageField'
+import TextMarkdown from '../TextMarkdown'
+import { isMarkdownField } from './markdownField'
 import type { ContentTypeDefinition } from './ContentEntryDetail'
 
 /** One option of a select or multiselect: a bare value, or a value with its label. */
@@ -25,6 +27,8 @@ export interface FieldDefinition {
   placeholder?: string
   options?: Option[]
   content_type?: string
+  // A textarea's value is drawn as Markdown where it is read, not edited.
+  format?: string
   // A definition carries more than this renderer reads - columns, on_pick,
   // per-entry fields - which the delegated renderers use.
   [key: string]: unknown
@@ -393,5 +397,8 @@ function formatDisplay(type: string, value: unknown, definition: FieldDefinition
     if (match !== undefined) return typeof match === 'object' ? match.label || match.value : match
   }
   if (value === null || value === undefined || value === '') return '—'
+  if (isMarkdownField(definition)) {
+    return <TextMarkdown className="gc-markdown" text={String(value)} />
+  }
   return String(value)
 }

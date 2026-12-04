@@ -1,5 +1,6 @@
 import FieldRenderer from './FieldRenderer'
 import type { FieldDefinition } from './FieldRenderer'
+import { isMarkdownField } from './markdownField'
 
 /** A content type as a schema declares it: its fields and how an entry reads. */
 export interface ContentTypeDefinition {
@@ -71,10 +72,14 @@ export default function ContentEntryDetail({
         .map(([name, definition]) => (
           <div
             key={name}
-            // A text area spans the row and keeps its paragraphs.
+            // A text area spans the row and keeps its paragraphs. Markdown makes
+            // its own, and would show the line breaks between them twice.
             style={
               definition.type === 'textarea'
-                ? { gridColumn: '1 / -1', whiteSpace: 'pre-wrap' }
+                ? {
+                    gridColumn: '1 / -1',
+                    whiteSpace: isMarkdownField(definition) ? undefined : 'pre-wrap',
+                  }
                 : undefined
             }
           >

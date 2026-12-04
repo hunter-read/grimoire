@@ -34,6 +34,7 @@ from sqlalchemy.orm import Session
 from ... import config
 from ...models import ContentEntry, ContentPack
 from .schema import SchemaError, coerce_value, validate_content_types
+from .search_text import searched_values
 
 logger = logging.getLogger("grimoire.characters.packs")
 
@@ -103,20 +104,9 @@ def _content_files(directory: str) -> Iterator[tuple[str, str]]:
 
 
 def _entry_text(entry: dict, content_type: dict) -> str:
-    """The searchable text of an entry, per its type's ``search_fields``.
-
-    A type that names none falls back to every string value, because a catalog
-    you cannot search is barely a catalog — better to over-index than to ship
-    entries nobody can find.
-    """
-    names = content_type.get("search_fields")
-    if isinstance(names, list) and names:
-        values = [entry.get(name) for name in names]
-    else:
-        values = list(entry.values())
-
+    """The searchable text of an entry, per its type's ``search_fields``."""
     parts = []
-    for value in values:
+    for value in searched_values(entry, content_type):
         if isinstance(value, str):
             parts.append(value)
         elif isinstance(value, (int, float)) and not isinstance(value, bool):
