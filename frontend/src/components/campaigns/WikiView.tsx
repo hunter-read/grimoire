@@ -30,6 +30,8 @@ import {
 } from 'react-icons/lu'
 import { campaigns, type ApiError, type Schema } from '../../api'
 import { useAudioPlayer } from '../../context/AudioPlayerContext'
+import { useAuth } from '../../context/AuthContext'
+import { draftKey, hasDraft } from '../../utils/noteDrafts'
 import useIsMobile from '../../hooks/useIsMobile'
 import useCollapsedSet from '../../hooks/useCollapsedSet'
 import Spinner from '../Spinner'
@@ -41,10 +43,13 @@ import WikiTemplateModal from './WikiTemplateModal'
 import IconPicker from './IconPicker'
 import { CampaignIcon } from './campaignIcons'
 import { resolveIconColor } from './iconColors'
+import DraftNotice from './DraftNotice'
 import VisibilityBadge from './VisibilityBadge'
 import VisibilityEditor from './VisibilityEditor'
 import RowVisibilityControl from './RowVisibilityControl'
-import PageEditor from './PageEditor'
+import RecoverablePageEditor from './RecoverablePageEditor'
+import type { LeaveGuard } from './useLeaveGuard'
+import type { StoredPage } from './usePageSaver'
 import WikiBulkActionDialog from './WikiBulkActionDialog'
 import WikiMapView from './wikiMap/WikiMapView'
 import useFillViewport from './useFillViewport'
@@ -75,6 +80,7 @@ interface WikiViewProps {
 export default function WikiView({ campaign, isOwner, onViewingNoteChange }: WikiViewProps) {
   const { t } = useTranslation()
   const { playQueue } = useAudioPlayer()
+  const userId = useAuth()?.user?.id
   const isMobile = useIsMobile()
   const [pages, setPages] = useState<WikiPage[] | null>(null)
   // The list could not be fetched; shown in place of the tree until it can.
@@ -156,11 +162,11 @@ export default function WikiView({ campaign, isOwner, onViewingNoteChange }: Wik
   // container instead of riding the window scroll with the note (#288). On
   // phones the tree and the note swap full-screen, so the page flow is left
   // alone — there the list is the whole screen and scrolls on its own already.
-  // While the editor is open it does its own viewport fill (#298) and needs the
-  // natural flow around it, so the row steps back and lets it size itself.
+  // It stays sized while the editor is open: a long tree would otherwise scroll
+  // the window, and the editor's Save button with it (#1046).
   const rowRef = useRef<HTMLDivElement>(null)
   const fillHeight = useFillViewport(rowRef, {
-    enabled: !isMobile && !editing && !creating,
+    enabled: !isMobile,
     // The row replaces a loading spinner, so there's nothing to measure until
     // the page list has arrived.
     ready: pages !== null,
@@ -359,6 +365,25 @@ export default function WikiView({ campaign, isOwner, onViewingNoteChange }: Wik
     campaigns.getWikiPage(campaign.id, saved.id).then(setPage).catch(reportError)
   }
 
+  // Saved with the editor still open on it (or just closed by moving on): show
+  // it in the tree and behind the editor without disturbing what is being typed.
+  const handleStored = ({ id, changes, created, open }: StoredPage) => {
+    setPage((p) => (p?.id === id ? { ...p, ...changes } : p))
+    if (created && open) setSelectedId(id)
+    if (!created && Object.keys(changes).every((k) => k === 'body' || k === 'updated_at')) return
+    // Not loadList, which also navigates to the note that was open when it was
+    // called. By the time this answers the user may be on another one, or have
+    // left the notes altogether - that is when a closing editor saves.
+    campaigns
+      .listWikiPages(campaign.id, filtersRef.current)
+      .then(setPages)
+      .catch(() => {})
+  }
+
+  // Asks before the buttons here close an editor with unsaved changes.
+  const leaveGuard = useRef<LeaveGuard | null>(null)
+  const mayLeave = () => leaveGuard.current?.() ?? true
+
   const handleDelete = async () => {
     if (!page || !confirm(t('wiki.deleteConfirm', { title: page.title }))) return
     try {
@@ -544,6 +569,7 @@ export default function WikiView({ campaign, isOwner, onViewingNoteChange }: Wik
   }
 
   const startCreate = (parentId = '', pageType = 'note') => {
+    if (!mayLeave()) return
     setDraft(null)
     // Same remount, the other way round: New Page while a template-filled
     // editor is open must come up blank rather than keeping that body.
@@ -909,6 +935,12 @@ export default function WikiView({ campaign, isOwner, onViewingNoteChange }: Wik
               // A plain click in multiselect mode leaves it, so the user isn't
               // stuck having to find the Clear button.
               if (multiSelecting) clearSelection()
+              // The new page being written, already saved: its link goes nowhere,
+              // so this click is what closes the editor.
+              if (creating && p.id === selectedId && !mayLeave()) {
+                e.preventDefault()
+                return
+              }
               setCreating(false)
             }}
             style={{
@@ -1019,6 +1051,7 @@ export default function WikiView({ campaign, isOwner, onViewingNoteChange }: Wik
   const showList = !isMobile || !showMainOnMobile
   const showMain = !isMobile || showMainOnMobile
   const backToList = () => {
+    if (!mayLeave()) return
     setCreating(false)
     setEditing(false)
     setSelectedId(null)
@@ -1076,6 +1109,10 @@ export default function WikiView({ campaign, isOwner, onViewingNoteChange }: Wik
             <LuMap size={14} />
           </button>
         </div>
+
+        {!creating && hasDraft(draftKey(userId, campaign.id, null)) && (
+          <DraftNotice message={t('wiki.draft.newPage')} onReview={() => startCreate()} />
+        )}
 
         <div style={{ position: 'relative', marginBottom: 10, flexShrink: 0 }}>
           <LuSearch
@@ -1343,7 +1380,7 @@ export default function WikiView({ campaign, isOwner, onViewingNoteChange }: Wik
           </button>
         )}
         {creating ? (
-          <PageEditor
+          <RecoverablePageEditor
             // Remount on each applied draft so the fields re-seed from it.
             key={draftToken}
             campaign={campaign}
@@ -1355,23 +1392,31 @@ export default function WikiView({ campaign, isOwner, onViewingNoteChange }: Wik
             defaultParentId={createParentId}
             defaultPageType={createPageType}
             onSaved={handleSaved}
-            onCancel={() => {
+            onStored={handleStored}
+            onCancel={(deletedId) => {
               setCreating(false)
               setDraft(null)
+              if (!deletedId) return
+              setSelectedId(null)
+              setPage(null)
+              loadList()
             }}
+            leaveGuard={leaveGuard}
           />
         ) : !page ? (
           <div style={{ color: 'var(--text-muted)', fontSize: 14, padding: 20 }}>
             {t('wiki.selectPrompt')}
           </div>
         ) : editing ? (
-          <PageEditor
+          <RecoverablePageEditor
             campaign={campaign}
             isOwner={isOwner}
             page={page}
             allPages={pages}
             onSaved={handleSaved}
+            onStored={handleStored}
             onCancel={() => setEditing(false)}
+            leaveGuard={leaveGuard}
           />
         ) : (
           <div>
@@ -1528,6 +1573,10 @@ export default function WikiView({ campaign, isOwner, onViewingNoteChange }: Wik
               )
             })()}
 
+            {page.can_edit && hasDraft(draftKey(userId, campaign.id, page.id)) && (
+              <DraftNotice message={t('wiki.draft.thisPage')} onReview={() => setEditing(true)} />
+            )}
+
             {page.page_type === 'map' && (
               <WikiMapView
                 campaignId={campaign.id}
@@ -1656,6 +1705,7 @@ export default function WikiView({ campaign, isOwner, onViewingNoteChange }: Wik
             // Open the template's content as an *unsaved* page. Nothing is
             // written until the GM hits save, so picking the wrong template
             // costs a cancel rather than a delete.
+            if (!mayLeave()) return
             setBrowsingTemplates(false)
             setEditing(false)
             setPage(null)

@@ -3030,7 +3030,29 @@
     "shareReadFor": "Acesso de leitura para {{name}}",
     "shareWriteFor": "Acesso de escrita para {{name}}",
     "shareReadLocked": "A leitura está incluída no acesso de escrita",
-    "importFolderEmpty": "Essa pasta não contém arquivos Markdown."
+    "importFolderEmpty": "Essa pasta não contém arquivos Markdown.",
+    "saveHint": "Salvar e fechar. Ctrl+S salva e deixa você continuar escrevendo.",
+    "leaveConfirm": "Sair sem salvar? Um rascunho fica guardado neste navegador.",
+    "discardConfirm": "Descartar esta edição? O que foi salvo automaticamente desde o início também é desfeito.",
+    "saveStatus": {
+      "saved": "Salvo",
+      "unsaved": "Alterações não salvas",
+      "draft": "Rascunho guardado neste navegador. Salve para atualizar a página.",
+      "failed": "Não foi salvo",
+      "conflict": "Esta página foi alterada em outro lugar. Salve para substituir aquela versão pela sua.",
+      "shared": "Outras pessoas agora podem ver esta página. Salve para mostrar suas alterações a elas."
+    },
+    "draft": {
+      "heading": "Alterações não salvas em \"{{title}}\"",
+      "savedAt": "Guardado neste navegador desde {{date}}.",
+      "outdated": "A página foi salva depois disso, então restaurar substitui um texto mais recente.",
+      "text": "Texto não salvo",
+      "discard": "Descartar rascunho",
+      "restore": "Restaurar rascunho",
+      "review": "Revisar",
+      "newPage": "Você tem uma nova página não salva.",
+      "thisPage": "Você tem alterações não salvas nesta página."
+    }
   },
   "wikiMap": {
     "newMapPage": "Nova página de mapa",

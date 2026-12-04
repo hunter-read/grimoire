@@ -307,7 +307,8 @@ def create_page(
     # can't hold a value the owner has no control to see or undo. Converting the
     # campaign to a group one later leaves these pages private to the GM, which
     # is the safe direction.
-    if not c.is_gm_campaign:
+    # An autosaved page is for its author until they save it themselves.
+    if not c.is_gm_campaign or data.autosave:
         visibility = "gm"
 
     title = check_page_title(data.title)
@@ -348,7 +349,10 @@ def create_page(
     db.flush()
     # The author sets their own share list, whoever they are.
     _apply_shares(db, page, data.shared_user_ids, data.shared_write_user_ids)
-    rebuild_links(db, c, page, current_user)
+    if data.autosave:
+        _rebuild_link_rows(db, campaign_id, page)
+    else:
+        rebuild_links(db, c, page, current_user)
     db.commit()
     db.refresh(page)
     return _page_summary(page)
@@ -377,6 +381,25 @@ def update_page(
     # Separate from authorship: ||secrets|| are the GM's regardless of who wrote
     # the page they sit in.
     is_gm = c.owner_id == current_user.id
+
+    # Text others can read is published by saving it, never while it is being
+    # typed: half a sentence, or a secret not yet wrapped in ||pipes||. The
+    # editor only autosaves author-only pages; this catches one opened up since.
+    if (
+        data.autosave
+        and c.is_gm_campaign
+        and (page.visibility != "gm" or (data.visibility or "gm") != "gm")
+    ):
+        raise HTTPException(409, "A page other people can see is not autosaved")
+    if data.base_body is not None:
+        # Compared as this caller reads and writes the page: a player's copy has
+        # no secrets in it, and their own pipes were escaped when stored.
+        if is_gm:
+            unchanged = (page.body or "") == data.base_body
+        else:
+            unchanged = strip_gm_secrets(page.body or "") == escape_player_pipes(data.base_body)
+        if not unchanged:
+            raise HTTPException(412, "This page was changed somewhere else")
 
     if data.title is not None:
         new_title = data.title.strip() or "Untitled"
@@ -488,7 +511,10 @@ def update_page(
     if page.visibility != "members":
         db.query(WikiPageShare).filter_by(page_id=page.id).delete()
 
-    rebuild_links(db, c, page, current_user)
+    if data.autosave:
+        _rebuild_link_rows(db, campaign_id, page)
+    else:
+        rebuild_links(db, c, page, current_user)
     db.commit()
     db.refresh(page)
     return _page_summary(page)

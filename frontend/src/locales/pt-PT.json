@@ -3030,7 +3030,29 @@
     "shareReadFor": "Acesso de leitura para {{name}}",
     "shareWriteFor": "Acesso de escrita para {{name}}",
     "shareReadLocked": "A leitura está incluída no acesso de escrita",
-    "importFolderEmpty": "Essa pasta não contém ficheiros Markdown."
+    "importFolderEmpty": "Essa pasta não contém ficheiros Markdown.",
+    "saveHint": "Guardar e fechar. Ctrl+S guarda e permite continuar a escrever.",
+    "leaveConfirm": "Sair sem guardar? Fica um rascunho neste navegador.",
+    "discardConfirm": "Descartar esta edição? O que foi guardado automaticamente desde o início também é desfeito.",
+    "saveStatus": {
+      "saved": "Guardado",
+      "unsaved": "Alterações por guardar",
+      "draft": "Rascunho mantido neste navegador. Guarde para atualizar a página.",
+      "failed": "Não foi guardado",
+      "conflict": "Esta página foi alterada noutro local. Guarde para substituir essa versão pela sua.",
+      "shared": "Outras pessoas podem agora ver esta página. Guarde para lhes mostrar as suas alterações."
+    },
+    "draft": {
+      "heading": "Alterações por guardar em \"{{title}}\"",
+      "savedAt": "Mantido neste navegador desde {{date}}.",
+      "outdated": "A página foi guardada depois disso, pelo que restaurar substitui texto mais recente.",
+      "text": "Texto por guardar",
+      "discard": "Descartar rascunho",
+      "restore": "Restaurar rascunho",
+      "review": "Rever",
+      "newPage": "Tem uma nova página por guardar.",
+      "thisPage": "Tem alterações por guardar nesta página."
+    }
   },
   "wikiMap": {
     "newMapPage": "Nova página de mapa",

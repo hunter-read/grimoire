@@ -3030,7 +3030,29 @@
     "shareReadFor": "Leestoegang voor {{name}}",
     "shareWriteFor": "Schrijftoegang voor {{name}}",
     "shareReadLocked": "Lezen is inbegrepen bij schrijftoegang",
-    "importFolderEmpty": "Die map bevat geen Markdown-bestanden."
+    "importFolderEmpty": "Die map bevat geen Markdown-bestanden.",
+    "saveHint": "Opslaan en sluiten. Met Ctrl+S sla je op en schrijf je verder.",
+    "leaveConfirm": "Verlaten zonder op te slaan? Er blijft een concept in deze browser bewaard.",
+    "discardConfirm": "Deze bewerking verwerpen? Ook wat sinds het begin automatisch is opgeslagen, wordt ongedaan gemaakt.",
+    "saveStatus": {
+      "saved": "Opgeslagen",
+      "unsaved": "Niet-opgeslagen wijzigingen",
+      "draft": "Concept bewaard in deze browser. Sla op om de pagina bij te werken.",
+      "failed": "Niet opgeslagen",
+      "conflict": "Deze pagina is ergens anders gewijzigd. Sla op om die versie door de jouwe te vervangen.",
+      "shared": "Anderen kunnen deze pagina nu zien. Sla op om ze je wijzigingen te tonen."
+    },
+    "draft": {
+      "heading": "Niet-opgeslagen wijzigingen in \"{{title}}\"",
+      "savedAt": "Bewaard in deze browser sinds {{date}}.",
+      "outdated": "De pagina is daarna opgeslagen, dus herstellen vervangt nieuwere tekst.",
+      "text": "Niet-opgeslagen tekst",
+      "discard": "Concept verwerpen",
+      "restore": "Concept herstellen",
+      "review": "Bekijken",
+      "newPage": "Je hebt een niet-opgeslagen nieuwe pagina.",
+      "thisPage": "Je hebt niet-opgeslagen wijzigingen op deze pagina."
+    }
   },
   "wikiMap": {
     "newMapPage": "Nieuwe kaartpagina",

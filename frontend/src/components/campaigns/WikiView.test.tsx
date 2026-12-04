@@ -1,7 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { Mock } from 'vitest'
-import { render, screen, fireEvent, waitFor, within, createEvent } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import {
+  act,
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+  within,
+  createEvent,
+} from '@testing-library/react'
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom'
 import WikiView from './WikiView'
 
 // jsdom's synthetic drag events drop clientY, so build the event explicitly and
@@ -50,6 +58,9 @@ vi.mock('../../context/AudioPlayerContext', () => ({
 }))
 
 import { campaigns, type Schema } from '../../api'
+import { setAccessToken } from '../../api/accessToken'
+import { draftKey, writeDraft } from '../../utils/noteDrafts'
+import { pageFields } from './pageFields'
 
 // The api module is mocked above; reach its helpers as plain vi.fn()s.
 const campaignsMock = campaigns as unknown as Record<keyof typeof campaigns, Mock>
@@ -880,13 +891,13 @@ describe('WikiView sidebar scrolling', () => {
     }
   })
 
-  it('hands the viewport back to the editor while a page is being edited', async () => {
+  it('keeps the row sized while a page is being edited', async () => {
     const { container } = renderView()
     await screen.findByText('Here be dragons')
     fireEvent.click(screen.getByRole('button', { name: /edit/i }))
     await screen.findByRole('textbox', { name: 'Markdown' })
-    // PageEditor does its own fill (#298), so the row steps out of the way.
-    expect((container.firstChild as HTMLElement).style.height).toBe('')
+    // Otherwise a long page tree scrolls the editor's Save button away (#1046).
+    expect((container.firstChild as HTMLElement).style.height).toBe('744px')
   })
 })
 
@@ -1543,5 +1554,107 @@ describe('WikiView map pages', () => {
         expect.objectContaining({ title: 'Region', page_type: 'map' })
       )
     )
+  })
+})
+
+// Issue #1046: unsaved notes kept in the browser are pointed out, not left to
+// be found by whoever happens to press Edit.
+describe('WikiView unsaved notes', () => {
+  const draft = (pageId: string | null) =>
+    writeDraft(draftKey(null, 'c1', pageId), {
+      fields: { ...pageFields(null), title: 'Session 4', body: 'Lost words' },
+      pageType: 'note',
+      savedAt: 0,
+      updatedAt: null,
+    })
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    localStorage.clear()
+    campaignsMock.listWikiPages.mockResolvedValue([page])
+    campaignsMock.getWikiPage.mockResolvedValue(page)
+  })
+
+  it('offers the open page its draft', async () => {
+    draft('p1')
+    renderView()
+    expect(await screen.findByText('You have unsaved changes to this page.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Review' }))
+    expect(await screen.findByText('Lost words')).toBeInTheDocument()
+  })
+
+  it('offers a new page that was never saved', async () => {
+    draft(null)
+    renderView()
+    expect(await screen.findByText('You have an unsaved new page.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Review' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Restore draft' }))
+    expect(await screen.findByLabelText('Markdown')).toHaveValue('Lost words')
+  })
+
+  it('asks before New Page closes an edit that would not be saved', async () => {
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    campaignsMock.getWikiPage.mockResolvedValue({ ...page, visibility: 'group' })
+    renderView()
+    await screen.findByText('Here be dragons')
+    fireEvent.click(screen.getByRole('button', { name: /edit/i }))
+    fireEvent.change(await screen.findByLabelText('Markdown'), { target: { value: 'New' } })
+    fireEvent.click(screen.getByRole('button', { name: /new page/i }))
+    expect(ask).toHaveBeenCalled()
+    expect(screen.getByLabelText('Markdown')).toHaveValue('New')
+    ask.mockRestore()
+  })
+
+  it('lists a new page as soon as it is saved, with the editor still open', async () => {
+    campaignsMock.createWikiPage.mockResolvedValue({ id: 'p2', updated_at: 't' })
+    renderView()
+    await screen.findByText('Here be dragons')
+    fireEvent.click(screen.getByRole('button', { name: /new page/i }))
+    const title = await screen.findByLabelText('Page title')
+    fireEvent.change(title, { target: { value: 'Session 5' } })
+    campaignsMock.listWikiPages.mockResolvedValue([page, { ...page, id: 'p2', title: 'Session 5' }])
+    fireEvent.keyDown(title, { key: 's', metaKey: true })
+    expect(await screen.findByRole('link', { name: 'Session 5' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Page title')).toHaveValue('Session 5')
+
+    // Its own link closes the editor, so that asks about what isn't saved.
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    const level = screen.getByLabelText('Visibility')
+    fireEvent.change(level, { target: { value: 'group' } })
+    fireEvent.click(screen.getByRole('link', { name: 'Session 5' }))
+    expect(ask).toHaveBeenCalledTimes(1)
+    expect(screen.getByLabelText('Page title')).toBeInTheDocument()
+    fireEvent.change(level, { target: { value: 'gm' } })
+    ask.mockRestore()
+
+    // Saved by hand, so there is nothing for Cancel to undo.
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByLabelText('Page title')).toBeNull())
+    expect(campaigns.deleteWikiPage).not.toHaveBeenCalled()
+    expect(screen.getByRole('link', { name: 'Session 5' })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('does not pull the user back when the page is saved as they leave', async () => {
+    setAccessToken('token')
+    campaignsMock.createWikiPage.mockResolvedValue({ id: 'p2', updated_at: 't' })
+    render(
+      <MemoryRouter initialEntries={['/notes']}>
+        <Link to="/library">Library</Link>
+        <Routes>
+          <Route path="/notes" element={<WikiView campaign={campaign} isOwner />} />
+          <Route path="/library" element={<p>The library</p>} />
+        </Routes>
+      </MemoryRouter>
+    )
+    await screen.findByText('Here be dragons')
+    fireEvent.click(screen.getByRole('button', { name: /new page/i }))
+    fireEvent.change(await screen.findByLabelText('Markdown'), { target: { value: 'Notes' } })
+    campaignsMock.listWikiPages.mockClear()
+    fireEvent.click(screen.getByRole('link', { name: 'Library' }))
+    await waitFor(() => expect(campaigns.listWikiPages).toHaveBeenCalled())
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+    expect(campaigns.createWikiPage).toHaveBeenCalledTimes(1)
+    expect(screen.getByText('The library')).toBeInTheDocument()
+    setAccessToken(null)
   })
 })

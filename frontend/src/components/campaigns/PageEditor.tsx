@@ -1,4 +1,13 @@
-import { useState, useRef, useCallback, useEffect, useId, useMemo, type KeyboardEvent } from 'react'
+import {
+  useState,
+  useRef,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  type KeyboardEvent,
+  type RefObject,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   LuLink2,
@@ -23,6 +32,10 @@ import ShareAccessTable from './ShareAccessTable'
 import MapPicker from './wikiMap/MapPicker'
 import MapPreview from './wikiMap/MapPreview'
 import { choiceToMap, mapImageUrl, type MapChoice } from './wikiMap/mapPages'
+import SaveStatus from './SaveStatus'
+import { pageFields, type PageFields } from './pageFields'
+import useLeaveGuard, { type LeaveGuard } from './useLeaveGuard'
+import usePageSaver, { type FoundDraft, type StoredPage } from './usePageSaver'
 import { buildTitleTrie, type TitlePage, type TrieEntry } from './wikiLinkTarget'
 import { caretCoordinates } from './caretPosition'
 import useFillViewport from './useFillViewport'
@@ -41,16 +54,7 @@ import {
   visLabelKey,
 } from './wikiShared'
 
-// Compare two id lists as sets: order and duplicates carry no meaning in a share
-// list, and treating a reorder as a change would send a needless write.
-const sameIds = (a: readonly string[] = [], b: readonly string[] | null = []) => {
-  const x = new Set(a)
-  const y = new Set(b ?? [])
-  return x.size === y.size && [...x].every((id) => y.has(id))
-}
-
 type WikiPageDetail = Schema<'WikiPageDetailOut'>
-type PagePayload = Schema<'WikiPageCreate'> & Schema<'WikiPageUpdate'>
 
 /** The open [[ query, and where to draw its dropdown. */
 interface LinkSuggest {
@@ -70,8 +74,15 @@ export interface PageEditorProps {
   defaultParentId?: string
   /** A new page's type: "map" for New map page (issue #578). */
   defaultPageType?: string
+  /** An unsaved edit to open with, found in the browser. */
+  restored?: FoundDraft | null
   onSaved: (saved: { id: string }) => void
-  onCancel: () => void
+  /** Saved without closing: an autosave, or Ctrl+S. */
+  onStored?: (stored: StoredPage) => void
+  /** Closed without saving. Names the page if it was autosaved and is now gone. */
+  onCancel: (deletedId: string | null) => void
+  /** Filled in so the parent can ask before closing the editor itself. */
+  leaveGuard?: RefObject<LeaveGuard | null>
 }
 
 /** Full create/edit form for a wiki page: metadata, markdown toolbar, live preview. */
@@ -82,41 +93,91 @@ export default function PageEditor({
   allPages,
   defaultParentId,
   defaultPageType = 'note',
+  restored = null,
   onSaved,
+  onStored,
   onCancel,
+  leaveGuard,
 }: PageEditorProps) {
   const { t } = useTranslation()
   const isNew = !page?.id
-  const [title, setTitle] = useState(page?.title ?? '')
-  const [body, setBody] = useState(page?.body ?? '')
-  // "gm" (author only) is the default for everyone now, not just the GM: a note
-  // starts private to whoever is writing it and is opened up deliberately.
-  const [visibility, setVisibility] = useState(page?.visibility ?? 'gm')
-  const [sharedIds, setSharedIds] = useState<string[]>(page?.shared_user_ids ?? [])
-  const [writeIds, setWriteIds] = useState<string[]>(page?.shared_write_user_ids ?? [])
-  const [parentId, setParentId] = useState(page?.parent_id ?? defaultParentId ?? '')
-  const [icon, setIcon] = useState(page?.icon ?? '')
-  const [iconColor, setIconColor] = useState(page?.icon_color ?? '')
+  const [initial] = useState<PageFields>(
+    () => restored?.fields ?? pageFields(page, defaultParentId)
+  )
+  const [title, setTitle] = useState(initial.title)
+  // The title is being typed. Saving it renames the page in every note that
+  // links to it, so that waits until the field is left.
+  const [titling, setTitling] = useState(false)
+  const [body, setBody] = useState(initial.body)
+  const [visibility, setVisibility] = useState(initial.visibility)
+  const [sharedIds, setSharedIds] = useState<string[]>(initial.sharedIds)
+  const [writeIds, setWriteIds] = useState<string[]>(initial.writeIds)
+  const [parentId, setParentId] = useState(initial.parentId)
+  const [icon, setIcon] = useState(initial.icon)
+  const [iconColor, setIconColor] = useState(initial.iconColor)
   // A page's type is set when it is made - from New map page, or a template's
   // defaults - and kept from then on.
-  const pageType = page?.page_type || defaultPageType
+  const pageType = restored?.pageType ?? (page?.page_type || defaultPageType)
   const isMap = pageType === 'map'
   // A new map page's picture, chosen here. An existing page changes its map
   // from the page itself (Replace map), so the editor leaves it alone.
-  const [mapChoice, setMapChoice] = useState<MapChoice | null>(null)
-  const [mapChoiceName, setMapChoiceName] = useState('')
+  const [mapChoice, setMapChoice] = useState<MapChoice | null>(initial.map)
+  const [mapChoiceName, setMapChoiceName] = useState(initial.mapName)
   const [pickingMap, setPickingMap] = useState(false)
   // The map drawn above the text: the one just picked, else the page's own.
   const previewMap = mapChoice ? choiceToMap(mapChoice, mapChoiceName) : page?.map
   const previewSrc = isMap ? mapImageUrl(campaign.id, previewMap) : null
 
+  const fields = useMemo<PageFields>(
+    () => ({
+      title,
+      body,
+      icon,
+      iconColor,
+      map: mapChoice,
+      mapName: mapChoiceName,
+      visibility,
+      parentId,
+      sharedIds,
+      writeIds,
+    }),
+    [
+      title,
+      body,
+      icon,
+      iconColor,
+      mapChoice,
+      mapChoiceName,
+      visibility,
+      parentId,
+      sharedIds,
+      writeIds,
+    ]
+  )
+  const saver = usePageSaver({
+    campaign,
+    page,
+    restoredKey: restored?.key,
+    defaultParentId,
+    pageType,
+    fields,
+    allPages,
+    held: titling,
+    onStored,
+  })
+  useLeaveGuard({
+    dirty: saver.dirty,
+    ask: saver.dirty && !saver.savesItself,
+    message: t('wiki.leaveConfirm'),
+    guardRef: leaveGuard,
+  })
+
   // Pages eligible as a parent: every page except this one and its descendants.
-  const excluded = page?.id ? descendantIds(page.id, allPages) : new Set<string>()
+  const excluded = saver.pageId ? descendantIds(saver.pageId, allPages) : new Set<string>()
   const parentOptions = allPages
     .filter((p) => !excluded.has(p.id))
     .sort((a, b) => (a.title || '').localeCompare(b.title || ''))
   const [saving, setSaving] = useState(false)
-  const [error, setError] = useState<string | null>(null)
   const [showEmbedPicker, setShowEmbedPicker] = useState(false)
   const [showPreview, setShowPreview] = useState(false)
   const bodyRef = useRef<HTMLTextAreaElement>(null)
@@ -308,54 +369,45 @@ export default function PageEditor({
     [body]
   )
 
-  const save = async () => {
+  const save = async (close: boolean) => {
     setSaving(true)
-    setError(null)
     try {
-      const payload: PagePayload = {
-        title: title.trim() || t('wiki.untitled'),
-        body,
-        icon: icon || '',
-        icon_color: iconColor || '',
+      const result = await saver.save()
+      if (close && result) {
+        onSaved(result)
+        return
       }
-      if (isNew) {
-        payload.page_type = pageType
-        if (isMap && mapChoice) Object.assign(payload, mapChoice)
-      }
-      // Nesting travels on change only, for the same reason as classification:
-      // the server checks write access to the *destination*, so resending the
-      // parent a page already sits under would refuse an edit to a child whose
-      // parent the user cannot write (#386).
-      if (isNew || (parentId || '') !== (page!.parent_id || '')) {
-        payload.parent_id = parentId || ''
-      }
-      // Classification travels only when it actually changed. Resending the
-      // stored values on an ordinary body edit is what locked non-authors out
-      // of pages they may edit — the server refuses a *change* to visibility or
-      // sharing from anyone but the author, and an unchanged resend still read
-      // as an attempt (#386). A new page has nothing to diff against, so it
-      // sends the fields outright.
-      const nextShared = visibility === 'members' ? sharedIds : []
-      const nextWrite = visibility === 'members' ? writeIds : []
-      if (isNew) {
-        payload.visibility = visibility
-        payload.shared_user_ids = nextShared
-        payload.shared_write_user_ids = nextWrite
-      } else {
-        if (visibility !== page!.visibility) payload.visibility = visibility
-        if (!sameIds(nextShared, page!.shared_user_ids)) payload.shared_user_ids = nextShared
-        if (!sameIds(nextWrite, page!.shared_write_user_ids))
-          payload.shared_write_user_ids = nextWrite
-      }
-      const result = isNew
-        ? await campaigns.createWikiPage(campaign.id, payload)
-        : await campaigns.updateWikiPage(campaign.id, page!.id!, payload)
-      onSaved(result)
-    } catch (e) {
-      setError((e as Error).message)
+    } catch {
+      // The saver shows what went wrong; the editor stays open on it.
+    }
+    setSaving(false)
+  }
+
+  const cancel = async () => {
+    if (saver.changed && !confirm(t('wiki.discardConfirm'))) return
+    setSaving(true)
+    try {
+      onCancel(await saver.discard())
+    } catch {
       setSaving(false)
     }
   }
+
+  // Ctrl+S / Cmd+S saves and keeps writing. On the window, so it works wherever
+  // focus is and never opens the browser's own Save dialog.
+  const saveInPlace = useRef(() => {})
+  saveInPlace.current = () => {
+    if (!saving) void save(false)
+  }
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 's') return
+      e.preventDefault()
+      saveInPlace.current()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   return (
     <div
@@ -393,7 +445,11 @@ export default function PageEditor({
         <input
           aria-label={t('wiki.titleLabel')}
           value={title}
-          onChange={(e) => setTitle(e.target.value)}
+          onChange={(e) => {
+            setTitle(e.target.value)
+            setTitling(true)
+          }}
+          onBlur={() => setTitling(false)}
           placeholder={t('wiki.titlePlaceholder')}
           autoFocus
           style={{
@@ -723,17 +779,44 @@ export default function PageEditor({
         )}
       </div>
 
-      {error && (
+      {saver.error && (
         <div role="alert" style={{ color: 'var(--danger)', fontSize: 13, flexShrink: 0 }}>
-          {error}
+          {saver.error}
         </div>
       )}
 
-      <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', flexShrink: 0 }}>
-        <button type="button" onClick={onCancel} style={ghostBtn}>
+      {/* Sticks to the bottom of the screen where the editor is longer than it
+          (a phone, a short window), so Save is never scrolled out of reach. */}
+      <div
+        style={{
+          display: 'flex',
+          gap: 10,
+          alignItems: 'center',
+          justifyContent: 'flex-end',
+          flexShrink: 0,
+          position: 'sticky',
+          bottom: 0,
+          zIndex: 5,
+          padding: '8px 0',
+          background: 'var(--bg-deep)',
+        }}
+      >
+        <SaveStatus
+          state={saver.state}
+          dirty={saver.dirty}
+          savesItself={saver.savesItself}
+          draftKept={saver.draftKept}
+        />
+        <button type="button" onClick={() => void cancel()} disabled={saving} style={ghostBtn}>
           {t('common.cancel')}
         </button>
-        <button type="button" onClick={() => void save()} disabled={saving} style={goldBtn}>
+        <button
+          type="button"
+          onClick={() => void save(true)}
+          disabled={saving}
+          title={t('wiki.saveHint')}
+          style={goldBtn}
+        >
           {saving ? t('wiki.saving') : t('common.save')}
         </button>
       </div>

@@ -3030,7 +3030,29 @@
     "shareReadFor": "Accesso in lettura per {{name}}",
     "shareWriteFor": "Accesso in scrittura per {{name}}",
     "shareReadLocked": "La lettura è inclusa nell'accesso in scrittura",
-    "importFolderEmpty": "Quella cartella non contiene file Markdown."
+    "importFolderEmpty": "Quella cartella non contiene file Markdown.",
+    "saveHint": "Salva e chiudi. Ctrl+S salva e ti lascia continuare a scrivere.",
+    "leaveConfirm": "Uscire senza salvare? Una bozza resta in questo browser.",
+    "discardConfirm": "Annullare questa modifica? Viene annullato anche ciò che è stato salvato automaticamente da quando hai iniziato.",
+    "saveStatus": {
+      "saved": "Salvato",
+      "unsaved": "Modifiche non salvate",
+      "draft": "Bozza conservata in questo browser. Salva per aggiornare la pagina.",
+      "failed": "Non salvato",
+      "conflict": "Questa pagina è stata modificata altrove. Salva per sostituire quella versione con la tua.",
+      "shared": "Ora altre persone possono vedere questa pagina. Salva per mostrare loro le tue modifiche."
+    },
+    "draft": {
+      "heading": "Modifiche non salvate a \"{{title}}\"",
+      "savedAt": "Conservata in questo browser dal {{date}}.",
+      "outdated": "La pagina è stata salvata in seguito, quindi il ripristino sostituisce testo più recente.",
+      "text": "Testo non salvato",
+      "discard": "Elimina bozza",
+      "restore": "Ripristina bozza",
+      "review": "Rivedi",
+      "newPage": "Hai una nuova pagina non salvata.",
+      "thisPage": "Hai modifiche non salvate a questa pagina."
+    }
   },
   "wikiMap": {
     "newMapPage": "Nuova pagina mappa",

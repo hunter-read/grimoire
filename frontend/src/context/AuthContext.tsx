@@ -8,6 +8,7 @@ import {
 } from '../api'
 import { rememberAuthStatus } from '../hooks/usePasswordRules'
 import { clearRecentBooks, setRecentAccount } from '../hooks/useBookPrefs'
+import { clearAllDrafts } from '../utils/noteDrafts'
 
 export type AuthStatus = 'loading' | 'uninitialized' | 'unauthenticated' | 'authenticated'
 
@@ -135,6 +136,7 @@ export function AuthProvider({ children }: { children?: ReactNode }) {
     authApi.logout().catch(() => {})
     setAccessToken(null)
     forgetAccount()
+    clearAllDrafts()
     // One-shot: prevents the OIDC auto-launch from immediately redirecting
     // the user back to the IdP after they explicitly logged out.
     sessionStorage.setItem('grimoire:suppress_oidc_autolaunch', '1')
