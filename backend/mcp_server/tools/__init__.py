@@ -1,7 +1,8 @@
 """The tools Grimoire offers over MCP, and the registry that lists and runs them.
 
 What makes a tool different from an endpoint is in ``_base.py``; the tools
-themselves are grouped by area (``library``, ``pages``, ``campaigns``).
+themselves are grouped by area (``library``, ``pages``, ``campaigns``,
+``characters``).
 
 A tool that runs and fails (bad arguments, missing book, a permission the key
 lacks) answers with ``isError: true`` and a sentence saying what went wrong,
@@ -19,7 +20,7 @@ from typing import Any, Optional
 from fastapi import HTTPException
 from pydantic import ValidationError
 
-from . import campaigns, library, pages
+from . import campaigns, characters, library, pages
 from ._base import Tool, ToolContext, result
 
 __all__ = ["TOOLS", "Tool", "ToolContext", "call_tool", "list_tools"]
@@ -27,7 +28,8 @@ __all__ = ["TOOLS", "Tool", "ToolContext", "call_tool", "list_tools"]
 logger = logging.getLogger("grimoire.mcp")
 
 TOOLS: dict[str, Tool] = {
-    tool.name: tool for tool in (*library.TOOLS, *pages.TOOLS, *campaigns.TOOLS)
+    tool.name: tool
+    for tool in (*library.TOOLS, *pages.TOOLS, *campaigns.TOOLS, *characters.TOOLS)
 }
 
 

@@ -2286,6 +2286,23 @@ def run_validators(document: dict, data: dict, entries: Optional[dict] = None) -
 
 
 @each_work_budget()
+def field_values(document: dict, data: dict, entries: Optional[dict] = None) -> dict[str, Any]:
+    """What each filled-in field reads as on the sheet, keyed by field name.
+
+    The player's own value, else the one the sheet works out for it
+    (``default_from``) or starts it with - the stored data alone has neither.
+    A field with none of those is blank on the sheet and left out: what a
+    formula reads for it (0, mostly) is a placeholder, not a value.
+    """
+    context = _build_context(document, data, entries)
+    return {
+        name: context.get(name)
+        for name, definition in (document.get("fields") or {}).items()
+        if name in data or "default" in definition or definition.get("default_from")
+    }
+
+
+@each_work_budget()
 def visible_fields(document: dict, data: dict, entries: Optional[dict] = None) -> dict[str, bool]:
     """Which fields a `visible_if` currently shows, keyed by field name.
 

@@ -47,7 +47,8 @@ INSTRUCTIONS = (
     "Use it when the user asks about rules, monsters, spells, setting lore or "
     "anything else that might be in a book they own, and cite the book and page "
     "number you found it on. It also holds the user's campaigns - their wiki, "
-    "session notes and players - for questions about their own games."
+    "session notes and players - and their character sheets, for questions about "
+    "their own games."
 )
 
 
