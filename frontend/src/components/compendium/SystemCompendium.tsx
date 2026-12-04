@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Link, useNavigationType } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { LuSearch, LuX } from 'react-icons/lu'
 import { compendium as compendiumApi, type Schema } from '../../api'
@@ -13,6 +13,10 @@ import { compendiumTypePath, type CompendiumRef } from './compendiumPaths'
 
 type Summary = Schema<'CompendiumSummary'>
 type Result = Schema<'CompendiumSearchResult'>
+
+// Space left above content scrolled into view. Beside the types (a wide window)
+// it keeps the search box on screen.
+const SCROLL_MARGIN = 64
 
 export interface SystemCompendiumProps extends CompendiumRef {
   summary: Summary
@@ -64,6 +68,26 @@ export default function SystemCompendium({
       clearTimeout(timer)
     }
   }, [query, systemId])
+
+  // The content sits below the system's header, so opening a type or an entry
+  // shows it where it can be read (issue #1050) - unless it already is. So does
+  // arriving from the global search. Going back or forward, or loading the
+  // address itself, is left to useScrollRestoration, which also has the last
+  // word on a page with a saved position.
+  const contentRef = useRef<HTMLDivElement>(null)
+  const navigationType = useNavigationType()
+  const address = [contentType, entryId, origin].join('/')
+  const shownAddress = useRef<string | null>(null)
+  useLayoutEffect(() => {
+    if (shownAddress.current === address) return
+    shownAddress.current = address
+    const content = contentRef.current
+    if (!content || !contentType || navigationType === 'POP') return
+    const { top } = content.getBoundingClientRect()
+    if (top < SCROLL_MARGIN || top > window.innerHeight / 2) {
+      content.scrollIntoView?.({ block: 'start' })
+    }
+  }, [address, contentType, navigationType])
 
   // Opening an entry from the results is the end of that search.
   useEffect(() => {
@@ -193,10 +217,24 @@ export default function SystemCompendium({
             </ul>
           </nav>
         ) : null}
-        <div style={{ flex: '1 1 420px', minWidth: 0 }}>{body}</div>
+        <div
+          ref={contentRef}
+          style={{
+            flex: '1 1 420px',
+            minWidth: 0,
+            scrollMarginTop: SCROLL_MARGIN,
+            // A screenful, so the page never gets too short to stay scrolled
+            // here while an entry loads, or when it is a short one.
+            minHeight: contentType ? `calc(100vh - ${SCROLL_MARGIN}px)` : undefined,
+            // The credits close that screenful rather than falling below it.
+            display: 'flex',
+            flexDirection: 'column',
+          }}
+        >
+          <div style={{ flex: '1 0 auto' }}>{body}</div>
+          <CompendiumCredits packs={summary.packs || []} />
+        </div>
       </div>
-
-      <CompendiumCredits packs={summary.packs || []} />
     </div>
   )
 }
