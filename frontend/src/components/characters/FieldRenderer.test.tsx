@@ -4,6 +4,84 @@ import userEvent from '@testing-library/user-event'
 import FieldRenderer from './FieldRenderer'
 
 describe('FieldRenderer', () => {
+  describe('a Markdown text area', () => {
+    const definition = { type: 'textarea', label: 'Attacks', format: 'markdown' }
+    const value = '1. **Ghost Strike!** Lunges.\n2. **Touch of Death!** Grabs.'
+
+    it('is drawn as Markdown when read', () => {
+      render(<FieldRenderer name="attacks" definition={definition} value={value} readOnly />)
+      expect(screen.getAllByRole('listitem')).toHaveLength(2)
+      expect(screen.getByText('Ghost Strike!').tagName).toBe('STRONG')
+    })
+
+    it('links to a page of a book', () => {
+      render(
+        <FieldRenderer
+          name="attacks"
+          definition={definition}
+          value="[Rules, p. 87](/library/book/7?page=89)"
+          readOnly
+        />
+      )
+      expect(screen.getByRole('link', { name: 'Rules, p. 87' })).toHaveAttribute(
+        'href',
+        '/library/book/7?page=89'
+      )
+    })
+
+    it('is drawn in a list column too', () => {
+      render(
+        <FieldRenderer
+          name="rows"
+          definition={{ type: 'list', columns: [{ key: 'text', ...definition }] }}
+          value={[{ text: '**Claw**' }]}
+          readOnly
+        />
+      )
+      expect(screen.getByText('Claw').tagName).toBe('STRONG')
+    })
+
+    it('is drawn in a per-entry field too', () => {
+      render(
+        <FieldRenderer
+          name="spells"
+          definition={{
+            type: 'content_list',
+            content_type: 'spell',
+            per_entry_fields: { notes: definition },
+          }}
+          value={[{ _ref: 'fireball', _per: { notes: '**Claw**' } }]}
+          entries={{ fireball: { name: 'Fireball', data: {} } }}
+          readOnly
+        />
+      )
+      expect(screen.getByText('Claw').tagName).toBe('STRONG')
+    })
+
+    it('is edited as it was written', () => {
+      render(<FieldRenderer name="attacks" definition={definition} value={value} />)
+      expect(screen.getByLabelText('Attacks')).toHaveValue(value)
+    })
+
+    it('never draws raw HTML', () => {
+      const { container } = render(
+        <FieldRenderer name="attacks" definition={definition} value={'<b id="x">Hi</b>'} readOnly />
+      )
+      expect(container.querySelector('#x')).toBeNull()
+    })
+
+    it('shows a dash when empty, and plain text without the flag', () => {
+      const { rerender } = render(
+        <FieldRenderer name="attacks" definition={definition} value="" readOnly />
+      )
+      expect(screen.getByText('—')).toBeInTheDocument()
+      rerender(
+        <FieldRenderer name="attacks" definition={{ type: 'textarea' }} value="**Hi**" readOnly />
+      )
+      expect(screen.getByText('**Hi**')).toBeInTheDocument()
+    })
+  })
+
   describe('editable mode', () => {
     it('renders a text field and reports changes', async () => {
       const onChange = vi.fn()

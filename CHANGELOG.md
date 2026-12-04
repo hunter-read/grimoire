@@ -8,6 +8,10 @@ Release candidates are omitted; their contents are rolled into the stable releas
 
 ## [Unreleased]
 
+### Added
+
+- Content packs can format long text with Markdown, such as a monster's attacks as a list or table
+
 ### Fixed
 
 - Opening something in a system's compendium no longer jumps to the top of the page

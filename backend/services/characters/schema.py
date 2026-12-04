@@ -1336,6 +1336,38 @@ def _validate_layout(layout: Any, known: set[str], images: frozenset = frozenset
 MAX_CONTENT_TYPES = 50
 
 
+def _check_text_format(what: str, definition: Any) -> None:
+    """Check a field's `format`, and its columns' and per-entry fields' too."""
+    if not isinstance(definition, dict):
+        return
+    field_type = definition.get("type", "text")
+    if "format" in definition:
+        if field_type != "textarea":
+            raise SchemaError(f"{what} has a 'format', which only a textarea can have")
+        if definition["format"] != "markdown":
+            raise SchemaError(f"{what} 'format' must be 'markdown'")
+    if field_type in _CONTENT_TYPES_FIELDS:
+        for name, nested in (definition.get("per_entry_fields") or {}).items():
+            _check_text_format(f"{what} per-entry field {name!r}", nested)
+    if field_type == "list":
+        for column in definition["columns"]:
+            _check_text_format(f"{what} column {column['key']!r}", column)
+
+
+def _check_text_formats(fields: dict, content_types: dict) -> None:
+    """Check the `format` of every field of a sheet and of its content types.
+
+    Not run on a stored sheet: the key was accepted, and ignored, before it
+    meant anything, and an unknown format still draws as plain text. A pack is
+    read from its files each time, so its own types are always checked.
+    """
+    for name, definition in fields.items():
+        _check_text_format(f"Field {name!r}", definition)
+    for type_name, content_type in content_types.items():
+        for name, definition in content_type["fields"].items():
+            _check_text_format(f"Content type {type_name!r} field {name!r}", definition)
+
+
 def _validate_content_type(name: str, definition: Any) -> None:
     """Check one `content_types` entry.
 
@@ -1423,6 +1455,7 @@ def validate_content_types(value: Any, *, what: str = "'content_types'") -> dict
         raise SchemaError(f"{what} has more than {MAX_CONTENT_TYPES} content types")
     for type_name, type_definition in content_types.items():
         _validate_content_type(str(type_name), type_definition)
+    _check_text_formats({}, content_types)
     return content_types
 
 
@@ -1718,6 +1751,7 @@ def validate_schema(document: Any, *, scope: str = "gc-sheet", stored: bool = Fa
     _check_entry_notes(fields, known, images)
     if not stored:
         _check_entry_rows(fields, content_types, known, images)
+        _check_text_formats(fields, content_types)
 
     prompts = document.get("prompts")
     prompt_names = set(prompts) if isinstance(prompts, dict) else set()

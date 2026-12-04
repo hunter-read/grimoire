@@ -116,6 +116,15 @@ covers the format. For the compendium, two parts matter:
 - A type's `search_fields`, `filter_fields`, `filter_depends`, `sort_default` and
   `compact_display` decide how its list searches, filters, sorts and reads. A
   field of type `textarea` keeps its paragraphs.
+- A `textarea` with `"format": "markdown"` is drawn as Markdown: lists, tables,
+  headings, **bold** and links. As in any Markdown, a single line break is read as
+  a space, so leave a blank line between paragraphs. Search reads the words, not the link addresses. A
+  link can open a book at a page, as in `[Rules, p. 87](/library/book/<id>?page=89)`,
+  but book ids differ between servers, so such a pack suits one library.
+
+```json
+"attacks": { "type": "textarea", "label": "Attacks", "format": "markdown" }
+```
 
 Grimoire refuses a pack whose declared types do not validate, with a message
 naming the problem, so a typo shows up when the pack loads rather than as an

@@ -200,12 +200,11 @@ def browse_content(
         # The FTS index covers pack content; ruleset content is matched here on the
         # same terms rather than being indexed, because it changes on every
         # edit and the per-user set is small.
-        definition_fields = definition.get("search_fields") or []
         matched = [
             entry
             for entry in entries
             if entry.id in order
-            or (entry.ruleset and helpers.matches_text(entry, search, definition_fields))
+            or (entry.ruleset and helpers.matches_text(entry, search, definition))
         ]
         matched.sort(key=lambda entry: (order.get(entry.id, len(order)), helpers.tie_break(entry)))
         entries = matched
