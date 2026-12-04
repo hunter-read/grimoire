@@ -1,7 +1,14 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router-dom'
+import {
+  MemoryRouter,
+  Route,
+  Routes,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from 'react-router-dom'
 import SystemCompendium from './SystemCompendium'
 import { CONDITION_TYPE, SPELL_TYPE, entry, summary } from '../../test/compendiumFixtures'
 
@@ -119,5 +126,123 @@ describe('SystemCompendium', () => {
       'href',
       '/armory/system/s1/compendium/condition'
     )
+  })
+})
+
+describe('scrolling to what was opened (issue #1050)', () => {
+  let go: ReturnType<typeof useNavigate>
+  function Page() {
+    const { contentType, entryId } = useParams()
+    const [params] = useSearchParams()
+    go = useNavigate()
+    return (
+      <SystemCompendium
+        systemId="s1"
+        gameType="ttrpg"
+        summary={summary()}
+        contentType={contentType}
+        entryId={entryId}
+        origin={params.get('origin')}
+      />
+    )
+  }
+
+  function Search() {
+    go = useNavigate()
+    return null
+  }
+
+  const scrollIntoView = vi.fn()
+  // jsdom has no layout: place everything at one offset from the top.
+  const placeAt = (top: number) =>
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ top } as DOMRect)
+
+  const open = (path: string) => act(async () => void (await go(path)))
+  const renderAt = (path: string) =>
+    render(
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path="/search" element={<Search />} />
+          <Route path="/c/:contentType?/:entryId?" element={<Page />} />
+        </Routes>
+      </MemoryRouter>
+    )
+
+  beforeEach(() => {
+    scrollIntoView.mockReset()
+    Element.prototype.scrollIntoView = scrollIntoView
+    mockBrowse.mockReturnValue(new Promise(() => {}))
+    mockEntry.mockReturnValue(new Promise(() => {}))
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
+  })
+
+  it('leaves a page loaded by its address alone', () => {
+    placeAt(-900)
+    renderAt('/c/spell/fireball')
+    expect(scrollIntoView).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['above the window', -900],
+    ['below the fold', 5000],
+  ])('shows an entry opened %s', async (_where, top) => {
+    placeAt(top)
+    renderAt('/c/spell')
+    await open('/c/spell/fireball')
+    expect(scrollIntoView).toHaveBeenCalledTimes(1)
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'start' })
+  })
+
+  it('stays put when the content is already in view', async () => {
+    placeAt(100)
+    renderAt('/c/spell')
+    await open('/c/spell/fireball')
+    expect(scrollIntoView).not.toHaveBeenCalled()
+  })
+
+  it('shows an entry opened from another page', async () => {
+    placeAt(900)
+    renderAt('/search')
+    await open('/c/spell/fireball')
+    expect(scrollIntoView).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows the same entry opened from another pack', async () => {
+    placeAt(-900)
+    renderAt('/c/spell/fireball?origin=a')
+    await open('/c/spell/fireball?origin=b')
+    expect(scrollIntoView).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves going back where it was', async () => {
+    placeAt(-900)
+    renderAt('/c/spell')
+    await open('/c/spell/fireball')
+    scrollIntoView.mockClear()
+    await act(async () => void (await go(-1)))
+    expect(scrollIntoView).not.toHaveBeenCalled()
+  })
+
+  it('leaves the overview where it is', async () => {
+    placeAt(-900)
+    renderAt('/c/spell')
+    await open('/c')
+    expect(scrollIntoView).not.toHaveBeenCalled()
+  })
+
+  // Without it a spinner leaves the page too short to stay scrolled to the entry.
+  it('keeps the content a screen tall while something is open', async () => {
+    renderAt('/c/spell/fireball')
+    const column = () =>
+      screen
+        .getByText(/material from the Demo SRD/)
+        .closest<HTMLElement>('[style*="scroll-margin"]')!
+    expect(column().style.minHeight).toContain('100vh')
+    await open('/c')
+    expect(column().style.minHeight).toBe('')
   })
 })

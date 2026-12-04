@@ -8,6 +8,10 @@ Release candidates are omitted; their contents are rolled into the stable releas
 
 ## [Unreleased]
 
+### Fixed
+
+- Opening something in a system's compendium no longer jumps to the top of the page
+
 ## [1.12.0] - 2026-12-03
 
 ### Added
