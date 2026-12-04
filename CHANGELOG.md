@@ -16,6 +16,7 @@ Release candidates are omitted; their contents are rolled into the stable releas
 ### Fixed
 
 - Opening something in a system's compendium no longer jumps to the top of the page
+- The sign-in page for AI apps now says that **Read and write** only lets an app add things, not edit or delete them
 
 ## [1.12.0] - 2026-12-03
 
