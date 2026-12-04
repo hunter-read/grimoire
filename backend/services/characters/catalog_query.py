@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from ...models.dialect import is_postgres
 from .. import pg_search
+from .search_text import searched_values
 
 #: `{name}` placeholders in a content type's compact_display template.
 _DISPLAY_TOKENS = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
@@ -348,7 +349,7 @@ def serialize_entry(entry: Any, type_definition: dict) -> dict:
     }
 
 
-def matches_text(entry: Any, query: str, search_fields: list[str]) -> bool:
+def matches_text(entry: Any, query: str, content_type: dict) -> bool:
     """Whether an entry matches a search, for rows the FTS index does not cover.
 
     Homebrew changes on every edit and the visible set is per user and small, so
@@ -356,9 +357,11 @@ def matches_text(entry: Any, query: str, search_fields: list[str]) -> bool:
     a prefix somewhere in the searchable text, which is what the FTS query does.
     """
     data = entry.data if isinstance(entry.data, dict) else {}
-    values = [data.get(field) for field in search_fields] if search_fields else list(data.values())
+    values = searched_values(data, content_type)
     haystack = " ".join(
         _as_text(value) for value in [entry.name, *values] if value is not None
     ).lower()
+    # Split like the query is, so a word in brackets or asterisks is still found.
+    words = re.findall(r"[\w']+", haystack)
     terms = [term.lower() for term in re.findall(r"[\w']+", query) if term]
-    return all(any(word.startswith(term) for word in haystack.split()) for term in terms)
+    return all(any(word.startswith(term) for word in words) for term in terms)

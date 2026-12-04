@@ -11,6 +11,7 @@ Release candidates are omitted; their contents are rolled into the stable releas
 ### Added
 
 - AI assistants connected over MCP can read character sheets, yours and your party's
+- Content packs can format long text with Markdown, such as a monster's attacks as a list or table
 
 ### Fixed
 

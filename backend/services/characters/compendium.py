@@ -651,12 +651,11 @@ def browse(
             db, comp.pack_rows, search, content_type=content_type
         )
         order = {row_id: index for index, row_id in enumerate(ranked)}
-        search_fields = definition.get("search_fields") or []
         rows = [
             row
             for row in rows
             if row.id in order
-            or (row.ruleset and query.matches_text(row, search, search_fields))
+            or (row.ruleset and query.matches_text(row, search, definition))
         ]
         rows.sort(key=lambda row: (order.get(row.id, len(order)), query.tie_break(row)))
     else:
@@ -768,7 +767,7 @@ def search(
             if key in seen:
                 continue
             definition = _row_definition(comp, hit, {})
-            if query.matches_text(hit, text, definition.get("search_fields") or []):
+            if query.matches_text(hit, text, definition):
                 seen.add(key)
                 owners = [
                     other for other in comps if hit.schema_id in other.schema_ids

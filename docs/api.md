@@ -2812,6 +2812,12 @@ They are **parsed, never executed** - there is no `eval` anywhere in the engine
 - and a formula referencing an unknown name is rejected at install rather than
 failing at render.
 
+A `textarea` with `"format": "markdown"` draws its value as Markdown wherever it
+is read rather than edited: a catalog or compendium entry, or a sheet you cannot
+change. Lists, tables, headings, emphasis and links are drawn; raw HTML is not, and
+an image shows as its description. It works on a list column and a per-entry
+field too. Any other `format`, or one on another type, is refused at install.
+
 #### List fields
 
 A `list` is a repeatable table - equipment, attacks, spell slots. Each column is
