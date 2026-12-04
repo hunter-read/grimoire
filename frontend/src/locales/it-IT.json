@@ -4478,6 +4478,7 @@
     "readOnly": "Sola lettura (consigliato)",
     "readOnlyHint": "Può leggere tutto ciò che il tuo account può leggere, senza modificare nulla.",
     "customise": "Personalizza",
+    "writeHint": "Con \"Lettura e scrittura\", l'app può aggiungere pagine wiki, segnalibri e tag. Non può modificare né eliminare nulla.",
     "cannotApprove": "Non puoi consentirlo, perché le chiavi API non sono attive per il tuo account. Puoi comunque rifiutare, così l'app smette di attendere.",
     "eitherWay": "Qualunque risposta ti manda su {{host}}.",
     "denyGoesTo": "Rifiuta ti manda su {{host}}.",

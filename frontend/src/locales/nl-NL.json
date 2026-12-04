@@ -4478,6 +4478,7 @@
     "readOnly": "Alleen lezen (aanbevolen)",
     "readOnlyHint": "De app kan alles lezen wat je account kan lezen, en niets wijzigen.",
     "customise": "Aanpassen",
+    "writeHint": "Met 'Lezen en schrijven' kan de app wikipagina's, bladwijzers en tags toevoegen. De app kan niets bewerken of verwijderen.",
     "cannotApprove": "Je kunt dit niet toestaan, omdat API-sleutels niet zijn ingeschakeld voor je account. Je kunt het wel weigeren, zodat de app niet blijft wachten.",
     "eitherWay": "Welk antwoord je ook geeft, je gaat naar {{host}}.",
     "denyGoesTo": "Weigeren stuurt je naar {{host}}.",

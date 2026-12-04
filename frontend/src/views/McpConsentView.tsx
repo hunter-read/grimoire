@@ -185,11 +185,25 @@ export default function McpConsentView({ requestId }: McpConsentViewProps) {
             </div>
             {customise ? (
               permissions ? (
-                <ApiKeyPermissionPicker
-                  permissions={permissions}
-                  levels={levels}
-                  onChange={(id, level) => setLevels((prev) => ({ ...prev, [id]: level }))}
-                />
+                <>
+                  {/* The picker's levels are the REST API's, but over MCP the
+                      write tools only ever add things (issue #1047). */}
+                  <p
+                    style={{
+                      fontSize: 13,
+                      color: 'var(--text-dim)',
+                      lineHeight: 1.5,
+                      margin: '0 0 10px',
+                    }}
+                  >
+                    {t('mcpConsent.writeHint')}
+                  </p>
+                  <ApiKeyPermissionPicker
+                    permissions={permissions}
+                    levels={levels}
+                    onChange={(id, level) => setLevels((prev) => ({ ...prev, [id]: level }))}
+                  />
+                </>
               ) : (
                 <Spinner size={18} />
               )

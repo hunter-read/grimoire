@@ -86,6 +86,15 @@ describe('McpConsentView', () => {
     )
   })
 
+  it('says under Customize that write access only adds things', async () => {
+    vi.mocked(mcpSignIns.get).mockResolvedValue(signIn())
+    render(<McpConsentView requestId="r1" />)
+    const customise = await screen.findByRole('button', { name: 'Customize' })
+    expect(screen.queryByText(/It can't edit or delete anything/)).toBeNull()
+    fireEvent.click(customise)
+    expect(await screen.findByText(/It can't edit or delete anything/)).toBeInTheDocument()
+  })
+
   it('goes back to Read only when the permission list fails, so Customize can be retried', async () => {
     vi.mocked(mcpSignIns.get).mockResolvedValue(signIn())
     vi.mocked(apiKeys.permissions).mockRejectedValueOnce(httpError(500, 'Server error'))

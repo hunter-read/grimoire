@@ -57,7 +57,8 @@ own Grimoire account instead, through OAuth 2.1:
    is Claude. If that isn't the site you expect, choose **Deny**: both buttons send you to that
    site, but Deny gives it nothing.
 3. Access is **Read only** unless you choose **Customize**, which opens the same permission picker
-   as an API key's. Choose **Allow**, and the app calls `/mcp` as you with that access, exactly as
+   as an API key's. **Read and write** there only lets the app add things: no MCP tool edits or
+   deletes anything. Choose **Allow**, and the app calls `/mcp` as you with that access, exactly as
    an API key with those permissions would.
 
 Each approval is listed under **Connected apps** in Settings → Connections → API Keys, with the
