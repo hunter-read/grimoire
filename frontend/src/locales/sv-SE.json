@@ -3030,7 +3030,29 @@
     "shareReadFor": "Läsåtkomst för {{name}}",
     "shareWriteFor": "Skrivåtkomst för {{name}}",
     "shareReadLocked": "Läsning ingår med skrivåtkomst",
-    "importFolderEmpty": "Den mappen innehåller inga Markdown-filer."
+    "importFolderEmpty": "Den mappen innehåller inga Markdown-filer.",
+    "saveHint": "Spara och stäng. Ctrl+S sparar och låter dig skriva vidare.",
+    "leaveConfirm": "Lämna utan att spara? Ett utkast finns kvar i den här webbläsaren.",
+    "discardConfirm": "Kasta den här redigeringen? Även det som sparats automatiskt sedan du började ångras.",
+    "saveStatus": {
+      "saved": "Sparat",
+      "unsaved": "Osparade ändringar",
+      "draft": "Utkast sparat i den här webbläsaren. Spara för att uppdatera sidan.",
+      "failed": "Inte sparat",
+      "conflict": "Sidan har ändrats någon annanstans. Spara för att ersätta den versionen med din.",
+      "shared": "Andra kan se den här sidan nu. Spara för att visa dem dina ändringar."
+    },
+    "draft": {
+      "heading": "Osparade ändringar i \"{{title}}\"",
+      "savedAt": "Finns i den här webbläsaren sedan {{date}}.",
+      "outdated": "Sidan har sparats sedan dess, så en återställning ersätter nyare text.",
+      "text": "Osparad text",
+      "discard": "Kasta utkast",
+      "restore": "Återställ utkast",
+      "review": "Granska",
+      "newPage": "Du har en osparad ny sida.",
+      "thisPage": "Du har osparade ändringar på den här sidan."
+    }
   },
   "wikiMap": {
     "newMapPage": "Ny kartsida",

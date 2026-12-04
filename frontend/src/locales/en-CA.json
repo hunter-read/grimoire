@@ -3030,7 +3030,29 @@
     "shareReadFor": "Read access for {{name}}",
     "shareWriteFor": "Write access for {{name}}",
     "shareReadLocked": "Read is included with write access",
-    "importFolderEmpty": "That folder has no Markdown files in it."
+    "importFolderEmpty": "That folder has no Markdown files in it.",
+    "saveHint": "Save and close. Ctrl+S saves and keeps you writing.",
+    "leaveConfirm": "Leave without saving? A draft is kept in this browser.",
+    "discardConfirm": "Discard this edit? Anything saved automatically since you started is undone too.",
+    "saveStatus": {
+      "saved": "Saved",
+      "unsaved": "Unsaved changes",
+      "draft": "Draft kept in this browser. Save to update the page.",
+      "failed": "Not saved",
+      "conflict": "This page was changed somewhere else. Save to replace that version with yours.",
+      "shared": "Other people can see this page now. Save to show them your changes."
+    },
+    "draft": {
+      "heading": "Unsaved changes to \"{{title}}\"",
+      "savedAt": "Kept in this browser since {{date}}.",
+      "outdated": "The page has been saved since, so restoring this replaces newer text.",
+      "text": "Unsaved text",
+      "discard": "Discard draft",
+      "restore": "Restore draft",
+      "review": "Review",
+      "newPage": "You have an unsaved new page.",
+      "thisPage": "You have unsaved changes to this page."
+    }
   },
   "wikiMap": {
     "newMapPage": "New map page",

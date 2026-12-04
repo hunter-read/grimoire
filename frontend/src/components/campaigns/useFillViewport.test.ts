@@ -142,4 +142,20 @@ describe('useFillViewport', () => {
     unmount()
     expect(disconnect).toHaveBeenCalled()
   })
+
+  // The app scrolls inside <main>, padded by the height of the audio player
+  // fixed over it. Filling to the window edge hid Save behind the player (#1046).
+  it('stops above what <main> keeps clear at its bottom, scrolled or not', () => {
+    const main = document.createElement('main')
+    main.style.paddingBottom = '72px'
+    main.getBoundingClientRect = () => ({ bottom: 900 }) as DOMRect
+    document.body.append(main)
+    const el = elementAt(60)
+    main.append(el)
+    main.scrollTop = 40
+    const { result } = renderHook(() => useFillViewport({ current: el }))
+    // 900 - 72 player - (60 on screen + 40 scrolled past) - 24 gap
+    expect(result.current).toBe(704)
+    main.remove()
+  })
 })

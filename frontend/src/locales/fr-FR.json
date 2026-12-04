@@ -3030,7 +3030,29 @@
     "shareReadFor": "Accès en lecture pour {{name}}",
     "shareWriteFor": "Accès en écriture pour {{name}}",
     "shareReadLocked": "La lecture est incluse avec l'accès en écriture",
-    "importFolderEmpty": "Ce dossier ne contient aucun fichier Markdown."
+    "importFolderEmpty": "Ce dossier ne contient aucun fichier Markdown.",
+    "saveHint": "Enregistrer et fermer. Ctrl+S enregistre sans interrompre l'écriture.",
+    "leaveConfirm": "Quitter sans enregistrer ? Un brouillon est conservé dans ce navigateur.",
+    "discardConfirm": "Abandonner cette modification ? Ce qui a été enregistré automatiquement depuis le début est aussi annulé.",
+    "saveStatus": {
+      "saved": "Enregistré",
+      "unsaved": "Modifications non enregistrées",
+      "draft": "Brouillon conservé dans ce navigateur. Enregistrez pour mettre à jour la page.",
+      "failed": "Non enregistré",
+      "conflict": "Cette page a été modifiée ailleurs. Enregistrez pour remplacer cette version par la vôtre.",
+      "shared": "D'autres personnes peuvent désormais voir cette page. Enregistrez pour leur montrer vos modifications."
+    },
+    "draft": {
+      "heading": "Modifications non enregistrées de « {{title}} »",
+      "savedAt": "Conservé dans ce navigateur depuis le {{date}}.",
+      "outdated": "La page a été enregistrée depuis : restaurer ce brouillon remplace un texte plus récent.",
+      "text": "Texte non enregistré",
+      "discard": "Abandonner le brouillon",
+      "restore": "Restaurer le brouillon",
+      "review": "Examiner",
+      "newPage": "Vous avez une nouvelle page non enregistrée.",
+      "thisPage": "Vous avez des modifications non enregistrées sur cette page."
+    }
   },
   "wikiMap": {
     "newMapPage": "Nouvelle page de carte",

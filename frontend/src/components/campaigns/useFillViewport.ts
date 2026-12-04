@@ -5,6 +5,25 @@ import { useState, useLayoutEffect, type RefObject } from 'react'
 const BOTTOM_GAP = 24
 
 /**
+ * Where the element's scroll area ends on screen, and how far it is scrolled.
+ *
+ * The app scrolls inside `<main>`, which pads its bottom by whatever is fixed
+ * over it (the audio player, the mobile nav bar). Measuring to the window edge
+ * instead put the editor's Save button underneath the player (#1046).
+ */
+function scrollArea(el: HTMLElement): { bottom: number; scrolled: number } {
+  let scrolled = 0
+  for (let node = el.parentElement; node; node = node.parentElement) {
+    scrolled += node.scrollTop
+    if (node.tagName === 'MAIN') {
+      const padding = parseFloat(getComputedStyle(node).paddingBottom) || 0
+      return { bottom: node.getBoundingClientRect().bottom - padding, scrolled }
+    }
+  }
+  return { bottom: window.innerHeight, scrolled }
+}
+
+/**
  * Height that makes `ref`'s element reach the bottom of the viewport.
  *
  * The wiki editor is mounted at different depths (the full-page notes view, the
@@ -42,8 +61,11 @@ export default function useFillViewport(
       // Measure against the element's own top edge. Reading it while a height is
       // already applied is safe: the top doesn't depend on our own height, since
       // the element is laid out top-down from content above it.
-      const top = el.getBoundingClientRect().top
-      const avail = window.innerHeight - top - BOTTOM_GAP
+      // Taken as if nothing were scrolled, or a reflow while the user is further
+      // down the page would count the part scrolled past as room to grow into.
+      const { bottom, scrolled } = scrollArea(el)
+      const top = el.getBoundingClientRect().top + scrolled
+      const avail = bottom - top - BOTTOM_GAP
       const next = avail >= min ? avail : null
       // Keep the identical value so an observer firing on our own resize (we
       // observe the element we size) can't loop or land a stray re-render on
@@ -58,6 +80,9 @@ export default function useFillViewport(
     // own target would feed each height we set straight back in as a resize.
     const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null
     ro?.observe(document.documentElement)
+    // Its padding, and so its content box, changes as the audio player opens.
+    const main = ref.current?.closest('main')
+    if (main) ro?.observe(main)
     return () => {
       window.removeEventListener('resize', measure)
       ro?.disconnect()

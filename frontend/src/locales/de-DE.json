@@ -3030,7 +3030,29 @@
     "shareReadFor": "Lesezugriff für {{name}}",
     "shareWriteFor": "Schreibzugriff für {{name}}",
     "shareReadLocked": "Lesen ist im Schreibzugriff enthalten",
-    "importFolderEmpty": "In diesem Ordner sind keine Markdown-Dateien."
+    "importFolderEmpty": "In diesem Ordner sind keine Markdown-Dateien.",
+    "saveHint": "Speichern und schließen. Mit Strg+S speichern und weiterschreiben.",
+    "leaveConfirm": "Ohne Speichern verlassen? Ein Entwurf bleibt in diesem Browser erhalten.",
+    "discardConfirm": "Diese Bearbeitung verwerfen? Auch alles seit Beginn automatisch Gespeicherte wird rückgängig gemacht.",
+    "saveStatus": {
+      "saved": "Gespeichert",
+      "unsaved": "Nicht gespeicherte Änderungen",
+      "draft": "Entwurf in diesem Browser gesichert. Speichern, um die Seite zu aktualisieren.",
+      "failed": "Nicht gespeichert",
+      "conflict": "Diese Seite wurde anderswo geändert. Speichern ersetzt jene Version durch deine.",
+      "shared": "Andere können diese Seite jetzt sehen. Speichern, um ihnen deine Änderungen zu zeigen."
+    },
+    "draft": {
+      "heading": "Nicht gespeicherte Änderungen an „{{title}}“",
+      "savedAt": "In diesem Browser aufbewahrt seit {{date}}.",
+      "outdated": "Die Seite wurde seitdem gespeichert; das Wiederherstellen ersetzt neueren Text.",
+      "text": "Nicht gespeicherter Text",
+      "discard": "Entwurf verwerfen",
+      "restore": "Entwurf wiederherstellen",
+      "review": "Ansehen",
+      "newPage": "Du hast eine nicht gespeicherte neue Seite.",
+      "thisPage": "Du hast nicht gespeicherte Änderungen an dieser Seite."
+    }
   },
   "wikiMap": {
     "newMapPage": "Neue Kartenseite",

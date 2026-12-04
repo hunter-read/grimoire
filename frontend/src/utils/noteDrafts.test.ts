@@ -1,0 +1,64 @@
+import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest'
+import {
+  clearAllDrafts,
+  clearDraft,
+  draftKey,
+  findDraft,
+  hasDraft,
+  holdDraft,
+  newDraftSlot,
+  readDraft,
+  writeDraft,
+} from './noteDrafts'
+
+beforeEach(() => localStorage.clear())
+afterEach(() => vi.restoreAllMocks())
+
+describe('noteDrafts', () => {
+  it('keeps a draft per user, campaign and page', () => {
+    const key = draftKey('u1', 'c1', 'p1')
+    expect(writeDraft(key, { a: 1 })).toBe(true)
+    expect(readDraft(key)).toEqual({ a: 1 })
+    expect(hasDraft(key)).toBe(true)
+    expect(hasDraft(draftKey('u2', 'c1', 'p1'))).toBe(false)
+    expect(hasDraft(draftKey('u1', 'c1', null))).toBe(false)
+    clearDraft(key)
+    expect(readDraft(key)).toBeNull()
+  })
+
+  it('forgets every draft, and nothing else', () => {
+    writeDraft(draftKey('u1', 'c1', 'p1'), {})
+    writeDraft(draftKey('u2', 'c2', null), {})
+    localStorage.setItem('grimoire:other', '1')
+    clearAllDrafts()
+    expect(localStorage.length).toBe(1)
+    expect(localStorage.getItem('grimoire:other')).toBe('1')
+  })
+
+  it('passes over a draft while an editor holds it', () => {
+    const key = draftKey('u1', 'c1', null)
+    const [a, b] = [key + newDraftSlot(), key + newDraftSlot()]
+    writeDraft(a, {})
+    writeDraft(b, {})
+    const release = [holdDraft(a), holdDraft(a)]
+    expect(findDraft(key)).toBe(b)
+    release[0]()
+    expect(findDraft(key)).toBe(b)
+    clearDraft(b)
+    expect(findDraft(key)).toBeNull()
+    release[1]()
+    expect(findDraft(key)).toBe(a)
+  })
+
+  it('reads a damaged draft as none', () => {
+    localStorage.setItem('k', '{nope')
+    expect(readDraft('k')).toBeNull()
+  })
+
+  it('reports a browser that will not keep one', () => {
+    vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+      throw new Error('full')
+    })
+    expect(writeDraft('k', {})).toBe(false)
+  })
+})

@@ -233,6 +233,8 @@ class WikiPageCreate(BaseModel):
     parent_id: Optional[str] = None  # nest under another page; null/"" = top level
     icon: Optional[str] = None  # curated Lucide key or an emoji
     icon_color: Optional[str] = None  # preset token or "#rrggbb"
+    # Sent while the author is still typing: see WikiPageUpdate.autosave.
+    autosave: bool = False
 
     _check_icon_color = field_validator("icon_color")(clean_icon_color)
     _check_body = field_validator("body")(check_wiki_body_length)
@@ -253,9 +255,17 @@ class WikiPageUpdate(BaseModel):
     # Setting one clears the other: a map page shows one picture. "" clears it.
     map_id: Optional[str] = None
     map_file_id: Optional[str] = None
+    # Sent while the author is still typing (issue #1046). A [[Page Title]] that
+    # names no page yet may be half typed, so it doesn't create one. Refused with
+    # 409 on a page anyone but its author can see.
+    autosave: bool = False
+    # The body this edit started from, as the caller was given it. When the page
+    # no longer reads that way the update is refused with 412, so an autosave
+    # can't silently replace text written on another device.
+    base_body: Optional[str] = Field(None, json_schema_extra=_BODY_SCHEMA)
 
     _check_icon_color = field_validator("icon_color")(clean_icon_color)
-    _check_body = field_validator("body")(check_wiki_body_length)
+    _check_body = field_validator("body", "base_body")(check_wiki_body_length)
 
 
 class WikiReorder(BaseModel):
