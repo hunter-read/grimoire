@@ -7,7 +7,7 @@ Code, by typing ``@grimoire:`` and choosing one - so the model starts already
 holding the campaign overview rather than having to go and fetch it.
 
 ``resources/list`` offers the user's campaigns, a short list worth browsing.
-Books and wiki pages are too many to list, so they are offered as URI
+Books, wiki pages and characters are too many to list, so they are offered as URI
 templates (``resources/templates/list``) the client fills in.
 
 Reading one runs the same code as the matching tool, behind the same API key
@@ -25,6 +25,7 @@ from . import errors
 from .tools import ToolContext
 from .tools._base import ID_MAX_LENGTH, inline
 from .tools.campaigns import campaign_rows, describe_campaign, describe_wiki_page
+from .tools.characters import describe_character
 from .tools.library import describe_book
 from .. import api_keys
 
@@ -72,6 +73,15 @@ TEMPLATES = (
         description="One page of a campaign's wiki.",
         permission="campaigns",
         read=describe_wiki_page,
+    ),
+    Template(
+        uri_template="grimoire://characters/{character_id}",
+        pattern=re.compile(rf"grimoire://characters/{_ID}"),
+        name="character",
+        title="Character sheet",
+        description="A character's sheet, with the values it works out.",
+        permission="characters",
+        read=describe_character,
     ),
     Template(
         uri_template="grimoire://books/{book_id}",

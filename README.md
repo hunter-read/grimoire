@@ -85,7 +85,7 @@ never writes to it.
 - **Book restrictions** - Restrict a book, folder, system, or category to _GMs and admins_ or _admins only_. Restricted content is hidden outright - from library, search, downloads, favourites, and OPDS - since the title and cover are the spoiler. See [Restricting books](docs/users-and-permissions.md#restricting-books).
 - **Grimoire Codex DB** - Look books and systems up in the built-in community catalogue, link them, and send corrections back. Turned on with a Grimoire Codex DB API token. See [Grimoire Codex DB](docs/codex.md).
 - **Community add-ons** - Install community metadata scrapers to fill in system and book details from external sources, reviewing a field-by-field diff before anything is written. See [Community add-ons](docs/addons.md).
-- **MCP server** - Let an AI assistant such as Claude search and read your library, with an API key whose permissions you choose, or by signing in from hosted apps such as claude.ai. Off unless you turn it on. See [MCP server](docs/mcp.md).
+- **MCP server** - Let an AI assistant such as Claude search and read your library, campaigns and character sheets, with an API key whose permissions you choose, or by signing in from hosted apps such as claude.ai. Off unless you turn it on. See [MCP server](docs/mcp.md).
 
 ### Everywhere
 

@@ -8,6 +8,10 @@ Release candidates are omitted; their contents are rolled into the stable releas
 
 ## [Unreleased]
 
+### Added
+
+- AI assistants connected over MCP can read character sheets, yours and your party's
+
 ### Fixed
 
 - Opening something in a system's compendium no longer jumps to the top of the page

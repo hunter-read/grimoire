@@ -63,6 +63,7 @@ class TestResourceLists:
         assert {t["uriTemplate"] for t in templates["resourceTemplates"]} == {
             "grimoire://campaigns/{campaign_id}",
             "grimoire://campaigns/{campaign_id}/wiki/{page_id}",
+            "grimoire://characters/{character_id}",
             "grimoire://books/{book_id}",
         }
 
