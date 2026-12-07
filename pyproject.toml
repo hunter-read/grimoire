@@ -23,7 +23,7 @@ ignore = [
 "fitz".msg = "Import PyMuPDF as `pymupdf`; `fitz` is its deprecated alias."
 
 [tool.ruff.lint.mccabe]
-# A ceiling at today's most complex function (services/characters/schema.py
+# A ceiling at today's most complex function (services/characters/schema/validate.py
 # validate_schema), so nothing new grows past it (issue #714). Ratchet it down
 # as the functions above 20 are broken up; never raise it.
 max-complexity = 33
