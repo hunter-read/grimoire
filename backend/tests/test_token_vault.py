@@ -1,5 +1,8 @@
 """Bearer tokens stored hashed and sealed (issue #583), and URL redaction for logs."""
+import base64
+
 import pytest
+from cryptography.fernet import Fernet
 
 from backend import auth, config, token_vault
 
@@ -48,8 +51,14 @@ class TestSeal:
 
     def test_lookup_and_seal_keys_are_independent(self):
         lookup_key, cipher = token_vault._keys(auth.SECRET_KEY)
-        assert lookup_key not in (auth.SECRET_KEY.encode(), cipher._signing_key)
-        assert lookup_key != cipher._encryption_key
+        # Fernet's own keys are private (and Rust-side since cryptography 51), so
+        # check the derived seal key it is built from: its first half signs, its
+        # second half encrypts.
+        seal_key = token_vault._derive(auth.SECRET_KEY, token_vault._SEAL_LABEL)
+        same_cipher = Fernet(base64.urlsafe_b64encode(seal_key))
+        assert same_cipher.decrypt(cipher.encrypt(b"probe")) == b"probe"
+        assert lookup_key not in (auth.SECRET_KEY.encode(), seal_key)
+        assert lookup_key[:16] not in (seal_key[:16], seal_key[16:])
 
 
 class TestRedactUrl:
