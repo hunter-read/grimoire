@@ -15,8 +15,16 @@ Release candidates are omitted; their contents are rolled into the stable releas
 - AI assistants connected over MCP can read character sheets, yours and your party's
 - Content packs can format long text with Markdown, such as a monster's attacks as a list or table
 
+### Changed
+
+- Pages that AI assistants view are cached like the reader's, and count toward the render queue limit
+- The app stays lighter while audio plays, since the playback position no longer redraws the whole page
+
 ### Fixed
 
+- Only one library scan runs at a time, even with several workers and no Valkey
+- **Watch for Changes** now picks up changes in the `armory/` folder
+- Quick search no longer drops a book whose title matches exactly when many books match
 - The audio player no longer covers the **Save** button in campaign notes
 - Opening something in a system's compendium no longer jumps to the top of the page
 - The sign-in page for AI apps now says that **Read and write** only lets an app add things, not edit or delete them
