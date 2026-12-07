@@ -5,6 +5,7 @@ import {
   useState,
   useCallback,
   useEffect,
+  useMemo,
   type Dispatch,
   type ReactNode,
   type RefObject,
@@ -12,6 +13,7 @@ import {
 } from 'react'
 import api, { type Schema } from '../api'
 import useSessionState from '../hooks/useSessionState'
+import { AudioPositionContext, type AudioPosition } from './AudioPositionContext'
 
 /** A queue entry: only `id` is required; the rest is display metadata. */
 export interface AudioTrack {
@@ -31,9 +33,10 @@ export interface AudioPlayerContextValue {
   currentTrack: AudioTrack | null
   isPlaying: boolean
   setIsPlaying: Dispatch<SetStateAction<boolean>>
-  currentTime: number
+  // The position itself (currentTime, duration) is read with useAudioPosition()
+  // from AudioPositionContext, so its several-a-second updates reach only the
+  // player UI. Only the <audio> element's handlers write it.
   setCurrentTime: Dispatch<SetStateAction<number>>
-  duration: number
   setDuration: Dispatch<SetStateAction<number>>
   repeatOne: boolean
   expanded: boolean
@@ -78,6 +81,10 @@ const needsHydration = (t: AudioTrack | null | undefined) => t && t.id && !t.tit
  * Queue, current index, and repeat mode persist across in-session navigation
  * (sessionStorage) and reset on a hard refresh. Playback state (isPlaying,
  * currentTime) is ephemeral and driven by the <audio> element's events.
+ *
+ * The context value is memoised and its actions are stable, so a consumer only
+ * re-renders when the queue or the playing state changes - not on every
+ * `timeupdate`, whose position goes to AudioPositionContext instead.
  */
 export function AudioPlayerProvider({ children }: { children?: ReactNode }) {
   const audioRef = useRef<HTMLAudioElement | null>(null)
@@ -310,41 +317,74 @@ export function AudioPlayerProvider({ children }: { children?: ReactNode }) {
     })
   }, [queue, setQueue])
 
-  const value: AudioPlayerContextValue = {
-    audioRef,
-    playRequested,
-    queue,
-    currentIndex,
-    currentTrack,
-    isPlaying,
-    setIsPlaying,
-    currentTime,
-    setCurrentTime,
-    duration,
-    setDuration,
-    repeatOne,
-    expanded,
-    // actions
-    playQueue,
-    playNext,
-    addToQueue,
-    next,
-    prev,
-    togglePlay,
-    toggleRepeat,
-    seek,
-    removeAt,
-    jumpTo,
-    moveTrack,
-    clear,
-    toggleExpanded,
-    // selectors
-    isCurrent,
-    isPlayingId,
-    inQueue,
-  }
+  const value = useMemo<AudioPlayerContextValue>(
+    () => ({
+      audioRef,
+      playRequested,
+      queue,
+      currentIndex,
+      currentTrack,
+      isPlaying,
+      setIsPlaying,
+      setCurrentTime,
+      setDuration,
+      repeatOne,
+      expanded,
+      // actions
+      playQueue,
+      playNext,
+      addToQueue,
+      next,
+      prev,
+      togglePlay,
+      toggleRepeat,
+      seek,
+      removeAt,
+      jumpTo,
+      moveTrack,
+      clear,
+      toggleExpanded,
+      // selectors
+      isCurrent,
+      isPlayingId,
+      inQueue,
+    }),
+    [
+      queue,
+      currentIndex,
+      currentTrack,
+      isPlaying,
+      repeatOne,
+      expanded,
+      playQueue,
+      playNext,
+      addToQueue,
+      next,
+      prev,
+      togglePlay,
+      toggleRepeat,
+      seek,
+      removeAt,
+      jumpTo,
+      moveTrack,
+      clear,
+      toggleExpanded,
+      isCurrent,
+      isPlayingId,
+      inQueue,
+    ]
+  )
 
-  return <AudioPlayerContext.Provider value={value}>{children}</AudioPlayerContext.Provider>
+  const position = useMemo<AudioPosition>(
+    () => ({ currentTime, duration }),
+    [currentTime, duration]
+  )
+
+  return (
+    <AudioPlayerContext.Provider value={value}>
+      <AudioPositionContext.Provider value={position}>{children}</AudioPositionContext.Provider>
+    </AudioPlayerContext.Provider>
+  )
 }
 
 export function useAudioPlayer(): AudioPlayerContextValue {
@@ -366,9 +406,7 @@ const NOOP_PLAYER: AudioPlayerContextValue = {
   currentTrack: null,
   isPlaying: false,
   setIsPlaying: NOOP,
-  currentTime: 0,
   setCurrentTime: NOOP,
-  duration: 0,
   setDuration: NOOP,
   repeatOne: false,
   expanded: false,

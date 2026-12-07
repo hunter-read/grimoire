@@ -273,4 +273,25 @@ describe('app modes', () => {
     expect(getThemeMode('grimoire')).toBe('light')
     expect(getThemeMode('codex')).toBe('dark')
   })
+
+  it('hands consumers the same value while the theme is unchanged', async () => {
+    mockGet.mockResolvedValue({ installed: [THEME], mode: 'dark', theme_id: 'midnight' })
+    const seen: unknown[] = []
+    function Capture() {
+      seen.push(useTheme())
+      return null
+    }
+    const tree = () => (
+      <ThemeProvider>
+        <Probe />
+        <Capture />
+      </ThemeProvider>
+    )
+    const { rerender } = render(tree())
+    await waitFor(() => expect(screen.getByTestId('loaded').textContent).toBe('true'))
+    expect(screen.getByTestId('theme').textContent).toBe('midnight')
+    const before = seen[seen.length - 1]
+    rerender(tree())
+    expect(seen[seen.length - 1]).toBe(before)
+  })
 })

@@ -1,4 +1,12 @@
-import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from 'react'
+import {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useCallback,
+  useMemo,
+  type ReactNode,
+} from 'react'
 import api, { type Schema } from '../api'
 import {
   DEFAULT_MODE,
@@ -181,22 +189,38 @@ export function ThemeProvider({ children }: { children?: ReactNode }) {
     [reload]
   )
 
-  const value: ThemeContextValue = {
-    mode,
-    appMode,
-    themeId,
-    installed,
-    builtIn,
-    loaded,
-    // None of these reject: a server that can't be reached leaves the local
-    // change standing, so callers fire them and forget.
-    setMode: (next) => void setMode(next),
-    selectTheme: (id) => void selectTheme(id),
-    switchAppMode: (next) => void switchAppMode(next),
-    reload: (nextAppMode) => void reload(nextAppMode),
-    defaultMode: DEFAULT_MODE,
-    defaultAppMode: DEFAULT_APP_MODE,
-  }
+  // Memoised: App re-renders on every navigation, and a fresh value would
+  // re-render every theme consumer with it.
+  const value = useMemo<ThemeContextValue>(
+    () => ({
+      mode,
+      appMode,
+      themeId,
+      installed,
+      builtIn,
+      loaded,
+      // None of these reject: a server that can't be reached leaves the local
+      // change standing, so callers fire them and forget.
+      setMode: (next) => void setMode(next),
+      selectTheme: (id) => void selectTheme(id),
+      switchAppMode: (next) => void switchAppMode(next),
+      reload: (nextAppMode) => void reload(nextAppMode),
+      defaultMode: DEFAULT_MODE,
+      defaultAppMode: DEFAULT_APP_MODE,
+    }),
+    [
+      mode,
+      appMode,
+      themeId,
+      installed,
+      builtIn,
+      loaded,
+      setMode,
+      selectTheme,
+      switchAppMode,
+      reload,
+    ]
+  )
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
 }

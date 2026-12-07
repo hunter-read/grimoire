@@ -103,4 +103,24 @@ describe('FavoritesContext', () => {
 
     await waitFor(() => expect(screen.getByTestId('count').textContent).toBe('0'))
   })
+
+  it('hands consumers the same value while the favorites are unchanged', async () => {
+    mockGet.mockResolvedValue({ favorites: [], items: [] })
+    const seen: unknown[] = []
+    function Capture() {
+      seen.push(useFavorites())
+      return null
+    }
+    const tree = () => (
+      <FavoritesProvider>
+        <Capture />
+      </FavoritesProvider>
+    )
+    const { rerender } = render(tree())
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith('/favorites'))
+    await act(async () => {})
+    const before = seen[seen.length - 1]
+    rerender(tree())
+    expect(seen[seen.length - 1]).toBe(before)
+  })
 })

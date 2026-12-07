@@ -14,6 +14,7 @@ import {
 import { mediaUrl } from '../../api'
 import { formatDuration } from '../../utils'
 import { useAudioPlayer } from '../../context/AudioPlayerContext'
+import { useAudioPosition } from '../../context/AudioPositionContext'
 import useTrackChapters, { chapterIndexAt, chapterLabel } from '../../hooks/useTrackChapters'
 import AudioQueuePanel from './AudioQueuePanel'
 import AudioChaptersPanel from './AudioChaptersPanel'
@@ -56,9 +57,7 @@ export default function GlobalAudioPlayer({
     currentTrack,
     isPlaying,
     setIsPlaying,
-    currentTime,
     setCurrentTime,
-    duration,
     setDuration,
     repeatOne,
     expanded,
@@ -70,6 +69,9 @@ export default function GlobalAudioPlayer({
     clear,
     toggleExpanded,
   } = player
+  // The player bar is what shows the position, so it alone (with a playing
+  // track's progress ring) re-renders on every timeupdate.
+  const { currentTime, duration } = useAudioPosition()
 
   const src = currentTrack ? mediaUrl(`/audio/${currentTrack.id}/file`) : null
 

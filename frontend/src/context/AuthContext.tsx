@@ -1,4 +1,12 @@
-import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from 'react'
+import {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useCallback,
+  useMemo,
+  type ReactNode,
+} from 'react'
 import {
   auth as authApi,
   getAccessToken,
@@ -155,11 +163,13 @@ export function AuthProvider({ children }: { children?: ReactNode }) {
     if (userData) setUser(userData)
   }, [setUser])
 
-  return (
-    <AuthContext.Provider value={{ status, user, login, logout, refreshUser }}>
-      {children}
-    </AuthContext.Provider>
+  // Memoised, so consumers re-render for a sign-in change and nothing else.
+  const value = useMemo<AuthContextValue>(
+    () => ({ status, user, login, logout, refreshUser }),
+    [status, user, login, logout, refreshUser]
   )
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
 
 export function useAuth(): AuthContextValue | null {
