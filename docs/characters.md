@@ -122,7 +122,9 @@ the stock sheet. Removing your own copy puts you back on the one for everyone.
 is built on, and optionally the campaign it is played in (see
 [Campaigns](#campaigns)). Then fill in the sheet. The name you give fills the
 sheet's own name field, and renaming either one renames both.
-Edits save as you type, so there is no Save button to forget.
+Edits save as you type, so there is no Save button to forget. If your last edit
+can't be saved as you leave the sheet - a dropped connection, say - it is kept
+in your browser, and the sheet offers it back the next time you open it.
 
 - **Derived values** recalculate live. A modifier updates the instant its score
   changes.

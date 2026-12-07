@@ -22,6 +22,7 @@ Release candidates are omitted; their contents are rolled into the stable releas
 
 ### Fixed
 
+- A character sheet's last edit is no longer lost without notice when it can't be saved as you leave: it is kept in your browser and offered back
 - Only one library scan runs at a time, even with several workers and no Valkey
 - **Watch for Changes** now picks up changes in the `armory/` folder
 - Quick search no longer drops a book whose title matches exactly when many books match
