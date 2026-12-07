@@ -18,6 +18,14 @@ export type Values = Record<string, unknown>
 // forgotten click is the kind of thing that stops people trusting the feature.
 const SAVE_DELAY_MS = 600
 
+// Whether sending the same edits again could work: the connection dropped or
+// the server failed, rather than refusing them. A refusal would only fail again
+// and hold up every edit after it.
+function retryable(error: unknown): boolean {
+  const status = (error as { status?: unknown } | null)?.status
+  return typeof status !== 'number' || status >= 500 || status === 408 || status === 429
+}
+
 /**
  * One character and its sheet's values: loaded for the route's character,
  * edited locally and saved on a debounce, one save after another.
@@ -78,6 +86,15 @@ export default function useCharacterData(characterId: string, clearQueues: () =>
   }, [characterId])
   // The character the sheet and queues were last loaded for.
   const loadedIdRef = useRef(characterId)
+  // The character whose sheet is open, or null once it has closed: a save that
+  // fails after that has no queue left to go back to.
+  const openIdRef = useRef<string | null>(characterId)
+  useEffect(() => {
+    openIdRef.current = characterId
+    return () => {
+      openIdRef.current = null
+    }
+  }, [characterId])
 
   useEffect(() => {
     let cancelled = false
@@ -152,6 +169,19 @@ export default function useCharacterData(characterId: string, clearQueues: () =>
     [characterId, takePending]
   )
 
+  // Put a failed save's edits back for the next one to send. Anything edited
+  // since is newer and stays as it is.
+  const putBack = useCallback((data: Values, unset: string[]) => {
+    const pending = pendingRef.current
+    const resets = unsetRef.current
+    const back: Values = {}
+    for (const [name, value] of Object.entries(data)) {
+      if (!(name in pending) && !resets.has(name)) back[name] = value
+    }
+    pendingRef.current = { ...back, ...pending }
+    for (const name of unset) if (!(name in pending)) resets.add(name)
+  }, [])
+
   // Queue a request behind any save still in flight.
   const enqueue = useCallback(<T>(request: () => Promise<T>): Promise<T> => {
     const next = queueRef.current.then(request)
@@ -164,6 +194,7 @@ export default function useCharacterData(characterId: string, clearQueues: () =>
     // carries every edit made while the one before it was in flight.
     const { data: payload, unset } = takePending()
     if (!Object.keys(payload).length && !unset.length) return
+    const updatedAt = updatedAtRef.current
     setSaving(true)
     try {
       const updated = await charactersApi.update(characterId, sheetSaveBody(payload, unset))
@@ -179,11 +210,20 @@ export default function useCharacterData(characterId: string, clearQueues: () =>
       setSavedAt(Date.now())
       setError('')
     } catch (e) {
+      if (openIdRef.current !== characterId) {
+        // The sheet closed while this save was out: keep the edits the way the
+        // closing flush does, to offer back on the next open.
+        keepSheetDraft(characterDraftKey(userIdRef.current, characterId), payload, unset, updatedAt)
+      } else if (retryable(e)) {
+        // Still on screen, so they go out with the next save, or are kept as a
+        // draft if the sheet closes before one gets through.
+        putBack(payload, unset)
+      }
       setError((e as Error).message)
     } finally {
       setSaving(false)
     }
-  }, [characterId, takePending])
+  }, [characterId, takePending, putBack])
 
   const flush = useCallback(() => enqueue(save), [enqueue, save])
 
