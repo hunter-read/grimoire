@@ -11,6 +11,7 @@ import defusedxml.ElementTree as SafeElementTree
 from .. import library_links
 from ..metadata.formats import COVER_SUFFIX
 from ..models import Book
+from ..models.collections import SECTIONS
 from ..models.game_types import ARMORY_FOLDER_NAMES, ARMORY_SECTION
 from ..models.languages import stored_language
 from .constants import (
@@ -408,6 +409,27 @@ def _apply_opf_to_book(book: Book, opf_meta: dict, mode: str) -> bool:
 # Scope resolution
 # ---------------------------------------------------------------------------
 
+#: The top-level folders a scan walks, by the section name stats and scan
+#: scopes use: every collection in the registry, plus the armory beside
+#: ``books/``. The library watcher reads this too, so a change in a folder the
+#: scan walks is never dropped as noise.
+LIBRARY_SECTIONS: tuple[str, ...] = (*SECTIONS, ARMORY_SECTION)
+
+#: The sections whose immediate subfolders are game systems.
+SYSTEM_SECTIONS: tuple[str, ...] = ("books", ARMORY_SECTION)
+
+
+def library_section(folder: str) -> Optional[str]:
+    """The section a top-level library folder is, or None for one a scan skips.
+
+    Matched the way the scan finds the folders: ignoring case (``Books`` is
+    ``books``), with either armory spelling read as ``armory``.
+    """
+    name = folder.lower()
+    if name in ARMORY_FOLDER_NAMES:
+        return ARMORY_SECTION
+    return name if name in LIBRARY_SECTIONS else None
+
 
 def resolve_collection_dir(library: Path, section: str) -> Path:
     """Resolve a top-level collection folder (``books``/``maps``/etc.) case-insensitively.
@@ -457,10 +479,8 @@ def resolve_scope(library_path: str, scope_path: str) -> tuple[str, Path]:
         raise ValueError("scope path is empty")
 
     head, _, rest = cleaned.partition("/")
-    section = head.lower()
-    if section in ARMORY_FOLDER_NAMES:
-        section = ARMORY_SECTION
-    if section not in ("books", ARMORY_SECTION, "maps", "tokens", "audio", "models"):
+    section = library_section(head)
+    if section is None:
         raise ValueError(
             "scope must start with books/, armory/, maps/, tokens/, audio/, or models/: "
             f"{scope_path!r}"
