@@ -6,6 +6,7 @@ restrictions and GM secrets survive the trip.
 """
 import base64
 import io
+import threading
 import uuid
 import zipfile
 
@@ -18,6 +19,7 @@ from backend.mcp_server.tools import library as library_tools
 from backend.models import Bookmark, CampaignMember, GameSystem, WikiPage
 from backend.tests._mcp import (
     allow_keys,
+    call,
     call_error,
     call_text,
     index_page,
@@ -340,6 +342,108 @@ class TestViewPage:
         # A page past the end is still named as one.
         res = self._view(mcp_client, read_key, library["comic"], 2)
         assert res["content"][0]["text"] == "No page 2 in this archive"
+
+
+class TestViewPageRenderCache:
+    """view_page shares the reader's render cache and render queue limit."""
+
+    @pytest.fixture(autouse=True)
+    def no_valkey(self, monkeypatch):
+        from backend import config
+        from backend.services import render_cache
+
+        monkeypatch.setattr(config, "_valkey", None)
+        monkeypatch.setattr(render_cache, "valkey_cache_set", lambda *_a: False)
+
+    @pytest.fixture
+    def book(self, tmp_path):
+        system = make_game_system(name=f"Mcp Render {uuid.uuid4().hex[:4]}")
+        return make_pdf_book(tmp_path, system.id, ["One.", "Two.", "Three."], title="Cache Rules")
+
+    def _view(self, mcp_client, key, book, page):
+        return call(mcp_client, key, "view_page", {"book_id": book.id, "page": page})
+
+    def _count_renders(self, monkeypatch):
+        from backend.render import pool as render_pool
+
+        calls = []
+        real = render_pool.render_page
+
+        def counting(*args, **kwargs):
+            calls.append((args, kwargs))
+            return real(*args, **kwargs)
+
+        monkeypatch.setattr(render_pool, "render_page", counting)
+        return calls
+
+    def test_a_second_view_is_served_from_the_cache(
+        self, mcp_client, read_key, book, monkeypatch
+    ):
+        calls = self._count_renders(monkeypatch)
+        first = self._view(mcp_client, read_key, book, 2)
+        second = self._view(mcp_client, read_key, book, 2)
+        assert first["isError"] is False and second["isError"] is False
+        assert first["content"][1]["data"] == second["content"][1]["data"]
+        assert len(calls) == 1
+        assert calls[0][1] == {"quality": 80, "method": 4}
+
+    def test_the_reader_and_view_page_keep_separate_entries(
+        self, mcp_client, read_key, book, monkeypatch, client, admin_headers
+    ):
+        """Same page and width, different encoder settings: neither serves the other's bytes."""
+        from backend.mcp_server.tools import pages as page_tools
+
+        calls = self._count_renders(monkeypatch)
+        assert self._view(mcp_client, read_key, book, 1)["isError"] is False
+        r = client.get(
+            f"/api/books/{book.id}/page/1",
+            params={"width": page_tools.VIEW_WIDTH},
+            headers=admin_headers,
+        )
+        assert r.status_code == 200
+        assert len(calls) == 2
+        # And each is cached under its own entry from then on.
+        assert self._view(mcp_client, read_key, book, 1)["isError"] is False
+        assert len(calls) == 2
+
+    def test_past_the_render_queue_limit_a_cold_page_is_refused(
+        self, mcp_client, read_key, book, monkeypatch
+    ):
+        from backend import config
+        from backend.render import pool as render_pool
+        from backend.services import render_cache
+
+        monkeypatch.setattr(config, "RENDER_QUEUE_LIMIT", 1)
+        started, release = threading.Event(), threading.Event()
+        calls = []
+
+        def slow_render(*_args, **_kwargs):
+            calls.append(1)
+            started.set()
+            assert release.wait(10)
+            return b"RIFF-held"
+
+        monkeypatch.setattr(render_pool, "render_page", slow_render)
+        held = []
+        thread = threading.Thread(
+            target=lambda: held.append(self._view(mcp_client, read_key, book, 1))
+        )
+        thread.start()
+        try:
+            assert started.wait(10)
+            res = self._view(mcp_client, read_key, book, 3)
+            assert res["isError"] is True
+            assert res["content"][0]["text"] == render_cache.BUSY_MESSAGE
+        finally:
+            release.set()
+            thread.join(10)
+        # Refused straight away rather than queued behind the held render.
+        assert len(calls) == 1
+        assert held[0]["isError"] is False
+        assert render_cache._admitted == 0
+        # With room again, the same page renders.
+        assert self._view(mcp_client, read_key, book, 3)["isError"] is False
+        assert len(calls) == 2
 
 
 # ---------------------------------------------------------------------------
