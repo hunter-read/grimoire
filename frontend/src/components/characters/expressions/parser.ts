@@ -5,7 +5,7 @@
 // Mirrors backend/services/characters/expressions/parser.py. Keep the two in step:
 // a change here almost always needs the same change there.
 
-import { ExpressionError } from './values'
+import { ExpressionError, MAX_NUMBER_LENGTH } from './values'
 import { FUNCTIONS } from './functions'
 import type { FunctionName } from './functions'
 import { isEachForm } from './each'
@@ -36,6 +36,12 @@ export type ExprNode =
   | ['call', FunctionName, ExprNode[]]
   | ['each', EachForm, ExprNode[]]
 
+// How deeply parentheses, calls, conditionals and unary operators may nest.
+export const MAX_EXPRESSION_DEPTH = 64
+
+// The longest expression parsed, in characters.
+export const MAX_EXPRESSION_LENGTH = 20_000
+
 const TOKEN_RE =
   /\s+|(\d+\.\d+|\d+)|('[^']*'|"[^"]*")|([A-Za-z_][A-Za-z0-9_]*)|(<=|>=|==|!=|&&|\|\||[-+*/%<>(),?:.])/y
 
@@ -53,8 +59,12 @@ function tokenise(source: string): Token[] {
     if (!match) throw new ExpressionError(`Unexpected character at ${pos}`)
     pos = TOKEN_RE.lastIndex
     const [, number, string, name, op] = match
-    if (number !== undefined) tokens.push(['num', Number(number)])
-    else if (string !== undefined) tokens.push(['str', string.slice(1, -1)])
+    if (number !== undefined) {
+      if (number.length > MAX_NUMBER_LENGTH) {
+        throw new ExpressionError(`Number at ${match.index} is too long`)
+      }
+      tokens.push(['num', Number(number)])
+    } else if (string !== undefined) tokens.push(['str', string.slice(1, -1)])
     else if (name !== undefined) {
       const lowered = name.toLowerCase()
       if (lowered in WORD_OPS) tokens.push(['op', WORD_OPS[lowered]])
@@ -71,6 +81,22 @@ function tokenise(source: string): Token[] {
 
 function createParser(tokens: Token[]) {
   let pos = 0
+  let depth = 0
+  // Count one level of nesting, refusing past MAX_EXPRESSION_DEPTH. The same
+  // places count as on the server, so a formula fails the same way on both.
+  const nested = <T>(parseInner: () => T): T => {
+    depth += 1
+    if (depth > MAX_EXPRESSION_DEPTH) {
+      throw new ExpressionError(
+        `Expression is nested more than ${MAX_EXPRESSION_DEPTH} levels deep`
+      )
+    }
+    try {
+      return parseInner()
+    } finally {
+      depth -= 1
+    }
+  }
   const peek = (): Token => tokens[pos]
   const take = (): Token => tokens[pos++]
   const atOp = (...ops: string[]): boolean => {
@@ -82,15 +108,19 @@ function createParser(tokens: Token[]) {
     if (kind !== 'op' || value !== op) throw new ExpressionError(`Expected ${op}`)
   }
 
+  // Every nested sub-expression (parentheses, call arguments, conditional
+  // branches) comes back through here, so this is where depth is counted.
   function parseExpression(): ExprNode {
-    const condition = parseOr()
-    if (atOp('?')) {
-      take()
-      const whenTrue = parseExpression()
-      expectOp(':')
-      return ['cond', condition, whenTrue, parseExpression()]
-    }
-    return condition
+    return nested(() => {
+      const condition = parseOr()
+      if (atOp('?')) {
+        take()
+        const whenTrue = parseExpression()
+        expectOp(':')
+        return ['cond', condition, whenTrue, parseExpression()] as ExprNode
+      }
+      return condition
+    })
   }
 
   function parseOr(): ExprNode {
@@ -114,7 +144,7 @@ function createParser(tokens: Token[]) {
   function parseNot(): ExprNode {
     if (atOp('not')) {
       take()
-      return ['not', parseNot()]
+      return nested(() => ['not', parseNot()] as ExprNode)
     }
     return parseComparison()
   }
@@ -149,11 +179,11 @@ function createParser(tokens: Token[]) {
   function parseUnary(): ExprNode {
     if (atOp('-')) {
       take()
-      return ['neg', parseUnary()]
+      return nested(() => ['neg', parseUnary()] as ExprNode)
     }
     if (atOp('+')) {
       take()
-      return parseUnary()
+      return nested(parseUnary)
     }
     return parsePrimary()
   }
@@ -210,6 +240,9 @@ function createParser(tokens: Token[]) {
 export function parse(source: unknown): ExprNode {
   if (typeof source !== 'string' || !source.trim()) {
     throw new ExpressionError('Expression is empty')
+  }
+  if (source.length > MAX_EXPRESSION_LENGTH) {
+    throw new ExpressionError(`Expression is longer than ${MAX_EXPRESSION_LENGTH} characters`)
   }
   const parser = createParser(tokenise(source))
   const node = parser.parseExpression()

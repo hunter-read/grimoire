@@ -1,0 +1,596 @@
+{
+  "_comment": [
+    "Formula -> expected value, run by both formula engines: the server's",
+    "(backend/tests/test_formula_parity.py) and the browser's",
+    "(frontend/src/components/characters/expressions.parity.test.ts).",
+    "An expected null means the formula gives its fallback. Add a row here",
+    "whenever the two engines could read a formula differently."
+  ],
+  "cases": [
+    {
+      "formula": "7 % 3",
+      "context": {},
+      "expected": 1
+    },
+    {
+      "formula": "-7 % 3",
+      "context": {},
+      "expected": 2
+    },
+    {
+      "formula": "7 % -3",
+      "context": {},
+      "expected": -2
+    },
+    {
+      "formula": "-7 % -3",
+      "context": {},
+      "expected": -1
+    },
+    {
+      "formula": "-7.5 % 2",
+      "context": {},
+      "expected": 0.5
+    },
+    {
+      "formula": "6 % -3",
+      "context": {},
+      "expected": 0
+    },
+    {
+      "formula": "-6 % 3",
+      "context": {},
+      "expected": 0
+    },
+    {
+      "formula": "x % 2",
+      "context": {
+        "x": -3
+      },
+      "expected": 1
+    },
+    {
+      "formula": "5 % 0",
+      "context": {},
+      "expected": 0
+    },
+    {
+      "formula": "round(2.5)",
+      "context": {},
+      "expected": 3
+    },
+    {
+      "formula": "round(0.5)",
+      "context": {},
+      "expected": 1
+    },
+    {
+      "formula": "round(1.5)",
+      "context": {},
+      "expected": 2
+    },
+    {
+      "formula": "round(-2.5)",
+      "context": {},
+      "expected": -3
+    },
+    {
+      "formula": "round(-0.5)",
+      "context": {},
+      "expected": -1
+    },
+    {
+      "formula": "round(-0.4)",
+      "context": {},
+      "expected": 0
+    },
+    {
+      "formula": "round(2.4)",
+      "context": {},
+      "expected": 2
+    },
+    {
+      "formula": "round(1.25, 1)",
+      "context": {},
+      "expected": 1.3
+    },
+    {
+      "formula": "round(-1.25, 1)",
+      "context": {},
+      "expected": -1.3
+    },
+    {
+      "formula": "round(3.456, 1)",
+      "context": {},
+      "expected": 3.5
+    },
+    {
+      "formula": "round(1.005, 2)",
+      "context": {},
+      "expected": 1.01
+    },
+    {
+      "formula": "round(2.675, 2)",
+      "context": {},
+      "expected": 2.68
+    },
+    {
+      "formula": "round(1250, -2)",
+      "context": {},
+      "expected": 1300
+    },
+    {
+      "formula": "round(1234.5678, -1)",
+      "context": {},
+      "expected": 1230
+    },
+    {
+      "formula": "round(7, 2)",
+      "context": {},
+      "expected": 7
+    },
+    {
+      "formula": "round(x, 6)",
+      "context": {
+        "x": 5e-07
+      },
+      "expected": 1e-06
+    },
+    {
+      "formula": "round(x, 6)",
+      "context": {
+        "x": 1.5e-07
+      },
+      "expected": 0
+    },
+    {
+      "formula": "round(x)",
+      "context": {
+        "x": "2.5"
+      },
+      "expected": 3
+    },
+    {
+      "formula": "round(2.5, 'x')",
+      "context": {},
+      "expected": 3
+    },
+    {
+      "formula": "round(3.14159, 99)",
+      "context": {},
+      "expected": 3.14159
+    },
+    {
+      "formula": "round(1234, -99)",
+      "context": {},
+      "expected": 0
+    },
+    {
+      "formula": "round(x)",
+      "context": {
+        "x": 1e+16
+      },
+      "expected": null
+    },
+    {
+      "formula": "s + 0",
+      "context": {
+        "s": "1e3",
+        "h": "0x10",
+        "u": "1_000",
+        "f": 3.0,
+        "b": true
+      },
+      "expected": 0
+    },
+    {
+      "formula": "floor(s)",
+      "context": {
+        "s": "1e3",
+        "h": "0x10",
+        "u": "1_000",
+        "f": 3.0,
+        "b": true
+      },
+      "expected": 0
+    },
+    {
+      "formula": "h + 0",
+      "context": {
+        "s": "1e3",
+        "h": "0x10",
+        "u": "1_000",
+        "f": 3.0,
+        "b": true
+      },
+      "expected": 0
+    },
+    {
+      "formula": "u + 0",
+      "context": {
+        "s": "1e3",
+        "h": "0x10",
+        "u": "1_000",
+        "f": 3.0,
+        "b": true
+      },
+      "expected": 0
+    },
+    {
+      "formula": "t + 0",
+      "context": {
+        "t": " 12 "
+      },
+      "expected": 12
+    },
+    {
+      "formula": "t + 0",
+      "context": {
+        "t": "-3.5"
+      },
+      "expected": -3.5
+    },
+    {
+      "formula": "t + 0",
+      "context": {
+        "t": "+4"
+      },
+      "expected": 4
+    },
+    {
+      "formula": "t + 0",
+      "context": {
+        "t": ".5"
+      },
+      "expected": 0.5
+    },
+    {
+      "formula": "t + 0",
+      "context": {
+        "t": "5."
+      },
+      "expected": 5
+    },
+    {
+      "formula": "t + 0",
+      "context": {
+        "t": "1.2.3"
+      },
+      "expected": 0
+    },
+    {
+      "formula": "t + 0",
+      "context": {
+        "t": "Infinity"
+      },
+      "expected": 0
+    },
+    {
+      "formula": "t + 0",
+      "context": {
+        "t": "nan"
+      },
+      "expected": 0
+    },
+    {
+      "formula": "t + 0",
+      "context": {
+        "t": "1,000"
+      },
+      "expected": 0
+    },
+    {
+      "formula": "t + 0",
+      "context": {
+        "t": "٣"
+      },
+      "expected": 0
+    },
+    {
+      "formula": "t + 0",
+      "context": {
+        "t": "111111111111111111111111111111111"
+      },
+      "expected": 0
+    },
+    {
+      "formula": "t + 0",
+      "context": {
+        "t": ""
+      },
+      "expected": 0
+    },
+    {
+      "formula": "t > 2",
+      "context": {
+        "t": "10"
+      },
+      "expected": true
+    },
+    {
+      "formula": "signed(f)",
+      "context": {
+        "s": "1e3",
+        "h": "0x10",
+        "u": "1_000",
+        "f": 3.0,
+        "b": true
+      },
+      "expected": "+3"
+    },
+    {
+      "formula": "signed(6 / 2)",
+      "context": {},
+      "expected": "+3"
+    },
+    {
+      "formula": "signed(x)",
+      "context": {
+        "x": 2.5
+      },
+      "expected": "+2.5"
+    },
+    {
+      "formula": "signed(-1.5)",
+      "context": {},
+      "expected": "-1.5"
+    },
+    {
+      "formula": "signed(b)",
+      "context": {
+        "s": "1e3",
+        "h": "0x10",
+        "u": "1_000",
+        "f": 3.0,
+        "b": true
+      },
+      "expected": "+1"
+    },
+    {
+      "formula": "signed(x)",
+      "context": {
+        "x": -0.0
+      },
+      "expected": "+0"
+    },
+    {
+      "formula": "signed(s)",
+      "context": {
+        "s": "1e3",
+        "h": "0x10",
+        "u": "1_000",
+        "f": 3.0,
+        "b": true
+      },
+      "expected": "+0"
+    },
+    {
+      "formula": "concat(b)",
+      "context": {
+        "s": "1e3",
+        "h": "0x10",
+        "u": "1_000",
+        "f": 3.0,
+        "b": true
+      },
+      "expected": "true"
+    },
+    {
+      "formula": "concat(f)",
+      "context": {
+        "s": "1e3",
+        "h": "0x10",
+        "u": "1_000",
+        "f": 3.0,
+        "b": true
+      },
+      "expected": "3"
+    },
+    {
+      "formula": "concat(f, 'd', 8)",
+      "context": {
+        "s": "1e3",
+        "h": "0x10",
+        "u": "1_000",
+        "f": 3.0,
+        "b": true
+      },
+      "expected": "3d8"
+    },
+    {
+      "formula": "concat(false, 'x', null)",
+      "context": {},
+      "expected": "x"
+    },
+    {
+      "formula": "concat(x)",
+      "context": {
+        "x": 1e-05
+      },
+      "expected": "0.00001"
+    },
+    {
+      "formula": "concat(x)",
+      "context": {
+        "x": 1e-07
+      },
+      "expected": "1e-7"
+    },
+    {
+      "formula": "concat(x)",
+      "context": {
+        "x": 1.5e-07
+      },
+      "expected": "1.5e-7"
+    },
+    {
+      "formula": "concat(0.1 + 0.2)",
+      "context": {},
+      "expected": "0.30000000000000004"
+    },
+    {
+      "formula": "concat(7 / 2)",
+      "context": {},
+      "expected": "3.5"
+    },
+    {
+      "formula": "concat(l)",
+      "context": {
+        "l": [
+          1,
+          "a",
+          true,
+          2.0
+        ]
+      },
+      "expected": "1, a, true, 2"
+    },
+    {
+      "formula": "concat('[', r, ']')",
+      "context": {
+        "r": {
+          "_ref": "x"
+        }
+      },
+      "expected": "[]"
+    },
+    {
+      "formula": "f == '3'",
+      "context": {
+        "s": "1e3",
+        "h": "0x10",
+        "u": "1_000",
+        "f": 3.0,
+        "b": true
+      },
+      "expected": true
+    },
+    {
+      "formula": "b == 'true'",
+      "context": {
+        "s": "1e3",
+        "h": "0x10",
+        "u": "1_000",
+        "f": 3.0,
+        "b": true
+      },
+      "expected": true
+    },
+    {
+      "formula": "b == 'True'",
+      "context": {
+        "s": "1e3",
+        "h": "0x10",
+        "u": "1_000",
+        "f": 3.0,
+        "b": true
+      },
+      "expected": true
+    },
+    {
+      "formula": "x == '1e3'",
+      "context": {
+        "x": 1000
+      },
+      "expected": false
+    },
+    {
+      "formula": "count_where(rows, 'tag', '')",
+      "context": {
+        "rows": [
+          {
+            "tag": "a"
+          },
+          {}
+        ]
+      },
+      "expected": 1
+    },
+    {
+      "formula": "contains('level 3', f)",
+      "context": {
+        "s": "1e3",
+        "h": "0x10",
+        "u": "1_000",
+        "f": 3.0,
+        "b": true
+      },
+      "expected": true
+    },
+    {
+      "formula": "sum_where(rows, 1)",
+      "context": {
+        "rows": [
+          {
+            "1": 2
+          },
+          {
+            "1": 3
+          }
+        ]
+      },
+      "expected": 5
+    },
+    {
+      "formula": "00000000000000000000000000000007",
+      "context": {},
+      "expected": 7
+    },
+    {
+      "formula": "000000000000000000000000000000007",
+      "context": {},
+      "expected": null
+    },
+    {
+      "formula": "999999999999999 * 999999999999999",
+      "context": {},
+      "expected": null
+    },
+    {
+      "formula": "-x",
+      "context": {
+        "x": 1e+16
+      },
+      "expected": null
+    },
+    {
+      "formula": "x / 3",
+      "context": {
+        "x": 1e+16
+      },
+      "expected": null
+    },
+    {
+      "formula": "abs(x)",
+      "context": {
+        "x": 1e+16
+      },
+      "expected": null
+    },
+    {
+      "formula": "٣ + 1",
+      "context": {},
+      "expected": null
+    },
+    {
+      "formula": "(((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((1)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))",
+      "context": {},
+      "expected": 1
+    },
+    {
+      "formula": "((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((1))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))",
+      "context": {},
+      "expected": null
+    },
+    {
+      "formula": "---------------------------------------------------------------1",
+      "context": {},
+      "expected": -1
+    },
+    {
+      "formula": "----------------------------------------------------------------1",
+      "context": {},
+      "expected": null
+    }
+  ]
+}

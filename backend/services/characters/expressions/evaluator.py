@@ -189,8 +189,11 @@ def _eval_node(node: tuple, context: dict) -> Any:
                 return 0
             result = left / right
             return _bounded(int(result) if float(result).is_integer() else result)
+        # Floored: the remainder takes the divisor's sign, so `x % 2` stays 0
+        # or 1 for a negative x. The browser copies this; `+ 0` turns a -0.0
+        # remainder into 0, which is how the browser prints it.
         if op == "%":
-            return 0 if right == 0 else left % right
+            return 0 if right == 0 else left % right + 0
 
     raise ExpressionError(f"Unsupported expression node {kind!r}")
 

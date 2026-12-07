@@ -7,19 +7,28 @@
 // Mirrors backend/services/characters/expressions/functions.py. Keep the two in step:
 // a change here almost always needs the same change there.
 
-import { equal, toNumber, truthy } from './values'
+import { bounded, equal, toNumber, toText, truthy } from './values'
 import type { ExprValue, Row } from './values'
 
 type ExprFunction = (...args: ExprValue[]) => ExprValue
 
+// round()'s digits argument is clamped to this, as on the server.
+export const MAX_ROUND_DIGITS = 15
+
+// A joined string is capped, so a formula cannot build something enormous out
+// of a long list field.
+export const MAX_CONCAT_LENGTH = 1000
+
 export const FUNCTIONS = {
   floor: (v: ExprValue) => Math.floor(toNumber(v)),
   ceil: (v: ExprValue) => Math.ceil(toNumber(v)),
+  // Half away from zero: round(2.5) is 3, round(-2.5) is -3.
   round: (v: ExprValue, digits: ExprValue = 0) => {
-    const places = toNumber(digits)
-    const factor = 10 ** places
-    const result = Math.round(toNumber(v) * factor) / factor
-    return places === 0 ? Math.round(toNumber(v)) : result
+    const places = Math.max(
+      -MAX_ROUND_DIGITS,
+      Math.min(MAX_ROUND_DIGITS, Math.trunc(toNumber(digits)))
+    )
+    return roundHalfAway(bounded(toNumber(v)), places)
   },
   abs: (v: ExprValue) => Math.abs(toNumber(v)),
   // min/max accept both min(a, b, c) and min(list): `column(equipment, 'qty')`
@@ -51,18 +60,19 @@ export const FUNCTIONS = {
   // How a character sheet prints a modifier: +3, -1, +0.
   signed: (v: ExprValue) => {
     const number = toNumber(v)
-    return number >= 0 ? `+${number}` : String(number)
+    return number < 0 ? toText(number) : `+${toText(number)}`
   },
 
   // Join values as text: concat(level, 'd', ref(klass, 'hit_die')) is "5d8".
   // `+` stays arithmetic; building a string is this function's job alone.
-  // Capped to match the server, which is the authority on stored values.
+  // Each value is spelled by toText(), as on the server. Capped to match the
+  // server, which is the authority on stored values.
   concat: (...values: ExprValue[]) =>
     values
       .filter((value) => value !== null && value !== undefined && value !== false)
-      .map((value) => String(value))
+      .map(toText)
       .join('')
-      .slice(0, 1000),
+      .slice(0, MAX_CONCAT_LENGTH),
 
   // --- list functions -----------------------------------------------------
   // A `list` field is a list of row objects, so these read a column out of
@@ -70,7 +80,7 @@ export const FUNCTIONS = {
   // 'equipped', true) — because a bare name would resolve against the
   // character before the function ever saw it.
   count_where: (rows: ExprValue, column: ExprValue, expected: ExprValue = true) =>
-    listRows(rows).filter((row) => equal(row[String(column)], expected)).length,
+    listRows(rows).filter((row) => equal(row[toText(column)], expected)).length,
 
   sum_where: (
     rows: ExprValue,
@@ -78,8 +88,8 @@ export const FUNCTIONS = {
     where: ExprValue = null,
     expected: ExprValue = true
   ) => {
-    const key = String(column)
-    const filterKey = where === null || where === undefined ? null : String(where)
+    const key = toText(column)
+    const filterKey = where === null || where === undefined ? null : toText(where)
     return listRows(rows).reduce<number>((total, row) => {
       if (filterKey !== null && !equal(row[filterKey], expected)) return total
       return total + toNumber(row[key])
@@ -87,10 +97,10 @@ export const FUNCTIONS = {
   },
 
   any_where: (rows: ExprValue, column: ExprValue, expected: ExprValue = true) =>
-    listRows(rows).some((row) => equal(row[String(column)], expected)),
+    listRows(rows).some((row) => equal(row[toText(column)], expected)),
 
   // Every value of one column, for passing to sum()/min()/max().
-  column: (rows: ExprValue, column: ExprValue) => listRows(rows).map((row) => row[String(column)]),
+  column: (rows: ExprValue, column: ExprValue) => listRows(rows).map((row) => row[toText(column)]),
 
   // --- catalog functions --------------------------------------------------
   // A content_ref/content_list value is a reference — {_ref, _source, _per} —
@@ -105,23 +115,23 @@ export const FUNCTIONS = {
   ref: (value: ExprValue, prop: ExprValue, entries: ExprValue) => {
     const found = resolveRefs(value, entries)
     if (!found.length) return ''
-    return found[0][String(prop)] ?? ''
+    return found[0][toText(prop)] ?? ''
   },
 
   sum_refs: (value: ExprValue, prop: ExprValue, entries: ExprValue) =>
     resolveRefs(value, entries).reduce<number>(
-      (total, entry) => total + toNumber(entry[String(prop)]),
+      (total, entry) => total + toNumber(entry[toText(prop)]),
       0
     ),
 
   has_ref: (value: ExprValue, entryId: ExprValue) => {
     const items = Array.isArray(value) ? value : [value]
-    const wanted = String(entryId).trim().toLowerCase()
+    const wanted = toText(entryId).trim().toLowerCase()
     return items.some(
       (item) =>
         item &&
         typeof item === 'object' &&
-        String((item as Row)._ref ?? '')
+        toText((item as Row)._ref ?? '')
           .trim()
           .toLowerCase() === wanted
     )
@@ -137,7 +147,7 @@ export const FUNCTIONS = {
       const items = Array.isArray(value) ? value : []
       return items.filter((item) => item && typeof item === 'object').length
     }
-    const key = String(prop)
+    const key = toText(prop)
     return resolveRefs(value, entries).filter((entry) => equal(entry[key], expected)).length
   },
 
@@ -151,8 +161,8 @@ export const FUNCTIONS = {
     qty: ExprValue = 'qty',
     entries: ExprValue = undefined
   ) => {
-    const key = String(column)
-    const qtyKey = String(qty)
+    const key = toText(column)
+    const qtyKey = toText(qty)
     let rows: ExprValue[] = Array.isArray(value) ? value : []
     if (
       rows.some((row) => row && typeof row === 'object' && ('_ref' in row || (row as Row)._inline))
@@ -162,7 +172,7 @@ export const FUNCTIONS = {
     return listRows(rows).reduce<number>((total, row) => {
       const count = row[qtyKey]
       const multiplier =
-        count === null || count === undefined || String(count).trim() === '' ? 1 : toNumber(count)
+        count === null || count === undefined || toText(count).trim() === '' ? 1 : toNumber(count)
       return total + toNumber(row[key]) * multiplier
     }, 0)
   },
@@ -171,7 +181,7 @@ export const FUNCTIONS = {
   contains: (haystack: ExprValue, needle: ExprValue) => {
     if (Array.isArray(haystack)) return haystack.some((item) => equal(item, needle))
     if (typeof haystack === 'string') {
-      return haystack.toLowerCase().includes(String(needle).trim().toLowerCase())
+      return haystack.toLowerCase().includes(toText(needle).trim().toLowerCase())
     }
     return false
   },
@@ -203,7 +213,7 @@ export const FUNCTIONS = {
       item = found[0]
     }
     // Own properties only, as lookup() reads: `constructor` is not a column.
-    const key = String(prop)
+    const key = toText(prop)
     return Object.prototype.hasOwnProperty.call(item, key) ? ((item as Row)[key] ?? '') : ''
   },
 }
@@ -213,6 +223,25 @@ export type FunctionName = keyof typeof FUNCTIONS
 // The same table, seen as what the walker calls: every function takes values
 // and returns one.
 export const CALLABLE: Record<FunctionName, ExprFunction> = FUNCTIONS
+
+// Round half away from zero to `places` decimal places (negative: to tens,
+// hundreds...). The number's shortest decimal spelling - the digits String()
+// prints - is rounded digit by digit, so round(1.005, 2) is 1.01 as written
+// rather than 1 from the float just below it. The server rounds the same
+// digits with Decimal, so the two agree to the last place.
+export function roundHalfAway(value: number, places: number): number {
+  const [mantissa, exponent = '0'] = Math.abs(value).toString().split('e')
+  const [whole, fraction = ''] = mantissa.split('.')
+  const digits = whole + fraction
+  // How many of `digits` sit before the rounding point.
+  const keep = whole.length + Number(exponent) + places
+  if (keep >= digits.length) return value
+  if (keep < 0) return 0
+  const units = BigInt(digits.slice(0, keep) || '0') + (digits[keep] >= '5' ? 1n : 0n)
+  const rounded = Number(`${units}e${-places}`)
+  // A rounded-away negative is 0, not -0.
+  return value < 0 && rounded !== 0 ? -rounded : rounded
+}
 
 function flatten(values: ExprValue[]): ExprValue[] {
   const flat: ExprValue[] = []
@@ -252,10 +281,10 @@ export function resolveRefs(value: ExprValue, entries: ExprValue, withRef = fals
       out.push({ ...item, ...((item._per || {}) as Row) })
       continue
     }
-    const entry = table[String(item._ref)]
+    const entry = table[toText(item._ref)]
     if (entry && typeof entry === 'object') {
       const row: Row = { ...(entry as Row), ...((item._per || {}) as Row) }
-      if (withRef) row._ref = String(item._ref)
+      if (withRef) row._ref = toText(item._ref)
       out.push(row)
     }
   }
