@@ -71,7 +71,10 @@ def rescan_library(
             resolve_scope(LIBRARY_PATH, req.scope)
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e))
-    if runner.scan_in_progress():
+    # A fast path only: run_rescan_sync takes the scan's lock itself, which is
+    # what keeps two scans apart. Without Valkey a scan on another worker is
+    # missing from this one's status, but it holds the lock.
+    if runner.scan_busy():
         return {"status": "already_running"}
     background_tasks.add_task(
         runner.run_rescan_sync,
@@ -102,9 +105,9 @@ def cancel_scan(_: CurrentUser = Depends(require_admin)):
     """
     status = runner.get_status()
     if not status["running"]:
-        # Without Valkey each worker has its own status, and the startup scan
-        # may be running on another one (issue #651).
-        if valkey_client() is None and runner.startup_scan_running():
+        # Without Valkey each worker has its own status, and the scan may be
+        # running on another one (issue #651).
+        if valkey_client() is None and runner.scan_claimed():
             runner.request_stop()
             return {"status": "stop_requested"}
         return {"status": "not_running"}

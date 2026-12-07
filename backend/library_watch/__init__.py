@@ -26,14 +26,16 @@ def start(library_path: str) -> None:
     global _supervisor
     from .. import config
     from ..config import SessionLocal
-    from ..services.library_scan.runner import run_rescan_sync, scan_in_progress
+    from ..services.library_scan.runner import run_rescan_sync, scan_busy
 
     stop()
     _supervisor = Supervisor(
         library_path,
         SessionLocal,
         scan=lambda scope: run_rescan_sync(scope_path=scope),
-        busy=scan_in_progress,
+        # A scan on another worker counts too: run_rescan_sync would turn the
+        # changes away while it runs, rather than leave them queued for after.
+        busy=scan_busy,
         delay=config.LIBRARY_WATCH_DELAY,
         poll_interval=config.LIBRARY_WATCH_POLL_INTERVAL,
     )

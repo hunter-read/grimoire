@@ -87,7 +87,7 @@ class TestStopFile:
 
 
 def _hold_scan_lock():
-    """Hold .scan.lock as another worker's startup scan does.
+    """Hold .scan.lock as a scan on another worker does.
 
     flock locks belong to the open file, so a second open of the same path
     conflicts with it even inside one process.
@@ -107,18 +107,18 @@ class TestCancelReachesAnotherWorker:
     def teardown_method(self):
         runner.clear_stop()
 
-    def test_startup_scan_running_tracks_the_lock(self):
-        assert runner.startup_scan_running() is False
+    def test_scan_claimed_tracks_the_lock(self):
+        assert runner.scan_claimed() is False
         lock = _hold_scan_lock()
         try:
-            assert runner.startup_scan_running() is True
+            assert runner.scan_claimed() is True
         finally:
             lock.close()
-        assert runner.startup_scan_running() is False
+        assert runner.scan_claimed() is False
 
     def test_unreadable_lock_counts_as_not_running(self):
         with patch("builtins.open", side_effect=PermissionError("ro")):
-            assert runner.startup_scan_running() is False
+            assert runner.scan_claimed() is False
 
     def test_stop_reaches_a_startup_scan_on_another_worker(self, client, admin_headers):
         lock = _hold_scan_lock()

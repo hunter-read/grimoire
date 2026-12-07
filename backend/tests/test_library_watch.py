@@ -717,3 +717,7 @@ class TestModuleEntryPoints:
         assert made[0].kwargs["poll_interval"] == config.LIBRARY_WATCH_POLL_INTERVAL
         made[0].kwargs["scan"]("books/D&D")
         assert scanned == ["books/D&D"]
+        # A scan on another worker holds the run, so the watcher waits for it.
+        from backend.services.library_scan import runner
+
+        assert made[0].kwargs["busy"] is runner.scan_busy
