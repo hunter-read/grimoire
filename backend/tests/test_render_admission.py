@@ -20,7 +20,7 @@ from backend import config
 from backend.config import SessionLocal, release_connection
 from backend.models import GameSystem
 from backend.render import pool as render_pool
-from backend.routers.books import _render_cache
+from backend.services import render_cache
 from backend.routers.maps import core as maps_core
 from backend.tests.conftest import make_book, make_game_system, make_map
 
@@ -34,7 +34,7 @@ def tmpdir_mod():
 def no_valkey(monkeypatch):
     """Every render here is a miss: nothing is served from a shared cache."""
     monkeypatch.setattr(config, "_valkey", None)
-    monkeypatch.setattr(_render_cache, "valkey_cache_set", lambda *_a: False)
+    monkeypatch.setattr(render_cache, "valkey_cache_set", lambda *_a: False)
 
 
 def _pdf(tmp):
@@ -223,6 +223,6 @@ class TestBurst:
         assert set(statuses) == {200, 503}
         for r in responses:
             if r.status_code == 503:
-                assert r.headers["retry-after"] == str(_render_cache.RETRY_AFTER)
+                assert r.headers["retry-after"] == str(render_cache.RETRY_AFTER)
                 assert r.headers["cache-control"] == "no-store"
-        assert _render_cache._admitted == 0
+        assert render_cache._admitted == 0

@@ -1,4 +1,4 @@
-"""The Valkey-then-disk render cache shared by page and tile renders."""
+"""The Valkey-then-disk render cache shared by page and tile renders and MCP view_page."""
 import asyncio
 import os
 import threading
@@ -9,6 +9,7 @@ from fastapi import HTTPException
 
 from backend import config
 from backend.routers.books import _render_cache
+from backend.services import render_cache
 
 
 @pytest.fixture
@@ -35,7 +36,7 @@ class TestWithoutValkey:
     @pytest.fixture(autouse=True)
     def no_valkey(self, monkeypatch):
         monkeypatch.setattr(config, "_valkey", None)
-        monkeypatch.setattr(_render_cache, "valkey_cache_set", lambda *_a: False)
+        monkeypatch.setattr(render_cache, "valkey_cache_set", lambda *_a: False)
 
     def test_renders_and_writes_the_disk_cache(self, cache_path):
         resp = _serve(cache_path, lambda: b"fresh")
@@ -65,7 +66,7 @@ class TestWithValkey:
         fake = MagicMock()
         fake.get.side_effect = ConnectionError("down")
         monkeypatch.setattr(config, "_valkey", fake)
-        monkeypatch.setattr(_render_cache, "valkey_cache_set", lambda *_a: False)
+        monkeypatch.setattr(render_cache, "valkey_cache_set", lambda *_a: False)
         assert _body(_serve(cache_path, lambda: b"fresh")) == b"fresh"
 
     def test_a_disk_hit_warms_valkey(self, cache_path, monkeypatch):
@@ -76,7 +77,7 @@ class TestWithValkey:
         stored = {}
         monkeypatch.setattr(config, "_valkey", fake)
         monkeypatch.setattr(
-            _render_cache, "valkey_cache_set", lambda k, v: stored.update({k: v}) or True
+            render_cache, "valkey_cache_set", lambda k, v: stored.update({k: v}) or True
         )
         assert _body(_serve(cache_path, MagicMock())) == b"cached"
         assert stored == {"page:k": b"cached"}
@@ -103,7 +104,7 @@ class TestWithValkey:
         fake = MagicMock()
         fake.get.return_value = None
         monkeypatch.setattr(config, "_valkey", fake)
-        monkeypatch.setattr(_render_cache, "valkey_cache_set", lambda *_a: True)
+        monkeypatch.setattr(render_cache, "valkey_cache_set", lambda *_a: True)
         assert _body(_serve(cache_path, lambda: b"fresh")) == b"fresh"
         assert not os.path.exists(cache_path)
 
@@ -114,7 +115,7 @@ class TestSingleFlight:
     @pytest.fixture(autouse=True)
     def no_valkey(self, monkeypatch):
         monkeypatch.setattr(config, "_valkey", None)
-        monkeypatch.setattr(_render_cache, "valkey_cache_set", lambda *_a: False)
+        monkeypatch.setattr(render_cache, "valkey_cache_set", lambda *_a: False)
 
     def test_concurrent_misses_share_one_render(self, cache_path):
         started = threading.Event()
@@ -144,7 +145,7 @@ class TestSingleFlight:
         second.join(5)
         assert len(calls) == 1
         assert bodies == [b"fresh", b"fresh"]
-        assert _render_cache._inflight == {}
+        assert render_cache._inflight == {}
 
     def test_different_keys_render_independently(self, tmp_path):
         rendered = []
@@ -160,7 +161,7 @@ class TestSingleFlight:
 
         with pytest.raises(RuntimeError):
             _serve(cache_path, boom)
-        assert _render_cache._inflight == {}
+        assert render_cache._inflight == {}
         # The next request tries again rather than waiting on a dead render.
         assert _body(_serve(cache_path, lambda: b"retry")) == b"retry"
 
@@ -171,7 +172,7 @@ class TestAdmission:
     @pytest.fixture(autouse=True)
     def no_valkey(self, monkeypatch):
         monkeypatch.setattr(config, "_valkey", None)
-        monkeypatch.setattr(_render_cache, "valkey_cache_set", lambda *_a: False)
+        monkeypatch.setattr(render_cache, "valkey_cache_set", lambda *_a: False)
         monkeypatch.setattr(config, "RENDER_QUEUE_LIMIT", 1)
 
     def _hold(self, tmp_path, key="page:held"):
@@ -199,11 +200,11 @@ class TestAdmission:
                     "page:other", str(tmp_path / "other.webp"), {}, lambda: b"never"
                 )
             assert exc.value.status_code == 503
-            assert exc.value.headers["Retry-After"] == str(_render_cache.RETRY_AFTER)
+            assert exc.value.headers["Retry-After"] == str(render_cache.RETRY_AFTER)
         finally:
             release.set()
             thread.join(5)
-        assert _render_cache._admitted == 0
+        assert render_cache._admitted == 0
         # With room again, the same miss renders.
         resp = _render_cache.serve_cached_render(
             "page:other", str(tmp_path / "other.webp"), {}, lambda: b"now"
@@ -239,13 +240,13 @@ class TestAdmission:
 
         with pytest.raises(RuntimeError):
             _serve(cache_path, boom)
-        assert _render_cache._admitted == 0
+        assert render_cache._admitted == 0
 
 
 class TestDiskWrite:
     def test_leaves_no_temp_file_behind(self, tmp_path):
         path = str(tmp_path / "page.webp")
-        _render_cache._write_disk_cache(path, b"data")
+        render_cache._write_disk_cache(path, b"data")
         assert os.listdir(tmp_path) == ["page.webp"]
         with open(path, "rb") as f:
             assert f.read() == b"data"
@@ -256,13 +257,34 @@ class TestDiskWrite:
         def no_replace(*_a):
             raise OSError("disk full")
 
-        monkeypatch.setattr(_render_cache.os, "replace", no_replace)
+        monkeypatch.setattr(render_cache.os, "replace", no_replace)
         with pytest.raises(OSError):
-            _render_cache._write_disk_cache(path, b"data")
+            render_cache._write_disk_cache(path, b"data")
         assert os.listdir(tmp_path) == []
 
     def test_a_temp_file_that_cannot_be_removed_still_raises(self, tmp_path, monkeypatch):
         path = str(tmp_path / "missing-dir" / "page.webp")
         # The open itself fails, so there is no temp file to remove either.
         with pytest.raises(OSError):
-            _render_cache._write_disk_cache(path, b"data")
+            render_cache._write_disk_cache(path, b"data")
+
+
+class TestGetOrRender:
+    """The bytes-level core the HTTP wrapper and the MCP view_page tool share."""
+
+    @pytest.fixture(autouse=True)
+    def no_valkey(self, monkeypatch):
+        monkeypatch.setattr(config, "_valkey", None)
+        monkeypatch.setattr(render_cache, "valkey_cache_set", lambda *_a: False)
+
+    def test_a_fresh_render_is_held_in_memory(self, cache_path):
+        found = render_cache.get_or_render("page:k", cache_path, lambda: b"fresh")
+        assert found.data == b"fresh" and found.path is None
+        assert found.read() == b"fresh"
+
+    def test_a_disk_hit_is_a_path_that_reads_back(self, cache_path):
+        with open(cache_path, "wb") as f:
+            f.write(b"cached")
+        found = render_cache.get_or_render("page:k", cache_path, MagicMock())
+        assert found.path == cache_path and found.data is None
+        assert found.read() == b"cached"
