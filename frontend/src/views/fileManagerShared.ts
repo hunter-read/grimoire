@@ -1,10 +1,57 @@
 import type { CSSProperties, MouseEvent } from 'react'
 import type { IconType } from 'react-icons'
 import { LuPanelRight, LuPanelLeft, LuPanelTop, LuPanelBottom } from 'react-icons/lu'
-import type { BulkType } from '../api'
+import type { BulkType, Schema, files as filesApi } from '../api'
+import type { useLibraryPane } from '../hooks/useLibraryPane'
+
+type BrowseEntry = Schema<'BrowseEntry'>
 
 /** The edge a pinned second pane sits on. */
 export type SplitEdge = 'right' | 'left' | 'top' | 'bottom'
+
+/** Which of the two panes something came from. */
+export type Side = 'primary' | 'secondary'
+
+/** One pane's browse state, as `useLibraryPane` returns it. */
+export type Pane = ReturnType<typeof useLibraryPane>
+
+/** The one-line result banner above the panes. */
+export interface Flash {
+  tone: 'ok' | 'warn' | 'error'
+  text: string
+}
+
+/** Where a right-click opened the row menu, and on what. */
+export interface ContextTarget {
+  x: number
+  y: number
+  entry: BrowseEntry
+  side: Side
+}
+
+/** The parent a new folder goes in, and what that folder may declare. */
+export interface CreateTarget {
+  path: string
+  allowKinds?: boolean
+  allowFrames?: boolean
+}
+
+/** A record loaded for the metadata editor or the quick-look preview. */
+export interface LoadedRecord {
+  type: BulkType
+  item: Awaited<ReturnType<typeof filesApi.record>>
+}
+
+/** What a pane's imperative handle exposes. */
+export interface PaneHandle {
+  focus: () => void
+}
+
+export interface MarkerPatch {
+  containerKind?: string
+  nsfw?: boolean
+  framesContainer?: boolean
+}
 
 // Where a pinned second pane sits relative to the first. Side-by-side splits
 // read as two columns; top/bottom stack them.
