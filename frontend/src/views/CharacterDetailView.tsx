@@ -15,6 +15,7 @@ import type { CharacterMedia } from '../components/characters/characterMedia'
 import { card } from '../components/characters/characterStyles'
 import CharacterDetailHeader from '../components/characters/CharacterDetailHeader'
 import PendingPromptsNotice from '../components/characters/PendingPromptsNotice'
+import UnsavedDraftNotice from '../components/characters/UnsavedDraftNotice'
 import useCharacterData from '../components/characters/useCharacterData'
 import useSheetPicks from '../components/characters/useSheetPicks'
 import usePromptQueue, { usePromptQueueState } from '../components/characters/usePromptQueue'
@@ -58,6 +59,9 @@ export default function CharacterDetailView() {
     onPortraitChanged,
     exportCharacter,
     rename,
+    draft,
+    restoreDraft,
+    discardDraft,
   } = useCharacterData(characterId, queue.clearQueues)
 
   // Every value, whatever the sheet's layout chooses to show.
@@ -183,6 +187,16 @@ export default function CharacterDetailView() {
             <div>{t('characters.schemaMissingHelp', { schema: character.schema_ref })}</div>
           </div>
         ) : null}
+
+        <UnsavedDraftNotice
+          draft={draft}
+          document={document}
+          data={data}
+          updatedAt={character.updated_at ?? null}
+          readOnly={readOnly}
+          onRestore={restoreDraft}
+          onDiscard={discardDraft}
+        />
 
         <PendingPromptsNotice
           document={document}

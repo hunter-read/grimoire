@@ -4168,6 +4168,14 @@
     "promptUseAverage": "Durchschnitt nehmen ({{value}})",
     "promptPending": "Offene Entscheidungen:",
     "promptDismiss": "{{name}} verwerfen",
+    "draft": {
+      "heading": "Einige Änderungen an diesem Bogen wurden beim letzten Verlassen nicht gespeichert.",
+      "fields": "Nicht gespeichert: {{fields}}",
+      "savedAt": "In diesem Browser aufbewahrt seit {{date}}.",
+      "outdated": "Der Bogen wurde seitdem gespeichert, daher ersetzt das Wiederherstellen neuere Werte.",
+      "restore": "Änderungen wiederherstellen",
+      "discard": "Verwerfen"
+    },
     "overrideValue": "{{label}} festlegen",
     "overriddenValue": "{{label}}: {{value}}, von dir festgelegt",
     "overrideHint": "Berechnet. Klicke, um einen eigenen Wert festzulegen.",

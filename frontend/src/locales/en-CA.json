@@ -4168,6 +4168,14 @@
     "promptUseAverage": "Use average ({{value}})",
     "promptPending": "Choices to make:",
     "promptDismiss": "Dismiss {{name}}",
+    "draft": {
+      "heading": "Some changes to this sheet weren't saved when you last left it.",
+      "fields": "Not saved: {{fields}}",
+      "savedAt": "Kept in this browser since {{date}}.",
+      "outdated": "The sheet has been saved since, so restoring them replaces newer values.",
+      "restore": "Restore changes",
+      "discard": "Discard"
+    },
     "overrideValue": "Set {{label}}",
     "overriddenValue": "{{label}}: {{value}}, set by you",
     "overrideHint": "Calculated. Click to set your own value.",

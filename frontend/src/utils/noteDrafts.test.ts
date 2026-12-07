@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest'
 import {
+  characterDraftKey,
   clearAllDrafts,
   clearDraft,
   draftKey,
@@ -29,10 +30,17 @@ describe('noteDrafts', () => {
   it('forgets every draft, and nothing else', () => {
     writeDraft(draftKey('u1', 'c1', 'p1'), {})
     writeDraft(draftKey('u2', 'c2', null), {})
+    writeDraft(characterDraftKey('u1', 'ch1'), {})
     localStorage.setItem('grimoire:other', '1')
     clearAllDrafts()
     expect(localStorage.length).toBe(1)
     expect(localStorage.getItem('grimoire:other')).toBe('1')
+  })
+
+  it("keeps one character sheet's draft per user and character", () => {
+    expect(characterDraftKey('u1', 'ch1')).not.toBe(characterDraftKey('u2', 'ch1'))
+    expect(characterDraftKey('u1', 'ch1')).not.toBe(characterDraftKey('u1', 'ch2'))
+    expect(characterDraftKey(null, 'ch1')).toBe('grimoire:character-draft::ch1')
   })
 
   it('passes over a draft while an editor holds it', () => {

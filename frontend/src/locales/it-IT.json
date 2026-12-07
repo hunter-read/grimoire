@@ -4168,6 +4168,14 @@
     "promptUseAverage": "Usa la media ({{value}})",
     "promptPending": "Scelte in sospeso:",
     "promptDismiss": "Scarta {{name}}",
+    "draft": {
+      "heading": "Alcune modifiche a questa scheda non sono state salvate l'ultima volta che l'hai lasciata.",
+      "fields": "Non salvato: {{fields}}",
+      "savedAt": "Conservato in questo browser dal {{date}}.",
+      "outdated": "La scheda è stata salvata nel frattempo, quindi ripristinarle sostituisce valori più recenti.",
+      "restore": "Ripristina modifiche",
+      "discard": "Scarta"
+    },
     "overrideValue": "Imposta {{label}}",
     "overriddenValue": "{{label}}: {{value}}, impostato da te",
     "overrideHint": "Calcolato. Fai clic per impostare un valore tuo.",

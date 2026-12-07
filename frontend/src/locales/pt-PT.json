@@ -4168,6 +4168,14 @@
     "promptUseAverage": "Usar a média ({{value}})",
     "promptPending": "Escolhas pendentes:",
     "promptDismiss": "Descartar {{name}}",
+    "draft": {
+      "heading": "Algumas alterações nesta ficha não foram guardadas da última vez que a deixou.",
+      "fields": "Não guardado: {{fields}}",
+      "savedAt": "Guardado neste navegador desde {{date}}.",
+      "outdated": "A ficha foi guardada desde então, pelo que restaurá-las substitui valores mais recentes.",
+      "restore": "Restaurar alterações",
+      "discard": "Descartar"
+    },
     "overrideValue": "Definir {{label}}",
     "overriddenValue": "{{label}}: {{value}}, definido por si",
     "overrideHint": "Calculado. Clique para definir o seu próprio valor.",
