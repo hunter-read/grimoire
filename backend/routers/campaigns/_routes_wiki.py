@@ -15,7 +15,8 @@ from .wiki import (
     page_titles,
     reorder_pages,
 )
-from .wiki_io import export_wiki, import_wiki
+from .wiki_export import export_wiki
+from .wiki_io import import_wiki
 from .wiki_pins import create_pin, delete_pin, update_pin
 from .wiki_templates import (
     browse_wiki_templates,

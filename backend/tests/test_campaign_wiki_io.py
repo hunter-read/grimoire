@@ -1073,8 +1073,10 @@ class TestZipImportLimits:
         assert resp.status_code == 413
 
     def test_total_across_entries_is_capped(self, client, gm_headers, monkeypatch):
-        from backend.routers.campaigns import wiki_io
+        from backend.routers.campaigns import _wiki_import_sources, wiki_io
 
+        # The zip is unpacked in _wiki_import_sources; wiki_io reads the upload.
+        monkeypatch.setattr(_wiki_import_sources, "_MAX_IMPORT_BYTES", 1000)
         monkeypatch.setattr(wiki_io, "_MAX_IMPORT_BYTES", 1000)
         c = _campaign(client, gm_headers)
         buf = io.BytesIO()
@@ -1102,8 +1104,10 @@ class TestZipImportLimits:
         assert resp.json()["detail"] == "File is not a valid zip archive"
 
     def test_entry_count_is_capped(self, client, gm_headers, monkeypatch):
-        from backend.routers.campaigns import wiki_io
+        from backend.routers.campaigns import _wiki_import_sources, wiki_io
 
+        # The zip is unpacked in _wiki_import_sources; wiki_io reads the upload.
+        monkeypatch.setattr(_wiki_import_sources, "_MAX_IMPORT_FILES", 3)
         monkeypatch.setattr(wiki_io, "_MAX_IMPORT_FILES", 3)
         c = _campaign(client, gm_headers)
         buf = io.BytesIO()
