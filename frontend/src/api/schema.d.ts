@@ -9451,6 +9451,7 @@ export interface components {
         Body_import_army_api_armies_import_post: {
             /**
              * File
+             * Format: binary
              * @description A BattleScribe or New Recruit roster, .ros or .rosz
              */
             file: string;
@@ -9477,7 +9478,10 @@ export interface components {
         };
         /** Body_update_token_file_api_campaigns__campaign_id__files__file_id__token_put */
         Body_update_token_file_api_campaigns__campaign_id__files__file_id__token_put: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /** Recipe */
             recipe?: string | null;
@@ -9486,17 +9490,26 @@ export interface components {
         };
         /** Body_upload_audio_cover_api_audio__audio_id__cover_post */
         Body_upload_audio_cover_api_audio__audio_id__cover_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_upload_banner_api_campaigns__campaign_id__banner_post */
         Body_upload_banner_api_campaigns__campaign_id__banner_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_upload_book_cover_api_books__book_id__cover_post */
         Body_upload_book_cover_api_books__book_id__cover_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_upload_campaign_file_api_campaigns__campaign_id__files_post */
@@ -9506,7 +9519,10 @@ export interface components {
              * @default
              */
             category_id?: string;
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /**
              * New Category Name
@@ -9521,7 +9537,10 @@ export interface components {
              * @default
              */
             category_id?: string;
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /**
              * New Category Name
@@ -9537,7 +9556,10 @@ export interface components {
         Body_upload_file_api_files_upload_post: {
             /** Destination */
             destination: string;
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /**
              * On Conflict
@@ -9552,22 +9574,34 @@ export interface components {
         };
         /** Body_upload_image_api_characters__character_id__images__field__post */
         Body_upload_image_api_characters__character_id__images__field__post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_upload_member_art_api_campaigns__campaign_id__members__member_id__art_post */
         Body_upload_member_art_api_campaigns__campaign_id__members__member_id__art_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_upload_member_sheet_api_campaigns__campaign_id__members__member_id__sheet_post */
         Body_upload_member_sheet_api_campaigns__campaign_id__members__member_id__sheet_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_upload_member_token_api_campaigns__campaign_id__members__member_id__token_post */
         Body_upload_member_token_api_campaigns__campaign_id__members__member_id__token_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /** Recipe */
             recipe?: string | null;
@@ -9576,12 +9610,18 @@ export interface components {
         };
         /** Body_upload_oidc_button_icon_api_settings_oidc_button_icon_post */
         Body_upload_oidc_button_icon_api_settings_oidc_button_icon_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_upload_owner_token_api_campaigns__campaign_id__owner_token_post */
         Body_upload_owner_token_api_campaigns__campaign_id__owner_token_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /** Recipe */
             recipe?: string | null;
@@ -9590,17 +9630,26 @@ export interface components {
         };
         /** Body_upload_portrait_api_characters__character_id__portrait_post */
         Body_upload_portrait_api_characters__character_id__portrait_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_upload_system_cover_api_systems__system_id__cover_post */
         Body_upload_system_cover_api_systems__system_id__cover_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_upload_wiki_template_api_campaigns__campaign_id__wiki_templates_upload_post */
         Body_upload_wiki_template_api_campaigns__campaign_id__wiki_templates_upload_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /**
