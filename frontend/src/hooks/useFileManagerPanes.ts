@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 import useLibraryPane from './useLibraryPane'
-import type { PaneHandle, Side, SplitEdge } from '../views/fileManagerShared'
+import type { PaneHandle, Side, SplitEdge } from '../components/files/fileManagerShared'
 
 /**
  * The file manager's two panes and the split between them.

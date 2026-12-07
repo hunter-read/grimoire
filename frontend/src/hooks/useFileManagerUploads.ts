@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 import useUploadQueue from './useUploadQueue'
-import { uploadEntries } from '../views/fileManagerHelpers'
+import { uploadEntries } from '../components/files/fileManagerHelpers'
 
 /**
  * The file manager's uploads: the hidden OS pickers, the folder they drop

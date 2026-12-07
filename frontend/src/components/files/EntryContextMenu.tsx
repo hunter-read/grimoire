@@ -28,8 +28,8 @@ import {
   type CreateTarget,
   type MarkerPatch,
   type SplitEdge,
-} from '../../views/fileManagerShared'
-import { availableKinds } from '../../views/fileManagerHelpers'
+} from './fileManagerShared'
+import { availableKinds } from './fileManagerHelpers'
 
 type BrowseEntry = Schema<'BrowseEntry'>
 

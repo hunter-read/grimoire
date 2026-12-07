@@ -10,8 +10,8 @@ import {
   type Pane,
   type Side,
   type SplitEdge,
-} from '../views/fileManagerShared'
-import { deletedText, moveResultFlash, renamedPath } from '../views/fileManagerHelpers'
+} from '../components/files/fileManagerShared'
+import { deletedText, moveResultFlash, renamedPath } from '../components/files/fileManagerHelpers'
 
 type BrowseEntry = Schema<'BrowseEntry'>
 

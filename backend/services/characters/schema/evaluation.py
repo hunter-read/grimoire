@@ -261,7 +261,7 @@ def image_fields(document: Any) -> set[str]:
 
 
 # Every formula a sheet computation runs shares one per-row budget (see
-# MAX_EACH_WORK in expressions.py), so each entry point below opens it and the
+# MAX_EACH_WORK in expressions/each.py), so each entry point below opens it and the
 # ones they call join it.
 @each_work_budget()
 def _build_context(document: dict, data: dict, entries: Optional[dict] = None) -> dict:

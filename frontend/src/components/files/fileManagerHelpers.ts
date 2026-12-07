@@ -1,6 +1,6 @@
 import type { TFunction } from 'i18next'
-import type { Schema } from '../api'
-import type { UploadEntry } from '../hooks/useUploadQueue'
+import type { Schema } from '../../api'
+import type { UploadEntry } from '../../hooks/useUploadQueue'
 import { CONTAINER_KINDS, SINGLETON_KINDS, type Flash } from './fileManagerShared'
 
 type BrowseEntry = Schema<'BrowseEntry'>

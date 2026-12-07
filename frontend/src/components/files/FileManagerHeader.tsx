@@ -8,7 +8,7 @@ import {
   LuTriangleAlert,
 } from 'react-icons/lu'
 import RescanButton from '../RescanButton'
-import { ghostBtn, type Flash, type Pane, type SplitEdge } from '../../views/fileManagerShared'
+import { ghostBtn, type Flash, type Pane, type SplitEdge } from './fileManagerShared'
 
 export interface FileManagerHeaderProps {
   primary: Pane

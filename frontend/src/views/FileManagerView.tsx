@@ -26,7 +26,7 @@ import type {
   Pane,
   PaneHandle,
   Side,
-} from './fileManagerShared'
+} from '../components/files/fileManagerShared'
 
 type BrowseEntry = Schema<'BrowseEntry'>
 

@@ -1,8 +1,8 @@
 import type { CSSProperties, MouseEvent } from 'react'
 import type { IconType } from 'react-icons'
 import { LuPanelRight, LuPanelLeft, LuPanelTop, LuPanelBottom } from 'react-icons/lu'
-import type { BulkType, Schema, files as filesApi } from '../api'
-import type { useLibraryPane } from '../hooks/useLibraryPane'
+import type { BulkType, Schema, files as filesApi } from '../../api'
+import type { useLibraryPane } from '../../hooks/useLibraryPane'
 
 type BrowseEntry = Schema<'BrowseEntry'>
 
