@@ -8,6 +8,8 @@ import pytest
 from sqlalchemy import text
 
 from backend.config import SessionLocal
+from backend.models import Book
+from backend.services.book_search import TITLE_MATCH_LIMIT
 from backend.services.search_query import parse_query, to_fts_query, year_bounds
 from backend.tests.conftest import make_book, make_game_system, make_map
 
@@ -306,6 +308,77 @@ class TestBookTitleMatching:
         resp = client.get("/api/search?q=title:Grimoire%20Primer", headers=admin_headers)
         ids = [b["id"] for b in resp.json()["book_matches"]]
         assert ids == [parent.id]
+
+
+class TestTitleMatchRankingBeforeLimit:
+    """More title matches than the limit keeps: the best ones must survive the cut.
+
+    The matches used to be fetched with a bare LIMIT and only ranked afterwards,
+    so with more than ``TITLE_MATCH_LIMIT`` of them the database chose which
+    rows to keep - and an exact title inserted after the rest was simply never
+    seen. Each exact or prefix match here is created last for that reason.
+    """
+
+    @pytest.fixture
+    def made(self):
+        """Books created through ``made.append``, deleted again afterwards.
+
+        The database lives for the whole session, and sixty extra "avatar"
+        titles would push other tests' expected matches past the limit.
+        """
+        books: list = []
+        yield books
+        db = SessionLocal()
+        try:
+            db.query(Book).filter(Book.id.in_([b.id for b in books])).delete(
+                synchronize_session=False
+            )
+            db.commit()
+        finally:
+            db.close()
+
+    @pytest.mark.parametrize("query", ["avatar", "title:avatar", "AVATAR"])
+    def test_exact_title_survives_sixty_substring_matches(
+        self, client, admin_headers, made, query
+    ):
+        system = make_game_system()
+        for i in range(60):
+            made.append(make_book(system_id=system.id, title=f"Chronicles of the Avatar {i:02d}"))
+        prefix = make_book(system_id=system.id, title="Avatar Legends Starter Set")
+        exact = make_book(system_id=system.id, title="Avatar")
+        made.extend([prefix, exact])
+
+        resp = client.get(f"/api/search?q={query}", headers=admin_headers)
+        ids = [b["id"] for b in resp.json()["book_matches"]]
+        assert len(ids) == TITLE_MATCH_LIMIT
+        assert ids[0] == exact.id
+        assert prefix.id in ids
+
+    def test_alphabetical_order_picks_which_substring_matches_are_kept(
+        self, client, admin_headers, made
+    ):
+        system = make_game_system()
+        # Created in reverse, so insertion order would keep the wrong end.
+        for i in reversed(range(TITLE_MATCH_LIMIT + 5)):
+            made.append(make_book(system_id=system.id, title=f"Tome of Quillmarch {i:02d}"))
+        resp = client.get("/api/search?q=quillmarch", headers=admin_headers)
+        titles = [b["title"] for b in resp.json()["book_matches"]]
+        assert titles == [f"Tome of Quillmarch {i:02d}" for i in range(TITLE_MATCH_LIMIT)]
+
+    def test_like_wildcards_in_the_term_do_not_count_as_a_prefix(
+        self, client, admin_headers, made
+    ):
+        # "_1" as a LIKE pattern matches any character then "1", so unescaped,
+        # "01 _1 ..." would look like a prefix match and fill the limit ahead
+        # of the one title that really starts with "_1".
+        system = make_game_system()
+        for i in range(TITLE_MATCH_LIMIT + 5):
+            made.append(make_book(system_id=system.id, title=f"01 _1 decoy {i:02d}"))
+        real = make_book(system_id=system.id, title="_1 the real one")
+        made.append(real)
+        resp = client.get("/api/search?q=title:_1", headers=admin_headers)
+        ids = [b["id"] for b in resp.json()["book_matches"]]
+        assert ids[0] == real.id
 
 
 class TestMediaFieldFilters:

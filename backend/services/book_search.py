@@ -14,14 +14,15 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
-from sqlalchemy import String, cast, func, or_
+from sqlalchemy import String, case, cast, func, or_
 from sqlalchemy.orm import Session
 
 from ..models import Book, GameSystem, ResourceTag, Tag
+from ..models.dialect import is_postgres
 from . import access_control, book_links, tag_service, variants
 from .search_query import BOOK_FIELDS, ParsedQuery, year_bounds
 from .systems import visible_systems_by_id
-from .sql_like import contains, icontains, ilike
+from .sql_like import contains, escape_like, icontains, ilike, iequals
 
 # Ceiling on title-match rows. Generous relative to what a person reads, but
 # bounded so a one-letter filter (``language:e``) cannot select the library.
@@ -210,21 +211,57 @@ def search_book_metadata(
     query = access_control.visible_books(db, query, user)
     if hide_explicit:
         query = query.filter(Book.is_explicit.isnot(True))
-    books = query.limit(limit).all()
+    # Ranked in SQL before the LIMIT: when more books match than the limit
+    # allows, the ones kept must be the best matches, not whichever rows the
+    # database happened to return first - an exact title could otherwise be
+    # cut before it was ranked.
+    books = query.order_by(*_title_order(db, parsed)).limit(limit).all()
 
+    # The SQL order chooses the rows; this settles their order with Python's
+    # Unicode lower(), which SQLite's ASCII-only lower() only approximates.
     ranked = sorted(books, key=lambda b: _title_rank(b, parsed))
     return _serialize(db, ranked, user)
+
+
+def _rank_needle(parsed: ParsedQuery) -> str:
+    """The text a title is ranked against: the ``title:`` values, else free text."""
+    return (" ".join(parsed.values("title")) or parsed.free_text).strip()
+
+
+def _title_order(db: Session, parsed: ParsedQuery) -> list[Any]:
+    """ORDER BY terms putting rows in :func:`_title_rank` order, in SQL.
+
+    Exact title, then prefix, then anything else, then alphabetical by
+    lowercased title, then id so the cut at the LIMIT is stable. Exact and
+    prefix use the same case-insensitive match the WHERE clause does (ILIKE on
+    PostgreSQL, ASCII-folding LIKE on SQLite), and the prefix pattern escapes
+    the user's ``%``/``_``. The alphabetical key sorts by code point on both
+    engines (PostgreSQL's "C" collation; SQLite's default is already binary),
+    matching Python's string order rather than a locale's.
+    """
+    title = func.coalesce(Book.title, "")
+    folded = func.lower(title)
+    alphabetical = folded.collate("C") if is_postgres(db) else folded
+    needle = _rank_needle(parsed)
+    if not needle:
+        return [alphabetical, Book.id]
+    rank = case(
+        (iequals(title, needle), 0),
+        (ilike(title, escape_like(needle) + "%"), 1),
+        else_=2,
+    )
+    return [rank, alphabetical, Book.id]
 
 
 def _title_rank(book: Book, parsed: ParsedQuery) -> tuple:
     """Sort key: exact title, then prefix, then substring, then alphabetical.
 
     A search for "Avatar" should put "Avatar Legends" above "The Art of Avatar",
-    and an exact title above both.
+    and an exact title above both. :func:`_title_order` is the same ranking in
+    SQL, which picks the rows this then orders.
     """
-    needle = " ".join(parsed.values("title")) or parsed.free_text
     title = (book.title or "").lower()
-    n = needle.lower().strip()
+    n = _rank_needle(parsed).lower()
     if not n:
         return (3, title)
     if title == n:
