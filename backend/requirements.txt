@@ -1,6 +1,6 @@
 fastapi==0.165.0
 starlette==1.10.0
-uvicorn[standard]==0.54.0
+uvicorn[standard]==0.55.0
 sqlalchemy==2.1.9
 alembic==1.20.1
 aiosqlite==0.22.1
@@ -13,7 +13,7 @@ watchdog==7.1.1
 httpx==0.29.0
 pillow==13.0.0
 pydantic==2.14.4
-bcrypt==5.0.0
+bcrypt==5.1.0
 PyJWT==2.15.1
 joserfc==1.8.0
 redis==8.2.0
