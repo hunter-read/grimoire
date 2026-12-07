@@ -20,6 +20,22 @@ export type Row = { [key: string]: ExprValue }
 /** The values a formula's names resolve against, keyed by field name. */
 export type ExprContext = Record<string, unknown>
 
+// The largest magnitude any step may produce. A sheet's numbers are scores,
+// weights and coin counts; this keeps every result exact in a float and in
+// JSON. Past it a formula gives its fallback, as on the server.
+export const MAX_MAGNITUDE = 10 ** 15
+
+// The longest number accepted, in characters: a literal in a formula, or text
+// read as a number.
+export const MAX_NUMBER_LENGTH = 32
+
+// The one spelling text may take to read as a number: a plain decimal with an
+// optional sign and fraction - `12`, `-3`, `+4`, `2.5`, `.5`, `5.`. No
+// exponents, hex or `_` separators: `Number()` and the server's `int()` each
+// accept some of those and refuse others, and the two engines must read the
+// same text as the same number.
+const NUMBER_TEXT = /^[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)$/
+
 // --- values ---------------------------------------------------------------
 // A sheet is edited in place and routinely half-filled, so every nonsense state
 // reads as 0 rather than throwing. A sheet that shows "0" while you fill it in
@@ -31,13 +47,34 @@ export function toNumber(value: unknown): number {
   if (typeof value === 'number') return Number.isFinite(value) ? value : 0
   if (typeof value === 'string') {
     const text = value.trim()
-    if (!text) return 0
-    const parsed = Number(text)
-    return Number.isFinite(parsed) ? parsed : 0
+    if (text.length > MAX_NUMBER_LENGTH || !NUMBER_TEXT.test(text)) return 0
+    return Number(text)
   }
   if (Array.isArray(value)) return value.length
   if (value && typeof value === 'object') return Object.keys(value).length
   return 0
+}
+
+/**
+ * A value as text, spelled the same way by both engines. Used wherever a value
+ * turns into text: concat(), signed(), comparing with text, and a column or
+ * property name. A number prints as String() prints it, booleans in lower
+ * case, a missing value as nothing, a list as its items joined with ", ", and a
+ * reference (an object) as nothing, since it has no text of its own.
+ */
+export function toText(value: unknown): string {
+  if (value === null || value === undefined) return ''
+  if (Array.isArray(value)) return value.map(toText).join(', ')
+  if (typeof value === 'object') return ''
+  return String(value)
+}
+
+/** `value`, unless it is a number past MAX_MAGNITUDE or not finite. */
+export function bounded<T>(value: T): T {
+  if (typeof value !== 'number') return value
+  if (!Number.isFinite(value)) throw new ExpressionError('Result is not a finite number')
+  if (Math.abs(value) > MAX_MAGNITUDE) throw new ExpressionError('Result is too large')
+  return value
 }
 
 export function truthy(value: unknown): boolean {
@@ -59,7 +96,7 @@ export function equal(left: ExprValue, right: ExprValue): boolean {
     if (typeof left === 'string' || typeof right === 'string') return false
   }
   if (typeof left === 'string' || typeof right === 'string') {
-    return String(left).trim().toLowerCase() === String(right).trim().toLowerCase()
+    return toText(left).trim().toLowerCase() === toText(right).trim().toLowerCase()
   }
   return toNumber(left) === toNumber(right)
 }

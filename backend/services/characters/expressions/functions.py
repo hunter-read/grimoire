@@ -11,9 +11,10 @@ two engines must agree, so a change here almost always needs the same change
 there.
 """
 import math
+from decimal import ROUND_HALF_UP, Decimal, localcontext
 from typing import Any, Callable, Union
 
-from .values import _equal, _to_number, _truthy
+from .values import _bounded, _equal, _to_number, _to_text, _truthy
 
 #: round()'s digits argument is clamped to this, so it cannot ask for 10**huge.
 _MAX_ROUND_DIGITS = 15
@@ -33,9 +34,24 @@ def _fn_ceil(value: Any) -> int:
 
 
 def _fn_round(value: Any, digits: Any = 0) -> Union[int, float]:
+    """Round half away from zero: ``round(2.5)`` is 3, ``round(-2.5)`` is -3.
+
+    Python's own ``round`` goes half to even, which gives 2 for 2.5 - a bug, to
+    anyone reading a character sheet. The number's shortest decimal spelling is
+    what gets rounded, so ``round(1.005, 2)`` is 1.01 as written rather than
+    1.0 from the float just below it; the browser rounds the same digits.
+    """
     places = max(-_MAX_ROUND_DIGITS, min(_MAX_ROUND_DIGITS, int(_to_number(digits))))
-    result = round(_to_number(value), places)
-    return int(result) if places == 0 else result
+    # Bounded first, so the Decimal below always fits in its precision.
+    number = _bounded(_to_number(value))
+    if isinstance(number, int) and places >= 0:
+        return number
+    exact = Decimal(repr(number)) if isinstance(number, float) else Decimal(number)
+    with localcontext() as context:
+        context.prec = 64
+        rounded = exact.quantize(Decimal(1).scaleb(-places), rounding=ROUND_HALF_UP)
+    # `+ 0` turns a rounded -0 into 0.
+    return int(rounded) if places <= 0 else float(rounded) + 0.0
 
 
 def _fn_abs(value: Any) -> Union[int, float]:
@@ -92,7 +108,7 @@ def _fn_clamp(value: Any, low: Any, high: Any) -> Union[int, float]:
 def _fn_signed(value: Any) -> str:
     """Format a modifier the way a character sheet prints one: +3, -1, +0."""
     number = _to_number(value)
-    return f"+{number}" if number >= 0 else str(number)
+    return _to_text(number) if number < 0 else f"+{_to_text(number)}"
 
 
 #: A joined string is capped, so a formula cannot build something enormous out
@@ -104,16 +120,11 @@ def _fn_concat(*values: Any) -> str:
     """Join values as text — `concat(level, 'd', ref(klass, 'hit_die'))` is "5d8".
 
     `+` stays arithmetic, so a sheet adding two text-typed numbers still gets a
-    sum; building a string is this function's job and nothing else's. A whole
-    number prints without a trailing `.0`, and an empty value prints as nothing.
+    sum; building a string is this function's job and nothing else's. Each value
+    is spelled by ``_to_text``: a whole number without a trailing `.0`, `true`
+    in lower case. An empty value prints as nothing.
     """
-    parts = []
-    for value in values:
-        if value is None or value is False:
-            continue
-        if isinstance(value, float) and value.is_integer():
-            value = int(value)
-        parts.append(str(value))
+    parts = [_to_text(value) for value in values if value is not None and value is not False]
     return "".join(parts)[:MAX_CONCAT_LENGTH]
 
 
@@ -130,14 +141,14 @@ def _rows(value: Any) -> list:
 
 def _fn_count_where(rows: Any, column: Any, expected: Any = True) -> int:
     """How many rows have `column` equal to `expected` (default: truthy)."""
-    key = str(column)
+    key = _to_text(column)
     return sum(1 for row in _rows(rows) if _equal(row.get(key), expected))
 
 
 def _fn_sum_where(rows: Any, column: Any, where: Any = None, expected: Any = True) -> Any:
     """Total of `column` across rows, optionally only those matching `where`."""
-    key = str(column)
-    filter_key = None if where is None else str(where)
+    key = _to_text(column)
+    filter_key = None if where is None else _to_text(where)
     total: Union[int, float] = 0
     for row in _rows(rows):
         if filter_key is not None and not _equal(row.get(filter_key), expected):
@@ -147,13 +158,13 @@ def _fn_sum_where(rows: Any, column: Any, where: Any = None, expected: Any = Tru
 
 
 def _fn_any_where(rows: Any, column: Any, expected: Any = True) -> bool:
-    key = str(column)
+    key = _to_text(column)
     return any(_equal(row.get(key), expected) for row in _rows(rows))
 
 
 def _fn_column(rows: Any, column: Any) -> list:
     """Every value of one column, for passing to sum()/min()/max()."""
-    key = str(column)
+    key = _to_text(column)
     return [row.get(key) for row in _rows(rows)]
 
 
@@ -162,7 +173,7 @@ def _fn_contains(haystack: Any, needle: Any) -> bool:
     if isinstance(haystack, list):
         return any(_equal(item, needle) for item in haystack)
     if isinstance(haystack, str):
-        return str(needle).strip().lower() in haystack.lower()
+        return _to_text(needle).strip().lower() in haystack.lower()
     return False
 
 
@@ -191,13 +202,13 @@ def _resolved(value: Any, entries: Any, with_ref: bool = False) -> list[dict]:
             # one's - a custom item's quantity, a homebrew spell marked prepared.
             out.append({**item, **(item.get("_per") or {})})
             continue
-        entry = table.get(str(item.get("_ref")))
+        entry = table.get(_to_text(item.get("_ref")))
         if isinstance(entry, dict):
             # The character's own per-entry notes win over the catalog's, so
             # `ref(spells, 'prepared')` reads what the player set.
             row = {**entry, **(item.get("_per") or {})}
             if with_ref:
-                row["_ref"] = str(item.get("_ref"))
+                row["_ref"] = _to_text(item.get("_ref"))
             out.append(row)
     return out
 
@@ -214,21 +225,21 @@ def _fn_ref(value: Any, prop: Any, entries: Any = None) -> Any:
     found = _resolved(value, entries)
     if not found:
         return ""
-    value_found = found[0].get(str(prop), "")
+    value_found = found[0].get(_to_text(prop), "")
     return "" if value_found is None else value_found
 
 
 def _fn_sum_refs(value: Any, prop: Any, entries: Any = None) -> Union[int, float]:
     """Total one property across every referenced entry."""
-    return sum(_to_number(entry.get(str(prop))) for entry in _resolved(value, entries))
+    return sum(_to_number(entry.get(_to_text(prop))) for entry in _resolved(value, entries))
 
 
 def _fn_has_ref(value: Any, entry_id: Any) -> bool:
     """Whether a list holds a reference to one entry id."""
     items = value if isinstance(value, list) else [value]
-    wanted = str(entry_id).strip().lower()
+    wanted = _to_text(entry_id).strip().lower()
     return any(
-        isinstance(item, dict) and str(item.get("_ref", "")).strip().lower() == wanted
+        isinstance(item, dict) and _to_text(item.get("_ref", "")).strip().lower() == wanted
         for item in items
     )
 
@@ -241,14 +252,14 @@ def _fn_sum_qty(value: Any, column: Any, qty: Any = "qty", entries: Any = None) 
     once, since an item listed without a count is one item; a quantity of 0
     counts as none.
     """
-    key, qty_key = str(column), str(qty)
+    key, qty_key = _to_text(column), _to_text(qty)
     rows = value if isinstance(value, list) else []
     if any(isinstance(row, dict) and ("_ref" in row or row.get("_inline")) for row in rows):
         rows = _resolved(rows, entries)
     total: Union[int, float] = 0
     for row in _rows(rows):
         count = row.get(qty_key)
-        multiplier = 1 if count is None or str(count).strip() == "" else _to_number(count)
+        multiplier = 1 if count is None or _to_text(count).strip() == "" else _to_number(count)
         total += _to_number(row.get(key)) * multiplier
     return total
 
@@ -259,7 +270,7 @@ def _fn_count_refs(value: Any, prop: Any = None, expected: Any = True,
     if prop is None:
         items = value if isinstance(value, list) else []
         return sum(1 for item in items if isinstance(item, dict))
-    key = str(prop)
+    key = _to_text(prop)
     return sum(
         1 for entry in _resolved(value, entries) if _equal(entry.get(key), expected)
     )
@@ -290,7 +301,7 @@ def _fn_at(value: Any, index: Any, prop: Any = None, entries: Any = None) -> Any
         if not found:
             return ""
         item = found[0]
-    found_value = item.get(str(prop), "")
+    found_value = item.get(_to_text(prop), "")
     return "" if found_value is None else found_value
 
 

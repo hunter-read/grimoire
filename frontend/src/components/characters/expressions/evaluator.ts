@@ -5,7 +5,7 @@
 // Mirrors backend/services/characters/expressions/evaluator.py. Keep the two in step:
 // a change here almost always needs the same change there.
 
-import { ExpressionError, equal, toNumber, truthy } from './values'
+import { ExpressionError, bounded, equal, toNumber, truthy } from './values'
 import type { ExprContext, ExprValue } from './values'
 import { CALLABLE, ENTRY_AWARE } from './functions'
 import { ROW_NAME, eachRows, eachWork, nodeSize, spend, valueCost, withEachBudget } from './each'
@@ -94,7 +94,7 @@ function evalNode(node: ExprNode, context: ExprContext | undefined): ExprValue {
     case 'name':
       return lookup(node[1], context)
     case 'neg':
-      return -toNumber(evalNode(node[1], context))
+      return bounded(-toNumber(evalNode(node[1], context)))
     case 'not':
       return !truthy(evalNode(node[1], context))
     case 'and':
@@ -140,30 +140,45 @@ function evalNode(node: ExprNode, context: ExprContext | undefined): ExprValue {
         while (args.length < entryPosition - 1) args.push(undefined)
         args[entryPosition - 1] = context?._entries as ExprValue
       }
+      let result: ExprValue
       try {
-        return CALLABLE[name](...args)
-      } catch {
+        result = CALLABLE[name](...args)
+      } catch (error) {
+        // A bound passed inside a function fails the formula, as on the
+        // server; anything else a function trips on reads as 0.
+        if (error instanceof ExpressionError) throw error
         return 0
       }
+      return bounded(result)
     }
     case 'each':
-      return evalEach(node[1], node[2], context)
+      return bounded(evalEach(node[1], node[2], context))
     case 'binary': {
       const op = node[1]
-      const left = toNumber(evalNode(node[2], context))
-      const right = toNumber(evalNode(node[3], context))
-      if (op === '+') return left + right
-      if (op === '-') return left - right
-      if (op === '*') return left * right
+      // Operands are bounded too, as on the server: a field value can arrive
+      // larger than any formula could produce.
+      const left = bounded(toNumber(evalNode(node[2], context)))
+      const right = bounded(toNumber(evalNode(node[3], context)))
+      if (op === '+') return bounded(left + right)
+      if (op === '-') return bounded(left - right)
+      if (op === '*') return bounded(left * right)
       // Division by zero is routine on a half-filled sheet — see the note in
       // values.ts. Integer results stay integral so modifiers print cleanly.
-      if (op === '/') return right === 0 ? 0 : left / right
-      if (op === '%') return right === 0 ? 0 : left % right
+      if (op === '/') return right === 0 ? 0 : bounded(left / right)
+      if (op === '%') return right === 0 ? 0 : flooredRemainder(left, right)
       return 0
     }
     default:
       throw new ExpressionError(`Unsupported node ${kind}`)
   }
+}
+
+// The remainder takes the divisor's sign, as Python's `%` does, so `x % 2`
+// stays 0 or 1 for a negative x. JavaScript's own `%` takes the dividend's.
+function flooredRemainder(left: number, right: number): number {
+  const remainder = left % right
+  if (remainder === 0) return 0 // never -0
+  return remainder < 0 !== right < 0 ? remainder + right : remainder
 }
 
 export function evaluate<F = number>(

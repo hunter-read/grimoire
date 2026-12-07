@@ -12,7 +12,7 @@ from typing import Any
 
 from .each import _EACH_FORMS
 from .functions import FUNCTIONS
-from .values import ExpressionError
+from .values import MAX_NUMBER_LENGTH, ExpressionError
 
 #: How deeply parentheses, calls, conditionals and unary operators may nest.
 #: Each level costs about nine Python frames, so this stays far inside the
@@ -24,9 +24,8 @@ MAX_EXPRESSION_DEPTH = 64
 #: keeps one sheet's cost bounded.
 MAX_EXPRESSION_LENGTH = 20_000
 
-#: The longest number literal accepted, in characters. Far beyond any real
-#: sheet; Python refuses to parse an int of more than 4,300 digits at all.
-MAX_NUMBER_LENGTH = 32
+# MAX_NUMBER_LENGTH, the longest number literal accepted, lives in ``values``:
+# text read as a number is held to the same length.
 
 
 # --- tokeniser -----------------------------------------------------------
@@ -34,7 +33,7 @@ MAX_NUMBER_LENGTH = 32
 _TOKEN_RE = re.compile(
     r"""
     (?P<ws>\s+)
-  | (?P<number>\d+\.\d+|\d+)
+  | (?P<number>[0-9]+\.[0-9]+|[0-9]+)
   | (?P<string>'[^']*'|"[^"]*")
   | (?P<name>[A-Za-z_][A-Za-z0-9_]*)
   | (?P<op><=|>=|==|!=|&&|\|\||[-+*/%<>(),?:.])
