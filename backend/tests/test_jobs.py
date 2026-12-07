@@ -126,3 +126,19 @@ class TestRunLock:
             with job.run_lock() as acquired:
                 assert acquired is True
             assert job.lock_held() is False
+
+    def test_a_second_run_in_the_same_process_is_turned_away(self, job):
+        with job.run_lock() as first:
+            with job.run_lock() as second:
+                assert (first, second) == (True, False)
+        with job.run_lock() as again:
+            assert again is True
+
+    def test_one_process_runs_once_even_without_a_lock_file(self, job):
+        """Unopenable lock files still let the run go ahead, but only one of it."""
+        with patch("builtins.open", side_effect=PermissionError("ro")):
+            with job.run_lock() as first:
+                with job.run_lock() as second:
+                    assert (first, second) == (True, False)
+            with job.run_lock() as again:
+                assert again is True

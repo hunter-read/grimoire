@@ -114,7 +114,7 @@ Each run answered 16 tiles and refused 44 with a 503, and none answered 500. The
 
 Drawing every page in small fixed strips instead was tried first. It kept the health check at 0.5-0.8 s in this probe but cost far more: the burst took 4.7-4.9 s, and reading four illustrated books in-process took up to 1.8 times as long as drawing their pages and zoom tiles whole. Going by the clock keeps that within a tenth on the same books.
 
-**`RENDER_QUEUE_LIMIT`** (default `16`) caps how many pages and zoom tiles may be rendering or waiting to render at once. Each one ties up a request thread until its render finishes, so without a cap a big book opened or a deep zoom could leave nothing to answer anyone else. Past the cap, a page that isn't rendered yet gets a "busy, try again" answer and the reader asks again a second or two later; pages already rendered are always served. Raise it alongside `RENDER_WORKERS`, but going far past `20` leaves little room for other requests during a burst.
+**`RENDER_QUEUE_LIMIT`** (default `16`) caps how many pages and zoom tiles may be rendering or waiting to render at once, counting the pages AI assistants ask for over [MCP](mcp.md). Each one ties up a request thread until its render finishes, so without a cap a big book opened or a deep zoom could leave nothing to answer anyone else. Past the cap, a page that isn't rendered yet gets a "busy, try again" answer and the reader (or the assistant) asks again a second or two later; pages already rendered are always served. Raise it alongside `RENDER_WORKERS`, but going far past `20` leaves little room for other requests during a burst.
 
 ## Memory use
 

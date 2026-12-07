@@ -3,6 +3,12 @@
 ``view_page`` is where MCP differs most visibly from the REST API: a tool can
 answer with an image content block, and a model that reads images sees the
 page - its maps, stat blocks and tables - as a player would.
+
+A rendered page goes through the same cache and render queue as the reader's
+pages (``services/render_cache.py``): a page an assistant has seen is served
+from the cache the next time, and past ``RENDER_QUEUE_LIMIT`` a page not
+rendered yet is refused with an error asking the caller to try again, rather
+than holding a render worker and a request thread for each call.
 """
 from __future__ import annotations
 
@@ -29,6 +35,11 @@ MAX_PAGES_PER_READ = 10
 READ_CHAR_LIMIT = 60_000
 # Wide enough to read body text; a model shrinks anything much larger anyway.
 VIEW_WIDTH = 1000
+# Pillow's default WebP method (4), which this tool has always used: an
+# assistant is sent the image once, so smaller beats faster here. The reader's
+# pages use other settings, so both go into the cache key.
+VIEW_QUALITY = 80
+VIEW_METHOD = 4
 # The largest image file or comic page view_page sends as it is. It goes out
 # whole, base64'd into one response; past this it is more than an assistant
 # takes anyway.
@@ -94,13 +105,48 @@ class ViewPageArgs(BaseModel):
     page: int = Field(ge=1, le=MAX_PAGE, description="The page number.")
 
 
-def _render(filepath: str, mime_type: str, page: int) -> tuple[bytes, str]:
+def _render_cached(book_id: str, filepath: str, content_hash: Optional[str], page: int) -> bytes:
+    """A document page as WebP, from the render cache or rendered into it.
+
+    Keyed like the reader's pages - book, content token, page, width - plus this
+    tool's encoder settings, so the two never serve each other's bytes; the
+    ``page:<book id>:`` and path-hash prefixes keep the entries in reach of the
+    invalidation that drops a replaced book's renders.
+    """
+    from ...config import PAGE_CACHE_DIR
+    from ...render import pool as render_pool
+    from ...render.ops import PageOutOfRange, RenderError
+    from ...services.content_cache import content_token, page_cache_prefix
+    from ...services.render_cache import get_or_render
+
+    token = content_token(content_hash, filepath)
+    variant = f"mcp-q{VIEW_QUALITY}m{VIEW_METHOD}"
+    valkey_key = f"page:{book_id}:{token}:{page}:{VIEW_WIDTH}:{variant}"
+    cache_path = os.path.join(
+        PAGE_CACHE_DIR,
+        f"{page_cache_prefix(filepath)}_{token}_{page}_{VIEW_WIDTH}_{variant}.webp",
+    )
+
+    def render() -> bytes:
+        return render_pool.render_page(
+            filepath, page, VIEW_WIDTH, quality=VIEW_QUALITY, method=VIEW_METHOD
+        )
+
+    try:
+        return get_or_render(valkey_key, cache_path, render).read()
+    except PageOutOfRange as e:
+        raise HTTPException(400, f"This book has {e.page_count} pages") from None
+    except RenderError:
+        raise HTTPException(500, "This page could not be rendered") from None
+
+
+def _render(
+    book_id: str, filepath: str, mime_type: str, content_hash: Optional[str], page: int
+) -> tuple[bytes, str]:
     """One page as image bytes and their MIME type."""
     from ...indexer import comics
     from ...indexer.formats import is_comic_path, is_fitz_mime
     from ...indexer.thumbnails import archive_ext
-    from ...render import pool as render_pool
-    from ...render.ops import PageOutOfRange, RenderError
 
     if not os.path.exists(filepath):
         raise HTTPException(404, "The book's file is missing from the library")
@@ -121,23 +167,25 @@ def _render(filepath: str, mime_type: str, page: int) -> tuple[bytes, str]:
             return fh.read(), mime_type
     if not is_fitz_mime(mime_type):
         raise HTTPException(400, "This book has no rendered pages; use read_pages instead")
-    try:
-        # Pillow's default WebP method (4), which this tool has always used:
-        # an assistant is sent the image once, so smaller beats faster here.
-        data = render_pool.render_page(filepath, page, VIEW_WIDTH, quality=80, method=4)
-    except PageOutOfRange as e:
-        raise HTTPException(400, f"This book has {e.page_count} pages") from None
-    except RenderError:
-        raise HTTPException(500, "This page could not be rendered") from None
-    return data, "image/webp"
+    return _render_cached(book_id, filepath, content_hash, page), "image/webp"
 
 
 def view_page(args: ViewPageArgs, ctx: ToolContext) -> ToolOutput:
+    from ...config import release_connection
     from ...models import Book
 
     book = load_book(ctx, args.book_id)
-    row: Any = ctx.db.query(Book.filepath, Book.mime_type).filter_by(id=args.book_id).first()
-    data, mime_type = _render(row.filepath, row.mime_type or "", args.page)
+    row: Any = (
+        ctx.db.query(Book.filepath, Book.mime_type, Book.content_hash)
+        .filter_by(id=args.book_id)
+        .first()
+    )
+    # Nothing is written from here on, and a render can take a while: hand the
+    # connection back rather than hold it through the wait (issue #701).
+    release_connection(ctx.db)
+    data, mime_type = _render(
+        args.book_id, row.filepath, row.mime_type or "", row.content_hash, args.page
+    )
     caption = f"{inline(book['title'])}, page {args.page}:"
     return [text_block(caption), image_block(data, mime_type)]
 

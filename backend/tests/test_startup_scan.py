@@ -26,7 +26,7 @@ class TestStartupScan:
 
     def test_scans_by_default(self):
         rescan, rq, sync = self._run(True)
-        rescan.assert_called_once_with()
+        rescan.assert_called_once_with(claimed=True)
         rq.assert_called_once()
         sync.assert_called_once()
 

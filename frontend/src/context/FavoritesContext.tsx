@@ -1,4 +1,12 @@
-import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from 'react'
+import {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useCallback,
+  useMemo,
+  type ReactNode,
+} from 'react'
 import api, { type Schema } from '../api'
 
 export type FavoriteItem = Schema<'FavoritesResponse'>['items'][number]
@@ -61,11 +69,14 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
     [favorites, reload]
   )
 
-  return (
-    <FavoritesContext.Provider value={{ isFavorite, toggleFavorite, items, reload }}>
-      {children}
-    </FavoritesContext.Provider>
+  // Memoised: App re-renders on every navigation, and a fresh value would
+  // re-render every favorite star with it.
+  const value = useMemo<FavoritesContextValue>(
+    () => ({ isFavorite, toggleFavorite, items, reload }),
+    [isFavorite, toggleFavorite, items, reload]
   )
+
+  return <FavoritesContext.Provider value={value}>{children}</FavoritesContext.Provider>
 }
 
 // Read outside a provider only by tests that mock this hook, so a missing

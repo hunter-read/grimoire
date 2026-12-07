@@ -2,6 +2,7 @@ import type { MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LuPlay, LuPause, LuListPlus, LuListCheck } from 'react-icons/lu'
 import { useAudioPlayer, type AudioTrack } from '../../context/AudioPlayerContext'
+import AudioProgressRing from './AudioProgressRing'
 
 /**
  * A thin controller for the global audio player. Given a `track`
@@ -26,16 +27,7 @@ export interface AudioPlayerProps {
 
 export default function AudioPlayer({ track, showPlayNext = false, size = 44 }: AudioPlayerProps) {
   const { t } = useTranslation()
-  const {
-    playQueue,
-    playNext,
-    togglePlay,
-    isCurrent,
-    isPlayingId,
-    inQueue,
-    currentTime,
-    duration,
-  } = useAudioPlayer()
+  const { playQueue, playNext, togglePlay, isCurrent, isPlayingId, inQueue } = useAudioPlayer()
 
   if (!track || !track.id) return null
 
@@ -43,9 +35,8 @@ export default function AudioPlayer({ track, showPlayNext = false, size = 44 }: 
   const current = isCurrent(track.id)
 
   // Progress ring around the button, so a glance at the control also says how
-  // far into the track you are. Only the current track has meaningful progress;
-  // a zero/unknown duration (still loading, or a stream) leaves the ring empty.
-  const progress = current && duration > 0 ? Math.min(Math.max(currentTime / duration, 0), 1) : 0
+  // far into the track you are. Only the current track has meaningful progress,
+  // so only its control draws (and re-renders for) the ring.
   const ringWidth = Math.max(2, Math.round(size * 0.07))
 
   const onToggle = (e: MouseEvent) => {
@@ -84,16 +75,18 @@ export default function AudioPlayer({ track, showPlayNext = false, size = 44 }: 
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          background: current
-            ? `conic-gradient(var(--gold) ${progress * 360}deg, var(--border) 0deg)`
-            : 'transparent',
         }}
       >
+        {/* Always in the same slot, so the button keeps its focus when a click
+            makes its track the current one. */}
+        {current && <AudioProgressRing />}
         <button
           type="button"
           onClick={onToggle}
           aria-label={t(playing ? 'a11y.audio.pauseTrack' : 'a11y.audio.playTrack', { title })}
           style={{
+            // Positioned, so it paints over the absolutely positioned ring.
+            position: 'relative',
             width: current ? size - ringWidth * 2 : size,
             height: current ? size - ringWidth * 2 : size,
             borderRadius: '50%',

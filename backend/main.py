@@ -98,7 +98,7 @@ from .routers import (
 from .file_locks import FileLock
 from .indexer import isolation as scan_isolation, quarantine
 from .services.library_scan import startup_guard
-from .services.library_scan.runner import run_rescan_sync
+from .services.library_scan.runner import SCAN_JOB, run_rescan_sync
 from .render import pool as render_pool
 from .seed_users import seed_users
 
@@ -225,7 +225,9 @@ def startup_scan() -> None:
         logger.info("Scanning your library…")
         logger.debug(f"Library path: {LIBRARY_PATH}")
         try:
-            run_rescan_sync()
+            # This worker holds the scan's run lock already: it took it to be
+            # the one that runs the startup scan.
+            run_rescan_sync(claimed=True)
         finally:
             startup_guard.finish()
 
@@ -280,8 +282,10 @@ async def lifespan(app: FastAPI):
 
     # Only one worker should run the startup scan; others skip via file lock.
     # Also taken in the local temp directory, so it holds on a data mount that
-    # ignores locks (see backend/file_locks.py).
-    scan_lock = FileLock(os.path.join(DATA_PATH, ".scan.lock"))
+    # ignores locks (see backend/file_locks.py). It is the lock every library
+    # scan runs under, so a worker starting while another one scans skips its
+    # startup scan too, rather than reset the running scan's status.
+    scan_lock = FileLock(SCAN_JOB.lock_path())
     if not scan_lock.acquire(blocking=False):
         logger.info("Startup scan already running in another worker, skipping.")
         if not config.under_test_run():

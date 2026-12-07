@@ -585,7 +585,7 @@ end or removes it - `400` if that would make more than 10.
 | `scope` | `null` | Restrict the rescan to a subtree relative to the library root. Must begin with `books/`, `maps/`, `tokens/`, `audio/`, or `models/`. Omit to rescan the whole library. Paths that escape the library root return `400`. |
 | `metadata_mode` | `"new"` | `"new"` adds new files and flags missing ones (existing records untouched), and re-reads the tags of any audio file whose size or modified time changed. `"missing"` additionally fills **empty** book fields from sidecar metadata (`<stem>.opf` / `metadata.opf`), leaving fields you've already set in place, and empty audio title, artist, album and track fields from each file's tags. `"replace"` overwrites fields wherever the sidecar provides a value (destructive to UI-edited metadata), and reads every audio file's tags again over the stored values. |
 
-Returns `{"status": "scan_started"}`, or `{"status": "already_running"}` if a scan is already in progress (scoped and global rescans share the same single-worker lock).
+Returns `{"status": "scan_started"}`, or `{"status": "already_running"}` if a scan is already in progress on any worker (scoped and global rescans share the same lock). A scan that starts on another worker between the check and the background task is still kept out: the task takes the scan's lock itself and does nothing when it can't.
 
 **Cancel-scan response:**
 ```json

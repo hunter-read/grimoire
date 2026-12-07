@@ -282,7 +282,7 @@ class TestStartupRecovery:
 
         assert hasattr(main, "run_rescan_sync")
         src = inspect.getsource(main)
-        assert "run_rescan_sync()" in src
+        assert "run_rescan_sync(claimed=True)" in src
 
 
 class TestThumbnailOneModel:

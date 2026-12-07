@@ -26,6 +26,14 @@ describe('useSessionState', () => {
     expect(sessionStorage.getItem(KEY)).toBe(JSON.stringify('updated'))
   })
 
+  it('keeps the same setter across renders, like useState', () => {
+    const { result } = renderHook(() => useSessionState(KEY, 'initial'))
+    const setter = result.current[1]
+    act(() => setter('updated'))
+    expect(result.current[0]).toBe('updated')
+    expect(result.current[1]).toBe(setter)
+  })
+
   it('does NOT write to sessionStorage until setValue is called', () => {
     renderHook(() => useSessionState(KEY, 'initial'))
     expect(sessionStorage.getItem(KEY)).toBeNull()

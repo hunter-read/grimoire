@@ -354,7 +354,9 @@ process on startup:
    works: the first `SessionLocal()` initialises the database on demand.
 2. **Single-worker guard** - acquire a non-blocking `flock` on `DATA_PATH/.scan.lock`. Only
    the winning worker runs the startup library scan; others skip it. The scan runs on a
-   background daemon thread so it doesn't block the app coming up. This lock, like the
+   background daemon thread so it doesn't block the app coming up. It is also the lock
+   every library scan runs under (see [One scan at a time](#one-scan-at-a-time)), so a
+   worker that starts while another one scans skips its startup scan. This lock, like the
    migration, session-purge and job locks, is a [`FileLock`](../backend/file_locks.py):
    it also locks a twin in the local temp directory (under `grimoire-<uid>/`, a folder only
    that user can open), because some data mounts (a Docker Desktop bind mount of a macOS or
@@ -484,8 +486,26 @@ The status, stop flag, heartbeat and staleness check live in
 [`services/jobs.py`](../backend/services/jobs.py) as a `Job`, which the duplicate
 scan uses too under keys of its own (`grimoire:duplicate_scan_*`). Without Valkey
 each job's stop flag is a file (`DATA_PATH/.<name>.stop`), and a duplicate scan
-holds `DATA_PATH/.duplicate_scan.lock` the way the startup scan holds
+holds `DATA_PATH/.duplicate_scan.lock` the way a library scan holds
 `.scan.lock`, so a Stop that lands on another worker still reaches the run.
+
+### One scan at a time
+
+`run_rescan_sync` is the one way a library scan starts - at startup, on the
+schedule, from the library watcher and from `POST /api/rescan` - and it takes
+`.scan.lock` (`Job.run_lock()`) before it touches the status or the stop flag.
+A call that can't get it returns at once, leaving the running scan alone. The
+status check it used to rely on was check-then-act: two calls could both see
+nothing running before either said otherwise. The lock covers threads of one
+process (an `flock` belongs to the open file, and `run_lock` adds an in-process
+guard for a lock file that can't be opened), workers with or without Valkey, and
+a crash: the lock is released when the scan's `finally` runs or its process dies.
+The startup scan's worker already holds it from the single-worker guard and says
+so (`claimed=True`). The rescan endpoint and the watcher still look first
+(`scan_busy()`: a live status, or the lock held anywhere), so they can answer
+`already_running` or keep their changes queued, but that look is only a fast
+path. The OCR drain and the re-index queue share the scan's status without
+taking the lock; the scan still defers to their live status once it holds it.
 
 ### Schema migrations
 

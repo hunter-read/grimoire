@@ -65,10 +65,12 @@ DEFAULT_STATUS: dict = {
     "ocr_requested": False,
 }
 
-# The scan's status, stop flag and heartbeat. Without Valkey the stop flag is
-# DATA_PATH/.scan.stop, which every worker can see (issue #651): an in-process
-# flag alone only reached the worker that took the POST, and with WORKERS > 1
-# that is often not the one holding .scan.lock and running the startup scan.
+# The scan's status, stop flag, heartbeat and run lock. Without Valkey the stop
+# flag is DATA_PATH/.scan.stop, which every worker can see (issue #651): an
+# in-process flag alone only reached the worker that took the POST, and with
+# WORKERS > 1 that is often not the one running the scan. The run lock,
+# DATA_PATH/.scan.lock, is held by every library scan for as long as it runs,
+# and by the worker that runs the startup scan from the moment it starts.
 SCAN_JOB = Job("scan", DEFAULT_STATUS)
 
 request_stop = SCAN_JOB.request_stop
@@ -81,8 +83,12 @@ _start_heartbeat = SCAN_JOB.start_heartbeat
 force_clear = SCAN_JOB.force_clear
 
 
-def startup_scan_running() -> bool:
-    """Whether some worker still holds ``.scan.lock`` for its startup scan."""
+def scan_claimed() -> bool:
+    """Whether some worker holds ``.scan.lock``, i.e. is running a library scan.
+
+    Without Valkey the status is per-process, so a scan on another worker shows
+    only here. The worker that starts up first holds it for its startup work too.
+    """
     return SCAN_JOB.lock_held()
 
 
@@ -90,6 +96,11 @@ def scan_in_progress() -> bool:
     """Whether a library scan is really running - a stale status does not count."""
     status = get_status()
     return bool(status.get("running")) and not is_stale(status)
+
+
+def scan_busy() -> bool:
+    """Whether a scan, or another job holding the run, is running on any worker."""
+    return scan_in_progress() or scan_claimed()
 
 
 def _ocr_one_book(book_id: str) -> str:
@@ -528,20 +539,44 @@ def _release_scan_memory() -> None:
         logger.debug("Releasing memory after the scan failed: %s", e)
 
 
-def run_rescan_sync(scope_path: str | None = None, metadata_mode: str = "new") -> None:
+def run_rescan_sync(
+    scope_path: str | None = None, metadata_mode: str = "new", *, claimed: bool = False
+) -> bool:
     """Library rescan — scans disk and indexes PDFs.
 
-    Guards against concurrent calls: if a rescan is already running this call
-    returns immediately.  Updates scan status (via Valkey when available, or
-    in-process dict) so GET /scan-status reflects progress in real time across
-    all workers.
+    Only one runs at a time, on any worker: each takes the scan's run lock
+    (``.scan.lock``) before it touches anything, and a call that can't get it
+    returns at once, leaving the running scan's status and stop flag alone.
+    Checking the status first and setting it after let two calls both pass the
+    check. The lock belongs to the open file, so a scan that crashes or a
+    process that dies lets go of it. Updates scan status (via Valkey when
+    available, or in-process dict) so GET /scan-status reflects progress in
+    real time across all workers.
 
     scope_path restricts the scan to a single subtree (e.g. "books/D&D 5e/adventure");
     metadata_mode ("new"|"missing"|"replace") controls sidecar metadata re-application.
+    ``claimed`` is for the startup scan only: its worker took the lock as it
+    started, to be the one that runs it.
+
+    Returns False when another scan was running and this one did nothing, so a
+    caller holding changes to scan (the library watcher) can keep them for later.
     """
+    if claimed:
+        return _rescan(scope_path, metadata_mode)
+    with SCAN_JOB.run_lock() as acquired:
+        if not acquired:
+            logger.info("A library scan is already running - ignoring this request.")
+            return False
+        return _rescan(scope_path, metadata_mode)
+
+
+def _rescan(scope_path: str | None, metadata_mode: str) -> bool:
+    """The rescan itself, run while holding the scan's run lock. False if refused."""
+    # The lock keeps other scans out, but not the jobs that share the scan's
+    # status without taking it: an OCR drain or the re-index queue.
     if scan_in_progress():
         logger.info("A library scan is already running - ignoring this request.")
-        return
+        return False
     if get_status()["running"]:
         # The previous scan's process died before it could clear its status
         # (issue #524). Nothing is competing with this one, so start anyway.
@@ -633,7 +668,7 @@ def run_rescan_sync(scope_path: str | None = None, metadata_mode: str = "new") -
 
             if is_stop_requested():
                 logger.info("Stopped after scanning files - skipping the rest.")
-                return
+                return True
 
             # --- Phase 2: PDF indexing ---
             # Ids, not rows: a first import queues every book in the library,
@@ -725,3 +760,4 @@ def run_rescan_sync(scope_path: str | None = None, metadata_mode: str = "new") -
         # now rather than when the server next goes quiet.
         _release_scan_memory()
     follow_up_ocr_request()
+    return True

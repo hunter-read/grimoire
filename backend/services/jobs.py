@@ -79,6 +79,9 @@ class Job:
         self._status: dict[str, Any] = dict(default_status)
         self._stop_requested = False
         self._heartbeat: Optional[str] = None
+        # Keeps two runs in this process apart even when the lock file can't be
+        # opened (see run_lock). The file lock alone already does when it can.
+        self._run_guard = threading.Lock()
 
     # --- Run lock -------------------------------------------------------------
 
@@ -90,25 +93,33 @@ class Job:
         """Hold this job's lock while the block runs; False if another run holds it.
 
         Taken in the local temp directory as well, so it holds on a data mount
-        that ignores locks (see ``backend.file_locks``). A lock that can't be
-        opened at all yields True: the lock only makes a run visible to other
-        workers, which is not worth refusing to run over.
+        that ignores locks (see ``backend.file_locks``). Two threads of one
+        process are kept apart too: by the file lock, which belongs to the open
+        file rather than the process, and by an in-process guard for when the
+        file can't be opened at all. Such a lock yields True rather than refuse
+        the run, since another worker's run could not be told apart from none.
         """
-        lock = FileLock(self.lock_path())
-        try:
-            acquired = lock.acquire(blocking=False)
-        except OSError as e:
-            logger.warning("Couldn't open the %s lock file: %s", self.name, e)
-            yield True
-            return
-        if not acquired:
+        if not self._run_guard.acquire(blocking=False):
             yield False
             return
-        # The process exiting releases the lock too, so a run that dies does.
         try:
-            yield True
+            lock = FileLock(self.lock_path())
+            try:
+                acquired = lock.acquire(blocking=False)
+            except OSError as e:
+                logger.warning("Couldn't open the %s lock file: %s", self.name, e)
+                yield True
+                return
+            if not acquired:
+                yield False
+                return
+            # The process exiting releases the lock too, so a run that dies does.
+            try:
+                yield True
+            finally:
+                lock.release()
         finally:
-            lock.release()
+            self._run_guard.release()
 
     def lock_held(self) -> bool:
         """Whether some worker holds this job's lock, i.e. is running it (issue #651).

@@ -20,9 +20,10 @@ vi.mock('../../context/AudioPlayerContext', () => ({
     isCurrent: () => isCurrentReturn,
     isPlayingId: () => isPlayingReturn,
     inQueue: () => inQueueReturn,
-    currentTime: currentTimeReturn,
-    duration: durationReturn,
   }),
+}))
+vi.mock('../../context/AudioPositionContext', () => ({
+  useAudioPosition: () => ({ currentTime: currentTimeReturn, duration: durationReturn }),
 }))
 
 describe('AudioPlayer (controller)', () => {
@@ -99,38 +100,50 @@ describe('AudioPlayer (controller)', () => {
   })
 
   describe('progress ring', () => {
-    const ring = (container: HTMLElement) => container.firstChild as HTMLElement
+    const wrapper = (container: HTMLElement) => container.firstChild as HTMLElement
+    const ring = () => screen.getByTestId('audio-progress-ring')
 
     it('draws no ring for a track that is not current', () => {
       currentTimeReturn = 30
       durationReturn = 60
-      const { container } = render(<AudioPlayer track={{ id: 'a1' }} />)
-      expect(ring(container).style.backgroundColor).toBe('transparent')
+      render(<AudioPlayer track={{ id: 'a1' }} />)
+      expect(screen.queryByTestId('audio-progress-ring')).toBeNull()
     })
 
     it('sweeps the ring to the fraction of the track played', () => {
       isCurrentReturn = true
       currentTimeReturn = 30
       durationReturn = 120
-      const { container } = render(<AudioPlayer track={{ id: 'a1' }} />)
+      render(<AudioPlayer track={{ id: 'a1' }} />)
       // 25% played → a quarter turn.
-      expect(ring(container).style.background).toContain('90deg')
+      expect(ring().style.background).toContain('90deg')
     })
 
     it('leaves the ring empty when the duration is not known yet', () => {
       isCurrentReturn = true
       currentTimeReturn = 5
       durationReturn = 0
-      const { container } = render(<AudioPlayer track={{ id: 'a1' }} />)
-      expect(ring(container).style.background).toContain('0deg')
+      render(<AudioPlayer track={{ id: 'a1' }} />)
+      expect(ring().style.background).toContain('0deg')
     })
 
     it('clamps progress past the end of the track to a full ring', () => {
       isCurrentReturn = true
       currentTimeReturn = 130
       durationReturn = 120
-      const { container } = render(<AudioPlayer track={{ id: 'a1' }} />)
-      expect(ring(container).style.background).toContain('360deg')
+      render(<AudioPlayer track={{ id: 'a1' }} />)
+      expect(ring().style.background).toContain('360deg')
+    })
+
+    it('keeps the button mounted, and so focused, when its track becomes current', () => {
+      const { rerender } = render(<AudioPlayer track={{ id: 'a1', title: 'Tavern' }} />)
+      const button = screen.getByRole('button', { name: 'Play Tavern' })
+      button.focus()
+      isCurrentReturn = true
+      rerender(<AudioPlayer track={{ id: 'a1', title: 'Tavern' }} />)
+      expect(ring()).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Play Tavern' })).toBe(button)
+      expect(button).toHaveFocus()
     })
 
     it('insets the button so the ring stays visible around it', () => {
@@ -142,7 +155,8 @@ describe('AudioPlayer (controller)', () => {
         width: '38px',
         height: '38px',
       })
-      expect(ring(container)).toHaveStyle({ width: '44px', height: '44px' })
+      expect(wrapper(container)).toHaveStyle({ width: '44px', height: '44px' })
+      expect(ring().parentElement).toBe(wrapper(container))
     })
   })
 })

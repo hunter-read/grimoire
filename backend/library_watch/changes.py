@@ -24,10 +24,8 @@ from ..indexer.constants import (
     PUBLISHER_MARKER,
     SYSTEM_FAMILY_MARKER,
 )
-from ..indexer.metadata import is_exported_cover_name
+from ..indexer.metadata import SYSTEM_SECTIONS, is_exported_cover_name, library_section
 from ..library_ignore import IGNORE_FILENAME
-
-COLLECTIONS = frozenset({"books", "maps", "tokens", "audio", "models"})
 
 # Hidden files that are not noise: the scanner reads every one of them.
 _MEANINGFUL_HIDDEN = frozenset(
@@ -90,7 +88,9 @@ def is_relevant(rel: str, is_dir: bool, kind: str) -> bool:
     # The library root's own .grimoireignore applies to every collection.
     if len(parts) == 1:
         return name == IGNORE_FILENAME
-    if parts[0].lower() not in COLLECTIONS:
+    # Only the folders the scan walks (books/, the armory, the galleries), named
+    # as the scan reads them - see ``indexer.metadata.library_section``.
+    if library_section(parts[0]) is None:
         return False
     for folder in parts[:-1]:
         if folder.startswith(".") or folder.lower() in _JUNK_DIRS:
@@ -113,16 +113,18 @@ def plan_scan(
     """The narrowest scan that covers ``changes``: a scope path, or None for a full scan.
 
     A scoped scan walks one top-level folder (``books/<system>``,
-    ``maps/<folder>``…), which is what keeps a change to one shelf cheap on a
-    large library. It is only correct when everything that changed sits inside
-    that one folder, so anything wider falls back to a full scan:
+    ``armory/<system>``, ``maps/<folder>``…), which is what keeps a change to
+    one shelf cheap on a large library. It is only correct when everything that
+    changed sits inside that one folder, so anything wider falls back to a full
+    scan:
 
     * changes in more than one top-level folder - a file moved between systems
       is a move only if one scan sees both halves;
     * a ``.grimoireignore`` change, or one at a collection's root;
-    * a folder created, deleted, or renamed under ``books/``. Folders there are
-      systems, and only a full scan recognises a renamed system or drops one
-      whose folder is gone (scoped scans never prune systems);
+    * a folder created, deleted, or renamed under ``books/`` or the armory.
+      Folders there are systems, and only a full scan recognises a renamed
+      system or drops one whose folder is gone (scoped scans never prune
+      systems);
     * a top-level folder that no longer exists, since there is nothing to scope to.
 
     ``folder_exists(collection, folder)`` is injected so this stays pure.
@@ -132,7 +134,11 @@ def plan_scan(
         parts = change.path.replace("\\", "/").strip("/").split("/")
         if parts[-1] == IGNORE_FILENAME or len(parts) < 3:
             return None
-        if parts[0].lower() == "books" and change.is_dir and change.kind != MODIFIED:
+        if (
+            library_section(parts[0]) in SYSTEM_SECTIONS
+            and change.is_dir
+            and change.kind != MODIFIED
+        ):
             return None
         tops.add((parts[0], parts[1]))
     if len(tops) != 1:

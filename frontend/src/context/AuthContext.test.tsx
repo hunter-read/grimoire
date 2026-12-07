@@ -220,4 +220,24 @@ describe('AuthContext', () => {
     renderAuth()
     await waitFor(() => expect(screen.getByTestId('status').textContent).toBe('unauthenticated'))
   })
+
+  it('hands consumers the same value while nothing about the sign-in changes', async () => {
+    globalThis.fetch = vi.fn().mockRejectedValue(new Error('Network failure'))
+    const seen: unknown[] = []
+    function Capture() {
+      seen.push(useAuth())
+      return null
+    }
+    const tree = () => (
+      <AuthProvider>
+        <StatusDisplay />
+        <Capture />
+      </AuthProvider>
+    )
+    const { rerender } = render(tree())
+    await waitFor(() => expect(screen.getByTestId('status').textContent).toBe('unauthenticated'))
+    const before = seen[seen.length - 1]
+    rerender(tree())
+    expect(seen[seen.length - 1]).toBe(before)
+  })
 })

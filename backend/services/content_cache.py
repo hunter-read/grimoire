@@ -31,8 +31,9 @@ def page_cache_prefix(filepath: str) -> str:
     """The on-disk page-cache filename prefix for ``filepath``.
 
     Derived from the DB-sourced path (never user input) so no tainted data
-    reaches the filesystem. Must stay in sync with the render path in
-    ``routers/books/pages.py``.
+    reaches the filesystem. Must stay in sync with the render paths in
+    ``routers/books/pages.py``, ``routers/books/tiles.py`` and the MCP
+    ``view_page`` tool (``mcp_server/tools/pages.py``).
     """
     return hashlib.sha1(filepath.encode()).hexdigest()[:16]
 

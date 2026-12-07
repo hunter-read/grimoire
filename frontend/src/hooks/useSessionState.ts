@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
+import { useState, useEffect, useRef, useCallback, type Dispatch, type SetStateAction } from 'react'
 
 /**
  * Like useState, but the value is persisted in sessionStorage so it survives
@@ -57,10 +57,12 @@ export default function useSessionState<T>(
   // fresh mount would immediately write its own default back to storage.
   const hasBeenSet = useRef(typeof initial === 'object' ? false : value !== initial)
 
-  const setValue = (next: SetStateAction<T>) => {
+  // Stable, like useState's own setter, so callbacks and memoised context
+  // values built on it don't change identity on every render.
+  const setValue = useCallback((next: SetStateAction<T>) => {
     hasBeenSet.current = true
     setValueRaw(next)
-  }
+  }, [])
 
   // Once, for the key this mount started with: a fresh visit's starting value
   // replaces the previous visit's (see `restore` above).

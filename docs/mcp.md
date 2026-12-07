@@ -133,6 +133,12 @@ The assistant decides when to call these.
 The write tools only ever add things. Claude Code asks you before it runs any MCP tool, unless
 you have allowed that tool.
 
+`view_page` draws pages the way the reader does and shares its page cache, so a page an assistant
+has looked at before comes back at once. It also counts against
+[`RENDER_QUEUE_LIMIT`](configuration.md): while that many pages are already rendering, a page that
+isn't rendered yet is refused with "The server is busy rendering pages; try again shortly", and
+the assistant can ask again a moment later.
+
 A page an assistant writes is always private to you, and so is any page its `[[links]]` create.
 To show it to your table, open it in the campaign wiki and change who can see it there. A campaign
 that is archived, or whose GM has campaign access turned off, takes no new pages.

@@ -329,10 +329,11 @@ built-in file manager apply immediately either way.
 ### Watching for changes
 
 **Settings → Library → Scanning → Watch for Changes** rescans by itself whenever something changes
-in the library folder. It waits until the folder has been quiet for a few seconds, so a
-large copy is scanned once, when it has finished. A change inside one system or folder
-rescans only that folder; a change that spans folders, or adds, renames, or removes a
-system folder, rescans the whole library (only a full scan can recognise a renamed system).
+in the library's `books/`, `armory/`, `maps/`, `tokens/`, `audio/` or `models/` folder. It
+waits until the folder has been quiet for a few seconds, so a large copy is scanned once, when
+it has finished. A change inside one system or folder rescans only that folder; a change that
+spans folders, or adds, renames, or removes a system folder (in `books/` or `armory/`),
+rescans the whole library (only a full scan can recognise a renamed system).
 It never runs alongside another scan - it waits for the running one, then scans what is
 left. Turning watching back on starts with one full scan, to catch up on anything
 that changed while it was off. NAS thumbnail folders, `.DS_Store`, half-downloaded `.part` files, and the sidecars

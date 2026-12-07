@@ -327,6 +327,32 @@ class TestLibraryWatcherScanning:
         watcher.handle(FileCreatedEvent(str(root / "maps/Dungeons/a.png")))
         assert watcher.run_pending() == "maps/Dungeons"
 
+    def test_changes_a_refused_scan_turned_away_are_kept_for_later(self):
+        """A scan started elsewhere after the busy check refuses this one (returns
+        False): the changes go back in the queue rather than being dropped."""
+        root = _library()
+        scans: list = []
+
+        def refused_then_runs(scope):
+            scans.append(scope)
+            return len(scans) > 1
+
+        watcher = LibraryWatcher(
+            str(root),
+            polling=False,
+            poll_interval=1,
+            delay=0.01,
+            scan=refused_then_runs,
+            busy=lambda: False,
+            observer_factory=lambda polling, interval: FakeObserver(),
+        )
+        watcher.handle(FileCreatedEvent(str(root / "maps/Dungeons/a.png")))
+        assert watcher.run_pending() == "maps/Dungeons"
+        assert watcher.queue.wait_seconds() is not None, "the changes are queued again"
+        assert watcher.run_pending() == "maps/Dungeons"
+        assert scans == ["maps/Dungeons", "maps/Dungeons"]
+        assert watcher.run_pending() is None, "a scan that ran leaves nothing queued"
+
     def test_the_loop_scans_after_quiet_and_waits_out_a_running_scan(self):
         root = _library()
         scans: list = []
@@ -717,3 +743,7 @@ class TestModuleEntryPoints:
         assert made[0].kwargs["poll_interval"] == config.LIBRARY_WATCH_POLL_INTERVAL
         made[0].kwargs["scan"]("books/D&D")
         assert scanned == ["books/D&D"]
+        # A scan on another worker holds the run, so the watcher waits for it.
+        from backend.services.library_scan import runner
+
+        assert made[0].kwargs["busy"] is runner.scan_busy
