@@ -143,7 +143,7 @@ class LibraryWatcher:
         polling: bool,
         poll_interval: float,
         delay: float,
-        scan: Callable[[Optional[str]], None],
+        scan: Callable[[Optional[str]], Optional[bool]],
         busy: Callable[[], bool],
         max_wait: float = MAX_WAIT_SECONDS,
         observer_factory: Optional[Callable[[bool, float], Any]] = None,
@@ -336,9 +336,16 @@ class LibraryWatcher:
             "Noticed %d change(s) in the library - rescanning %s.", len(changes), where
         )
         try:
-            self._scan(scope)
+            ran = self._scan(scope)
         except Exception as e:  # noqa: BLE001 - a failed scan must not end the watch
             logger.error("Automatic rescan failed: %s", e)
+            return scope or ""
+        if ran is False:
+            # Another scan started between the busy check and this one, and
+            # turned it away: keep the changes for after it, as if busy.
+            for change in changes:
+                self.queue.add(change)
+            logger.info("Another scan is running - rescanning %s after it.", where)
         return scope or ""
 
 
@@ -377,7 +384,7 @@ class Supervisor:
         library_path: str,
         session_factory: Callable[[], Session],
         *,
-        scan: Callable[[Optional[str]], None],
+        scan: Callable[[Optional[str]], Optional[bool]],
         busy: Callable[[], bool],
         delay: float,
         poll_interval: float,

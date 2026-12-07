@@ -53,7 +53,7 @@ def _run(
     hour: int,
     minute: int,
     weekday: Optional[int],
-    rescan_fn: Callable[[], None],
+    rescan_fn: Callable[[], object],
     cleanup_fn: Optional[Callable[[], None]],
     stop_event: threading.Event,
 ) -> None:
@@ -90,7 +90,7 @@ def start(
     hour: int,
     minute: int,
     weekday: int,
-    rescan_fn: Callable[[], None],
+    rescan_fn: Callable[[], object],
     cleanup_fn: Optional[Callable[[], None]] = None,
 ) -> None:
     """Start (or restart) the background rescan thread."""

@@ -100,7 +100,7 @@ class TestOneScanAtATime:
         try:
             runner.request_stop()  # the admin's Stop, meant for the other scan
             with patch.object(runner, "scan_library") as scan:
-                runner.run_rescan_sync(scope_path="books/Some System")
+                assert runner.run_rescan_sync(scope_path="books/Some System") is False
             scan.assert_not_called()
             assert runner.is_stop_requested() is True
             assert runner.get_status()["running"] is False
@@ -113,10 +113,10 @@ class TestOneScanAtATime:
         lock = _held_elsewhere()  # what main.lifespan holds while it starts up
         try:
             with patch.object(runner, "scan_library", return_value={}) as scan:
-                runner.run_rescan_sync(claimed=True)
+                assert runner.run_rescan_sync(claimed=True) is True
             scan.assert_called_once()
             with patch.object(runner, "scan_library") as other:
-                runner.run_rescan_sync()
+                assert runner.run_rescan_sync() is False
             other.assert_not_called()
         finally:
             lock.release()

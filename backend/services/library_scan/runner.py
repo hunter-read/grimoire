@@ -541,7 +541,7 @@ def _release_scan_memory() -> None:
 
 def run_rescan_sync(
     scope_path: str | None = None, metadata_mode: str = "new", *, claimed: bool = False
-) -> None:
+) -> bool:
     """Library rescan — scans disk and indexes PDFs.
 
     Only one runs at a time, on any worker: each takes the scan's run lock
@@ -557,24 +557,26 @@ def run_rescan_sync(
     metadata_mode ("new"|"missing"|"replace") controls sidecar metadata re-application.
     ``claimed`` is for the startup scan only: its worker took the lock as it
     started, to be the one that runs it.
+
+    Returns False when another scan was running and this one did nothing, so a
+    caller holding changes to scan (the library watcher) can keep them for later.
     """
     if claimed:
-        _rescan(scope_path, metadata_mode)
-        return
+        return _rescan(scope_path, metadata_mode)
     with SCAN_JOB.run_lock() as acquired:
         if not acquired:
             logger.info("A library scan is already running - ignoring this request.")
-            return
-        _rescan(scope_path, metadata_mode)
+            return False
+        return _rescan(scope_path, metadata_mode)
 
 
-def _rescan(scope_path: str | None, metadata_mode: str) -> None:
-    """The rescan itself, run while holding the scan's run lock."""
+def _rescan(scope_path: str | None, metadata_mode: str) -> bool:
+    """The rescan itself, run while holding the scan's run lock. False if refused."""
     # The lock keeps other scans out, but not the jobs that share the scan's
     # status without taking it: an OCR drain or the re-index queue.
     if scan_in_progress():
         logger.info("A library scan is already running - ignoring this request.")
-        return
+        return False
     if get_status()["running"]:
         # The previous scan's process died before it could clear its status
         # (issue #524). Nothing is competing with this one, so start anyway.
@@ -666,7 +668,7 @@ def _rescan(scope_path: str | None, metadata_mode: str) -> None:
 
             if is_stop_requested():
                 logger.info("Stopped after scanning files - skipping the rest.")
-                return
+                return True
 
             # --- Phase 2: PDF indexing ---
             # Ids, not rows: a first import queues every book in the library,
@@ -758,3 +760,4 @@ def _rescan(scope_path: str | None, metadata_mode: str) -> None:
         # now rather than when the server next goes quiet.
         _release_scan_memory()
     follow_up_ocr_request()
+    return True
