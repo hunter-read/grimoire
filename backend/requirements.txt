@@ -28,6 +28,6 @@ pathspec==1.1.1
 tzdata==2026.6
 PyYAML==6.0.4
 mcp==2.3.0
-cryptography==50.0.2
+cryptography==51.0.1
 defusedxml==0.7.1
 tinycss2==1.5.1
