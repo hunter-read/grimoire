@@ -4168,6 +4168,14 @@
     "promptUseAverage": "Usar la media ({{value}})",
     "promptPending": "Elecciones pendientes:",
     "promptDismiss": "Descartar {{name}}",
+    "draft": {
+      "heading": "Algunos cambios en esta hoja no se guardaron la última vez que la dejaste.",
+      "fields": "Sin guardar: {{fields}}",
+      "savedAt": "Guardado en este navegador desde {{date}}.",
+      "outdated": "La hoja se ha guardado desde entonces, así que restaurarlos sustituye valores más recientes.",
+      "restore": "Restaurar cambios",
+      "discard": "Descartar"
+    },
     "overrideValue": "Fijar {{label}}",
     "overriddenValue": "{{label}}: {{value}}, fijado por ti",
     "overrideHint": "Calculado. Haz clic para fijar tu propio valor.",

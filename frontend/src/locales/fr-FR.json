@@ -4168,6 +4168,14 @@
     "promptUseAverage": "Utiliser la moyenne ({{value}})",
     "promptPending": "Choix à faire :",
     "promptDismiss": "Ignorer {{name}}",
+    "draft": {
+      "heading": "Certaines modifications de cette fiche n'ont pas été enregistrées la dernière fois que vous l'avez quittée.",
+      "fields": "Non enregistré : {{fields}}",
+      "savedAt": "Conservé dans ce navigateur depuis le {{date}}.",
+      "outdated": "La fiche a été enregistrée depuis : les restaurer remplace des valeurs plus récentes.",
+      "restore": "Restaurer les modifications",
+      "discard": "Ignorer"
+    },
     "overrideValue": "Définir {{label}}",
     "overriddenValue": "{{label}} : {{value}}, défini par vous",
     "overrideHint": "Calculé. Cliquez pour définir votre propre valeur.",

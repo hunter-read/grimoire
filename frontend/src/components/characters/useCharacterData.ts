@@ -2,7 +2,11 @@ import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react
 import { useTranslation } from 'react-i18next'
 import { characters as charactersApi } from '../../api'
 import type { Schema } from '../../api'
+import { useAuth } from '../../context/AuthContext'
+import { characterDraftKey, clearDraft } from '../../utils/noteDrafts'
 import { OVERRIDES_KEY } from './expressions'
+import { findSheetDraft, keepSheetDraft, sheetSaveBody } from './sheetDraft'
+import type { SheetDraft } from './sheetDraft'
 import type { PortraitPatch } from './characterMedia'
 import type { SheetDocument } from './LayoutRenderer'
 
@@ -23,6 +27,12 @@ const SAVE_DELAY_MS = 600
  */
 export default function useCharacterData(characterId: string, clearQueues: () => void) {
   const { t } = useTranslation()
+  const userId = useAuth()?.user?.id
+  // Read when the sheet closes, after the render that knew it.
+  const userIdRef = useRef(userId)
+  useEffect(() => {
+    userIdRef.current = userId
+  }, [userId])
 
   const [loading, setLoading] = useState(true)
   const [character, setCharacter] = useState<Character | null>(null)
@@ -31,6 +41,13 @@ export default function useCharacterData(characterId: string, clearQueues: () =>
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const [savedAt, setSavedAt] = useState<number | null>(null)
+  // Edits that failed to save the last time this sheet closed, to offer back.
+  const [draft, setDraft] = useState<SheetDraft | null>(null)
+  // The character's `updated_at` as last loaded or saved, kept with a draft.
+  const updatedAtRef = useRef<string | null>(null)
+  useEffect(() => {
+    updatedAtRef.current = character?.updated_at ?? null
+  }, [character])
 
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   // A typed field's `on_change` waiting for the typing to stop, one per field,
@@ -74,6 +91,7 @@ export default function useCharacterData(characterId: string, clearQueues: () =>
       if (loadedIdRef.current !== characterId) {
         loadedIdRef.current = characterId
         setDocument(null)
+        setDraft(null)
         clearQueues()
       }
       try {
@@ -81,6 +99,7 @@ export default function useCharacterData(characterId: string, clearQueues: () =>
         if (cancelled) return
         setCharacter(loaded)
         setData(loaded.data || {})
+        setDraft(findSheetDraft(characterDraftKey(userId, characterId), loaded.data || {}))
 
         if (!loaded.schema_missing) {
           const schema = await charactersApi.getSchema(loaded.schema_ref)
@@ -96,10 +115,20 @@ export default function useCharacterData(characterId: string, clearQueues: () =>
     return () => {
       cancelled = true
     }
-  }, [characterId, t, clearQueues])
+  }, [characterId, t, clearQueues, userId])
+
+  // Every edit waiting to be saved, taken off the queue for one request.
+  const takePending = useCallback(() => {
+    const pending = { data: pendingRef.current, unset: [...unsetRef.current] }
+    pendingRef.current = {}
+    unsetRef.current = new Set()
+    return pending
+  }, [])
 
   // Flush any pending edit on unmount, so navigating away mid-debounce does not
-  // drop the last thing typed.
+  // drop the last thing typed. If that save fails, the view is gone and cannot
+  // say so: the edits are kept in this browser and offered back on the next
+  // open instead.
   useEffect(
     () => () => {
       // A typed field's `on_change` still waiting runs now, so its writes go
@@ -111,17 +140,16 @@ export default function useCharacterData(characterId: string, clearQueues: () =>
         followUpRef.current(name)
       }
       if (timerRef.current) clearTimeout(timerRef.current)
-      const data = pendingRef.current
-      const unset = [...unsetRef.current]
-      pendingRef.current = {}
-      unsetRef.current = new Set()
+      const { data, unset } = takePending()
       if (Object.keys(data).length || unset.length) {
+        const key = characterDraftKey(userIdRef.current, characterId)
+        const updatedAt = updatedAtRef.current
         queueRef.current = queueRef.current
-          .then(() => charactersApi.update(characterId, { data, unset }))
-          .catch(() => {})
+          .then(() => charactersApi.update(characterId, sheetSaveBody(data, unset)))
+          .catch(() => keepSheetDraft(key, data, unset, updatedAt))
       }
     },
-    [characterId]
+    [characterId, takePending]
   )
 
   // Queue a request behind any save still in flight.
@@ -134,17 +162,11 @@ export default function useCharacterData(characterId: string, clearQueues: () =>
   const save = useCallback(async () => {
     // Taken when this save's turn comes, not when it was queued, so one save
     // carries every edit made while the one before it was in flight.
-    const payload = pendingRef.current
-    const unset = [...unsetRef.current]
-    pendingRef.current = {}
-    unsetRef.current = new Set()
+    const { data: payload, unset } = takePending()
     if (!Object.keys(payload).length && !unset.length) return
     setSaving(true)
     try {
-      const updated = await charactersApi.update(characterId, {
-        data: payload,
-        ...(unset.length ? { unset } : {}),
-      })
+      const updated = await charactersApi.update(characterId, sheetSaveBody(payload, unset))
       // The server is the authority on both coercion and computed values, so
       // take its version of the data back rather than keeping the local guess -
       // except for edits made since this save went out, which it has not seen
@@ -161,7 +183,7 @@ export default function useCharacterData(characterId: string, clearQueues: () =>
     } finally {
       setSaving(false)
     }
-  }, [characterId])
+  }, [characterId, takePending])
 
   const flush = useCallback(() => enqueue(save), [enqueue, save])
 
@@ -252,6 +274,20 @@ export default function useCharacterData(characterId: string, clearQueues: () =>
     setData(next)
   }, [])
 
+  // Put a kept draft's edits back on the sheet, saved like any edit, or let it go.
+  const restoreDraft = useCallback(() => {
+    if (!draft) return
+    if (Object.keys(draft.data).length) applyPatch(draft.data)
+    for (const name of draft.unset) onReset(name)
+    clearDraft(characterDraftKey(userId, characterId))
+    setDraft(null)
+  }, [draft, applyPatch, onReset, userId, characterId])
+
+  const discardDraft = useCallback(() => {
+    clearDraft(characterDraftKey(userId, characterId))
+    setDraft(null)
+  }, [userId, characterId])
+
   const onPortraitChanged = useCallback(
     (patch: PortraitPatch) => setCharacter((prev) => (prev ? { ...prev, ...patch } : prev)),
     []
@@ -305,5 +341,8 @@ export default function useCharacterData(characterId: string, clearQueues: () =>
     onPortraitChanged,
     exportCharacter,
     rename,
+    draft,
+    restoreDraft,
+    discardDraft,
   }
 }

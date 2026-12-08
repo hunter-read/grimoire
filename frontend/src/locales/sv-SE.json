@@ -4168,6 +4168,14 @@
     "promptUseAverage": "Använd genomsnitt ({{value}})",
     "promptPending": "Val att göra:",
     "promptDismiss": "Avfärda {{name}}",
+    "draft": {
+      "heading": "Några ändringar i det här formuläret sparades inte när du senast lämnade det.",
+      "fields": "Inte sparat: {{fields}}",
+      "savedAt": "Sparat i den här webbläsaren sedan {{date}}.",
+      "outdated": "Formuläret har sparats sedan dess, så att återställa ersätter nyare värden.",
+      "restore": "Återställ ändringar",
+      "discard": "Kasta"
+    },
     "overrideValue": "Ange {{label}}",
     "overriddenValue": "{{label}}: {{value}}, angivet av dig",
     "overrideHint": "Beräknat. Klicka för att ange ett eget värde.",

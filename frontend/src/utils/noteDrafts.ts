@@ -1,11 +1,13 @@
 /**
- * Unsaved campaign notes kept in this browser (issue #1046), so a lost
- * connection, a closed tab or a stray click doesn't lose them.
+ * Unsaved work kept in this browser, so a lost connection, a closed tab or a
+ * stray click doesn't lose it: campaign notes (issue #1046), and a character
+ * sheet's last edits when they could not be saved as the sheet closed.
  *
  * Stored under the signed-in user's id, and emptied when they sign out. A
  * session that merely expired keeps them: that is when they are needed.
  */
 const PREFIX = 'grimoire:note-draft'
+const CHARACTER_PREFIX = 'grimoire:character-draft'
 
 /**
  * `pageId` is null for pages that have never been saved. There can be several of
@@ -16,6 +18,10 @@ export const draftKey = (
   campaignId: string,
   pageId: string | null
 ) => `${PREFIX}:${userId ?? ''}:${campaignId}:${pageId ?? 'new'}`
+
+/** Where a character sheet's unsaved edits are kept: one draft per character. */
+export const characterDraftKey = (userId: string | null | undefined, characterId: string) =>
+  `${CHARACTER_PREFIX}:${userId ?? ''}:${characterId}`
 
 // Not crypto.randomUUID: a server on plain http isn't a secure context.
 export const newDraftSlot = () =>
@@ -80,7 +86,7 @@ export function clearAllDrafts(): void {
     const keys: string[] = []
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i)
-      if (k?.startsWith(`${PREFIX}:`)) keys.push(k)
+      if (k?.startsWith(`${PREFIX}:`) || k?.startsWith(`${CHARACTER_PREFIX}:`)) keys.push(k)
     }
     keys.forEach((k) => localStorage.removeItem(k))
   } catch {}

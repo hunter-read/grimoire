@@ -4168,6 +4168,14 @@
     "promptUseAverage": "Gemiddelde gebruiken ({{value}})",
     "promptPending": "Nog te kiezen:",
     "promptDismiss": "{{name}} negeren",
+    "draft": {
+      "heading": "Sommige wijzigingen aan dit blad zijn niet opgeslagen toen je het de vorige keer verliet.",
+      "fields": "Niet opgeslagen: {{fields}}",
+      "savedAt": "Bewaard in deze browser sinds {{date}}.",
+      "outdated": "Het blad is sindsdien opgeslagen, dus herstellen vervangt nieuwere waarden.",
+      "restore": "Wijzigingen herstellen",
+      "discard": "Negeren"
+    },
     "overrideValue": "{{label}} instellen",
     "overriddenValue": "{{label}}: {{value}}, door jou ingesteld",
     "overrideHint": "Berekend. Klik om je eigen waarde in te stellen.",
