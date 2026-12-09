@@ -64,7 +64,7 @@ Access tokens are **short-lived** and paired with a long-lived refresh token, so
 
 Every login - password, first-run setup, guest code, and OIDC - creates a row in `auth_sessions`. The refresh token is bound to that row and only its SHA-256 is stored, so a database leak yields no usable sessions.
 
-**How revocation works.** Revoking a session invalidates its refresh token immediately. The access token stays valid until it expires (at most `ACCESS_TOKEN_EXPIRE_MINUTES`), which is the deliberate trade for keeping access-token checks stateless and database-free on the hot path. Lower `ACCESS_TOKEN_EXPIRE_MINUTES` to narrow that window.
+**How revocation works.** Revoking a session invalidates its refresh token immediately. The access token stays valid until it expires (at most `ACCESS_TOKEN_EXPIRE_MINUTES`), which is the deliberate trade for keeping access-token checks stateless and database-free on the hot path. That holds for a player's or guest's reads (`GET`, `HEAD`); a GM's or admin's every request, and anyone's write (`POST`, `PUT`, `PATCH`, `DELETE`), is checked against the account, and is a `401` once the account is deleted (`User no longer exists`) or the session has ended (`Session has ended - please log in again`). Lower `ACCESS_TOKEN_EXPIRE_MINUTES` to narrow that window.
 
 Refresh tokens are **single-use and rotate** on every exchange. Presenting a token that was already exchanged is treated as evidence it leaked and revokes the entire session rather than merely refusing the call.
 
