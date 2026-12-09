@@ -150,3 +150,73 @@ class TestManagingPeopleNeedsAGm:
         assert resp.status_code == 201
         target_id, _, _, _ = _make_user(client, admin_headers)
         assert _invite(client, admin_headers, cid, target_id).status_code == 201
+
+
+# ---------------------------------------------------------------------------
+# An admin who joined a campaign is a player there
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def admin_at_the_table(client, admin_headers, admin_id):
+    """A GM's campaign with the admin and a player both joined, and one session
+    whose GM note has an internal part."""
+    _, gm, _, _ = _make_user(client, admin_headers, "gm")
+    cid = _gm_campaign(client, gm)
+    player_id, player, _, _ = _make_user(client, admin_headers)
+    _join(client, gm, cid, admin_id, admin_headers)
+    _join(client, gm, cid, player_id, player)
+    sid = client.post(
+        f"/api/campaigns/{cid}/sessions", json={"session_date": "2031-03-04"}, headers=gm
+    ).json()["id"]
+    resp = client.put(
+        f"/api/campaigns/{cid}/sessions/{sid}/notes/gm",
+        json={"internal_content": "the vizier is the dragon", "external_content": "a feast"},
+        headers=gm,
+    )
+    assert resp.status_code == 200, resp.text
+    return {"id": cid, "session_id": sid, "gm": gm, "player_id": player_id}
+
+
+class TestAnAdminMemberIsAPlayer:
+    def test_the_session_hides_the_gms_internal_note(
+        self, client, admin_headers, admin_at_the_table
+    ):
+        t = admin_at_the_table
+        url = f"/api/campaigns/{t['id']}/sessions/{t['session_id']}"
+        gm_note = client.get(url, headers=admin_headers).json()["gm_note"]
+        assert gm_note["external_content"] == "a feast"
+        assert gm_note.get("internal_content") is None
+        # The GM still sees it.
+        assert client.get(url, headers=t["gm"]).json()["gm_note"]["internal_content"]
+
+    def test_search_skips_the_gms_internal_note(self, client, admin_headers, admin_at_the_table):
+        t = admin_at_the_table
+        url = f"/api/campaigns/{t['id']}/sessions/search"
+        hits = client.get(url, params={"q": "vizier"}, headers=admin_headers).json()["results"]
+        assert hits == []
+        gm_hits = client.get(url, params={"q": "vizier"}, headers=t["gm"]).json()["results"]
+        assert [h["note_type"] for h in gm_hits] == ["gm_internal"]
+
+    def test_availability_is_their_own_only(self, client, admin_headers, admin_at_the_table):
+        t = admin_at_the_table
+        url = f"/api/campaigns/{t['id']}/availability/2031-03-11"
+        other = client.put(
+            url, json={"status": "unavailable", "user_id": t["player_id"]}, headers=admin_headers
+        )
+        assert other.status_code == 403
+        cancel = client.put(
+            url, json={"status": "available", "is_cancelled": True}, headers=admin_headers
+        )
+        assert cancel.status_code == 403
+        own = client.put(url, json={"status": "tentative"}, headers=admin_headers)
+        assert own.status_code == 200
+        # The GM still sets a player's and cancels.
+        gm_sets = client.put(
+            url, json={"status": "unavailable", "user_id": t["player_id"]}, headers=t["gm"]
+        )
+        assert gm_sets.status_code == 200
+        gm_cancels = client.put(
+            url, json={"status": "available", "is_cancelled": True}, headers=t["gm"]
+        )
+        assert gm_cancels.status_code == 200

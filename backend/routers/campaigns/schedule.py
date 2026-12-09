@@ -328,8 +328,9 @@ def set_availability(
     if data.status not in ("available", "tentative", "unavailable"):
         raise HTTPException(400, "status must be available | tentative | unavailable")
 
-    # Resolve the target user — GMs and admins may set another member's availability.
-    is_gm = c.owner_id == current_user.id or current_user.role == "admin"
+    # Resolve the target user - the GM may set another member's availability. An
+    # admin who joined the campaign answers for themselves, like any player.
+    is_gm = c.owner_id == current_user.id
     if data.user_id is not None and data.user_id != current_user.id:
         if not is_gm:
             raise HTTPException(403, "Only the GM can set another member's availability")

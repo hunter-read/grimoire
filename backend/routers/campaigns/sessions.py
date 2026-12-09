@@ -30,7 +30,7 @@ def search_session_notes(
     if not can_view(c, current_user, db):
         raise HTTPException(403, "Not a member of this campaign")
 
-    is_owner = c.owner_id == current_user.id or current_user.role == "admin"
+    is_owner = c.owner_id == current_user.id
     term = contains(q)
 
     sessions = db.query(SessionNote).filter_by(campaign_id=campaign_id).all()
@@ -85,7 +85,7 @@ def search_session_notes(
                 }
             )
 
-    # GM internal notes — owner/admin only
+    # GM internal notes - the owner only; an admin at the table is a player
     if is_owner:
         for gm_note in gm_notes:
             s = session_map[gm_note.session_id]
@@ -162,7 +162,7 @@ def get_session(
     if not session:
         raise HTTPException(404, "Session not found")
 
-    is_owner = c.owner_id == current_user.id or current_user.role == "admin"
+    is_owner = c.owner_id == current_user.id
     all_users = {u.id: u for u in db.query(User).all()}
 
     player_notes = [
