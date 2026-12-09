@@ -355,6 +355,9 @@ class CurrentUser:
 # Methods on which the session cookie may stand in for the Authorization
 # header (see get_current_user).
 _AMBIENT_AUTH_METHODS = frozenset({"GET", "HEAD"})
+# Methods that change nothing, on which a player's or guest's token is trusted
+# without reading the account (see _refresh_role).
+_READ_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
 
 def get_current_user(
@@ -422,8 +425,9 @@ def get_current_user(
         id=str(sub), username=username, role=role, session_id=payload.get("sid")
     )
     # GM and admin tokens are checked against the account as it is now (see
-    # _refresh_role); player and guest tokens are trusted until they expire.
-    if user.role in ("admin", "gm"):
+    # _refresh_role); player and guest tokens only on a write, and trusted on
+    # reads until they expire.
+    if user.role in ("admin", "gm") or request.method not in _READ_METHODS:
         _refresh_role(user)
     set_log_user(user.username)
     return user
@@ -433,11 +437,20 @@ def _refresh_role(user: CurrentUser) -> CurrentUser:
     """Bring ``user.role`` up to date from the database.
 
     An access token carries the role it was issued with, and is trusted until it
-    expires (see backend/sessions.py) - for players and guests, whose requests
+    expires (see backend/sessions.py) - for players' and guests' reads, which
     (page images, map tiles) are the many. A GM or admin token is looked up on
     each request instead, so a role change, a deleted account or an ended
-    session applies to everything those roles can do straight away. API-key
-    requests already carry the owner's current role.
+    session applies to everything those roles can do straight away, and a
+    player or guest token on each write, so a deleted account is a 401 rather
+    than a row stored for an account that is gone. API-key requests already
+    carry the owner's current role.
+
+    So a player's or guest's ``role`` is the account's on a write and the
+    token's on a read. The two differ only between a role change and the
+    token's expiry: a role change ends the account's sessions (see
+    ``update_user``), so the token can't be refreshed, and its reads keep the
+    role it was issued with for at most ``ACCESS_TOKEN_EXPIRE_MINUTES`` - the
+    same window every ended session's reads already have.
     """
     if user.is_api_key:
         return user

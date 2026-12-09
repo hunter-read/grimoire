@@ -44,7 +44,8 @@ def list_campaigns(args: ListCampaignsArgs, ctx: ToolContext) -> str:
         role = "runs it" if c["owner_id"] == ctx.user.id else f"GM: {owner}"
         if c.get("invitation_status") == "invited":
             role += ", invitation not yet accepted"
-        bits = [b for b in (c["system_display_name"], role) if b]
+        system = inline(c["system_display_name"]) if c["system_display_name"] else ""
+        bits = [b for b in (system, role) if b]
         if c.get("next_session"):
             bits.append(f"next session {c['next_session']}")
         lines.append(f"- {inline(c['name'])} ({'; '.join(bits)}) [campaign_id: {c['id']}]")
@@ -76,7 +77,7 @@ def describe_campaign(ctx: ToolContext, campaign_id: str) -> str:
     if players:
         lines += ["", "Players:"]
         for m in players:
-            who = m.get("display_name") or m.get("username") or "?"
+            who = inline(m.get("display_name") or m.get("username") or "?")
             role = f" playing {inline(m['character_name'])}" if m.get("character_name") else ""
             lines.append(f"- {who}{role}")
 
@@ -97,7 +98,7 @@ def describe_campaign(ctx: ToolContext, campaign_id: str) -> str:
 
 
 def _page_line(page: dict[str, Any]) -> str:
-    dated = f" (session {page['session_date']})" if page.get("session_date") else ""
+    dated = f" (session {inline(page['session_date'])})" if page.get("session_date") else ""
     return f"{inline(page['title'])}{dated} [page_id: {page['id']}]"
 
 

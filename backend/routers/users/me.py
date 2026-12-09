@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from ... import api_keys, token_vault
 from ...config import OPDS_ENABLED, BASE_URL, get_db
+from ...display_names import resolve_display_name
 from ...models import User
 from ...auth import get_current_user, CurrentUser, hash_password, verify_password
 from ...security import PASSWORD_CHANGE_SCOPE, account_attempts_blocked, record_account_failure
@@ -54,8 +55,10 @@ def update_own_preferences(
                 403, "An admin has turned explicit content off for your account"
             )
         user.allow_explicit = data.allow_explicit
-    if data.display_name is not None:
-        user.display_name = data.display_name.strip() or None
+    if data.display_name is not None and data.display_name != user.display_name:
+        # Sending back the name already stored is no change, so a name saved
+        # before the current rule keeps working until it is edited.
+        user.display_name = resolve_display_name(db, data.display_name, user.id, user.id)
     if data.email is not None and (data.email or None) != user.email:
         # The address single sign-on can match accounts on.
         api_keys.assert_session(current_user)

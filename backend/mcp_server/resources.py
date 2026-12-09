@@ -107,7 +107,7 @@ def list_resources(ctx: ToolContext) -> list[dict[str, Any]]:
             "uri": f"grimoire://campaigns/{c['id']}",
             "name": inline(c["name"]),
             "title": f"{inline(c['name'])} (campaign)",
-            "description": c["system_display_name"] or "Campaign",
+            "description": inline(c["system_display_name"] or "Campaign"),
             "mimeType": MIME,
         }
         for c in campaign_rows(ctx)

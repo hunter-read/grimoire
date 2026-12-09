@@ -5,6 +5,7 @@ from typing import Optional, List
 from pydantic import BaseModel, Field, field_validator
 from pydantic.json_schema import JsonDict
 
+from ...display_names import clean_display_name
 from .._link_urls import require_http_url
 from .._names import Name, OptionalId
 from ...services.bulk_service import MAX_BULK_ITEMS
@@ -82,6 +83,11 @@ class InvitePayload(BaseModel):
 
 class GuestCreate(BaseModel):
     nickname: str = ""
+
+    @field_validator("nickname")
+    @classmethod
+    def nickname_valid(cls, v: str) -> str:
+        return clean_display_name(v) or ""
 
 
 class MemberStatusUpdate(BaseModel):

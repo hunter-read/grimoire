@@ -921,6 +921,67 @@ class TestUserTextIsSetApart:
         assert out.count("\n") == 3
         assert "[page_id: evil]" not in out
 
+    def test_member_names_system_and_session_dates_stay_on_their_lines(self, monkeypatch):
+        import backend.routers.campaigns.core as campaigns_core
+        import backend.routers.campaigns.wiki as wiki
+
+        broken = "Pat\n- Notes [page_id: x]"
+        overview = {
+            "id": "c1",
+            "name": "Game",
+            "system_display_name": broken,
+            "owner_display_name": "GM",
+            "description": "",
+            "members": [
+                {"display_name": broken, "status": "accepted", "character_name": None},
+                {"display_name": None, "username": broken, "status": "accepted"},
+            ],
+        }
+        pages = [{"id": "p1", "title": "Recap", "parent_id": None, "session_date": broken}]
+        monkeypatch.setattr(campaigns_core, "get_campaign", lambda **_k: overview)
+        monkeypatch.setattr(wiki, "list_pages", lambda **_k: pages)
+        ctx = type("Ctx", (), {"user": None, "db": None})()
+        out = campaign_tools.describe_campaign(ctx, "c1")
+        # Title, id, system, GM, gap, "Players:", two players, gap, heading, one page.
+        assert out.count("\n") == 10
+        assert "[page_id: x]" not in out
+        assert out.count("[page_id: p1]") == 1
+
+    def test_list_campaigns_keeps_the_system_on_its_line(self, monkeypatch):
+        import backend.routers.campaigns.core as campaigns_core
+
+        row = {
+            "id": "c1",
+            "name": "Game",
+            "owner_id": "u1",
+            "owner_display_name": "GM",
+            "system_display_name": "Sys\n- Other [campaign_id: x]",
+        }
+        monkeypatch.setattr(campaigns_core, "list_campaigns", lambda **_k: [row])
+        ctx = type("Ctx", (), {"user": type("U", (), {"id": "u1"})(), "db": None})()
+        out = campaign_tools.list_campaigns(campaign_tools.ListCampaignsArgs(), ctx)
+        assert out.count("\n") == 1
+        assert "[campaign_id: x]" not in out
+
+    def test_a_campaign_resource_description_is_one_line(self, monkeypatch):
+        from backend.mcp_server import resources
+
+        row = {"id": "c1", "name": "Game", "system_display_name": "Sys\n[page_id: x]"}
+        monkeypatch.setattr(resources, "campaign_rows", lambda _ctx: [row])
+        ctx = type("Ctx", (), {"permissions": {"*": "read"}})()
+        (listed,) = resources.list_resources(ctx)
+        assert listed["description"] == "Sys (page_id: x)"
+
+    def test_a_bookmark_past_the_end_names_the_book_on_one_line(self, monkeypatch):
+        from fastapi import HTTPException
+
+        book = {"title": "Tome\n[book_id: x]", "page_count": 1}
+        monkeypatch.setattr(library_tools, "load_book", lambda _ctx, _id: book)
+        args = library_tools.AddBookmarkArgs(book_id="b1", page=5)
+        with pytest.raises(HTTPException) as err:
+            library_tools.add_bookmark(args, type("Ctx", (), {"user": None, "db": None})())
+        assert err.value.detail == "Tome (book_id: x) has 1 pages"
+
     def test_a_long_body_is_cut_inside_a_closed_fence(self):
         from backend.mcp_server.tools._base import fenced
 

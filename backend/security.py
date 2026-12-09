@@ -323,12 +323,14 @@ def record_oauth_attempt(scope: str, key: str) -> None:
 #
 # Wrong current passwords on the change-password form are counted per account
 # too, in a scope of their own, so mistyping it there never stops the owner
-# signing in.
+# signing in. So are display names refused as already in use (see
+# backend/display_names.py), against the account choosing them.
 _ACCOUNT_LIMIT = parse_limit(ACCOUNT_RATE_LIMIT)
 LOGIN_ACCOUNT_SCOPE = "login-account"
 LOGIN_DEVICE_SCOPE = "login-device"
 SHARE_LINK_SCOPE = "share-unlock-link"
 PASSWORD_CHANGE_SCOPE = "password-change"
+DISPLAY_NAME_SCOPE = "display-name"
 
 
 def account_attempts_blocked(scope: str, key: str) -> bool:
