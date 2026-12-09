@@ -27,6 +27,17 @@ function retryable(error: unknown): boolean {
 }
 
 /**
+ * One opening of a character's sheet, from the route reaching it to leaving
+ * it. Work started for one opening - a save, a rename - checks it is still the
+ * open one before writing, since the route keeps this view mounted from one
+ * character to the next, and even back to the first.
+ */
+interface Opening {
+  characterId: string
+  closed: boolean
+}
+
+/**
  * One character and its sheet's values: loaded for the route's character,
  * edited locally and saved on a debounce, one save after another.
  *
@@ -86,15 +97,9 @@ export default function useCharacterData(characterId: string, clearQueues: () =>
   }, [characterId])
   // The character the sheet and queues were last loaded for.
   const loadedIdRef = useRef(characterId)
-  // The character whose sheet is open, or null once it has closed: a save that
-  // fails after that has no queue left to go back to.
-  const openIdRef = useRef<string | null>(characterId)
-  useEffect(() => {
-    openIdRef.current = characterId
-    return () => {
-      openIdRef.current = null
-    }
-  }, [characterId])
+  // The sheet's current opening, or the last one once it has closed: replaced
+  // as each character's sheet opens, by the effect that saves as it closes.
+  const openingRef = useRef<Opening>({ characterId, closed: false })
 
   useEffect(() => {
     let cancelled = false
@@ -142,10 +147,29 @@ export default function useCharacterData(characterId: string, clearQueues: () =>
     return pending
   }, [])
 
-  // Flush any pending edit on unmount, so navigating away mid-debounce does not
-  // drop the last thing typed. If that save fails, the view is gone and cannot
-  // say so: the edits are kept in this browser and offered back on the next
-  // open instead.
+  // Save what is waiting for a sheet that has closed. Nothing on screen can
+  // say if that fails, so the edits are kept in this browser and offered back
+  // on the next open instead.
+  const saveClosed = useCallback(
+    (opening: Opening) => {
+      const { data, unset } = takePending()
+      if (!Object.keys(data).length && !unset.length) return
+      const key = characterDraftKey(userIdRef.current, opening.characterId)
+      const updatedAt = updatedAtRef.current
+      const keep = () => keepSheetDraft(key, data, unset, updatedAt)
+      queueRef.current = queueRef.current.then(async () => {
+        try {
+          await charactersApi.update(opening.characterId, sheetSaveBody(data, unset))
+        } catch {
+          keep()
+        }
+      })
+    },
+    [takePending]
+  )
+
+  // As the sheet closes, save any pending edit, so navigating away
+  // mid-debounce does not drop the last thing typed.
   useEffect(
     () => () => {
       // A typed field's `on_change` still waiting runs now, so its writes go
@@ -157,17 +181,19 @@ export default function useCharacterData(characterId: string, clearQueues: () =>
         followUpRef.current(name)
       }
       if (timerRef.current) clearTimeout(timerRef.current)
-      const { data, unset } = takePending()
-      if (Object.keys(data).length || unset.length) {
-        const key = characterDraftKey(userIdRef.current, characterId)
-        const updatedAt = updatedAtRef.current
-        queueRef.current = queueRef.current
-          .then(() => charactersApi.update(characterId, sheetSaveBody(data, unset)))
-          .catch(() => keepSheetDraft(key, data, unset, updatedAt))
-      }
+      const opening = openingRef.current
+      opening.closed = true
+      // A save still out is this sheet's, not the next one's.
+      setSaving(false)
+      saveClosed(opening)
     },
-    [characterId, takePending]
+    [characterId, saveClosed]
   )
+  // After the effect above, so it closes the old opening before this starts
+  // the new one.
+  useEffect(() => {
+    openingRef.current = { characterId, closed: false }
+  }, [characterId])
 
   // Put a failed save's edits back for the next one to send. Anything edited
   // since is newer and stays as it is.
@@ -189,49 +215,67 @@ export default function useCharacterData(characterId: string, clearQueues: () =>
     return next
   }, [])
 
-  const save = useCallback(async () => {
-    // Taken when this save's turn comes, not when it was queued, so one save
-    // carries every edit made while the one before it was in flight.
-    const { data: payload, unset } = takePending()
-    if (!Object.keys(payload).length && !unset.length) return
-    const updatedAt = updatedAtRef.current
-    setSaving(true)
-    try {
-      const updated = await charactersApi.update(characterId, sheetSaveBody(payload, unset))
-      // The server is the authority on both coercion and computed values, so
-      // take its version of the data back rather than keeping the local guess -
-      // except for edits made since this save went out, which it has not seen
-      // yet and the next save will send.
-      const next: Values = { ...(updated.data || {}), ...pendingRef.current }
-      for (const name of unsetRef.current) delete next[name]
-      dataRef.current = next
-      setCharacter(updated)
-      setData(next)
-      setSavedAt(Date.now())
-      setError('')
-    } catch (e) {
-      if (openIdRef.current !== characterId) {
-        // The sheet closed while this save was out: keep the edits the way the
-        // closing flush does, to offer back on the next open.
-        keepSheetDraft(characterDraftKey(userIdRef.current, characterId), payload, unset, updatedAt)
-      } else if (retryable(e)) {
+  const save = useCallback(
+    async (opening: Opening) => {
+      // Queued for a sheet that has since closed: what is waiting now is the
+      // next sheet's, and the closing save took this one's.
+      if (opening.closed) return
+      // Taken when this save's turn comes, not when it was queued, so one save
+      // carries every edit made while the one before it was in flight.
+      const { data: payload, unset } = takePending()
+      if (!Object.keys(payload).length && !unset.length) return
+      const updatedAt = updatedAtRef.current
+      setSaving(true)
+      try {
+        const updated = await charactersApi.update(
+          opening.characterId,
+          sheetSaveBody(payload, unset)
+        )
+        // The sheet now open, if any, is another one's.
+        if (opening.closed) return
+        // The server is the authority on both coercion and computed values, so
+        // take its version of the data back rather than keeping the local guess -
+        // except for edits made since this save went out, which it has not seen
+        // yet and the next save will send.
+        const next: Values = { ...(updated.data || {}), ...pendingRef.current }
+        for (const name of unsetRef.current) delete next[name]
+        dataRef.current = next
+        setCharacter(updated)
+        setData(next)
+        setSavedAt(Date.now())
+        setError('')
+      } catch (e) {
+        if (opening.closed) {
+          // The sheet closed while this save was out: keep the edits the way
+          // the closing save does, to offer back on the next open.
+          keepSheetDraft(
+            characterDraftKey(userIdRef.current, opening.characterId),
+            payload,
+            unset,
+            updatedAt
+          )
+          return
+        }
         // Still on screen, so they go out with the next save, or are kept as a
         // draft if the sheet closes before one gets through.
-        putBack(payload, unset)
+        if (retryable(e)) putBack(payload, unset)
+        setError((e as Error).message)
+      } finally {
+        if (!opening.closed) setSaving(false)
       }
-      setError((e as Error).message)
-    } finally {
-      setSaving(false)
-    }
-  }, [characterId, takePending, putBack])
-
-  const flush = useCallback(() => enqueue(save), [enqueue, save])
+    },
+    [takePending, putBack]
+  )
 
   const schedule = useCallback(() => {
     if (timerRef.current) clearTimeout(timerRef.current)
-    // save() catches its own failure into `error`, so the flush never rejects.
-    timerRef.current = setTimeout(() => void flush(), SAVE_DELAY_MS)
-  }, [flush])
+    const opening = openingRef.current
+    // Written after the sheet closed - a pick worked out on the way out:
+    // saved, or kept, the way the closing save does it.
+    if (opening.closed) return saveClosed(opening)
+    // save() catches its own failure into `error`, so this never rejects.
+    timerRef.current = setTimeout(() => void enqueue(() => save(opening)), SAVE_DELAY_MS)
+  }, [enqueue, save, saveClosed])
 
   const applyPatch = useCallback(
     (patch: Values) => {
@@ -334,6 +378,7 @@ export default function useCharacterData(characterId: string, clearQueues: () =>
   )
 
   const exportCharacter = async () => {
+    const opening = openingRef.current
     try {
       const payload = await charactersApi.export(characterId)
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
@@ -346,16 +391,18 @@ export default function useCharacterData(characterId: string, clearQueues: () =>
       link.click()
       URL.revokeObjectURL(url)
     } catch (e) {
-      setError((e as Error).message)
+      if (!opening.closed) setError((e as Error).message)
     }
   }
 
   const rename = async (name: string) => {
+    const opening = openingRef.current
     try {
       const updated = await enqueue(() => charactersApi.update(characterId, { name }))
-      setCharacter(updated)
+      // Not on another character's sheet, if the player has moved on.
+      if (!opening.closed) setCharacter(updated)
     } catch (e) {
-      setError((e as Error).message)
+      if (!opening.closed) setError((e as Error).message)
     }
   }
 
