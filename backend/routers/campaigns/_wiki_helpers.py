@@ -6,12 +6,13 @@ or delete a page; which pages a user has hidden; and the `[[Page Title]]` link
 graph that is rebuilt on every save. See ``wikilinks.py`` for the target grammar.
 """
 
+from bisect import bisect_right
 from typing import Optional
 
 from fastapi import HTTPException
 from ...auth import CurrentUser
 from ...models import WikiPage, WikiPageHidden, WikiPageLink, WikiPageShare
-from ._helpers import can_view, strip_gm_secrets
+from ._helpers import _secret_spans, can_view, strip_gm_secrets
 from ...text.wikilinks import (
     LinkTarget,
     build_target,
@@ -22,6 +23,7 @@ from ...text.wikilinks import (
     parse_target,
     slugify,
     sub_links,
+    sub_links_at,
     title_is_linkable,
 )
 
@@ -473,7 +475,21 @@ def rebuild_links(
         )
 
 
-def rewrite_inbound_titles(db, campaign_id: str, page: WikiPage, old_title: str) -> None:
+def _readers(page: WikiPage, shares: dict[str, set]) -> Optional[set]:
+    """Who may read `page`: a set of user ids, or None for every campaign viewer.
+
+    `page_visible` turned around. `shares` maps a page id to the users it is
+    shared with.
+    """
+    if page.visibility == "group":
+        return None
+    readers = {page.created_by_id} - {None}
+    if page.visibility == "members":
+        readers |= shares.get(page.id, set())
+    return readers
+
+
+def rewrite_inbound_titles(db, campaign, page: WikiPage, old_title: str) -> None:
     """After a rename, update the visible title in links pointing at this page.
 
     Walks the pages that link here and rewrites the title portion of each
@@ -481,6 +497,13 @@ def rewrite_inbound_titles(db, campaign_id: str, page: WikiPage, old_title: str)
     `:#Heading` suffix (and any `|label`) untouched. Matching is by resolved
     identity, so a pinned link is rewritten precisely while an unpinned one is
     only touched when its old title actually resolved here.
+
+    A page is rewritten only where everyone who reads it can read the renamed
+    page too: the new title must not reach someone the page is hidden from. A
+    link inside the GM's ||secrets|| is read by the GM alone, so it is renamed
+    when the GM can see the page. Anywhere else an unpinned link keeps its old
+    text but gains the page's `:id-` pin, so a later save doesn't re-point it
+    at a new page made under the old title.
 
     Without this a rename leaves `[[Old Title]]` text everywhere — dangling if
     unpinned, merely stale if pinned (issue #287).
@@ -493,35 +516,79 @@ def rewrite_inbound_titles(db, campaign_id: str, page: WikiPage, old_title: str)
         row.source_page_id
         for row in db.query(WikiPageLink).filter_by(target_page_id=page.id).all()
     ]
-    for src in db.query(WikiPage).filter(WikiPage.id.in_(source_ids)).all() if source_ids else []:
+    if not source_ids:
+        return
+    shares: dict[str, set] = {}
+    for share_page_id, user_id in db.query(WikiPageShare.page_id, WikiPageShare.user_id).filter(
+        WikiPageShare.page_id.in_([page.id, *source_ids])
+    ):
+        shares.setdefault(share_page_id, set()).add(user_id)
+    target_readers = _readers(page, shares)
+    owner_reads_target = target_readers is None or campaign.owner_id in target_readers
 
-        def repl(m):
-            target, label = m.group(1), m.group(2)
-            if is_embed(target):
+    def retarget(m, keep_title: bool):
+        """A link pointing at the renamed page under its new title - or, with
+        `keep_title`, under the text it had, pinned to the page by id."""
+        target, label = m.group(1), m.group(2)
+        if is_embed(target):
+            return m.group(0)
+        link = parse_target(target)
+        # Only rewrite links that actually point at the renamed page.
+        if link.page_id:
+            if link.page_id != page.id or keep_title:
                 return m.group(0)
-            link = parse_target(target)
-            # Only rewrite links that actually point at the renamed page.
-            if link.page_id:
-                if link.page_id != page.id:
-                    return m.group(0)
-            elif slugify(link.title) != old_slug:
-                return m.group(0)
+        elif slugify(link.title) != old_slug:
+            return m.group(0)
+        if keep_title:
+            new_target = build_target(link.title, page.id, link.heading)
+        else:
             new_target = build_target(page.title, link.page_id, link.heading)
-            return f"[[{new_target}|{label}]]" if label else f"[[{new_target}]]"
+        return f"[[{new_target}|{label}]]" if label else f"[[{new_target}]]"
 
+    def renamed(m):
+        return retarget(m, keep_title=False)
+
+    def pinned(m):
+        return retarget(m, keep_title=True)
+
+    for src in db.query(WikiPage).filter(WikiPage.id.in_(source_ids)).all():
         # A fence's `[[...]]` was never a link to this page; leave the code be.
         body = src.body or ""
-        updated = sub_links(repl, body)
+        updated = sub_links(renamed, body)
         if updated == body:
             continue
-        # The new title must change the links and nothing else a player reads:
-        # what they see afterwards has to be what they saw before with the
-        # same rewrite applied. A body where the rewrite would re-pair the GM's
-        # ||secret|| markers keeps its old link text instead, as a stale title
-        # is the lesser harm (merge_gm_secrets holds edits to the same rule).
-        if strip_gm_secrets(updated) != sub_links(repl, strip_gm_secrets(body)):
+        seen_before = strip_gm_secrets(body)
+        src_readers = _readers(src, shares)
+        if target_readers is None or (
+            src_readers is not None and src_readers <= target_readers
+        ):
+            # The rewrite must change the links and nothing else a player
+            # reads: what they see afterwards has to be what they saw before
+            # with the same rewrite applied. A body where it would re-pair the
+            # GM's ||secret|| markers keeps its old link text instead, as a
+            # stale title is the lesser harm (merge_gm_secrets holds edits to
+            # the same rule).
+            if strip_gm_secrets(updated) == sub_links(renamed, seen_before):
+                src.body = updated
             continue
-        src.body = updated
+        # Someone reads this page who can't read the renamed one. The links
+        # they read keep their text, pinned so a later save doesn't re-point
+        # them at a new page under the old title. Those inside the GM's
+        # secrets, read by the GM alone, take the new title when the GM can
+        # read the page.
+        secrets = _secret_spans(body)
+        starts = [start for start, _ in secrets]
+
+        def in_secret(at: int) -> bool:
+            i = bisect_right(starts, at) - 1
+            return i >= 0 and at < secrets[i][1]
+
+        def placed(m, at):
+            return renamed(m) if owner_reads_target and in_secret(at) else pinned(m)
+
+        updated = sub_links_at(placed, body)
+        if updated != body and strip_gm_secrets(updated) == sub_links(pinned, seen_before):
+            src.body = updated
 
 
 def _resolve_parent(

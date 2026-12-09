@@ -441,18 +441,16 @@ def update_page(
         if not unchanged:
             raise HTTPException(412, "This page was changed somewhere else")
 
+    renamed_from = None
     if data.title is not None:
         new_title = data.title.strip() or "Untitled"
         if new_title != page.title:
             # Checked only on a change, so a page an older version let through
             # with one of these characters can still be saved under its name.
             new_title = check_page_title(new_title)
-            old_title = page.title
+            renamed_from = page.title
             page.title = new_title
             page.slug = _ensure_unique_slug(db, campaign_id, slugify(new_title), exclude_id=page.id)
-            # Follow the rename into the bodies that link here, so inbound
-            # [[Old Title]] text doesn't go stale or dangling (issue #287).
-            rewrite_inbound_titles(db, campaign_id, page, old_title)
     if data.body is not None:
         if is_gm:
             page.body = data.body
@@ -552,6 +550,13 @@ def update_page(
     # If no longer members-visibility, drop any stale shares.
     if page.visibility != "members":
         db.query(WikiPageShare).filter_by(page_id=page.id).delete()
+
+    if renamed_from is not None:
+        # Follow the rename into the bodies that link here, so inbound
+        # [[Old Title]] text doesn't go stale or dangling (issue #287). Done
+        # after this save's visibility and sharing, so the new title only
+        # reaches pages whose readers can see the page as it is now.
+        rewrite_inbound_titles(db, c, page, renamed_from)
 
     if data.autosave:
         _rebuild_link_rows(db, campaign_id, page)

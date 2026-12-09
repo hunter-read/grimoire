@@ -154,6 +154,20 @@ def link_key(link: LinkTarget) -> tuple[str, str]:
     return ("id", link.page_id) if link.page_id else ("slug", slugify(link.title))
 
 
+def sub_links_at(repl: Callable[[re.Match, int], str], body: str) -> str:
+    """`sub_links`, also telling ``repl`` where each link starts in ``body``."""
+    out: list[str] = []
+    pos = 0
+
+    def placed(base: int) -> Callable[[re.Match], str]:
+        return lambda m: repl(m, base + m.start())
+
+    for fenced, text in _outside_fences(body or ""):
+        out.append(text if fenced else LINK_RE.sub(placed(pos), text))
+        pos += len(text)
+    return "".join(out)
+
+
 def parse_page_links(body: str) -> list[LinkTarget]:
     """Return the distinct page-link targets referenced by [[...]] in a body.
 

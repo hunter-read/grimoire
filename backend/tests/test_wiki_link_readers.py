@@ -1,8 +1,9 @@
-"""Which pages a `[[link]]` creates and links, by who can read it.
+"""Which pages a `[[link]]` creates, links and renames, by who can read it.
 
 A link written inside a GM's ||secret|| is read by the GM alone, so the page it
-creates and the backlink it adds are the GM's alone too. And one save creates a
-bounded number of new pages, however many links it holds.
+creates and the backlink it adds are the GM's alone too. A rename writes the
+new title only into pages whose readers can all see the renamed page. And one
+save creates a bounded number of new pages, however many links it holds.
 """
 
 import uuid
@@ -167,3 +168,133 @@ class TestNewPagesPerSave:
         assert sum(t.startswith("Fresh ") for t in pages) == MAX_NEW_PAGES_PER_SAVE
         got = _get(client, gm_headers, cid, pages["Known 0"].id)
         assert [b["id"] for b in got["backlinks"]] == [page["id"]]
+
+
+class TestRenameReaders:
+    def test_hiding_then_renaming_leaves_a_players_page_alone(
+        self, client, gm_headers, player_headers, cid
+    ):
+        bob = _create(client, gm_headers, cid, title="NPC Bob", visibility="group")
+        mine = _create(
+            client, player_headers, cid, title="My log", body="I met [[NPC Bob]] today",
+            visibility="gm",
+        )
+        _patch(client, gm_headers, cid, bob["id"], visibility="gm")
+        assert client.get(
+            f"/api/campaigns/{cid}/wiki/{bob['id']}", headers=player_headers
+        ).status_code == 403
+        _patch(client, gm_headers, cid, bob["id"], title="Bob - secretly the Lich King")
+        # The old text stays, pinned to the page so it keeps pointing there.
+        assert _get(client, player_headers, cid, mine["id"])["body"] == (
+            f"I met [[NPC Bob:id-{bob['id']}]] today"
+        )
+        # A later save doesn't turn the old title into a new page.
+        _patch(client, player_headers, cid, mine["id"], body=f"I met [[NPC Bob:id-{bob['id']}]]")
+        assert "NPC Bob" not in _pages_by_title(cid)
+
+    def test_renaming_and_hiding_in_one_save_leaves_a_players_page_alone(
+        self, client, gm_headers, player_headers, cid
+    ):
+        bob = _create(client, gm_headers, cid, title="NPC Bob", visibility="group")
+        mine = _create(
+            client, player_headers, cid, title="My log", body="I met [[NPC Bob]] today",
+            visibility="gm",
+        )
+        _patch(
+            client, gm_headers, cid, bob["id"],
+            title="Bob - secretly the Lich King", visibility="gm",
+        )
+        body = _get(client, player_headers, cid, mine["id"])["body"]
+        assert "Lich King" not in body
+        assert body == f"I met [[NPC Bob:id-{bob['id']}]] today"
+
+    def test_renaming_and_unsharing_in_one_save_leaves_a_players_page_alone(
+        self, client, gm_headers, player_headers, player_id, cid
+    ):
+        plan = _create(
+            client, gm_headers, cid, title="Plan", visibility="members",
+            shared_user_ids=[player_id],
+        )
+        mine = _create(
+            client, player_headers, cid, title="Mine", body="per [[Plan]]", visibility="gm"
+        )
+        _patch(client, gm_headers, cid, plan["id"], title="Secret plan", shared_user_ids=[])
+        body = _get(client, player_headers, cid, mine["id"])["body"]
+        assert "Secret plan" not in body
+
+    def test_a_pinned_link_to_a_hidden_page_is_not_renamed(
+        self, client, gm_headers, player_headers, cid
+    ):
+        hidden = _create(client, gm_headers, cid, title="GM plot", visibility="gm")
+        body = f"guess [[x:id-{hidden['id']}]]"
+        mine = _create(client, player_headers, cid, title="Guess", body=body, visibility="gm")
+        _patch(client, gm_headers, cid, hidden["id"], title="GMONLY renamed plot twist")
+        assert _get(client, player_headers, cid, mine["id"])["body"] == body
+
+    def test_a_page_everyone_can_read_is_still_renamed(
+        self, client, gm_headers, player_headers, cid
+    ):
+        bob = _create(client, gm_headers, cid, title="NPC Bob", visibility="group")
+        mine = _create(
+            client, player_headers, cid, title="My log", body="I met [[NPC Bob]] today",
+            visibility="gm",
+        )
+        _patch(client, gm_headers, cid, bob["id"], title="Robert")
+        assert _get(client, player_headers, cid, mine["id"])["body"] == "I met [[Robert]] today"
+
+    def test_a_shared_page_is_renamed_when_every_reader_can_see_it(
+        self, client, gm_headers, player_headers, player_id, gm_id, cid
+    ):
+        # The player's page is shared with the GM; the GM's target page is
+        # shared with the player. Both readers see both pages.
+        target = _create(
+            client, gm_headers, cid, title="Plan", visibility="members",
+            shared_user_ids=[player_id],
+        )
+        mine = _create(
+            client, player_headers, cid, title="Notes", body="per [[Plan]]",
+            visibility="members", shared_user_ids=[gm_id],
+        )
+        _patch(client, gm_headers, cid, target["id"], title="Plan B")
+        assert _get(client, player_headers, cid, mine["id"])["body"] == "per [[Plan B]]"
+
+    def test_a_shared_page_with_a_reader_who_cannot_see_the_target_is_left(
+        self, client, gm_headers, player_headers, player_id, cid
+    ):
+        # Readable by the GM alone.
+        target = _create(client, gm_headers, cid, title="Plan", visibility="gm")
+        # The GM's page, shared with the player, links to it.
+        src = _create(
+            client, gm_headers, cid, title="Brief", body="per [[Plan]]",
+            visibility="members", shared_user_ids=[player_id],
+        )
+        _patch(client, gm_headers, cid, target["id"], title="Plan B")
+        assert _get(client, gm_headers, cid, src["id"])["body"] == (
+            f"per [[Plan:id-{target['id']}]]"
+        )
+
+    def test_an_open_copy_is_pinned_and_a_secret_copy_renamed(
+        self, client, gm_headers, player_headers, cid
+    ):
+        target = _create(client, gm_headers, cid, title="Plan", visibility="gm")
+        src = _create(
+            client, gm_headers, cid, title="Lore", body="see [[Plan]] ||per [[Plan]]||",
+            visibility="group",
+        )
+        _patch(client, gm_headers, cid, target["id"], title="Plan B")
+        assert _get(client, gm_headers, cid, src["id"])["body"] == (
+            f"see [[Plan:id-{target['id']}]] ||per [[Plan B]]||"
+        )
+        assert "Plan B" not in _get(client, player_headers, cid, src["id"])["body"]
+
+    def test_a_link_only_inside_a_secret_is_renamed_for_the_gm(
+        self, client, gm_headers, player_headers, cid
+    ):
+        target = _create(client, gm_headers, cid, title="Plan", visibility="gm")
+        src = _create(
+            client, gm_headers, cid, title="Lore", body="open ||per [[Plan]]||",
+            visibility="group",
+        )
+        _patch(client, gm_headers, cid, target["id"], title="Plan B")
+        assert _get(client, gm_headers, cid, src["id"])["body"] == "open ||per [[Plan B]]||"
+        assert _get(client, player_headers, cid, src["id"])["body"] == "open "
