@@ -19,12 +19,19 @@ export type Values = Record<string, unknown>
 // forgotten click is the kind of thing that stops people trusting the feature.
 const SAVE_DELAY_MS = 600
 
-// Whether sending the same edits again could work: the connection dropped or
-// the server failed, rather than refusing them. A refusal would only fail again
-// and hold up every edit after it.
+// Whether sending the same edits again could work: the connection dropped, the
+// server failed, or the session ran out (a 401 is what is left once the token
+// could not be renewed), rather than the edits being refused. A refusal would
+// only fail again and hold up every edit after it.
 function retryable(error: unknown): boolean {
   const status = (error as { status?: unknown } | null)?.status
-  return typeof status !== 'number' || status >= 500 || status === 408 || status === 429
+  return (
+    typeof status !== 'number' ||
+    status >= 500 ||
+    status === 401 ||
+    status === 408 ||
+    status === 429
+  )
 }
 
 /**

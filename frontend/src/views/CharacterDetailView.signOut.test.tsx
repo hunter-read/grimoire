@@ -220,6 +220,22 @@ describe('signing out with an edit still to save', () => {
 })
 
 describe('a session that runs out with an edit still to save', () => {
+  it('keeps an edit the server turned away for it', async () => {
+    // The client's answer to a 401 it could not renew the token for.
+    mockUpdate.mockImplementationOnce(() => {
+      setAccessToken(null)
+      return Promise.reject(Object.assign(new Error('Unauthorized'), { status: 401 }))
+    })
+    renderApp()
+    await setField('Strength', '18')
+    await saveSent(1)
+    await click('leave')
+    await waitFor(() => expect(localStorage.getItem(KEY)).not.toBeNull())
+    expect(JSON.parse(localStorage.getItem(KEY)!)).toMatchObject({ data: { strength: 18 } })
+    // Not sent again without a token.
+    expect(mockUpdate).toHaveBeenCalledTimes(1)
+  })
+
   it("does not send it with someone else's token, but keeps it", async () => {
     const first = heldSave()
     renderApp()
