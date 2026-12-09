@@ -2068,7 +2068,7 @@ export interface paths {
         get?: never;
         /**
          * Set the banner focal point
-         * @description Sets where the banner sits vertically inside the 2:1 hero, as a 0-100 percentage (50 = centred). Body: {focus_y}. Campaign owner or GM required.
+         * @description Sets where the banner sits vertically inside the 2:1 hero, as a 0-100 percentage (50 = centred). Body: {focus_y}. Only the campaign's owner may set it.
          */
         put: operations["set_banner_focus_api_campaigns__campaign_id__banner_focus_put"];
         post?: never;
@@ -2089,7 +2089,7 @@ export interface paths {
         put?: never;
         /**
          * Set the banner from an existing image
-         * @description Copies an image Grimoire already holds — a campaign file, library map or token, book cover, or audio artwork — into the campaign banner. Body: {source_type, source_id}. The caller must be able to read the source in its own right. Campaign owner or GM required.
+         * @description Copies an image Grimoire already holds — a campaign file, library map or token, book cover, or audio artwork — into the campaign banner. Body: {source_type, source_id}. The caller must be able to read the source in its own right. Only the campaign's owner may set it.
          */
         post: operations["set_banner_from_source_api_campaigns__campaign_id__banner_from_source_post"];
         delete?: never;
@@ -2240,8 +2240,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Upload a campaign file (GM); links it as a resource
-         * @description Uploads a file and links it as a `file` resource. Optional form fields `category_id` / `new_category_name` file it under a resource category in the same call. GM or admin role required.
+         * Upload a campaign file (owner); links it as a resource
+         * @description Uploads a file and links it as a `file` resource. Optional form fields `category_id` / `new_category_name` file it under a resource category in the same call. Only the campaign's owner may upload; an admin is held to the same rule, but not to the upload limits.
          */
         post: operations["upload_campaign_file_api_campaigns__campaign_id__files_post"];
         delete?: never;
@@ -2276,7 +2276,7 @@ export interface paths {
         };
         get?: never;
         /**
-         * Replace a campaign image with a new version of the token (GM)
+         * Replace a campaign image with a new version of the token (owner)
          * @description Replace a campaign image with a new version of the token, keeping its place.
          *
          *     The resource, its category, visibility and shares stay as they were; only
@@ -2629,7 +2629,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Upload an image (GM); links it as an image resource for note embedding
+         * Upload an image (owner); links it as an image resource for note embedding
          * @description Upload an image to embed in a wiki note.
          *
          *     The image becomes a campaign file resource (resource_type='file', is_image=True)
