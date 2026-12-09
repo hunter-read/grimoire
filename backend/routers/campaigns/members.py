@@ -11,12 +11,13 @@ from sqlalchemy.orm import Session
 
 from ...auth import CurrentUser, get_current_user
 from ...config import get_db
-from ...models import CampaignMember, User
+from ...models import Campaign, CampaignMember, User
 from ._helpers import (
     assert_can_manage,
     assert_not_archived,
     assert_not_locked,
     get_campaign_or_404,
+    is_gm_or_admin,
     user_has_campaign_access,
 )
 from ...services.campaigns.upload_files import (
@@ -29,6 +30,23 @@ from ._schemas import InvitePayload, MemberStatusUpdate
 from ._writable import ACCESS_DISABLED, ARCHIVED, writable_while
 
 
+def assert_can_add_people(campaign: Campaign, user: CurrentUser, db: Session) -> None:
+    """Bringing people into a campaign - inviting users, listing who can be
+    invited, making guests - is for the owner of a group campaign who is a GM
+    or an admin now.
+
+    A personal campaign has no members to add, and an owner whose role was
+    lowered to player keeps their campaign but no longer adds people to it.
+    Seeing, sharing, re-coding and removing the guests they already have stays
+    open to them.
+    """
+    assert_can_manage(campaign, user, db)
+    if not campaign.is_gm_campaign:
+        raise HTTPException(400, "Only GM campaigns support invitations")
+    if not is_gm_or_admin(user):
+        raise HTTPException(403, "Only GMs and admins can add people to a campaign")
+
+
 def invite_member(
     campaign_id: str,
     data: InvitePayload,
@@ -36,9 +54,7 @@ def invite_member(
     db: Session = Depends(get_db),
 ):
     c = get_campaign_or_404(db, campaign_id)
-    assert_can_manage(c, current_user, db)
-    if not c.is_gm_campaign:
-        raise HTTPException(400, "Only GM campaigns support invitations")
+    assert_can_add_people(c, current_user, db)
 
     target = db.query(User).filter_by(id=data.user_id).first()
     if not target:
@@ -173,7 +189,7 @@ def eligible_members(
     db: Session = Depends(get_db),
 ):
     c = get_campaign_or_404(db, campaign_id)
-    assert_can_manage(c, current_user, db)
+    assert_can_add_people(c, current_user, db)
 
     existing = {
         m.user_id for m in db.query(CampaignMember).filter_by(campaign_id=campaign_id).all()

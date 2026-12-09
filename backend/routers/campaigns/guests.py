@@ -25,6 +25,7 @@ from ._helpers import assert_can_manage, get_campaign_or_404
 from ...services.campaigns.upload_files import member_upload_paths, remove_after_commit
 from ...services.campaigns.user_data import generate_guest_code, release_guest_membership
 from ._schemas import GuestCreate
+from .members import assert_can_add_people
 
 def _assert_guest_access(db):
     if not guest_access_effective(get_raw(db)):
@@ -98,7 +99,7 @@ def create_guest(
     db: Session = Depends(get_db),
 ):
     _assert_guest_access(db)
-    _get_managed_campaign(db, campaign_id, current_user)
+    assert_can_add_people(get_campaign_or_404(db, campaign_id), current_user, db)
 
     from ...display_names import resolve_display_name
 
@@ -150,6 +151,8 @@ def regenerate_guest_code(
     db: Session = Depends(get_db),
 ):
     _assert_guest_access(db)
+    # Open to the owner whatever their role now: it is how a shared code is
+    # taken back, which an owner made a player still needs.
     _get_managed_campaign(db, campaign_id, current_user)
     member = _get_guest_member(db, campaign_id, member_id)
     member.guest_code = generate_guest_code(db)

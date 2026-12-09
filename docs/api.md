@@ -1739,10 +1739,10 @@ without risking markup injection.
 
 | Endpoint | Method | Auth | Description |
 |----------|--------|------|-------------|
-| `/api/campaigns/:id/invite` | POST | owner | Invite a user. Body: `{user_id}`. GM campaigns only. Returns 403 if the target user's `campaign_access` is disabled. |
+| `/api/campaigns/:id/invite` | POST | owner (gm/admin) | Invite a user. Body: `{user_id}`. GM campaigns only (400 otherwise). 403 when the owner's role is now `player`, or if the target user's `campaign_access` is disabled. |
 | `/api/campaigns/:id/members/:user_id` | PATCH | member (own) or owner | Accept/decline or set character name. Body: `{status?, character_name?}`. A user with `campaign_access` disabled cannot `accept` (403) but may `decline`. In a campaign whose owner's campaign access is disabled, declining is the only change allowed (anything else is 403); an archived campaign refuses every change (409). |
 | `/api/campaigns/:id/members/:user_id` | DELETE | owner or self | Remove member, and the art, token and sheet they uploaded to it. A member removing **themselves** works even on an archived campaign (nobody is held in a campaign because its GM archived it); the owner removing *someone else* is a roster edit and returns 409 while archived, or 403 while the owner's campaign access is disabled. |
-| `/api/campaigns/:id/eligible-members` | GET | owner | Users eligible to be invited (each includes `campaign_access`) |
+| `/api/campaigns/:id/eligible-members` | GET | owner (gm/admin) | Users eligible to be invited (each includes `campaign_access`). GM campaigns only (400 otherwise); 403 when the owner's role is now `player`. |
 
 Member statuses: `invited` → `accepted` or `declined`
 
@@ -1752,9 +1752,9 @@ Guests are code-only accounts (role `guest`) scoped to a single GM campaign. All
 
 | Endpoint | Method | Auth | Description |
 |----------|--------|------|-------------|
-| `/api/campaigns/:id/guests` | POST | owner | Create a guest. Body: `{nickname}` - held to the `display_name` rules (see `PATCH /api/users/me/preferences`): kept on one line and trimmed, `422` past 100 characters, `400` when another account already goes by it (counted against the GM, `429` past the limit), `Guest` when blank. Returns `{id, user_id, nickname, guest_code, status, ...}` with a unique 10-char code. GM campaigns only (400 otherwise). |
+| `/api/campaigns/:id/guests` | POST | owner (gm/admin) | Create a guest. Body: `{nickname}` - held to the `display_name` rules (see `PATCH /api/users/me/preferences`): kept on one line and trimmed, `422` past 100 characters, `400` when another account already goes by it (counted against the GM, `429` past the limit), `Guest` when blank. Returns `{id, user_id, nickname, guest_code, status, ...}` with a unique 10-char code. GM campaigns only (400 otherwise); 403 when the owner's role is now `player`. |
 | `/api/campaigns/:id/guests` | GET | owner | List the campaign's guests with their codes. |
-| `/api/campaigns/:id/guests/:member_id/regenerate` | POST | owner | Issue a new code for a guest, invalidating the old one. |
+| `/api/campaigns/:id/guests/:member_id/regenerate` | POST | owner | Issue a new code for a guest, invalidating the old one. Open to an owner whose role is now `player`, as are listing, sharing and removing their guests. |
 | `/api/campaigns/:id/guests/:member_id/share-template` | GET | owner | Returns share content: `{code, link, message, mailto_url, discord_message}`. `link` is a `/guest?code=…` deep link built from `BASE_URL`. |
 | `/api/campaigns/:id/guests/:member_id` | DELETE | owner | Remove a guest and the art, token and sheet uploaded for them; also deletes the backing guest account and its contributions, unless an admin merged that guest into other campaigns it is still in - then only this membership goes and the rest of the account stays. If this membership held the guest's invite code, a membership that remains gets a freshly generated code (the removing GM knew the old one, which stops working); when the guest leaves on their own through `DELETE /members/:user_id`, their existing code moves across instead. Deleting the campaign, or the GM's account, works like removal. Existing guest sessions carry on either way. |
 
