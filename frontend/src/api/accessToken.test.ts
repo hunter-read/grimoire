@@ -22,6 +22,23 @@ describe('accessToken', () => {
   })
 })
 
+describe('accessTokenUser', () => {
+  it("reads whose the token is from its 'sub'", async () => {
+    const { accessTokenUser, setAccessToken } = await import('./accessToken')
+    const part = (claims: object) => btoa(JSON.stringify(claims)).replace(/=+$/, '')
+    expect(accessTokenUser()).toBeNull()
+    setAccessToken(`h.${part({ sub: '7', role: 'gm' })}.s`)
+    expect(accessTokenUser()).toBe('7')
+    setAccessToken(`h.${part({ role: 'gm' })}.s`)
+    expect(accessTokenUser()).toBeNull()
+    setAccessToken('not-a-jwt')
+    expect(accessTokenUser()).toBeNull()
+    setAccessToken('h.%%%.s')
+    expect(accessTokenUser()).toBeNull()
+    setAccessToken(null)
+  })
+})
+
 describe('refreshAccessToken across tabs', () => {
   const originalLocks = Object.getOwnPropertyDescriptor(navigator, 'locks')
 

@@ -3,13 +3,14 @@
 // followed up like one by hand. The sheet is stubbed; the planner and the
 // dialog have their own tests.
 import { useContext } from 'react'
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import CharacterDetailView from './CharacterDetailView'
 import { PromptLauncher } from '../components/characters/sheetPrompts'
 import i18n from '../i18n'
+import { setAccessToken } from '../api/accessToken'
 
 const mockGet = vi.fn()
 const mockGetSchema = vi.fn()
@@ -238,6 +239,10 @@ const DOCUMENT = {
 }
 
 let stored: Record<string, unknown>
+// Signed in: the sheet saves nothing as it closes without a token.
+beforeEach(() => setAccessToken('token'))
+afterEach(() => setAccessToken(null))
+
 beforeEach(() => {
   vi.clearAllMocks()
   route.id = 'c1'

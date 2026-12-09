@@ -24,6 +24,9 @@ Release candidates are omitted; their contents are rolled into the stable releas
 
 - A character sheet's last edit is no longer lost without notice when it can't be saved as you leave: it is kept in your browser and offered back
 - Character sheet edits whose save failed while you were still on the sheet are now sent again with the next save, instead of being dropped
+- Signing out no longer leaves a character sheet's unsaved edit behind in the browser
+- Moving to another character while a sheet is still saving no longer mixes up the two characters' edits
+- A character sheet edit turned away because your session ran out is now kept in your browser and offered back, instead of being lost
 - Only one library scan runs at a time, even with several workers and no Valkey
 - **Watch for Changes** now picks up changes in the `armory/` folder
 - Quick search no longer drops a book whose title matches exactly when many books match

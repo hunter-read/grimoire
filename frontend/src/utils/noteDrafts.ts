@@ -80,8 +80,27 @@ export function clearDraft(key: string): void {
   } catch {}
 }
 
+// How many times every draft has been forgotten here: once per sign-out. A
+// save that fails after one is for someone no longer here, and keeps nothing.
+// The stamp carries a sign-out in another tab to this one.
+let forgotten = 0
+const FORGOTTEN_STAMP = 'grimoire:drafts-forgotten'
+
+/** Compare two readings to tell whether every draft was forgotten in between. */
+export function draftsForgotten(): string {
+  let stamp: string | null = null
+  try {
+    stamp = localStorage.getItem(FORGOTTEN_STAMP)
+  } catch {}
+  return `${forgotten}:${stamp ?? ''}`
+}
+
 /** Forget every draft kept in this browser. */
 export function clearAllDrafts(): void {
+  forgotten += 1
+  try {
+    localStorage.setItem(FORGOTTEN_STAMP, `${Date.now()}${newDraftSlot()}`)
+  } catch {}
   try {
     const keys: string[] = []
     for (let i = 0; i < localStorage.length; i++) {
