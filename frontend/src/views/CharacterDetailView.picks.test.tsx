@@ -1,11 +1,13 @@
 // The detail view's side of picks: following up on_pick rules, asking for
 // choices, and resetting a derived value. The sheet is stubbed so these test
 // the wiring rather than the picker; the planner has its own tests.
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import CharacterDetailView from './CharacterDetailView'
+import { setAccessToken } from '../api/accessToken'
+import { clearAllDrafts } from '../utils/noteDrafts'
 
 const mockGet = vi.fn()
 const mockGetSchema = vi.fn()
@@ -251,5 +253,54 @@ describe('CharacterDetailView — overrides and read-only', () => {
     await renderView()
     await userEvent.click(screen.getByLabelText('All values'))
     expect(screen.getByRole('dialog', { name: 'All values' })).toBeInTheDocument()
+  })
+})
+
+// A pick whose entry is still being looked up when the sheet closes.
+describe('CharacterDetailView — a pick worked out after the sheet closed', () => {
+  async function pickThenLeave() {
+    let answer: () => void = () => {}
+    mockResolve.mockImplementationOnce(
+      (_schema, ids: string[]) =>
+        new Promise((resolve) => {
+          answer = () =>
+            resolve({
+              entries: { [ids[0]]: { entry_id: ids[0], name: 'Acolyte', data: ACOLYTE } },
+            })
+        })
+    )
+    const view = render(
+      <MemoryRouter>
+        <CharacterDetailView />
+      </MemoryRouter>
+    )
+    await screen.findByText('pick acolyte')
+    await userEvent.click(screen.getByText('pick without entry'))
+    await waitFor(() => expect(mockResolve).toHaveBeenCalled())
+    view.unmount()
+    // The closing save sends the pick itself.
+    await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1))
+    return () => answer()
+  }
+
+  beforeEach(() => setAccessToken('token'))
+  afterEach(() => setAccessToken(null))
+
+  it('saves what the pick grants', async () => {
+    const answer = await pickThenLeave()
+    answer()
+    await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(2))
+    expect(lastSaved().data.skills).toEqual(['Insight'])
+  })
+
+  it('neither saves nor keeps it once signed out', async () => {
+    const answer = await pickThenLeave()
+    setAccessToken(null)
+    clearAllDrafts()
+    answer()
+    await new Promise((resolve) => setTimeout(resolve, 700))
+    expect(mockUpdate).toHaveBeenCalledTimes(1)
+    const kept = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i))
+    expect(kept.filter((k) => k?.startsWith('grimoire:character-draft:'))).toEqual([])
   })
 })

@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest'
 import {
   characterDraftKey,
   clearAllDrafts,
+  draftsForgotten,
   clearDraft,
   draftKey,
   findDraft,
@@ -33,8 +34,21 @@ describe('noteDrafts', () => {
     writeDraft(characterDraftKey('u1', 'ch1'), {})
     localStorage.setItem('grimoire:other', '1')
     clearAllDrafts()
-    expect(localStorage.length).toBe(1)
+    // Besides the stamp other tabs read to see it happened.
+    expect(localStorage.length).toBe(2)
     expect(localStorage.getItem('grimoire:other')).toBe('1')
+    expect(localStorage.getItem('grimoire:drafts-forgotten')).not.toBeNull()
+  })
+
+  it('tells when every draft has been forgotten, in this tab or another', () => {
+    const before = draftsForgotten()
+    expect(draftsForgotten()).toBe(before)
+    clearAllDrafts()
+    const after = draftsForgotten()
+    expect(after).not.toBe(before)
+    // Another tab signing out leaves only its stamp here.
+    localStorage.setItem('grimoire:drafts-forgotten', 'elsewhere')
+    expect(draftsForgotten()).not.toBe(after)
   })
 
   it("keeps one character sheet's draft per user and character", () => {

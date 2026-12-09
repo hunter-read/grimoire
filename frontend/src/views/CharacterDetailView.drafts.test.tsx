@@ -1,8 +1,9 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import CharacterDetailView from './CharacterDetailView'
+import { setAccessToken } from '../api/accessToken'
 import { characterDraftKey } from '../utils/noteDrafts'
 
 // A sheet's last edits are saved as it closes. When that save fails nothing on
@@ -71,11 +72,16 @@ async function editAndLeave(value: string) {
 beforeEach(() => {
   vi.clearAllMocks()
   localStorage.clear()
+  setAccessToken('token')
   mockGet.mockResolvedValue(CHARACTER)
   mockGetSchema.mockResolvedValue({ document: DOCUMENT })
   mockUpdate.mockImplementation((_id, body) =>
     Promise.resolve({ ...CHARACTER, data: { ...CHARACTER.data, ...(body.data || {}) } })
   )
+})
+
+afterEach(() => {
+  setAccessToken(null)
 })
 
 describe('leaving a sheet with an edit still to save', () => {
@@ -168,5 +174,35 @@ describe('leaving a sheet with an edit still to save', () => {
     renderView()
     await screen.findByText('Strength')
     expect(screen.queryByText(/weren't saved/)).not.toBeInTheDocument()
+  })
+})
+
+describe('leaving a sheet once the session has run out', () => {
+  // A refused refresh drops the token without signing out.
+  async function editThenLoseToken() {
+    const view = renderView()
+    const input = await screen.findByLabelText('Strength')
+    await userEvent.clear(input)
+    await userEvent.type(input, '18')
+    setAccessToken(null)
+    return view
+  }
+
+  it('keeps the edit, without trying to send it', async () => {
+    const view = await editThenLoseToken()
+    view.unmount()
+    await waitFor(() => expect(localStorage.getItem(KEY)).not.toBeNull())
+    expect(JSON.parse(localStorage.getItem(KEY)!)).toMatchObject({ data: { strength: 18 } })
+    expect(mockUpdate).not.toHaveBeenCalled()
+  })
+
+  it('keeps nothing once another tab has signed out', async () => {
+    const view = await editThenLoseToken()
+    // All another tab's sign-out leaves in this one.
+    localStorage.setItem('grimoire:drafts-forgotten', 'signed out elsewhere')
+    view.unmount()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(localStorage.getItem(KEY)).toBeNull()
+    expect(mockUpdate).not.toHaveBeenCalled()
   })
 })

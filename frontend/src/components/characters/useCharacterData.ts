@@ -2,8 +2,9 @@ import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react
 import { useTranslation } from 'react-i18next'
 import { characters as charactersApi } from '../../api'
 import type { Schema } from '../../api'
+import { accessTokenUser, getAccessToken } from '../../api/accessToken'
 import { useAuth } from '../../context/AuthContext'
-import { characterDraftKey, clearDraft } from '../../utils/noteDrafts'
+import { characterDraftKey, clearDraft, draftsForgotten } from '../../utils/noteDrafts'
 import { OVERRIDES_KEY } from './expressions'
 import { findSheetDraft, keepSheetDraft, sheetSaveBody } from './sheetDraft'
 import type { SheetDraft } from './sheetDraft'
@@ -34,7 +35,18 @@ function retryable(error: unknown): boolean {
  */
 interface Opening {
   characterId: string
+  /** `draftsForgotten()` as the sheet opened: a change means a sign-out since. */
+  signOuts: string
   closed: boolean
+}
+
+// Whether the token held now is the one to save as `userId`'s edits with:
+// there is one, and it is not someone else's - another account signed in on
+// this tab after the session that made them ran out.
+function tokenIsFor(userId: string | number | null | undefined): boolean {
+  if (!getAccessToken()) return false
+  const holder = accessTokenUser()
+  return holder === null || userId == null || holder === String(userId)
 }
 
 /**
@@ -99,7 +111,7 @@ export default function useCharacterData(characterId: string, clearQueues: () =>
   const loadedIdRef = useRef(characterId)
   // The sheet's current opening, or the last one once it has closed: replaced
   // as each character's sheet opens, by the effect that saves as it closes.
-  const openingRef = useRef<Opening>({ characterId, closed: false })
+  const openingRef = useRef<Opening>({ characterId, signOuts: '', closed: false })
 
   useEffect(() => {
     let cancelled = false
@@ -149,15 +161,25 @@ export default function useCharacterData(characterId: string, clearQueues: () =>
 
   // Save what is waiting for a sheet that has closed. Nothing on screen can
   // say if that fails, so the edits are kept in this browser and offered back
-  // on the next open instead.
+  // on the next open instead. Signing out closes the sheet too, with nobody
+  // left to save the edits as or keep them for.
   const saveClosed = useCallback(
     (opening: Opening) => {
       const { data, unset } = takePending()
       if (!Object.keys(data).length && !unset.length) return
-      const key = characterDraftKey(userIdRef.current, opening.characterId)
+      const signedOut = () => draftsForgotten() !== opening.signOuts
+      if (signedOut()) return
+      const userId = userIdRef.current
+      const key = characterDraftKey(userId, opening.characterId)
       const updatedAt = updatedAtRef.current
-      const keep = () => keepSheetDraft(key, data, unset, updatedAt)
+      const keep = () => {
+        if (!signedOut()) keepSheetDraft(key, data, unset, updatedAt)
+      }
+      // Checked when its turn comes, behind any save still out: by then the
+      // player may have signed out, or the session run out.
       queueRef.current = queueRef.current.then(async () => {
+        if (signedOut()) return
+        if (!tokenIsFor(userId)) return keep()
         try {
           await charactersApi.update(opening.characterId, sheetSaveBody(data, unset))
         } catch {
@@ -192,7 +214,7 @@ export default function useCharacterData(characterId: string, clearQueues: () =>
   // After the effect above, so it closes the old opening before this starts
   // the new one.
   useEffect(() => {
-    openingRef.current = { characterId, closed: false }
+    openingRef.current = { characterId, signOuts: draftsForgotten(), closed: false }
   }, [characterId])
 
   // Put a failed save's edits back for the next one to send. Anything edited
@@ -247,13 +269,16 @@ export default function useCharacterData(characterId: string, clearQueues: () =>
       } catch (e) {
         if (opening.closed) {
           // The sheet closed while this save was out: keep the edits the way
-          // the closing save does, to offer back on the next open.
-          keepSheetDraft(
-            characterDraftKey(userIdRef.current, opening.characterId),
-            payload,
-            unset,
-            updatedAt
-          )
+          // the closing save does, to offer back on the next open - unless the
+          // player signed out meanwhile.
+          if (draftsForgotten() === opening.signOuts) {
+            keepSheetDraft(
+              characterDraftKey(userIdRef.current, opening.characterId),
+              payload,
+              unset,
+              updatedAt
+            )
+          }
           return
         }
         // Still on screen, so they go out with the next save, or are kept as a

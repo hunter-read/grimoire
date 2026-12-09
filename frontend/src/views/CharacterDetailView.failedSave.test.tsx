@@ -1,9 +1,10 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import CharacterDetailView from './CharacterDetailView'
 import { characterDraftKey } from '../utils/noteDrafts'
+import { setAccessToken } from '../api/accessToken'
 
 // A save that fails while the sheet is still open puts its edits back, so the
 // next save sends them again, or the sheet keeps them as a draft when it
@@ -85,6 +86,10 @@ async function setField(label: string, value: string) {
 // The debounce runs out and the save goes out.
 const saveSent = (times: number) =>
   waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(times), { timeout: 3000 })
+
+// Signed in: the sheet saves nothing as it closes without a token.
+beforeEach(() => setAccessToken('token'))
+afterEach(() => setAccessToken(null))
 
 beforeEach(() => {
   vi.clearAllMocks()

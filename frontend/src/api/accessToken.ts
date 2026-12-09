@@ -22,3 +22,19 @@ export function getAccessToken(): string | null {
 export function setAccessToken(token: string | null): void {
   accessToken = token
 }
+
+/**
+ * Whose the current access token is: its `sub`, the user's id. Null without a
+ * token, or for one that can't be read.
+ */
+export function accessTokenUser(): string | null {
+  const payload = accessToken?.split('.')[1]
+  if (!payload) return null
+  try {
+    const json = atob(payload.replace(/-/g, '+').replace(/_/g, '/'))
+    const sub = (JSON.parse(json) as { sub?: unknown }).sub
+    return sub === undefined || sub === null ? null : String(sub)
+  } catch {
+    return null
+  }
+}
