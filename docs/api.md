@@ -1367,7 +1367,7 @@ unknown) so a UI badge cannot misreport an unclassified model.
 | `/api/models` | GET | any | Paginated model list (collection key `models`). Query: `limit`, `offset`, and the [browse parameters](#browsing-the-media-collections). Items include `triangle_count`, `is_presupported`, `is_unsupported`, `is_archive` |
 | `/api/models/groups` | GET | any (not guest) | Folders holding matching models, with counts. Query: the browse filters |
 | `/api/models/index` | GET | any (not guest) | Where each letter (or added month) starts in the flat list of models, for a jump rail. Query: the browse filters, `sort`, `order` |
-| `/api/models/:id` | GET | any | Model detail incl. `folder_path`, `folder_tags`, `is_supported`, `viewer_loader`, `viewer_available`, `viewer_oversized` |
+| `/api/models/:id` | GET | any | Model detail incl. `folder_path` (the folder as `/api/models/groups` names it - an own folder called `Armory`, `Books` or `Models` keeps `models/` in front, `models/Armory/Keep`), `folder_tags`, `is_supported`, `viewer_loader`, `viewer_available`, `viewer_oversized` |
 | `/api/models/:id` | PATCH | gm/admin | Update `description`, `tags`, `is_explicit`, `is_supported` |
 | `/api/models/:id/file` | GET | any | Download the mesh file (served with the format's MIME type), or the archive |
 | `/api/models/:id/thumbnail` | GET | any | WebP thumbnail. 404 for a format with no server-side renderer |
@@ -4237,7 +4237,7 @@ parameters depend on the scope:
 | `map_folder` | `folder` | Every map under a maps subfolder |
 | `token_folder` | `folder` | Every token under a tokens subfolder |
 | `audio_folder` | `folder` | Every track under an audio subfolder |
-| `model_folder` | `folder` | Every model under a models subfolder |
+| `model_folder` | `folder` | Every model under a models subfolder, named as the gallery groups it (`models/Armory/Keep` for an own folder called `Armory`, `Books` or `Models`) |
 | `tag` | `tag` | Everything carrying a tag, foldered by resource type |
 | `tag_type` | `tag`, `resource_type` | One resource type's slice of a tag |
 | `tag_folder` | `tag`, `resource_type`, `folder` | One tagged folder's contents |

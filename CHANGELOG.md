@@ -33,6 +33,7 @@ Release candidates are omitted; their contents are rolled into the stable releas
 - Character sheet formulas now give the same value while you edit as after the sheet is saved
 - In sheet formulas, `round` rounds halves up (`round(2.5)` is 3), and `%` of a negative number is never negative
 - A game system whose shelf holds only books linked from other systems can no longer be deleted as empty, which removed those links
+- A 3D-model folder named Armory, Books or Models shows its folder tags on a model's page again, and **Download folder** works for it
 
 ## [1.12.0] - 2026-12-03
 

@@ -268,3 +268,79 @@ class TestBulk:
     def test_bulk_player_denied(self, client, player_headers):
         resp = client.post("/api/models/bulk", json={"items": []}, headers=player_headers)
         assert resp.status_code == 403
+
+
+
+class TestFolderNamedLikeAShelf:
+    """A model folder called Armory, Books or Models keeps ``models/`` in front in
+    the gallery, and detail and the folder download use that same name."""
+
+    @staticmethod
+    def _model_file(rel):
+        import shutil
+        import uuid
+
+        from backend.config import LIBRARY_PATH
+
+        top = f"Shelfish-{uuid.uuid4().hex[:6]}"
+        rel = rel.format(top=top)
+        path = os.path.join(LIBRARY_PATH, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        _write_stl(path)
+        m = make_model3d(filename=os.path.basename(rel), filepath=path, relative_path=rel)
+        cleanup = os.path.join(LIBRARY_PATH, *rel.split("/")[:3])
+        return m, top, lambda: shutil.rmtree(cleanup, ignore_errors=True)
+
+    def test_detail_and_download_use_the_gallery_folder(self, client, admin_headers):
+        import io
+        import zipfile
+
+        from backend.models import Model3DFolder
+
+        m, keep, cleanup = self._model_file("models/Armory/{top}/x.stl")
+        db = SessionLocal()
+        try:
+            groups = client.get(
+                "/api/models/groups", params={"q": keep}, headers=admin_headers
+            ).json()["groups"]
+            [folder] = [g["path"] for g in groups if keep in g["path"]]
+            assert folder == f"models/Armory/{keep}"
+            db.add(Model3DFolder(path=folder, tags=["castle"]))
+            db.commit()
+
+            detail = client.get(f"/api/models/{m.id}", headers=admin_headers).json()
+            assert detail["folder_path"] == folder
+            assert detail["folder_tags"] == ["castle"]
+
+            resp = client.get(
+                "/api/downloads/archive",
+                params={"type": "model_folder", "folder": folder},
+                headers=admin_headers,
+            )
+            assert resp.status_code == 200, resp.text
+            with zipfile.ZipFile(io.BytesIO(resp.content)) as zf:
+                assert zf.namelist() == ["x.stl"]
+        finally:
+            db.query(Model3DFolder).filter_by(path=f"models/Armory/{keep}").delete()
+            db.commit()
+            db.close()
+            cleanup()
+
+    def test_an_ordinary_folder_is_unchanged(self, client, admin_headers):
+        import io
+        import zipfile
+
+        m, name, cleanup = self._model_file("models/{top}/Sub/g.stl")
+        try:
+            detail = client.get(f"/api/models/{m.id}", headers=admin_headers).json()
+            assert detail["folder_path"] == f"{name}/Sub"
+            resp = client.get(
+                "/api/downloads/archive",
+                params={"type": "model_folder", "folder": name},
+                headers=admin_headers,
+            )
+            assert resp.status_code == 200, resp.text
+            with zipfile.ZipFile(io.BytesIO(resp.content)) as zf:
+                assert zf.namelist() == ["Sub/g.stl"]
+        finally:
+            cleanup()
