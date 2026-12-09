@@ -48,7 +48,7 @@ export default function CharacterDetailView() {
     saving,
     savedAt,
     dataRef,
-    liveIdRef,
+    openingRef,
     followUpTimersRef,
     followUpRef,
     applyPatch,
@@ -70,11 +70,10 @@ export default function CharacterDetailView() {
   const [showingPortrait, setShowingPortrait] = useState(false)
 
   const { pickedEntries, pickedEntriesRef, lookup, onChange, onSheetChange } = useSheetPicks({
-    characterId,
     character,
     document,
     dataRef,
-    liveIdRef,
+    openingRef,
     followUpTimersRef,
     followUpRef,
     applyPatch,
@@ -106,7 +105,7 @@ export default function CharacterDetailView() {
     readOnly,
     owned,
     dataRef,
-    liveIdRef,
+    openingRef,
     applyPatch,
     restoreData,
     onChange,

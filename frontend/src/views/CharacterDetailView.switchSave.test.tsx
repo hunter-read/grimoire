@@ -49,10 +49,13 @@ const base = {
 }
 const VEX = { ...base, id: 'c1', name: 'Vex', data: { strength: 16, notes: 'brave' } }
 const ORLA = { ...base, id: 'c2', name: 'Orla', data: { strength: 9, notes: 'quiet' } }
-const BY_ID: Record<string, typeof VEX> = { c1: VEX, c2: ORLA }
+// What the server holds, saves included.
+let stored: Record<string, typeof VEX>
 
-const saved = (id: string, body: { data?: Record<string, unknown> }) =>
-  Promise.resolve({ ...BY_ID[id], data: { ...BY_ID[id].data, ...(body.data || {}) } })
+const saved = (id: string, body: { data?: Record<string, unknown> }) => {
+  stored[id] = { ...stored[id], data: { ...stored[id].data, ...(body.data || {}) } }
+  return Promise.resolve(stored[id])
+}
 
 // A save the test settles by hand, to act while it is still out.
 function heldSave() {
@@ -103,7 +106,8 @@ beforeEach(() => {
   localStorage.clear()
   setAccessToken('token')
   routeId = 'c1'
-  mockGet.mockImplementation((id: string) => Promise.resolve(BY_ID[id]))
+  stored = { c1: VEX, c2: ORLA }
+  mockGet.mockImplementation((id: string) => Promise.resolve(stored[id]))
   mockGetSchema.mockResolvedValue({ document: DOCUMENT })
   mockUpdate.mockImplementation(saved)
 })
@@ -189,14 +193,15 @@ describe("a save of one character that answers on another's sheet", () => {
     ])
   })
 
-  it('leaves a sheet opened again alone when a save from the visit before answers', async () => {
+  it('opens a sheet again with what the visit before saved', async () => {
     const save = await moveWhileSaving()
-    // Back to Vex, with the save from the first visit still out.
+    // Back to Vex, with the save from the first visit still out: the sheet
+    // loads once it has landed, not before.
     routeId = 'c1'
     save.rerender(view())
-    await waitFor(() => expect(screen.getByLabelText('Strength')).toHaveValue(16))
-    save.succeed()
     await new Promise((resolve) => setTimeout(resolve, 20))
-    expect(screen.getByLabelText('Strength')).toHaveValue(16)
+    expect(screen.queryByLabelText('Strength')).not.toBeInTheDocument()
+    save.succeed()
+    await waitFor(() => expect(screen.getByLabelText('Strength')).toHaveValue(18))
   })
 })

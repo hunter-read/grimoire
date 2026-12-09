@@ -7,7 +7,7 @@ import { planPick, type PickChoice } from './onPick'
 import { actionPrompts, planAction } from './sheetActions'
 import type { ActionStep } from './sheetActions'
 import type { SheetDocument } from './LayoutRenderer'
-import type { Character, Values } from './useCharacterData'
+import type { Character, Opening, Values } from './useCharacterData'
 
 // A picked entry's own properties, or a freeform entry's values.
 export type Entry = Record<string, unknown> | null | undefined
@@ -18,11 +18,10 @@ const ON_CHANGE_DELAY_MS = 400
 const TYPED_FIELDS = new Set(['text', 'number', 'textarea'])
 
 interface Options {
-  characterId: string
   character: Character | null
   document: SheetDocument | null
   dataRef: RefObject<Values>
-  liveIdRef: RefObject<string>
+  openingRef: RefObject<Opening>
   followUpTimersRef: RefObject<Map<string, ReturnType<typeof setTimeout>>>
   followUpRef: RefObject<(name: string) => void>
   applyPatch: (patch: Values) => void
@@ -37,11 +36,10 @@ interface Options {
  * grants, choices to make and prompts to answer.
  */
 export default function useSheetPicks({
-  characterId,
   character,
   document,
   dataRef,
-  liveIdRef,
+  openingRef,
   followUpTimersRef,
   followUpRef,
   applyPatch,
@@ -128,7 +126,7 @@ export default function useSheetPicks({
       // The picked entry's own properties: from the browser that picked it,
       // from the value itself for a freeform entry, or fetched as a last resort.
       const picked = value as { _inline?: boolean; _ref?: string } | null | undefined
-      const pickedFor = characterId
+      const pickedFor = openingRef.current
       let entry: Entry =
         meta && typeof meta === 'object' && 'entry' in meta
           ? ((meta as { entry: Entry }).entry ?? null)
@@ -139,7 +137,7 @@ export default function useSheetPicks({
         else if (picked._ref) {
           const resolved: Record<string, { missing?: boolean; data?: Values; name?: string }> =
             await lookup([picked._ref]).catch(() => ({}))
-          if (liveIdRef.current !== pickedFor) return
+          if (openingRef.current !== pickedFor) return
           const found = resolved[picked._ref]
           entry = found && !found.missing ? { ...(found.data || {}), name: found.name } : null
         }
@@ -166,7 +164,7 @@ export default function useSheetPicks({
               ...pickedEntriesRef.current,
             }),
         })
-        if (liveIdRef.current !== pickedFor) return
+        if (openingRef.current !== pickedFor) return
         // A new pick replaces the old one's prompts, answered or put off.
         const dropped = withoutPendingFrom(dataRef.current, name)
         if (Object.keys(plan.patch).length || Object.keys(dropped).length) {
@@ -190,13 +188,12 @@ export default function useSheetPicks({
     },
     [
       applyPatch,
-      characterId,
       document,
       lookup,
       runFollowUp,
       character?.entries,
       dataRef,
-      liveIdRef,
+      openingRef,
       followUpTimersRef,
       followUpRef,
       setChoices,

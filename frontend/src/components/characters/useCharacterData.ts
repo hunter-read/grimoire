@@ -1,4 +1,4 @@
-import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { characters as charactersApi } from '../../api'
 import type { Schema } from '../../api'
@@ -36,11 +36,11 @@ function retryable(error: unknown): boolean {
 
 /**
  * One opening of a character's sheet, from the route reaching it to leaving
- * it. Work started for one opening - a save, a rename - checks it is still the
- * open one before writing, since the route keeps this view mounted from one
- * character to the next, and even back to the first.
+ * it. Work started for one opening - a save, a rename, a pick's follow-up -
+ * checks it is still the open one before writing, since the route keeps this
+ * view mounted from one character to the next, and even back to the first.
  */
-interface Opening {
+export interface Opening {
   characterId: string
   /** `draftsForgotten()` as the sheet opened: a change means a sign-out since. */
   signOuts: string
@@ -97,6 +97,9 @@ export default function useCharacterData(characterId: string, clearQueues: () =>
   // order, and the earlier reply would put back what the later edit changed -
   // a moved row moving back, a letter typed vanishing.
   const queueRef = useRef<Promise<unknown>>(Promise.resolve())
+  // The last request queued for each character, so a sheet opened again loads
+  // only once what was saved on the way out has landed.
+  const lastQueuedRef = useRef(new Map<string, Promise<unknown>>())
   const pendingRef = useRef<Values>({})
   // Fields to hand back to their automatic value on the next save.
   const unsetRef = useRef(new Set<string>())
@@ -106,18 +109,14 @@ export default function useCharacterData(characterId: string, clearQueues: () =>
   useEffect(() => {
     dataRef.current = data
   }, [data])
-  // The character on screen. Work that waited - on the catalog, on a pick's
-  // follow-up - checks it before writing, and drops what it worked out for a
-  // character the player has since left: the route keeps this view mounted,
-  // so `dataRef` and the save queue would otherwise take it into the next one.
-  const liveIdRef = useRef(characterId)
-  useLayoutEffect(() => {
-    liveIdRef.current = characterId
-  }, [characterId])
   // The character the sheet and queues were last loaded for.
   const loadedIdRef = useRef(characterId)
   // The sheet's current opening, or the last one once it has closed: replaced
   // as each character's sheet opens, by the effect that saves as it closes.
+  // Work that waited - on the catalog, on a pick's follow-up - compares it
+  // before writing, and drops what it worked out for a sheet since left: the
+  // route keeps this view mounted, so `dataRef` and the save queue would
+  // otherwise take it into the next one.
   const openingRef = useRef<Opening>({ characterId, signOuts: '', closed: false })
 
   useEffect(() => {
@@ -133,9 +132,14 @@ export default function useCharacterData(characterId: string, clearQueues: () =>
         loadedIdRef.current = characterId
         setDocument(null)
         setDraft(null)
+        dataRef.current = {}
+        setData({})
+        setSavedAt(null)
         clearQueues()
       }
       try {
+        await lastQueuedRef.current.get(characterId)
+        if (cancelled) return
         const loaded = await charactersApi.get(characterId)
         if (cancelled) return
         setCharacter(loaded)
@@ -193,6 +197,7 @@ export default function useCharacterData(characterId: string, clearQueues: () =>
           keep()
         }
       })
+      lastQueuedRef.current.set(opening.characterId, queueRef.current)
     },
     [takePending]
   )
@@ -237,10 +242,11 @@ export default function useCharacterData(characterId: string, clearQueues: () =>
     for (const name of unset) if (!(name in pending)) resets.add(name)
   }, [])
 
-  // Queue a request behind any save still in flight.
-  const enqueue = useCallback(<T>(request: () => Promise<T>): Promise<T> => {
+  // Queue a request for a character behind any save still in flight.
+  const enqueue = useCallback(<T>(characterId: string, request: () => Promise<T>): Promise<T> => {
     const next = queueRef.current.then(request)
     queueRef.current = next.catch(() => {})
+    lastQueuedRef.current.set(characterId, queueRef.current)
     return next
   }, [])
 
@@ -306,7 +312,10 @@ export default function useCharacterData(characterId: string, clearQueues: () =>
     // saved, or kept, the way the closing save does it.
     if (opening.closed) return saveClosed(opening)
     // save() catches its own failure into `error`, so this never rejects.
-    timerRef.current = setTimeout(() => void enqueue(() => save(opening)), SAVE_DELAY_MS)
+    timerRef.current = setTimeout(
+      () => void enqueue(opening.characterId, () => save(opening)),
+      SAVE_DELAY_MS
+    )
   }, [enqueue, save, saveClosed])
 
   const applyPatch = useCallback(
@@ -430,7 +439,7 @@ export default function useCharacterData(characterId: string, clearQueues: () =>
   const rename = async (name: string) => {
     const opening = openingRef.current
     try {
-      const updated = await enqueue(() => charactersApi.update(characterId, { name }))
+      const updated = await enqueue(characterId, () => charactersApi.update(characterId, { name }))
       // Not on another character's sheet, if the player has moved on.
       if (!opening.closed) setCharacter(updated)
     } catch (e) {
@@ -449,7 +458,7 @@ export default function useCharacterData(characterId: string, clearQueues: () =>
     saving,
     savedAt,
     dataRef,
-    liveIdRef,
+    openingRef,
     followUpTimersRef,
     followUpRef,
     applyPatch,
