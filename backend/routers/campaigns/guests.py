@@ -25,7 +25,7 @@ from ._helpers import assert_can_manage, get_campaign_or_404
 from ...services.campaigns.upload_files import member_upload_paths, remove_after_commit
 from ...services.campaigns.user_data import generate_guest_code, release_guest_membership
 from ._schemas import GuestCreate
-from .members import assert_can_add_people
+from .members import assert_can_add_people, detach_member_characters
 
 def _assert_guest_access(db):
     if not guest_access_effective(get_raw(db)):
@@ -175,6 +175,7 @@ def remove_guest(
     member = _get_guest_member(db, campaign_id, member_id)
     user_id, guest_code = member.user_id, member.guest_code
     remove_after_commit(db, member_upload_paths([member]))
+    detach_member_characters(db, campaign_id, user_id)
     db.delete(member)
     # A guest in no other campaign loses its backing User and contributions too,
     # so no orphan account lingers; a merged guest keeps its other campaigns.

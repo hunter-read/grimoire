@@ -9,7 +9,7 @@ import uuid
 import pytest
 
 from backend.config import SessionLocal
-from backend.models import CampaignMember
+from backend.models import CampaignMember, Character
 
 
 SCHEMA = {
@@ -220,3 +220,199 @@ class TestAnAdminMemberIsAPlayer:
             url, json={"status": "available", "is_cancelled": True}, headers=t["gm"]
         )
         assert gm_cancels.status_code == 200
+
+
+# ---------------------------------------------------------------------------
+# A character leaves the campaign with its player
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def party(client, admin_headers, admin_id):
+    """A GM's campaign with a player whose sheet the GM may edit, and the admin
+    joined as a fellow player."""
+    gm_id, gm, _, _ = _make_user(client, admin_headers, "gm")
+    cid = _gm_campaign(client, gm)
+    player_id, player, _, _ = _make_user(client, admin_headers)
+    _join(client, gm, cid, player_id, player)
+    _join(client, gm, cid, admin_id, admin_headers)
+    resp = client.post("/api/characters/schemas", json={"document": SCHEMA}, headers=player)
+    assert resp.status_code == 200, resp.text
+    pc = client.post(
+        "/api/characters",
+        json={"schema_ref": SCHEMA["id"], "name": "Hero", "campaign_id": cid},
+        headers=player,
+    )
+    assert pc.status_code == 200, pc.text
+    char_id = pc.json()["id"]
+    resp = client.put(f"/api/characters/{char_id}", json={"gm_can_edit": True}, headers=player)
+    assert resp.status_code == 200, resp.text
+    # Before anyone leaves, the GM edits and the table reads.
+    assert client.put(
+        f"/api/characters/{char_id}", json={"name": "Hero II"}, headers=gm
+    ).status_code == 200
+    assert client.get(f"/api/characters/{char_id}", headers=admin_headers).status_code == 200
+    yield {"id": cid, "gm": gm, "player_id": player_id, "player": player, "char_id": char_id}
+    db = SessionLocal()
+    try:
+        db.query(Character).filter_by(id=char_id).delete()
+        db.commit()
+    finally:
+        db.close()
+    client.delete(f"/api/characters/schemas/{SCHEMA['id']}", headers=player)
+
+
+def _assert_detached(client, admin_headers, party):
+    url = f"/api/characters/{party['char_id']}"
+    assert client.get(url, headers=party["gm"]).status_code == 404
+    assert client.put(url, json={"name": "Taken"}, headers=party["gm"]).status_code == 404
+    assert client.get(url, headers=admin_headers).status_code == 404
+    mine = client.get(url, headers=party["player"])
+    assert mine.status_code == 200
+    assert mine.json()["campaign_id"] is None
+    assert mine.json()["gm_can_edit"] is False
+    assert mine.json()["name"] == "Hero II"
+
+
+class TestACharacterLeavesWithItsPlayer:
+    def test_when_the_gm_removes_the_player(self, client, admin_headers, party):
+        resp = client.delete(
+            f"/api/campaigns/{party['id']}/members/{party['player_id']}", headers=party["gm"]
+        )
+        assert resp.status_code == 204
+        _assert_detached(client, admin_headers, party)
+
+    def test_when_the_player_leaves(self, client, admin_headers, party):
+        resp = client.delete(
+            f"/api/campaigns/{party['id']}/members/{party['player_id']}", headers=party["player"]
+        )
+        assert resp.status_code == 204
+        _assert_detached(client, admin_headers, party)
+
+    def test_other_campaigns_keep_their_characters(self, client, admin_headers, party):
+        # A second character, in a campaign the player owns, is untouched.
+        own = client.post("/api/campaigns", json={"name": "Mine"}, headers=party["player"])
+        mine = client.post(
+            "/api/characters",
+            json={"schema_ref": SCHEMA["id"], "name": "Alt", "campaign_id": own.json()["id"]},
+            headers=party["player"],
+        ).json()
+        client.delete(
+            f"/api/campaigns/{party['id']}/members/{party['player_id']}", headers=party["gm"]
+        )
+        kept = client.get(f"/api/characters/{mine['id']}", headers=party["player"]).json()
+        assert kept["campaign_id"] == own.json()["id"]
+
+    def test_when_the_gm_removes_a_guest_kept_by_another_campaign(
+        self, client, admin_headers, guest_access
+    ):
+        _, gm, _, _ = _make_user(client, admin_headers, "gm")
+        cid = _gm_campaign(client, gm)
+        other_cid = _gm_campaign(client, gm)
+        guest = client.post(
+            f"/api/campaigns/{cid}/guests", json={"nickname": "Dee"}, headers=gm
+        ).json()
+        db = SessionLocal()
+        try:
+            # As an admin merge leaves it: the same guest in a second campaign.
+            db.add(CampaignMember(campaign_id=other_cid, user_id=guest["user_id"], status="accepted"))
+            row = Character(
+                user_id=guest["user_id"],
+                schema_ref=SCHEMA["id"],
+                name="Guest hero",
+                campaign_id=cid,
+                gm_can_edit=True,
+            )
+            db.add(row)
+            db.commit()
+            char_id = row.id
+        finally:
+            db.close()
+        resp = client.delete(f"/api/campaigns/{cid}/guests/{guest['id']}", headers=gm)
+        assert resp.status_code == 204
+        db = SessionLocal()
+        try:
+            row = db.query(Character).filter_by(id=char_id).one()
+            assert row.campaign_id is None
+            assert row.gm_can_edit is False
+            db.delete(row)
+            db.commit()
+        finally:
+            db.close()
+
+    def test_a_merged_guests_character_leaves_a_campaign_the_target_only_was_invited_to(
+        self, client, admin_headers, guest_access
+    ):
+        _, gm, _, _ = _make_user(client, admin_headers, "gm")
+        cid = _gm_campaign(client, gm)
+        guest = client.post(
+            f"/api/campaigns/{cid}/guests", json={"nickname": "Fay"}, headers=gm
+        ).json()
+        target_id, _, _, _ = _make_user(client, admin_headers)
+        assert _invite(client, gm, cid, target_id).status_code == 201
+        db = SessionLocal()
+        try:
+            row = Character(
+                user_id=guest["user_id"],
+                schema_ref=SCHEMA["id"],
+                name="Merged hero",
+                campaign_id=cid,
+                gm_can_edit=True,
+            )
+            db.add(row)
+            db.commit()
+            char_id = row.id
+        finally:
+            db.close()
+        resp = client.post(
+            f"/api/users/{target_id}/merge",
+            json={"source_ids": [guest["user_id"]]},
+            headers=admin_headers,
+        )
+        assert resp.status_code == 200, resp.text
+        # The target's own invitation won over the guest's membership.
+        assert _member_status(cid, target_id) == "invited"
+        db = SessionLocal()
+        try:
+            row = db.query(Character).filter_by(id=char_id).one()
+            assert row.user_id == target_id
+            assert row.campaign_id is None
+            assert row.gm_can_edit is False
+            db.delete(row)
+            db.commit()
+        finally:
+            db.close()
+
+    def test_a_merged_guests_character_stays_where_the_target_plays(
+        self, client, admin_headers, guest_access
+    ):
+        _, gm, _, _ = _make_user(client, admin_headers, "gm")
+        cid = _gm_campaign(client, gm)
+        guest = client.post(
+            f"/api/campaigns/{cid}/guests", json={"nickname": "Gil"}, headers=gm
+        ).json()
+        target_id, _, _, _ = _make_user(client, admin_headers)
+        db = SessionLocal()
+        try:
+            row = Character(
+                user_id=guest["user_id"], schema_ref=SCHEMA["id"], name="Kept", campaign_id=cid
+            )
+            db.add(row)
+            db.commit()
+            char_id = row.id
+        finally:
+            db.close()
+        resp = client.post(
+            f"/api/users/{target_id}/merge",
+            json={"source_ids": [guest["user_id"]]},
+            headers=admin_headers,
+        )
+        assert resp.status_code == 200, resp.text
+        db = SessionLocal()
+        try:
+            row = db.query(Character).filter_by(id=char_id).one()
+            assert (row.user_id, row.campaign_id) == (target_id, cid)
+            db.delete(row)
+            db.commit()
+        finally:
+            db.close()

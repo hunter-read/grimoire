@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from ...auth import CurrentUser, get_current_user
 from ...config import get_db
-from ...models import Campaign, CampaignMember, User
+from ...models import Campaign, CampaignMember, Character, User
 from ._helpers import (
     assert_can_manage,
     assert_not_archived,
@@ -45,6 +45,21 @@ def assert_can_add_people(campaign: Campaign, user: CurrentUser, db: Session) ->
         raise HTTPException(400, "Only GM campaigns support invitations")
     if not is_gm_or_admin(user):
         raise HTTPException(403, "Only GMs and admins can add people to a campaign")
+
+
+def detach_member_characters(db: Session, campaign_id: str, user_id: str) -> None:
+    """Take a departing member's characters out of the campaign.
+
+    A character belongs to its player, not the table: once the player leaves
+    or is removed, the sheet goes back to being only theirs, so the GM and the
+    remaining players no longer read it. Edit access was given to this
+    campaign's GM, so it is turned off too, as when the player moves the
+    character to another campaign. Does not commit.
+    """
+    db.query(Character).filter_by(campaign_id=campaign_id, user_id=user_id).update(
+        {Character.campaign_id: None, Character.gm_can_edit: False},
+        synchronize_session=False,
+    )
 
 
 def invite_member(
@@ -173,8 +188,10 @@ def remove_member(
     if member:
         was_guest = bool(member.is_guest)
         guest_code = member.guest_code
-        # Their character art, token and sheet go with the membership.
+        # Their character art, token and sheet go with the membership, and
+        # their characters leave the campaign with them.
         remove_after_commit(db, member_upload_paths([member]))
+        detach_member_characters(db, campaign_id, user_id)
         db.delete(member)
         # A guest with no other campaign has nothing left once removed, so its
         # account goes too; a merged guest keeps its other campaigns.

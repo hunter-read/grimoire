@@ -191,6 +191,19 @@ def reassign_user_data(db: Session, source_id: str, target_id: str) -> int:
     _reassign_leagues(db, source_id, target_id)
     for table in _USER_DELETE_ONLY_TABLES:
         db.execute(text(f"DELETE FROM {table} WHERE user_id = :src"), {"src": source_id})
+    # A source membership dropped for the target's own row (an invitation the
+    # target has not accepted, say) leaves the moved characters in a campaign
+    # the target is not playing in; they leave it, as when a player leaves.
+    db.execute(
+        text(
+            "UPDATE characters SET campaign_id = NULL, gm_can_edit = :no "
+            "WHERE user_id = :tgt AND campaign_id IS NOT NULL "
+            "AND campaign_id NOT IN (SELECT id FROM campaigns WHERE owner_id = :tgt) "
+            "AND campaign_id NOT IN (SELECT campaign_id FROM campaign_members "
+            "WHERE user_id = :tgt AND status = 'accepted')"
+        ),
+        {"tgt": target_id, "no": False},
+    )
     return int(moved)
 
 
