@@ -414,6 +414,31 @@ describe('CharacterDetailView — prompts', () => {
     expect(screen.queryByText('Choices to make:')).not.toBeInTheDocument()
   })
 
+  it("opens a prompt put off on the sheet it was put off on, not the next one's", async () => {
+    const first = mockGet.getMockImplementation()!
+    mockGet.mockImplementation(async (id: string) =>
+      id === 'c2'
+        ? { id: 'c2', name: 'Wren', schema_ref: 'demo', data: { features: [] } }
+        : first(id)
+    )
+    const { rerender } = await renderView()
+    await userEvent.click(screen.getByText('pick elf'))
+    await userEvent.click(await screen.findByText('Choose later'))
+    await screen.findByText('Choices to make:')
+
+    let answer: (value: unknown) => void = () => {}
+    mockResolve.mockImplementation(() => new Promise((resolve) => (answer = resolve)))
+    await userEvent.click(screen.getByRole('button', { name: 'Lineage' }))
+    await waitFor(() => expect(mockResolve).toHaveBeenCalledWith('demo', ['elf']))
+
+    route.id = 'c2'
+    rerender(view())
+    expect(await screen.findByDisplayValue('Wren')).toBeInTheDocument()
+    answer({ entries: {} })
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(screen.queryByRole('dialog', { name: 'Lineage' })).not.toBeInTheDocument()
+  })
+
   it('lets a prompt put off be dismissed', async () => {
     await renderView()
     await userEvent.click(screen.getByText('pick elf'))

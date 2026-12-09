@@ -206,3 +206,30 @@ describe('leaving a sheet once the session has run out', () => {
     expect(mockUpdate).not.toHaveBeenCalled()
   })
 })
+
+describe('leaving a sheet after another tab signed out', () => {
+  // The other tab may have signed back in as the same user: this tab's token
+  // still saves, but nothing is left in the browser if that fails.
+  async function editThenSignOutElsewhere() {
+    const view = renderView()
+    const input = await screen.findByLabelText('Strength')
+    await userEvent.clear(input)
+    await userEvent.type(input, '18')
+    localStorage.setItem('grimoire:drafts-forgotten', 'signed out elsewhere')
+    view.unmount()
+  }
+
+  it('still saves the edit with the token this tab holds', async () => {
+    await editThenSignOutElsewhere()
+    await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1))
+    expect(mockUpdate).toHaveBeenLastCalledWith('c1', { data: { strength: 18 } })
+  })
+
+  it('keeps nothing when that save fails', async () => {
+    mockUpdate.mockRejectedValue(new Error('offline'))
+    await editThenSignOutElsewhere()
+    await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(localStorage.getItem(KEY)).toBeNull()
+  })
+})

@@ -17,7 +17,7 @@ import type { Answers, PromptRequest } from './sheetPrompts'
 import { applyChoice, type PickChoice } from './onPick'
 import { planAction } from './sheetActions'
 import type { SheetDocument } from './LayoutRenderer'
-import type { Character, Values } from './useCharacterData'
+import type { Character, Opening, Values } from './useCharacterData'
 import type useSheetPicks from './useSheetPicks'
 import type { Entry } from './useSheetPicks'
 
@@ -65,7 +65,7 @@ interface Options {
   readOnly: boolean
   owned: boolean
   dataRef: RefObject<Values>
-  liveIdRef: RefObject<string>
+  openingRef: RefObject<Opening>
   applyPatch: (patch: Values) => void
   restoreData: (before: Values) => void
   onChange: ReturnType<typeof useSheetPicks>['onChange']
@@ -88,7 +88,7 @@ export default function usePromptQueue({
   readOnly,
   owned,
   dataRef,
-  liveIdRef,
+  openingRef,
   applyPatch,
   restoreData,
   onChange,
@@ -238,11 +238,11 @@ export default function usePromptQueue({
     // on_pick runs - a feat's prompt joining the queue after this one. A
     // content_list's row added or taken out is made against the list as the
     // picks before it left it, grants they made into it included.
-    const confirmedFor = characterId
+    const confirmedFor = openingRef.current
     for (const pick of plan.picks) {
       if ('value' in pick) {
         await onChange(pick.field, pick.value, { entry: pick.entry, written: true })
-        if (liveIdRef.current !== confirmedFor) return
+        if (openingRef.current !== confirmedFor) return
       } else {
         const change = listPick(dataRef.current, pick)
         if (Object.keys(change).length) applyPatch(change)
@@ -263,7 +263,7 @@ export default function usePromptQueue({
             ...pickedEntriesRef.current,
           }),
       })
-      if (liveIdRef.current !== confirmedFor) return
+      if (openingRef.current !== confirmedFor) return
       if (Object.keys(granted).length) applyPatch(granted)
     }
     if (plan.prompts.length) {
@@ -321,8 +321,11 @@ export default function usePromptQueue({
   const reopenPrompt = async (request: PromptRequest) => {
     let row: Values | null = null
     if (request.ref) {
+      const openedFor = openingRef.current
       const resolved: Record<string, { missing?: boolean; data?: Values; name?: string }> =
         await lookup([request.ref]).catch(() => ({}))
+      // Not into another sheet's queue, if the player has moved on.
+      if (openingRef.current !== openedFor) return
       const found = resolved[request.ref]
       if (found && !found.missing) row = { ...(found.data || {}), name: found.name }
     }

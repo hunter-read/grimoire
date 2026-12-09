@@ -42,13 +42,14 @@ describe('noteDrafts', () => {
 
   it('tells when every draft has been forgotten, in this tab or another', () => {
     const before = draftsForgotten()
-    expect(draftsForgotten()).toBe(before)
+    expect(draftsForgotten()).toEqual(before)
     clearAllDrafts()
     const after = draftsForgotten()
-    expect(after).not.toBe(before)
+    expect(after.here).toBe(before.here + 1)
+    expect(after.anywhere).not.toBe(before.anywhere)
     // Another tab signing out leaves only its stamp here.
     localStorage.setItem('grimoire:drafts-forgotten', 'elsewhere')
-    expect(draftsForgotten()).not.toBe(after)
+    expect(draftsForgotten()).toEqual({ here: after.here, anywhere: 'elsewhere' })
   })
 
   it("keeps one character sheet's draft per user and character", () => {

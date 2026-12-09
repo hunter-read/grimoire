@@ -86,13 +86,19 @@ export function clearDraft(key: string): void {
 let forgotten = 0
 const FORGOTTEN_STAMP = 'grimoire:drafts-forgotten'
 
+/** Every draft forgotten so far: `here` by this tab, `anywhere` by the last tab to. */
+export interface DraftsForgotten {
+  here: number
+  anywhere: string | null
+}
+
 /** Compare two readings to tell whether every draft was forgotten in between. */
-export function draftsForgotten(): string {
+export function draftsForgotten(): DraftsForgotten {
   let stamp: string | null = null
   try {
     stamp = localStorage.getItem(FORGOTTEN_STAMP)
   } catch {}
-  return `${forgotten}:${stamp ?? ''}`
+  return { here: forgotten, anywhere: stamp }
 }
 
 /** Forget every draft kept in this browser. */

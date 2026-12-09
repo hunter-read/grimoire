@@ -13,6 +13,7 @@ const mockGet = vi.fn()
 const mockGetSchema = vi.fn()
 const mockUpdate = vi.fn()
 const mockResolve = vi.fn()
+const route = { id: 'c1' }
 
 vi.mock('../api', () => ({
   campaigns: { list: () => Promise.resolve([]) },
@@ -27,7 +28,7 @@ vi.mock('../api', () => ({
 
 vi.mock('react-router-dom', async () => {
   const actual = await vi.importActual<typeof import('react-router-dom')>('react-router-dom')
-  return { ...actual, useNavigate: () => vi.fn(), useParams: () => ({ characterId: 'c1' }) }
+  return { ...actual, useNavigate: () => vi.fn(), useParams: () => ({ characterId: route.id }) }
 })
 
 const ACOLYTE = {
@@ -105,6 +106,7 @@ const DOCUMENT = {
 let stored: Record<string, unknown>
 beforeEach(() => {
   vi.clearAllMocks()
+  route.id = 'c1'
   stored = { speed: 35 }
   mockGet.mockResolvedValue({ id: 'c1', name: 'Vex', schema_ref: 'demo', data: stored })
   mockGetSchema.mockResolvedValue({ document: DOCUMENT })
@@ -302,5 +304,53 @@ describe('CharacterDetailView — a pick worked out after the sheet closed', () 
     expect(mockUpdate).toHaveBeenCalledTimes(1)
     const kept = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i))
     expect(kept.filter((k) => k?.startsWith('grimoire:character-draft:'))).toEqual([])
+  })
+})
+
+describe('CharacterDetailView — a pick from a visit the player has left', () => {
+  beforeEach(() => setAccessToken('token'))
+  afterEach(() => setAccessToken(null))
+
+  it('is dropped when the player comes back to the same character', async () => {
+    let answer: () => void = () => {}
+    mockResolve.mockImplementationOnce(
+      (_schema, ids: string[]) =>
+        new Promise((resolve) => {
+          answer = () =>
+            resolve({ entries: { [ids[0]]: { entry_id: ids[0], name: 'Acolyte', data: ACOLYTE } } })
+        })
+    )
+    const sheets: Record<string, Record<string, unknown>> = {
+      c1: { skills: ['Arcana'] },
+      c2: { skills: ['History'] },
+    }
+    mockGet.mockImplementation(async (id: string) => ({
+      id,
+      name: id,
+      schema_ref: 'demo',
+      data: sheets[id],
+    }))
+    const view = () => (
+      <MemoryRouter>
+        <CharacterDetailView />
+      </MemoryRouter>
+    )
+    const { rerender } = render(view())
+    await screen.findByText('pick acolyte')
+    await userEvent.click(screen.getByText('pick without entry'))
+    await waitFor(() => expect(mockResolve).toHaveBeenCalled())
+
+    route.id = 'c2'
+    rerender(view())
+    await waitFor(() => expect(screen.getByTestId('skills')).toHaveTextContent('History'))
+    route.id = 'c1'
+    rerender(view())
+    await waitFor(() => expect(screen.getByTestId('skills')).toHaveTextContent('Arcana'))
+
+    answer()
+    // Given the time a save would take, nothing of it reaches either sheet.
+    await new Promise((resolve) => setTimeout(resolve, 900))
+    for (const [, body] of mockUpdate.mock.calls) expect(body.data.skills).toBeUndefined()
+    expect(screen.getByTestId('skills')).toHaveTextContent('Arcana')
   })
 })
