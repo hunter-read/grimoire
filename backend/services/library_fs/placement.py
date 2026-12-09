@@ -7,7 +7,6 @@ own inference so a relocation lands somewhere that infers back to the same
 values — otherwise the next scan would silently undo the edit. Performing the
 move is :func:`..moves.relocate_book_for_category`; this module only decides.
 """
-import re
 import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -24,10 +23,9 @@ from ...indexer.categories import (
     is_shared_library_folder,
     is_special_collection_folder,
     restricted_category_slugs,
-    slugify,
     strip_container_suffix,
-    strip_sort_prefix,
 )
+from ...indexer.system_slugs import SlugPair, find_system, folder_system_name, slug_pair
 from ...indexer.constants import CONTAINER_AGNOSTIC
 from ...indexer.factions import place_wargame_book
 from ...models.game_types import GAME_TYPE_WARGAME, game_type_for_path
@@ -38,14 +36,10 @@ from .paths import library_root, to_relative
 def _system_folder_name(raw_name: str) -> str:
     """The system name the scanner would derive from a folder name.
 
-    Mirrors ``_resolve_system_folder``: peel the ``(nsfw)`` marker, the container
-    suffix, then any sort prefix. Kept in step with the scanner so a moved book
-    lands on the same system row a rescan would have given it.
+    The scanner's own ``folder_system_name``, so a moved book lands on the same
+    system row a rescan would have given it.
     """
-
-    name = re.sub(r"\s*\(nsfw\)\s*", "", raw_name, flags=re.IGNORECASE).strip()
-    name, _ = strip_container_suffix(name)
-    return strip_sort_prefix(name)
+    return folder_system_name(raw_name)[0]
 
 
 def _system_depth_for(db: Session, parts: list[str]) -> int:
@@ -144,22 +138,24 @@ def _reads_folder_names(system_dir: Path) -> bool:
     )
 
 
-def _container_child_slug(parts: list[str], depth: int) -> str:
-    """The slug ``_register_system`` gives the system folder at ``parts[depth - 1]``.
+def _container_child_slug(parts: list[str], depth: int) -> SlugPair:
+    """The slugs ``_register_system`` gives the system folder at ``parts[depth - 1]``.
 
     A container's children are slugged under it — ``_resolve_system_folder`` is
-    handed ``slug_prefix=f"{container.slug}--"`` — and that nests, so an edition
-    two containers down is ``family--parent--5e``. Rebuilding the chain from the
-    path is what lets a nested system be found at all: its own folder name alone
-    slugifies to something no row carries.
+    handed the container's folder — and that nests, so an edition two containers
+    down is ``family--parent--5e``. Rebuilding the chain from the path is what
+    lets a nested system be found at all: its own folder name alone slugifies to
+    something no row carries.
     """
-    return "--".join(
-        slugify(_system_folder_name(segment)) for segment in parts[1:depth]
-    )
+    pair: Optional[SlugPair] = None
+    for segment in parts[1:depth]:
+        pair = slug_pair(_system_folder_name(segment), pair)
+    assert pair is not None
+    return pair
 
 
 def _match_system(
-    db: Session, folder_name: str, *, game_type: str, slug: str = ""
+    db: Session, folder_name: str, *, game_type: str, slug: Optional[SlugPair] = None
 ) -> Optional[GameSystem]:
     """The system row a books folder maps to, matched by slug then name.
 
@@ -177,16 +173,12 @@ def _match_system(
     those, so every renamed or moved book under a container silently fell back
     to the container row (issue #434).
     """
-    systems = db.query(GameSystem).filter(GameSystem.game_type == game_type)
-    if slug:
-        row = systems.filter(GameSystem.slug == slug).first()
+    if slug is not None:
+        row = find_system(db, slug, game_type)
         if row is not None:
             return row
     name = _system_folder_name(folder_name)
-    return (
-        systems.filter(GameSystem.name == name).first()
-        or systems.filter(GameSystem.slug == slugify(name)).first()
-    )
+    return find_system(db, slug_pair(name), game_type, name)
 
 
 @dataclass
@@ -258,7 +250,7 @@ def read_book_placement(db: Session, dest_file: Path) -> BookPlacement:
         db,
         parts[owner_depth - 1],
         game_type=game_type,
-        slug=_container_child_slug(parts, owner_depth) if owner_depth > 2 else "",
+        slug=_container_child_slug(parts, owner_depth) if owner_depth > 2 else None,
     )
     if system is None and depth > 2:
         # An unregistered nested folder should still land on the container row

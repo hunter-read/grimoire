@@ -29,6 +29,19 @@ from .sql_like import contains, escape_like, icontains, ilike, iequals
 TITLE_MATCH_LIMIT = 50
 
 
+def _system_clause(term: str) -> Any:
+    """A system whose name holds ``term``, or whose slug is or holds it.
+
+    A punctuated name's slug ends in a hash of the name (``system_slugs``), so
+    a short term like ``5e`` would match those six characters on unrelated
+    systems. Only a term that reads as a slug - one with a hyphen - is looked for
+    inside slugs; any other matches a whole slug or the name.
+    """
+    if "-" in term:
+        return or_(icontains(GameSystem.name, term), icontains(GameSystem.slug, term))
+    return or_(icontains(GameSystem.name, term), iequals(GameSystem.slug, term))
+
+
 def _tagged_book_ids(db: Session, terms: list[str]) -> set[str]:
     """Book ids carrying a tag matching any of ``terms`` (substring, ILIKE)."""
     clauses = []
@@ -104,14 +117,7 @@ def apply_field_filters(
             # fail the IN rather than dropping out of a join.
             sub = access_control.visible_systems(
                 db,
-                db.query(GameSystem.id).filter(
-                    _any_of(
-                        lambda t: or_(
-                            icontains(GameSystem.name, t), icontains(GameSystem.slug, t)
-                        ),
-                        values,
-                    )
-                ),
+                db.query(GameSystem.id).filter(_any_of(_system_clause, values)),
                 user,
             )
             query = query.filter(Book.game_system_id.in_(sub))

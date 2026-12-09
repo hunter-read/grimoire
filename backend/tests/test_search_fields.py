@@ -11,6 +11,7 @@ from backend.config import SessionLocal
 from backend.models import Book
 from backend.services.book_search import TITLE_MATCH_LIMIT
 from backend.services.search_query import parse_query, to_fts_query, year_bounds
+from backend.indexer.system_slugs import system_slug
 from backend.tests.conftest import make_book, make_game_system, make_map
 
 
@@ -234,6 +235,22 @@ class TestBookTitleMatching:
         ids = [b["id"] for b in resp.json()["book_matches"]]
         assert title_library["noisy"].id in ids
         assert title_library["core"].id not in ids
+
+    def test_a_short_term_does_not_match_a_slugs_hash(self, client, admin_headers):
+        """A punctuated system's slug ends in a hash of its name (``system_slugs``)."""
+        name = "Hashed & Slugged"
+        slug = system_slug(name)
+        term = slug[-2:]
+        system = make_game_system(name=name, slug=slug)
+        book = make_book(system_id=system.id, title="Hash Test Book", category="core")
+        def hits(q: str) -> list[str]:
+            resp = client.get(f"/api/search?q={q}", headers=admin_headers).json()
+            return [b["id"] for b in resp["book_matches"]]
+
+        assert book.id not in hits(f"system:{term}")
+        assert book.id in hits(f"system:{slug}")
+        assert book.id in hits("system:hashed-slugged")
+        assert book.id in hits("system:Slugged")
 
     def test_system_filter_matches_name_or_slug(self, client, admin_headers, title_library):
         by_slug = client.get("/api/search?q=system:pbta", headers=admin_headers).json()

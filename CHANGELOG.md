@@ -32,6 +32,7 @@ Release candidates are omitted; their contents are rolled into the stable releas
 - The sign-in page for AI apps now says that **Read and write** only lets an app add things, not edit or delete them
 - Character sheet formulas now give the same value while you edit as after the sheet is saved
 - In sheet formulas, `round` rounds halves up (`round(2.5)` is 3), and `%` of a negative number is never negative
+- Two system folders whose names differ only in punctuation, such as `Gun&Slinger` and `Gunslinger`, are now separate systems instead of sharing one
 
 ## [1.12.0] - 2026-12-03
 

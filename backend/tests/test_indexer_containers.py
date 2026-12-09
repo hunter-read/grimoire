@@ -19,6 +19,7 @@ from pathlib import Path
 from backend.config import SessionLocal
 from backend.models import Book, GameSystem
 from backend.indexer import scan_library
+from backend.indexer.system_slugs import system_slug
 
 
 def _mk_lib():
@@ -63,6 +64,11 @@ def _stop_after(n: int):
     return should_stop
 
 
+# Punctuated names carry a hash of themselves in their slugs (``system_slugs``).
+DND = system_slug("Ctr Dungeons & Dragons")
+CBRPNK = f"one-page-rpgs--{system_slug('cbr+pnk')}"
+
+
 def _system(slug: str):
     db = SessionLocal()
     try:
@@ -105,45 +111,45 @@ class TestParentSystemContainer:
 
     def test_container_row_marked_and_holds_no_books(self):
         _, lib = self._build()
-        container = _system("ctr-dungeons-dragons")
+        container = _system(DND)
         assert container is not None
         assert container.container_kind == "parent"
-        assert _books_for("ctr-dungeons-dragons", lib) == []
+        assert _books_for(DND, lib) == []
 
     def test_edition_folders_become_systems(self):
         self._build()
-        child = _system("ctr-dungeons-dragons--5e")
+        child = _system(f"{DND}--5e")
         assert child is not None
         assert child.container_kind == ""
 
     def test_child_default_name_combines_parent_and_edition(self):
         self._build()
-        assert _system("ctr-dungeons-dragons--5e").name == "Ctr Dungeons & Dragons 5e"
+        assert _system(f"{DND}--5e").name == "Ctr Dungeons & Dragons 5e"
 
     def test_child_records_parent_system_and_edition(self):
         self._build()
-        child = _system("ctr-dungeons-dragons--5e")
+        child = _system(f"{DND}--5e")
         assert child.parent_system == "Ctr Dungeons & Dragons"
         assert child.edition == "5e"
 
     def test_child_links_to_container_row(self):
         self._build()
-        container = _system("ctr-dungeons-dragons")
-        assert _system("ctr-dungeons-dragons--3e").parent_id == container.id
+        container = _system(DND)
+        assert _system(f"{DND}--3e").parent_id == container.id
 
     def test_category_inference_runs_below_the_edition_folder(self):
         _, lib = self._build()
-        books = _books_for("ctr-dungeons-dragons--5e", lib)
+        books = _books_for(f"{DND}--5e", lib)
         assert [b.category for b in books] == ["core"]
 
     def test_books_belong_to_the_edition_not_the_container(self):
         _, lib = self._build()
-        titles = {b.title for b in _books_for("ctr-dungeons-dragons--5e", lib)}
+        titles = {b.title for b in _books_for(f"{DND}--5e", lib)}
         assert titles == {"phb"}
 
     def test_sibling_editions_do_not_collide(self):
         _, lib = self._build()
-        assert {b.title for b in _books_for("ctr-dungeons-dragons--3e", lib)} == {"phb3"}
+        assert {b.title for b in _books_for(f"{DND}--3e", lib)} == {"phb3"}
 
 
 class TestParentSystemSuffix:
@@ -258,28 +264,28 @@ class TestOnePageContainer:
 
     def test_subfolder_becomes_its_own_system(self):
         self._build()
-        assert _system("one-page-rpgs--cbrpnk") is not None
+        assert _system(CBRPNK) is not None
 
     def test_subfolder_system_keeps_internal_categories(self):
         _, lib = self._build()
-        categories = sorted(b.category for b in _books_for("one-page-rpgs--cbrpnk", lib))
+        categories = sorted(b.category for b in _books_for(CBRPNK, lib))
         assert categories == ["character-sheet", "core"]
 
     def test_subfolder_system_holds_both_of_its_books(self):
         _, lib = self._build()
-        assert len(_books_for("one-page-rpgs--cbrpnk", lib)) == 2
+        assert len(_books_for(CBRPNK, lib)) == 2
 
     def test_children_link_to_the_container(self):
         self._build()
         container = _system("one-page-rpgs")
-        for slug in ("one-page-rpgs--honey-heist", "one-page-rpgs--cbrpnk"):
+        for slug in ("one-page-rpgs--honey-heist", CBRPNK):
             assert _system(slug).parent_id == container.id
 
     def test_children_are_not_flagged_as_the_one_page_collection(self):
         """Children are ordinary systems, so they count toward the systems total."""
         self._build()
         assert _system("one-page-rpgs--honey-heist").is_one_page is False
-        assert _system("one-page-rpgs--cbrpnk").is_one_page is False
+        assert _system(CBRPNK).is_one_page is False
 
     def test_container_itself_holds_no_books(self):
         _, lib = self._build()
@@ -346,7 +352,7 @@ class TestRenameSurvivesRescan:
 
         db = SessionLocal()
         try:
-            child = db.query(GameSystem).filter_by(slug="ctr-dungeons-dragons--2e").first()
+            child = db.query(GameSystem).filter_by(slug=f"{DND}--2e").first()
             assert child.name == "Ctr Dungeons & Dragons 2e"
             child.name = "Ctr Advanced Dungeons & Dragons"
             child.name_is_custom = True
@@ -355,7 +361,7 @@ class TestRenameSurvivesRescan:
             db.close()
 
         _scan(lib, tmp)
-        assert _system("ctr-dungeons-dragons--2e").name == "Ctr Advanced Dungeons & Dragons"
+        assert _system(f"{DND}--2e").name == "Ctr Advanced Dungeons & Dragons"
 
     def test_untouched_child_name_refreshes_from_folders(self):
         tmp, lib = _mk_lib()
@@ -366,14 +372,14 @@ class TestRenameSurvivesRescan:
 
         db = SessionLocal()
         try:
-            child = db.query(GameSystem).filter_by(slug="ctr-dungeons-dragons--5e").first()
+            child = db.query(GameSystem).filter_by(slug=f"{DND}--5e").first()
             child.name = "stale"
             db.commit()
         finally:
             db.close()
 
         _scan(lib, tmp)
-        assert _system("ctr-dungeons-dragons--5e").name == "Ctr Dungeons & Dragons 5e"
+        assert _system(f"{DND}--5e").name == "Ctr Dungeons & Dragons 5e"
 
 
 class TestNameCollisionWithExistingSystem:
@@ -571,7 +577,7 @@ class TestSystemFamilyContainer:
     def test_container_name_populates_child_system_family(self):
         self._build()
         assert _system("fam-d20-system--d20-modern").system_family == "Fam d20 System"
-        assert _system("fam-d20-system--mutants-masterminds").system_family == "Fam d20 System"
+        assert _system(f"fam-d20-system--{system_slug('Mutants & Masterminds')}").system_family == "Fam d20 System"
 
     def test_books_land_under_their_own_system(self):
         _, lib = self._build()

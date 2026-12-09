@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Optional
 
 from ._context import _ScanContext
-from .systems import _resolve_system_folder
+from .systems import _SystemFolder, _resolve_system_folder
 from ..models import Book, FolderAccessRule, GameSystem, UserAccessGrant
 from ..models.access import RESTRICTED_LEVELS, SCOPE_SYSTEM, most_restrictive, rank
 
@@ -20,14 +20,16 @@ logger = logging.getLogger("grimoire.indexer")
 
 
 def _old_system(
-    ctx: _ScanContext, container: GameSystem, shared_dir: Path, slug_prefix: str
+    ctx: _ScanContext, container: GameSystem, shared_dir: Path, container_folder: _SystemFolder
 ) -> Optional[GameSystem]:
     """The child system an earlier release made for ``shared_dir``, if it has books."""
-    slug = _resolve_system_folder(shared_dir, slug_prefix=slug_prefix).slug
+    pair = _resolve_system_folder(shared_dir, parent=container_folder).pair
     session = ctx.session
-    old: Optional[GameSystem] = (
-        session.query(GameSystem).filter_by(slug=slug, parent_id=container.id).first()
-    )
+    old: Optional[GameSystem] = None
+    for slug in dict.fromkeys((pair.slug, pair.legacy)):
+        old = session.query(GameSystem).filter_by(slug=slug, parent_id=container.id).first()
+        if old is not None:
+            break
     if old is None:
         return None
     # Once its books have moved there is nothing left to carry, so a row kept
@@ -101,14 +103,14 @@ def _move_grants(ctx: _ScanContext, old: GameSystem, container: GameSystem) -> N
 
 
 def carry_old_system_access(
-    ctx: _ScanContext, container: GameSystem, shared_dir: Path, slug_prefix: str
+    ctx: _ScanContext, container: GameSystem, shared_dir: Path, container_folder: _SystemFolder
 ) -> None:
     """Carry an old shared-library system's access settings onto the shelf.
 
     Called before the shelf's books are re-homed, and flushed with them: the
     rule is in place by the time a book stops answering to the old row.
     """
-    old = _old_system(ctx, container, shared_dir, slug_prefix)
+    old = _old_system(ctx, container, shared_dir, container_folder)
     if old is None:
         return
     _keep_level(ctx, old, shared_dir)

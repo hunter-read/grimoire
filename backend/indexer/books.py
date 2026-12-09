@@ -49,7 +49,6 @@ from .categories import (
     is_shared_library_folder,
     is_special_collection_folder,
     prettify_collection_name,
-    slugify,
 )
 from .constants import (
     CONTAINER_AGNOSTIC,
@@ -64,6 +63,7 @@ from .constants import (
 from .metadata import is_exported_cover_name, is_folder_cover_name, parse_opf_metadata
 from .thumbnails import archive_ext
 from .shared_shelf import carry_old_system_access
+from .system_slugs import SiblingIndex, Siblings, folder_system_name, index_siblings, slug_pair
 from .systems import _SystemFolder, _register_system, _resolve_system_folder
 from ..models import Book, GameSystem
 from ..models.game_types import ARMORY_SECTION, GAME_TYPE_TTRPG, GAME_TYPE_WARGAME
@@ -102,12 +102,13 @@ def _scan_books(ctx: _ScanContext, books_dir: Path, game_type: str = GAME_TYPE_T
     # top-level system first, so a stop while indexing one system's books cannot
     # leave the systems after it in the walk unregistered.
     registered: list[tuple[Path, _SystemFolder, GameSystem]] = []
+    siblings = _top_level_siblings(ctx, books_dir)
     for system_dir in system_dirs:
         if not system_dir.is_dir() or not _keep_entry(system_dir, ctx.ignore, is_dir=True):
             continue
 
         folder = _resolve_system_folder(system_dir)
-        system = _register_system(ctx, folder, game_type=game_type)
+        system = _register_system(ctx, folder, game_type=game_type, siblings=siblings)
         if system is None:
             continue
         registered.append((system_dir, folder, system))
@@ -186,6 +187,62 @@ def _scan_system_folder(
     )
 
 
+def _top_level_siblings(ctx: _ScanContext, books_dir: Path) -> Siblings:
+    """The systems directly under ``books_dir``, listed once and only if asked.
+
+    A scoped rescan walks one folder, but settling whose row an older scan let
+    two folders share needs the others beside it (``system_slugs``).
+    """
+    listed: list[SiblingIndex] = []
+
+    def siblings() -> SiblingIndex:
+        if not listed:
+            names: list[tuple[str, str]] = []
+            try:
+                with os.scandir(books_dir) as it:
+                    for entry in it:
+                        path = Path(entry.path)
+                        if entry.is_dir() and _keep_entry(path, ctx.ignore, is_dir=True):
+                            name = folder_system_name(entry.name)[0]
+                            names.append((name, name))
+            except OSError as e:
+                logger.warning(f"Cannot list '{books_dir}' to compare system folders: {e}")
+            listed.append(index_siblings(names))
+        return listed[0]
+
+    return siblings
+
+
+def _container_siblings(
+    container: GameSystem,
+    kind: str,
+    child_dirs: list[Path],
+    loose_files: list[Path],
+) -> Siblings:
+    """A container's child systems, folders and one-page files alike, as ``Siblings``."""
+    listed: list[SiblingIndex] = []
+
+    def siblings() -> SiblingIndex:
+        if not listed:
+            names = [folder_system_name(d.name)[0] for d in child_dirs]
+            shown = [_child_display_name_for(container, n, kind) for n in names]
+            pairs = list(zip(names, shown))
+            if kind == CONTAINER_ONE_PAGE:
+                stems = [_title_from_filename(f.name) for f in loose_files if _is_one_page_game(f)]
+                pairs += [(stem, prettify_collection_name(stem)) for stem in stems]
+            listed.append(index_siblings(pairs))
+        return listed[0]
+
+    return siblings
+
+
+def _child_display_name_for(container: GameSystem, name: str, kind: str) -> str:
+    """:func:`_child_display_name` for a child called ``name``."""
+    if kind == CONTAINER_PARENT:
+        return f"{container.name} {name}".strip()
+    return prettify_collection_name(name)
+
+
 def _child_display_name(container: GameSystem, folder: _SystemFolder, kind: str) -> str:
     """Default display name for a container's child system.
 
@@ -201,9 +258,7 @@ def _child_display_name(container: GameSystem, folder: _SystemFolder, kind: str)
     which is how irregular cases get handled (D&D's "2e" folder renamed to
     "Advanced Dungeons & Dragons").
     """
-    if kind == CONTAINER_PARENT:
-        return f"{container.name} {folder.name}".strip()
-    return prettify_collection_name(folder.name)
+    return _child_display_name_for(container, folder.name, kind)
 
 
 def _scan_container(
@@ -292,10 +347,12 @@ def _scan_container(
     # editions complete as soon as the container is walked, however early the
     # indexing is cut short.
     registered: list[tuple[Path, _SystemFolder, GameSystem]] = []
+    loose_files = [f for f in entries if f.is_file() and _keep_entry(f, ctx.ignore, is_dir=False)]
+    siblings = _container_siblings(container, kind, child_dirs, loose_files)
     for child_dir in child_dirs:
         if scoped_child and child_dir.name != scoped_child:
             continue
-        child_folder = _resolve_system_folder(child_dir, slug_prefix=f"{container_folder.slug}--")
+        child_folder = _resolve_system_folder(child_dir, parent=container_folder)
         child = _register_system(
             ctx,
             child_folder,
@@ -306,6 +363,7 @@ def _scan_container(
             publisher=child_publisher,
             attribute_parent=attribute_parent,
             game_type=game_type,
+            siblings=siblings,
         )
         if child is None:
             continue
@@ -381,12 +439,11 @@ def _scan_container(
     ):
         return True
 
-    loose_files = [f for f in entries if f.is_file() and _keep_entry(f, ctx.ignore, is_dir=False)]
     if kind == CONTAINER_ONE_PAGE:
         # Each loose file is a system of its own, so this belongs in the
         # registration pass as much as the child folders do.
         return _scan_one_page_loose_files(
-            ctx, container, container_folder, loose_files, register_only=register_only
+            ctx, container, container_folder, loose_files, siblings, register_only=register_only
         )
     if register_only:
         # Loose files here are ordinary books on the container's own row; no
@@ -421,7 +478,7 @@ def _scan_shared_library(
     """
     for shared_dir in shared_dirs:
         try:
-            carry_old_system_access(ctx, container, shared_dir, f"{container_folder.slug}--")
+            carry_old_system_access(ctx, container, shared_dir, container_folder)
             _db_call(ctx.session.commit, f"commit shared shelf of '{container.name}'", ctx.session)
         except SQLAlchemyError as e:
             # The books would otherwise move onto the container without the
@@ -448,11 +505,22 @@ def _scan_shared_library(
     return False
 
 
+def _is_one_page_game(path: Path) -> bool:
+    """Whether a loose file in a one-page collection is a game of its own."""
+    ext = path.suffix.lower()
+    if ext not in DOC_EXTS and ext not in IMAGE_EXTS and not archive_ext(path.name):
+        return False
+    # The container's own shelf artwork (issue #372), or a cover written by the
+    # sidecar exporter: neither is a game.
+    return not (is_folder_cover_name(path.name) or is_exported_cover_name(path.name))
+
+
 def _scan_one_page_loose_files(
     ctx: _ScanContext,
     container: GameSystem,
     container_folder: _SystemFolder,
     loose_files: list[Path],
+    siblings: Optional[Siblings] = None,
     register_only: bool = False,
 ) -> bool:
     """Register each loose file under a one-page container as its own system.
@@ -465,23 +533,17 @@ def _scan_one_page_loose_files(
     registration pre-pass described in :func:`_scan_container`.
     """
     for path in loose_files:
-        ext = path.suffix.lower()
-        if ext not in DOC_EXTS and ext not in IMAGE_EXTS and not archive_ext(path.name):
-            continue
-        # The container's own shelf artwork, not a one-page game (issue #372).
-        if is_folder_cover_name(path.name):
-            continue
-        # A cover written by the sidecar exporter is an export artifact, never
-        # a game of its own.
-        if is_exported_cover_name(path.name):
+        if not _is_one_page_game(path):
             continue
         stem = _title_from_filename(path.name)
         child_folder = _SystemFolder(
             path=path.parent,
             name=stem,
-            slug=f"{container_folder.slug}--{slugify(stem)}",
             is_nsfw=bool(container.is_explicit),
             container_kind="",
+            pair=slug_pair(stem, container_folder.pair),
+            prefix=container_folder.pair,
+            books_under=str(path.parent / stem),
         )
         child = _register_system(
             ctx,
@@ -491,6 +553,7 @@ def _scan_one_page_loose_files(
             # A one-page game is not a variant of the collection holding it.
             attribute_parent=False,
             game_type=container.game_type or GAME_TYPE_TTRPG,
+            siblings=siblings,
         )
         if child is None:
             continue

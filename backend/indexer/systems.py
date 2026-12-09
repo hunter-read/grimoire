@@ -22,15 +22,21 @@ from .categories import (
     has_nsfw_marker,
     is_one_page_folder,
     is_system_agnostic_folder,
-    slugify,
-    strip_container_suffix,
-    strip_sort_prefix,
 )
 from .constants import (
     CONTAINER_AGNOSTIC,
     CONTAINER_ONE_PAGE,
 )
 from .metadata import _find_folder_artwork
+from .system_slugs import (
+    Claimant,
+    SlugPair,
+    Siblings,
+    adopt_legacy_row,
+    folder_system_name,
+    hand_over,
+    slug_pair,
+)
 from ._db import DatabaseBusyError, _db_call, end_read
 from ..models import GameSystem
 from ..models.game_types import GAME_TYPE_TTRPG
@@ -44,34 +50,47 @@ class _SystemFolder:
 
     path: Path
     name: str
-    slug: str
     is_nsfw: bool
     container_kind: str
+    # The slug the row is found by, and the one an older scan gave it. See
+    # ``system_slugs``.
+    pair: SlugPair
+    # The prefix the folder's slugs were namespaced under, when inside a container.
+    prefix: Optional[SlugPair] = None
+    # Where the system's books sit: the folder, or for a loose one-page file the
+    # file's own path without its extension.
+    books_under: str = ""
+
+    @property
+    def slug(self) -> str:
+        return self.pair.slug
 
 
-def _resolve_system_folder(system_dir: Path, slug_prefix: str = "") -> _SystemFolder:
+def _resolve_system_folder(
+    system_dir: Path, parent: Optional[_SystemFolder] = None
+) -> _SystemFolder:
     """Interpret a books folder name into the system it describes.
 
     Peels off, in order: the ``(nsfw)`` suffix (or ``.nsfw`` marker), the
     ``(parent-system)``/``(one-page)`` container suffix, and any leading
-    sort-order prefix (``!$%``). ``slug_prefix`` namespaces the slug for a
-    container's children so two containers can both hold a ``core`` folder
+    sort-order prefix (``!$%``). A container's children are slugged under the
+    container (``parent``), so two containers can both hold a ``core`` folder
     without colliding on the unique ``slug`` column.
     """
     raw_name = system_dir.name
     is_nsfw = bool(re.search(r"\(nsfw\)", raw_name, re.IGNORECASE)) or has_nsfw_marker(system_dir)
-    name = re.sub(r"\s*\(nsfw\)\s*", "", raw_name, flags=re.IGNORECASE).strip()
-    name, suffix_kind = strip_container_suffix(name)
     # Must happen before slug/name/special-collection derivation.
-    name = strip_sort_prefix(name)
+    name, suffix_kind = folder_system_name(raw_name)
     container_kind = suffix_kind or detect_container_kind(system_dir, name)
-    slug = slugify(name)
+    prefix = parent.pair if parent is not None else None
     return _SystemFolder(
         path=system_dir,
         name=name,
-        slug=f"{slug_prefix}{slug}" if slug_prefix else slug,
         is_nsfw=is_nsfw,
         container_kind=container_kind,
+        pair=slug_pair(name, prefix),
+        prefix=prefix,
+        books_under=f"{system_dir}{os.sep}",
     )
 
 
@@ -164,6 +183,7 @@ def _register_system(
     publisher: str = "",
     attribute_parent: bool = True,
     game_type: str = GAME_TYPE_TTRPG,
+    siblings: Optional[Siblings] = None,
 ) -> Optional[GameSystem]:
     """Insert or update the GameSystem row for one folder. None on any failure.
 
@@ -190,6 +210,7 @@ def _register_system(
                     publisher=publisher,
                     attribute_parent=attribute_parent,
                     game_type=game_type,
+                    siblings=siblings,
                 )
         except DatabaseBusyError as e:
             if attempt == 1 and e.stale_snapshot:
@@ -227,6 +248,7 @@ def _register_system_row(
     publisher: str = "",
     attribute_parent: bool = True,
     game_type: str = GAME_TYPE_TTRPG,
+    siblings: Optional[Siblings] = None,
 ) -> Optional[GameSystem]:
     """The body of :func:`_register_system`, outside its savepoint.
 
@@ -249,6 +271,9 @@ def _register_system_row(
     ``game_type`` is the collection the folder was found in: ``wargame`` under
     ``armory/``. Systems are matched within it, so a wargame and a
     role-playing game may share a folder name (BattleTech is both).
+
+    ``siblings`` lists the other systems at the folder's level, for settling
+    which folder a row written by an older scan belongs to (``system_slugs``).
     """
     session = ctx.session
     stats = ctx.stats
@@ -261,6 +286,18 @@ def _register_system_row(
         f"query system '{folder.slug}'",
         session,
     )
+    if folder.pair.slug == folder.pair.legacy:
+        # A plain name: its slug never changed, so the row it finds may be one an
+        # older scan let a punctuated folder beside it share.
+        if system is not None and hand_over(
+            session, system, folder.name, name, game_type, folder.prefix, siblings
+        ):
+            system = None
+    elif system is None:
+        claimant = Claimant(
+            folder.name, name, folder.books_under, parent.id if parent is not None else None
+        )
+        system = adopt_legacy_row(session, folder.pair, game_type, claimant, siblings)
 
     if system is None and parent is not None:
         # Adopting an existing flat system into a container. Someone who
