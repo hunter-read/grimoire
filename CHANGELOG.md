@@ -22,6 +22,7 @@ Release candidates are omitted; their contents are rolled into the stable releas
 
 ### Fixed
 
+- Creating a folder whose name or path is too long, such as a long accented or non-Latin name, now says so instead of failing with a server error
 - Pasting a sheet or ruleset with an unquoted date such as `version: 2026-01-01` no longer fails with a server error; the date is kept as written
 - A character sheet's last edit is no longer lost without notice when it can't be saved as you leave: it is kept in your browser and offered back
 - Character sheet edits whose save failed while you were still on the sheet are now sent again with the next save, instead of being dropped

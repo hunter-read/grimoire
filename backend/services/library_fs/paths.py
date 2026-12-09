@@ -7,6 +7,7 @@ before the containment check), and the library root is deliberately *not*
 symlink-resolved, so the paths produced here match the ``filepath`` values the
 scanner stored.
 """
+import errno
 import os
 from pathlib import Path
 from typing import Optional
@@ -112,6 +113,11 @@ def safe_join(relative: str, *, must_exist: bool = False) -> Path:
         # as for any broken link.
         raise LibraryFSError(f"Path does not exist: {cleaned}", code="not_found") from e
     except (OSError, UnicodeError) as e:
+        if isinstance(e, OSError) and e.errno == errno.ENAMETOOLONG:
+            raise LibraryFSError(
+                "That path is too long for the filesystem - use shorter folder names",
+                code="invalid",
+            ) from e
         raise LibraryFSError(f"Path is not valid: {cleaned}", code="invalid") from e
     if not lexical.is_relative_to(os.path.normpath(str(root))) or lexical_resolved != resolved:
         raise LibraryFSError("Path escapes the library root", code="forbidden")

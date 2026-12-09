@@ -87,10 +87,19 @@ def create_folder(
         raise LibraryFSError("Name is empty", code="invalid")
     if "/" in clean or "\\" in clean or "\x00" in clean:
         raise LibraryFSError("Name cannot contain a path separator", code="invalid")
-
     if container_kind and container_kind not in CONTAINER_MARKERS:
         raise LibraryFSError(f"Unknown container kind: {container_kind}", code="invalid")
-    target = parent_dir / clean
+    # Through the same guard as the parent, which refuses a name over 255 bytes
+    # (200 accented letters fit the request's 255 characters but not the disk)
+    # and a path too long as a whole, before anything asks the disk about it.
+    try:
+        target = safe_join(f"{parent}/{clean}")
+    except LibraryFSError as e:
+        # A link leading back to itself is "not found" to the guard, but its
+        # name is taken all the same.
+        if e.code == "not_found" and (parent_dir / clean).is_symlink():
+            raise LibraryFSError(f"'{clean}' already exists", code="conflict") from e
+        raise
     if container_kind:
         _assert_kind_fits_collection(container_kind, target)
         _assert_singleton_free(container_kind, None)

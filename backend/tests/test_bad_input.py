@@ -373,6 +373,42 @@ def test_an_upload_name_past_the_limit_is_a_400(client, admin_headers, library_d
     assert resp.status_code == 400, resp.text
 
 
+@pytest.mark.parametrize(
+    "name,status", [("é" * 200, 400), ("é" * 127, 200)], ids=["400-bytes", "254-bytes"]
+)
+def test_a_folder_name_past_255_bytes_is_a_400(client, admin_headers, library_dir, name, status):
+    """Within the 255 characters the request allows, but 400 bytes as UTF-8."""
+    resp = client.post(
+        "/api/files/folder", json={"parent": library_dir, "name": name}, headers=admin_headers
+    )
+    assert resp.status_code == status, resp.text
+    if status == 400:
+        assert "bytes" in resp.json()["detail"]
+
+
+def test_a_folder_whose_whole_path_is_too_long_is_a_400(client, admin_headers, library_dir):
+    """Each name fits, but the path as a whole is past what the system can look up."""
+    import os
+
+    from backend.config import LIBRARY_PATH
+
+    try:
+        path_max = os.pathconf(LIBRARY_PATH, "PC_PATH_MAX")
+    except (OSError, ValueError):
+        path_max = 4096
+    segment = "n" * 250
+    parent = library_dir
+    # Nest folders until one more name would carry the path past the limit.
+    while len(os.fsencode(os.path.join(LIBRARY_PATH, parent, segment))) < path_max:
+        parent = f"{parent}/{segment}"
+        os.mkdir(os.path.join(LIBRARY_PATH, parent))
+    resp = client.post(
+        "/api/files/folder", json={"parent": parent, "name": segment}, headers=admin_headers
+    )
+    assert resp.status_code == 400, resp.text
+    assert "too long" in resp.json()["detail"]
+
+
 def test_an_upload_name_at_the_limit_is_kept(client, admin_headers, library_dir):
     name = "x" * 251 + ".pdf"  # 255 bytes: no room for the temporary ".part" name
     resp = client.post(
