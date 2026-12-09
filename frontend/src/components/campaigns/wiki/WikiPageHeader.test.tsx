@@ -27,6 +27,7 @@ const page = {
   can_edit: true,
   can_delete: false,
   is_mine: false,
+  can_classify: false,
   visibility: 'group',
 } as unknown as Schema<'WikiPageDetailOut'>
 
@@ -67,6 +68,22 @@ describe('WikiPageHeader', () => {
     fireEvent.click(screen.getByText('pick colour'))
     expect(changeIcon).toHaveBeenCalledWith('p1', 'dragon')
     expect(changeIconColor).toHaveBeenCalledWith('p1', 'red')
+  })
+
+  // The GM stands in for an author who is gone: the server says so with
+  // can_classify, though the page isn't theirs.
+  it('offers the visibility menu when the server says the viewer may classify', () => {
+    setup({
+      isSharedCampaign: true,
+      isOwner: true,
+      page: { ...page, is_mine: false, can_classify: true } as typeof page,
+    })
+    expect(screen.getByRole('button', { name: 'Change visibility' })).toBeTruthy()
+  })
+
+  it('shows only a badge to someone who may not classify the page', () => {
+    setup({ isSharedCampaign: true })
+    expect(screen.queryByRole('button', { name: 'Change visibility' })).toBeNull()
   })
 
   it('puts the back button beside the actions on mobile', () => {

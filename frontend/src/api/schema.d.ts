@@ -20239,6 +20239,8 @@ export interface components {
             body?: string | null;
             /** Campaign Id */
             campaign_id: string;
+            /** Can Classify */
+            can_classify: boolean;
             /** Can Delete */
             can_delete: boolean;
             /** Can Edit */
@@ -20297,6 +20299,8 @@ export interface components {
          * @description A page in ``list_pages``: the summary plus this viewer's permissions.
          */
         WikiPageListItem: {
+            /** Can Classify */
+            can_classify: boolean;
             /** Can Delete */
             can_delete: boolean;
             /** Can Edit */

@@ -161,15 +161,54 @@ def can_edit_page(page: WikiPage, campaign, user: CurrentUser, db) -> bool:
     return page_editable(page, user.id, _single_page_shares(db, page, user.id))
 
 
-def can_delete_page(page: WikiPage, user: CurrentUser) -> bool:
-    """Only the author may delete a page.
+def acts_as_author(page: WikiPage, campaign, user: CurrentUser) -> bool:
+    """Whether `user` decides who sees `page`, as its author does.
+
+    The author does. Once the author's account is gone - a guest removed from
+    the campaign, a deleted user - the page's ``created_by_id`` is cleared, and
+    the campaign owner stands in for them, so the page is never left with
+    nobody able to delete it or change who sees it.
+    """
+    if page.created_by_id is None:
+        return bool(campaign.owner_id == user.id)
+    return page.created_by_id == user.id
+
+
+def is_stub_page(page: WikiPage, *, has_children: bool) -> bool:
+    """Whether `page` is still what an unknown `[[link]]` creates: an empty note
+    at the top level, with no icon, date or subpages - nothing anyone added."""
+    return (
+        page.page_type == "note"
+        and not (page.body or "").strip()
+        and not page.parent_id
+        and not page.icon
+        and not page.icon_color
+        and not page.session_date
+        and not has_children
+    )
+
+
+def can_delete_page(
+    page: WikiPage, campaign, user: CurrentUser, *, visible: bool, has_children: bool
+) -> bool:
+    """Whether `user`, already known to have campaign access, may delete a page.
 
     Deliberately narrower than editing: a player must not be able to delete a
     GM's page just because it is public and therefore editable, and the GM must
     not be able to delete a player's page either. Anyone who merely wants it out
     of their way can hide it instead.
+
+    Two cases go to the campaign owner, on a page they can see (`visible`): a
+    page whose author is gone (see `acts_as_author`), and a stub
+    (`is_stub_page`), which holds nothing to lose - so the pages someone's
+    `[[links]]` created can be cleared away. An author-less page the owner
+    can't read stays with the people it was shared with.
     """
-    return page.created_by_id == user.id
+    if page.created_by_id == user.id:
+        return True
+    if campaign.owner_id != user.id or not visible:
+        return False
+    return page.created_by_id is None or is_stub_page(page, has_children=has_children)
 
 
 def is_page_hidden(db, page_id: str, user_id: str) -> bool:

@@ -289,10 +289,11 @@ export default function PageEditor({
     [suggest, suggestMatches, suggestIndex, acceptSuggestion, closeSuggest]
   )
 
-  // Classifying (visibility + sharing) belongs to the author; a new page is
-  // always yours. Everyone else may still be here editing the body of a public
-  // page, with those controls disabled.
-  const canClassify = isNew || page?.is_mine !== false
+  // Classifying (visibility + sharing) belongs to the author - or the GM, on a
+  // page whose author is gone - as the server reports; a new page is always
+  // yours. Everyone else may still be here editing the body of a public page,
+  // with those controls disabled.
+  const canClassify = isNew || page?.can_classify !== false
   // A personal campaign has one viewer, so the levels carry no meaning and the
   // controls are hidden outright. The server stores such pages as "gm"
   // (author-only) whatever this form submits.

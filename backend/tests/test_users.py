@@ -401,6 +401,9 @@ class TestDeleteUserReferences:
             page = WikiPage(
                 campaign_id=cid,
                 title="Authored",
+                # A page others can read; one only its author could read goes
+                # with the account (see delete_unreadable_pages).
+                visibility="group",
                 slug=f"authored-{uuid.uuid4().hex[:8]}",
                 created_by_id=user_id,
             )
@@ -517,6 +520,9 @@ class TestDeleteUserReferences:
             page = WikiPage(
                 campaign_id=cid,
                 title="Mine",
+                # A page others can read; one only its author could read goes
+                # with the account (see delete_unreadable_pages).
+                visibility="group",
                 slug=f"mine-{uuid.uuid4().hex[:8]}",
                 created_by_id=user_id,
             )

@@ -540,10 +540,11 @@ class TestDeletingAPinsTarget:
         pins = _get(client, player_headers, campaign_id, page["id"])["pins"]
         assert [p["label"] for p in pins] == ["T"]
 
-    def test_deleting_a_pages_author_keeps_its_pin_hidden(
+    def test_deleting_a_pages_author_takes_its_pin_with_it(
         self, client, admin_headers, gm_headers, player_headers, campaign_id
     ):
-        """The page outlives its author, unreadable, so the pin stays linked and unseen."""
+        """A page only its author could read goes with their account, and the
+        pin to it with the page, so it never shows to anyone."""
         from backend.config import SessionLocal
         from backend.models import WikiMapPin, WikiPage
 
@@ -569,7 +570,12 @@ class TestDeletingAPinsTarget:
 
         resp = client.delete(f"/api/users/{user.json()['id']}", headers=admin_headers)
         assert resp.status_code == 204, resp.text
-        assert _pin_rows(page["id"]) == [("Theirs", note_id, "page")]
+        assert _pin_rows(page["id"]) == []
+        db = SessionLocal()
+        try:
+            assert db.query(WikiPage).filter_by(id=note_id).first() is None
+        finally:
+            db.close()
         for headers in (gm_headers, player_headers):
             assert _get(client, headers, campaign_id, page["id"])["pins"] == []
 

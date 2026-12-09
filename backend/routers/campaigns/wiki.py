@@ -48,12 +48,15 @@ from ._wiki_helpers import (
     _page_summary,
     _rebuild_link_rows,
     _resolve_parent,
+    _single_page_shares,
+    acts_as_author,
     can_delete_page,
     can_edit_page,
     can_view_page,
     check_page_title,
     hidden_page_ids,
     is_page_hidden,
+    page_visible,
     parse_page_link_titles,
     rebuild_links,
     rewrite_inbound_titles,
@@ -82,6 +85,10 @@ __all__ = [
 
 
 
+def _has_children(db, page: WikiPage) -> bool:
+    return db.query(WikiPage.id).filter_by(parent_id=page.id).first() is not None
+
+
 def list_pages(
     campaign_id: str,
     mine: bool = Query(False, description="Only pages this user authored"),
@@ -98,6 +105,7 @@ def list_pages(
     if mine:
         visible = [p for p in visible if p.created_by_id == current_user.id]
     hidden = hidden_page_ids(db, campaign_id, current_user.id, campaign=c)
+    parents = {p.parent_id for p in pages if p.parent_id}
     if not include_hidden:
         visible = [p for p in visible if p.id not in hidden]
     # Manual order first; fall back to title for pages never reordered.
@@ -106,9 +114,13 @@ def list_pages(
         {
             **_page_summary(p),
             "can_edit": access.can_edit(p),
-            "can_delete": can_delete_page(p, current_user),
+            "can_delete": can_delete_page(
+                p, c, current_user, visible=True, has_children=p.id in parents
+            ),
             "is_hidden": p.id in hidden,
             "is_mine": p.created_by_id == current_user.id,
+            # Reclassifying is an edit, so it needs write access as well.
+            "can_classify": acts_as_author(p, c, current_user) and access.can_edit(p),
         }
         for p in visible
     ]
@@ -195,6 +207,8 @@ def get_page(
     # deliberately does not decide who sees ||secrets||, which are the GM's
     # alone — see is_gm below.
     is_author = page.created_by_id == current_user.id
+    classifies = acts_as_author(page, c, current_user)
+    can_edit = can_edit_page(page, c, current_user, db)
     # ||...|| spans are GM-only: a device for hiding text from players inside an
     # otherwise shared page, so it is keyed on campaign ownership and nothing
     # else. A player authoring a page does not get to keep secrets in it — not
@@ -225,7 +239,7 @@ def get_page(
     # else holds access to a page they merely read.
     shares = (
         db.query(WikiPageShare).filter_by(page_id=page.id).all()
-        if page.visibility == "members" and is_author
+        if page.visibility == "members" and classifies
         else []
     )
 
@@ -249,9 +263,13 @@ def get_page(
         "icon_color": page.icon_color,
         "created_by_id": page.created_by_id,
         "created_by_name": (author.display_name or author.username) if author else None,
-        "can_edit": can_edit_page(page, c, current_user, db),
-        "can_delete": can_delete_page(page, current_user),
+        "can_edit": can_edit,
+        "can_delete": can_delete_page(
+            page, c, current_user, visible=True, has_children=_has_children(db, page)
+        ),
         "is_mine": is_author,
+        # Who may change the page's visibility and sharing (see update_page).
+        "can_classify": classifies and can_edit,
         # Matches the list endpoint: a personal campaign never reports a page as
         # hidden, whatever rows are on disk.
         "is_hidden": c.is_gm_campaign and is_page_hidden(db, page.id, current_user.id),
@@ -358,6 +376,17 @@ def create_page(
     return _page_summary(page)
 
 
+def _claim_authorless(page: WikiPage, user: CurrentUser) -> None:
+    """Make the campaign owner the author of an author-less page they reclassify.
+
+    Visibility is author-relative: an author-less `gm` page, or a `members`
+    page not shared with the owner, would be one nobody can read - the owner
+    included - the moment it was saved. As its author they keep it.
+    """
+    if page.created_by_id is None:
+        page.created_by_id = user.id
+
+
 def update_page(
     campaign_id: str,
     page_id: str,
@@ -376,8 +405,9 @@ def update_page(
     # Who may *classify* the page is narrower than who may edit its text: only
     # the author moves it between visibility levels or changes who it is shared
     # with. Otherwise anyone with write access to a public page could reclassify
-    # it as their own self-only note and take it away from everyone else.
-    is_author = page.created_by_id == current_user.id
+    # it as their own self-only note and take it away from everyone else. The
+    # campaign owner stands in for an author whose account is gone.
+    is_author = acts_as_author(page, c, current_user)
     # Separate from authorship: ||secrets|| are the GM's regardless of who wrote
     # the page they sit in.
     is_gm = c.owner_id == current_user.id
@@ -446,6 +476,7 @@ def update_page(
             raise HTTPException(400, "Invalid visibility")
         if not is_author:
             raise HTTPException(403, "Only the page's author can change its visibility")
+        _claim_authorless(page, current_user)
         page.visibility = data.visibility
     if data.session_date is not None:
         page.session_date = data.session_date or None
@@ -506,6 +537,7 @@ def update_page(
         ):
             if not is_author:
                 raise HTTPException(403, "Only the page's author can change its sharing")
+            _claim_authorless(page, current_user)
             _apply_shares(db, page, reads, writes)
     # If no longer members-visibility, drop any stale shares.
     if page.visibility != "members":
@@ -525,13 +557,21 @@ def delete_page(
     db: Session = Depends(get_db),
 ):
     c = get_campaign_or_404(db, campaign_id)
+    # Someone removed from the campaign deletes nothing in it, the pages they
+    # wrote included - as they can no longer read or edit them either.
+    if not can_view(c, current_user, db):
+        raise HTTPException(403, "Not a member of this campaign")
     page = db.query(WikiPage).filter_by(id=page_id, campaign_id=campaign_id).first()
     if not page:
         return
-    # Deletion is the author's alone — not the campaign owner's, and not every
-    # member's just because the page is publicly editable (issue #232). Anyone
-    # else who wants it gone from their view hides it instead.
-    if not can_delete_page(page, current_user):
+    # Deletion is the author's — not every member's just because the page is
+    # publicly editable (issue #232), and the campaign owner's only for a page
+    # whose author is gone or an empty one (see can_delete_page). Anyone else
+    # who wants it gone from their view hides it instead.
+    visible = page_visible(page, current_user.id, _single_page_shares(db, page, current_user.id))
+    if not can_delete_page(
+        page, c, current_user, visible=visible, has_children=_has_children(db, page)
+    ):
         raise HTTPException(403, "Not authorised to delete this page")
     assert_not_archived(c)
     # Drop per-user hidden rows for this page; nothing else references it once

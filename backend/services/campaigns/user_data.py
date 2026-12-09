@@ -26,6 +26,7 @@ from ...sessions import delete_user_sessions, revoke_user_sessions
 from ..armies import storage as roster_storage
 from ..characters.images import remove_files_after_commit
 from .upload_files import campaign_upload_paths, member_upload_paths, remove_after_commit
+from .wiki_pages import delete_unreadable_pages
 
 # Tables holding rows that belong to a single user and die with them. Kept as a
 # constant (never user input) so the f-string interpolation below is injection-safe.
@@ -70,7 +71,8 @@ _USER_DELETE_ONLY_TABLES = ("user_access_grants", "api_keys", "share_links", "oa
 
 # Nullable FKs that are *attribution*, not ownership: the content lives inside
 # someone else's campaign and must outlive the user, so these are nulled rather
-# than cascaded. Read paths already tolerate a missing author.
+# than cascaded. Read paths already tolerate a missing author. (A wiki page
+# nobody else can read is deleted instead - see ``delete_unreadable_pages``.)
 _USER_ATTRIBUTION_COLUMNS = (
     ("wiki_pages", "created_by_id"),
     ("wiki_map_pins", "created_by_id"),
@@ -376,6 +378,10 @@ def purge_user_data(db: Session, user_id: str) -> None:
     # Flushed now: nothing relates a ruleset to its owner in the ORM, so left
     # pending these could be ordered after the user's own DELETE and fail it.
     db.flush()
+    # Their pages in other campaigns keep their content with no author, except
+    # the ones nobody else can read, which would be left where nobody can
+    # reach them.
+    delete_unreadable_pages(db, user_id)
     for table in (*_USER_SCOPED_TABLES, *_USER_DELETE_ONLY_TABLES):
         db.execute(text(f"DELETE FROM {table} WHERE user_id = :uid"), {"uid": user_id})
     for table, column in _USER_ATTRIBUTION_COLUMNS:

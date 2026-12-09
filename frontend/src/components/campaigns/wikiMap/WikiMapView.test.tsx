@@ -50,6 +50,7 @@ const mapPage = (over: Partial<Page> = {}): Page =>
     can_edit: true,
     can_delete: true,
     is_mine: true,
+    can_classify: true,
     is_hidden: false,
     shared_user_ids: [],
     shared_write_user_ids: [],

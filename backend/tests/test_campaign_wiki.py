@@ -362,8 +362,11 @@ class TestWikiVisibility:
             f"/api/campaigns/{cid}/wiki/{page['id']}", headers=player_headers
         )
         assert resp.status_code == 403
-        # ...and the GM cannot delete the player's page either.
-        theirs = _create(client, player_headers, cid, title="Player Page", visibility="group").json()
+        # ...and the GM cannot delete the player's page either (one with text:
+        # an empty page is the owner's to clear away).
+        theirs = _create(
+            client, player_headers, cid, title="Player Page", body="notes", visibility="group"
+        ).json()
         assert (
             client.delete(f"/api/campaigns/{cid}/wiki/{theirs['id']}", headers=gm_headers).status_code
             == 403
