@@ -306,6 +306,89 @@ class TestSourceFollowsTheFile:
         assert after.source_category == "map"
 
 
+    def test_a_restricted_book_moved_away_keeps_its_map_hidden(self, lib, enabled):
+        from backend.models import User
+        from backend.services.media import book_folders
+
+        tmp, root = lib
+        art = _png(root / "books" / "Shelf Locked" / "Maps" / "a.png", size=17)
+        _scan(lib)
+        db = SessionLocal()
+        try:
+            [book] = db.query(Book).filter(Book.filepath == str(art)).all()
+            book.access_level = "gm"
+            db.commit()
+        finally:
+            db.close()
+        [gallery] = _rows(GenericMap, art)
+        dest = root / "books" / "Shelf Locked" / "Adventures" / "a.png"
+        dest.parent.mkdir()
+        art.rename(dest)
+        _scan(lib)
+        [after] = _rows(GenericMap, art)
+        assert after.id == gallery.id and after.is_missing
+        assert _rows(Book, art) == []
+        player = User(id="p", username="p", role="player")
+        db = SessionLocal()
+        try:
+            assert not book_folders.can_read_id(db, player, "map", gallery.id)
+            q = book_folders.narrow(db, player, db.query(GenericMap.id), GenericMap)
+            assert q.filter(GenericMap.id == gallery.id).all() == []
+        finally:
+            db.close()
+
+
+    def test_a_scan_stopped_before_the_missing_flags_still_hides_it(self, lib, enabled):
+        """The book's move commits before the gallery's missing flags are written;
+        a scan that fails between the two must not leave the map open."""
+        from sqlalchemy.exc import SQLAlchemyError
+
+        from backend.indexer import reconcile
+        from backend.models import User
+        from backend.services.media import book_folders
+
+        tmp, root = lib
+        art = _png(root / "books" / "Shelf Halt" / "Maps" / "a.png", size=19)
+        _scan(lib)
+        db = SessionLocal()
+        try:
+            db.query(Book).filter(Book.filepath == str(art)).one().access_level = "gm"
+            db.commit()
+        finally:
+            db.close()
+        [gallery] = _rows(GenericMap, art)
+        dest = root / "books" / "Shelf Halt" / "Adventures" / "a.png"
+        dest.parent.mkdir()
+        art.rename(dest)
+
+        def fail(*_args, **_kwargs):
+            raise SQLAlchemyError("stopped")
+
+        with patch.object(reconcile, "_set_missing", fail):
+            _scan(lib)
+        assert _rows(Book, art) == []
+        [after] = _rows(GenericMap, art)
+        assert after.is_missing
+        player = User(id="p", username="p", role="player")
+        db = SessionLocal()
+        try:
+            assert not book_folders.can_read_id(db, player, "map", gallery.id)
+        finally:
+            db.close()
+
+    def test_a_flagged_twin_moved_with_its_book_is_found_again(self, lib, enabled):
+        tmp, root = lib
+        art = _png(root / "books" / "Shelf Both" / "Maps" / "a.png", size=23)
+        _scan(lib)
+        [before] = _rows(GenericMap, art)
+        dest = root / "books" / "Shelf Both" / "Maps" / "Caves" / "a.png"
+        dest.parent.mkdir()
+        art.rename(dest)
+        _scan(lib)
+        [after] = _rows(GenericMap, dest)
+        assert after.id == before.id and not after.is_missing
+
+
 class TestAFailedWalk:
     def test_keeps_the_gallery_rows_of_the_system_it_failed_on(self, lib, enabled):
         from backend.indexer import books as books_mod

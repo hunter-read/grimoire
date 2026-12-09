@@ -158,6 +158,89 @@ class TestRestrictedShelf:
         assert _listed(client, player_headers, name) == [m.id]
 
 
+class TestBookMovedAway:
+    """A shelf map whose book has moved to another path keeps the book's restriction."""
+
+    def _move_book(self, m):
+        """Repoint the book, and flag the map's file gone, as a rescan leaves them."""
+        from backend.models import Book, GenericMap
+
+        db = SessionLocal()
+        book = db.query(Book).filter_by(filepath=m.filepath).one()
+        book.filepath = m.filepath.replace("/Maps/", "/Adventures/")
+        book.relative_path = m.relative_path.replace("/Maps/", "/Adventures/")
+        book.category = "adventure"
+        db.get(GenericMap, m.id).is_missing = True
+        db.commit()
+        db.close()
+
+    def test_a_player_still_cannot_see_it(self, client, admin_headers, player_headers):
+        system = make_game_system(name=f"Open {uid()}")
+        m = _shelf_map(system, book_level="gm")
+        self._move_book(m)
+        assert _listed(client, player_headers, m.filename) == []
+        for suffix in ("", "/file", "/thumbnail"):
+            resp = client.get(f"/api/maps/{m.id}{suffix}", headers=player_headers)
+            assert resp.status_code == 404, (suffix, resp.status_code)
+        stem = m.filename.rsplit(".", 1)[0]
+        resp = client.get("/api/search", params={"q": stem}, headers=player_headers)
+        assert m.id not in [x["id"] for x in resp.json()["maps"]]
+        assert _listed(client, admin_headers, m.filename) == [m.id]
+
+    def test_a_track_never_held_by_a_book_still_shows(self, client, player_headers):
+        system = make_game_system(name=f"Open {uid()}")
+        name = f"theme-{uid()}.mp3"
+        track = make_audio(
+            filename=name,
+            relative_path=f"books/{system.name}/Soundtrack/{name}",
+            source_system_id=system.id,
+            source_category="audio",
+        )
+        assert _listed(client, player_headers, name, "audio") == [track.id]
+
+    def test_a_missing_track_still_answers_to_its_shelf(self, client, gm_headers, player_headers):
+        """A track is never a book, so a file that went missing for a moment (an
+        unmounted share, a request that found it absent) hides it from no one."""
+        system = make_game_system(name=f"Open {uid()}")
+        name = f"theme-{uid()}.mp3"
+        track = make_audio(
+            filename=name,
+            relative_path=f"books/{system.name}/Soundtrack/{name}",
+            source_system_id=system.id,
+            source_category="audio",
+            is_missing=True,
+        )
+        assert _listed(client, player_headers, name, "audio") == [track.id]
+        assert client.get(f"/api/audio/{track.id}", headers=gm_headers).status_code == 200
+
+    def test_a_missing_video_map_still_answers_to_its_shelf(self, client, player_headers):
+        system = make_game_system(name=f"Open {uid()}")
+        name = f"loop-{uid()}.webm"
+        rel = f"books/{system.name}/Maps/{name}"
+        m = make_map(
+            filename=name,
+            filepath=f"/tmp/lib-{uid()}/{rel}",
+            relative_path=rel,
+            source_system_id=system.id,
+            source_category="map",
+            is_missing=True,
+        )
+        assert _listed(client, player_headers, name) == [m.id]
+        assert client.get(f"/api/maps/{m.id}", headers=player_headers).status_code == 200
+
+    def test_campaign_links_of_it_are_gm_only(self):
+        from backend.models.access import LEVEL_ADMIN
+        from backend.services.media import book_folders
+
+        m = _shelf_map(make_game_system(name=f"Open {uid()}"), book_level="gm")
+        self._move_book(m)
+        db = SessionLocal()
+        try:
+            assert book_folders.required_level_id(db, "map", m.id) == LEVEL_ADMIN
+        finally:
+            db.close()
+
+
 class TestFolders:
     def test_groups_name_a_shelf_folder_by_its_whole_path(self, client, admin_headers):
         system = make_game_system(name=f"Groups {uid()}")

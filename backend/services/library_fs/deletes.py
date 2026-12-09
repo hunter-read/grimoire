@@ -26,7 +26,13 @@ from ..filename_rules.folders import purge_rules
 from .. import folder_access
 from . import folders
 from .constants import FOLDER_MODELS, _THUMB_SECTIONS, LibraryFSError
-from .moves import _folder_rel, _records_under, _section_for_model, _thumb_files_for
+from .moves import (
+    _SHELF_GALLERY_MODELS,
+    _folder_rel,
+    _records_under,
+    _section_for_model,
+    _thumb_files_for,
+)
 from .paths import (
     assert_holds_no_link,
     assert_not_linked,
@@ -115,6 +121,26 @@ def _delete_records(
     return len(affected)
 
 
+def _shelf_twins(db: Session, model: Any, record: Any) -> list[tuple[Any, Any]]:
+    """The gallery rows read from a book folder for the same file as a book.
+
+    A map, token or track in a book folder is a gallery row and a book row for
+    one file (issue #1008), and the gallery row answers to the book. Deleting
+    the book's file must take them too, as deleting it in the file manager does;
+    left behind with no book at their path, they would answer to their shelf's
+    cascade instead.
+    """
+    if model is not Book:
+        return []
+    return [
+        (gallery, row)
+        for gallery in _SHELF_GALLERY_MODELS
+        for row in db.query(gallery).filter(
+            gallery.filepath == record.filepath, gallery.source_system_id.isnot(None)
+        )
+    ]
+
+
 def delete_record(db: Session, model: Any, record: Any, *, delete_file: bool = True) -> dict:
     """Delete one library row by id, with its references, artifacts, and file.
 
@@ -136,6 +162,10 @@ def delete_record(db: Session, model: Any, record: Any, *, delete_file: bool = T
     purge_references(db, model, record.id)
     _purge_derived(db, model, record)
     db.delete(record)
+    for twin_model, twin in _shelf_twins(db, model, record) if delete_file else []:
+        purge_references(db, twin_model, twin.id)
+        _purge_derived(db, twin_model, twin)
+        db.delete(twin)
 
     removed_file = False
     if delete_file:
@@ -217,13 +247,20 @@ def delete_records(
     """
     staged: list[StagedDelete] = []
     for record in records:
+        thumbnails = _thumbnails_of(model, record)
+        # The file's gallery twins go with it (see ``_shelf_twins``); their
+        # thumbnails are dropped with the book's once the commit holds.
+        for twin_model, twin in _shelf_twins(db, model, record) if delete_files else []:
+            thumbnails += _thumbnails_of(twin_model, twin)
+            purge_references(db, twin_model, twin.id)
+            db.delete(twin)
         staged.append(
             StagedDelete(
                 model=model,
                 id=record.id,
                 filepath=record.filepath,
                 delete_file=delete_files,
-                thumbnails=_thumbnails_of(model, record),
+                thumbnails=thumbnails,
             )
         )
         purge_references(db, model, record.id)
