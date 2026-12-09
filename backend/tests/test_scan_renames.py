@@ -420,6 +420,33 @@ class TestDeletedFolderOnDisk:
         assert _system(id=played.id) is not None
         assert _system(id=unplayed.id) is None
 
+    def test_a_deleted_folder_whose_shelf_holds_linked_books_is_kept(self):
+        from backend.models import BookSystemLink
+
+        tmp, lib = _mk_lib()
+        stamp = _stamp()
+        _file(lib / "books" / f"Home {stamp}" / "core", "a.pdf")
+        _file(lib / "books" / f"Collector {stamp}" / "core", "b.pdf")
+        _scan(lib, tmp)
+        collector = _system(name=f"Collector {stamp}")
+        linked = _books(lib)[f"books/Home {stamp}/core/a.pdf"]
+        db = SessionLocal()
+        try:
+            db.add(BookSystemLink(book_id=linked.id, game_system_id=collector.id))
+            db.commit()
+        finally:
+            db.close()
+
+        shutil.rmtree(lib / "books" / f"Collector {stamp}")
+        _scan(lib, tmp)
+
+        assert _system(id=collector.id) is not None
+        db = SessionLocal()
+        try:
+            assert db.query(BookSystemLink).filter_by(game_system_id=collector.id).count() == 1
+        finally:
+            db.close()
+
     def test_deleted_category_folder_flags_its_books_missing(self):
         tmp, lib = _mk_lib()
         name = f"Partial {_stamp()}"
@@ -474,6 +501,37 @@ class TestDeletedInTheApp:
             assert resp.status_code == 200, resp.text
             assert _system(id=system.id) is None
             assert not os.path.exists(os.path.join(LIBRARY_PATH, rel))
+        finally:
+            shutil.rmtree(os.path.join(LIBRARY_PATH, rel), ignore_errors=True)
+
+    def test_deleting_a_system_folder_keeps_a_shelf_holding_linked_books(
+        self, client, admin_headers
+    ):
+        from backend.models import BookSystemLink
+
+        from .conftest import make_book, make_game_system
+
+        rel, system = self._system_folder(_stamp())
+        linked = make_book(make_game_system().id)
+        db = SessionLocal()
+        try:
+            db.add(BookSystemLink(book_id=linked.id, game_system_id=system.id))
+            db.commit()
+        finally:
+            db.close()
+        try:
+            resp = client.post(
+                "/api/files/delete",
+                headers=admin_headers,
+                json={"path": rel, "confirm_name": os.path.basename(rel), "delete_files": True},
+            )
+            assert resp.status_code == 200, resp.text
+            assert _system(id=system.id) is not None
+            db = SessionLocal()
+            try:
+                assert db.query(BookSystemLink).filter_by(book_id=linked.id).count() == 1
+            finally:
+                db.close()
         finally:
             shutil.rmtree(os.path.join(LIBRARY_PATH, rel), ignore_errors=True)
 

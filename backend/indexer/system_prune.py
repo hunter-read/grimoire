@@ -325,6 +325,7 @@ def _remove_systems(ctx: _ScanContext, candidates: list, keep: set) -> int:
     deleted once per batch, in a few chunked statements rather than one per
     book.
     """
+    from ..services import book_links
     from ..services.library_fs import references
 
     session = ctx.session
@@ -373,6 +374,14 @@ def _remove_systems(ctx: _ScanContext, candidates: list, keep: set) -> int:
             continue
         if session.query(GameSystem.id).filter(GameSystem.parent_id == system.id).first():
             # A child that could not be pruned still hangs off it.
+            continue
+        if session.query(Book.id).filter(book_links.is_linked_here(system.id)).first():
+            # Books linked onto its shelf from another system: the links would
+            # go with it, as the database cleanup's prune also knows.
+            logger.info(
+                f"System '{system.name}' has no folder any more but books are linked "
+                "onto it - leaving it in place"
+            )
             continue
         name = system.name
         try:

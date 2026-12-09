@@ -22,6 +22,7 @@ from ...models import Model3D, Model3DFolder
 from ...models.base import utc_iso
 from ...services import bulk_service, tag_service, variants
 from ...services.browse.media import MediaBrowse, MediaBrowser
+from ...services.browse.paths import gallery_folder
 from ...services.content_cache import content_token
 from .._browse import MAX_MEDIA_LIMIT, MAX_OFFSET, media_browse_params
 from .._bulk_schemas import BulkAddTags, BulkFolderTags
@@ -130,7 +131,10 @@ def get_model(
     if not m:
         raise HTTPException(404)
     assert_media_access(db, current_user, "model", m.id, is_explicit=bool(m.is_explicit))
-    folder_path = "/".join(Path(m.relative_path).parts[1:-1])
+    # Named as the gallery groups it: an own folder called Armory, Books or
+    # Models keeps the collection in front (``models/Armory/Keep``), and its
+    # folder tags are stored under that name.
+    folder_path = gallery_folder(m.relative_path)
     folder = db.query(Model3DFolder).filter_by(path=folder_path).first()
 
     is_archive = bool(archive_ext(m.filename))

@@ -26,7 +26,7 @@ from sqlalchemy.orm import Session
 
 from ._context import _ScanContext, _title_from_filename
 from ._db import _db_call
-from ..models import AppSetting, Book, GenericMap, Model3D, Token
+from ..models import AppSetting, Audio, Book, GenericMap, Model3D, Token
 
 logger = logging.getLogger("grimoire.indexer")
 
@@ -242,6 +242,25 @@ def _detect_moves(
     return moved
 
 
+def _flag_shelf_twins(session: Session, filepath: str) -> None:
+    """Flag missing the gallery rows read from a book folder for a book's old path.
+
+    The book is leaving that path, and the gallery row for the same file
+    answers to it (issue #1008); with no book there it would fall back on its
+    shelf's cascade, open or not, until the gallery sweep flags it - which
+    comes after every collection is read, so a scan stopped in between would
+    leave it so. Flagged here, in the books' own commit, it is shown to admins
+    only. The gallery's move detection still pairs it with a moved copy, and
+    clears the flag when it does.
+    """
+    for model in (GenericMap, Token, Audio):
+        session.query(model).filter(
+            model.filepath == filepath,
+            model.source_system_id.isnot(None),
+            model.is_missing.isnot(True),
+        ).update({model.is_missing: True}, synchronize_session=False)
+
+
 def _apply_move(ctx: _ScanContext, model: Any, old: Any, new: Any) -> None:
     """Carry ``new``'s location onto ``old`` and drop ``new``. Not committed."""
     session = ctx.session
@@ -290,6 +309,8 @@ def _apply_move(ctx: _ScanContext, model: Any, old: Any, new: Any) -> None:
     # - NULL when it moved into the gallery's own folder.
     has_source = hasattr(model, "source_system_id")
     new_source = (new.source_system_id, new.source_category) if has_source else None
+    if model is Book:
+        _flag_shelf_twins(session, old.filepath)
     session.delete(new)
     session.flush()
 

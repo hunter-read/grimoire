@@ -637,7 +637,7 @@ must be non-empty (`422` otherwise).
 | `/api/systems/:id/factions` | GET | any (not guest) | A wargame system's [factions](library-structure.md#factions), read from its armory folders: `{factions: [{id, name, parent_id, depth, book_count}]}`, parents before their sub-factions and siblings by name. `book_count` counts the books the caller can see filed under that faction itself, not its sub-factions. A faction whose books, its sub-factions' included, are all hidden from the caller is left out. Empty for a role-playing system |
 | `/api/systems/:id/book-facets` | GET | any (not guest) | The filter menus' options over every book the caller may see: `{categories, genres, product_code_prefixes, tags}` |
 | `/api/systems/:id` | PATCH | gm/admin | Update metadata (see fields below) |
-| `/api/systems/:id` | DELETE | gm/admin | Delete an empty system, with its metadata, uploaded cover, tags, favorites, pins, folder tags, access grants and compendium links. Books marked missing go with it, as long as you can see each of them; a variant of one filed in another system is unlinked to stand on its own. `409` saying what is left while it holds a present book, a missing book you cannot see, another system, or a campaign. For a GM it is also `409` while the system is restricted (`gm` or `admin`) or a missing book has its own restricted level or is explicit - an admin can delete those. An explicit system hidden by your explicit-content setting is `404`. A system whose folder is still in the library is registered again by the next scan. See [Deleting a system yourself](file-management.md#renamed-and-deleted-folders) |
+| `/api/systems/:id` | DELETE | gm/admin | Delete an empty system, with its metadata, uploaded cover, tags, favorites, pins, folder tags, access grants and compendium links. Books marked missing go with it, as long as you can see each of them; a variant of one filed in another system is unlinked to stand on its own. `409` saying what is left while it holds a present book, a book linked onto its shelf from another system (whether or not you can see it), a missing book you cannot see, another system, or a campaign. For a GM it is also `409` while the system is restricted (`gm` or `admin`) or a missing book has its own restricted level or is explicit - an admin can delete those. An explicit system hidden by your explicit-content setting is `404`. A system whose folder is still in the library is registered again by the next scan. See [Deleting a system yourself](file-management.md#renamed-and-deleted-folders) |
 | `/api/systems/bulk` | POST | gm/admin | Bulk update. Body: `{items: [{id, ...PATCH fields}]}`. A name clash fails only that item |
 | `/api/systems/bulk/tags` | POST | gm/admin | Bulk **add** tags. Body: `{ids, tags}` |
 | `/api/systems/:id/cover` | GET | any (not guest) | Serves the system's folder cover art or uploaded cover image. 404 when it has neither |
@@ -1367,7 +1367,7 @@ unknown) so a UI badge cannot misreport an unclassified model.
 | `/api/models` | GET | any | Paginated model list (collection key `models`). Query: `limit`, `offset`, and the [browse parameters](#browsing-the-media-collections). Items include `triangle_count`, `is_presupported`, `is_unsupported`, `is_archive` |
 | `/api/models/groups` | GET | any (not guest) | Folders holding matching models, with counts. Query: the browse filters |
 | `/api/models/index` | GET | any (not guest) | Where each letter (or added month) starts in the flat list of models, for a jump rail. Query: the browse filters, `sort`, `order` |
-| `/api/models/:id` | GET | any | Model detail incl. `folder_path`, `folder_tags`, `is_supported`, `viewer_loader`, `viewer_available`, `viewer_oversized` |
+| `/api/models/:id` | GET | any | Model detail incl. `folder_path` (the folder as `/api/models/groups` names it - an own folder called `Armory`, `Books` or `Models` keeps `models/` in front, `models/Armory/Keep`), `folder_tags`, `is_supported`, `viewer_loader`, `viewer_available`, `viewer_oversized` |
 | `/api/models/:id` | PATCH | gm/admin | Update `description`, `tags`, `is_explicit`, `is_supported` |
 | `/api/models/:id/file` | GET | any | Download the mesh file (served with the format's MIME type), or the archive |
 | `/api/models/:id/thumbnail` | GET | any | WebP thumbnail. 404 for a format with no server-side renderer |
@@ -4237,7 +4237,7 @@ parameters depend on the scope:
 | `map_folder` | `folder` | Every map under a maps subfolder |
 | `token_folder` | `folder` | Every token under a tokens subfolder |
 | `audio_folder` | `folder` | Every track under an audio subfolder |
-| `model_folder` | `folder` | Every model under a models subfolder |
+| `model_folder` | `folder` | Every model under a models subfolder, named as the gallery groups it (`models/Armory/Keep` for an own folder called `Armory`, `Books` or `Models`) |
 | `tag` | `tag` | Everything carrying a tag, foldered by resource type |
 | `tag_type` | `tag`, `resource_type` | One resource type's slice of a tag |
 | `tag_folder` | `tag`, `resource_type`, `folder` | One tagged folder's contents |
