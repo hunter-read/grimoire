@@ -23,7 +23,7 @@ from ...models.media import AudioFolder, GenericMap, MapFolder, TokenFolder
 from ..campaigns.map_copies import PlannedCopy, keep_campaign_copies, plan_map_copies
 from ...sql_paths import path_at_or_under
 from ..filename_rules.folders import purge_rules
-from .. import folder_access
+from .. import book_links, folder_access
 from . import folders
 from .constants import FOLDER_MODELS, _THUMB_SECTIONS, LibraryFSError
 from .moves import (
@@ -557,6 +557,10 @@ def _unindex_system_row(db: Session, target: Path, *, keep_adapted: bool = True)
     if system is None:
         return 0
     if db.query(Book).filter_by(game_system_id=system.id).count():
+        return 0
+    # Books linked onto the shelf from another system: the links would go with it.
+    if db.query(Book.id).filter(book_links.is_linked_here(system.id)).first():
+        logger.info("Unindex: keeping system '%s' - books are linked onto it", system.name)
         return 0
     if db.query(GameSystem).filter_by(parent_id=system.id).count():
         return 0

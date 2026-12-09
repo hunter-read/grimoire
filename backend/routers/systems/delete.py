@@ -7,7 +7,8 @@ renaming system folders therefore leaves one such row per edited system, and
 until now nothing could remove it. This is the user's own say-so.
 
 Only an empty system goes. Its books would go with it (``GameSystem.books``
-cascades), so one still holding a present book is refused, as is a container
+cascades), so one still holding a present book is refused, as is one with books
+linked onto its shelf from another system (the links cascade too), a container
 with systems inside it and a system a campaign is played in. Books the scanner
 has marked missing do go with it: their files are gone already.
 
@@ -30,7 +31,7 @@ from ...codex import collection as codex_collection
 from ...config import get_db, logger
 from ...models import Book, BookFolder, Campaign, GameSystem, Pin, UserAccessGrant
 from ...models.access import RESTRICTED_LEVELS
-from ...services import access_control, variants
+from ...services import access_control, book_links, variants
 from ...services.library_fs import references
 from ...services.systems import get_visible_system, system_browsable
 from .covers import _remove_existing
@@ -40,6 +41,11 @@ def _blocker(db: Session, system: GameSystem, user: CurrentUser) -> str:
     """Why ``system`` cannot be deleted by ``user``, or "" when it can."""
     books = db.query(Book.id).filter(Book.game_system_id == system.id)
     if books.filter(Book.is_missing.isnot(True)).first():
+        return f"'{system.name}' still holds books. Move or delete them first."
+    # A book linked onto the shelf from another system: the link would go with
+    # the shelf, whether or not the caller can see the book. A link from the
+    # system to its own book (a move can leave one) adds nothing to the shelf.
+    if db.query(Book.id).filter(book_links.is_linked_here(system.id)).first():
         return f"'{system.name}' still holds books. Move or delete them first."
     missing = books.filter(Book.is_missing.is_(True))
     seen = access_control.visible_books(db, missing, access_control.load_user(db, user))

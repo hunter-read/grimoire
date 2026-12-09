@@ -227,6 +227,48 @@ class TestDeleteRefused:
             finally:
                 db.close()
 
+    def test_a_shelf_holding_only_linked_books(self, client, gm_headers):
+        """The links would cascade away with it."""
+        from backend.models import BookSystemLink
+
+        home = make_game_system()
+        shelf = make_game_system(name="Linked Shelf")
+        book = make_book(home.id)
+        _add(BookSystemLink(book_id=book.id, game_system_id=shelf.id))
+
+        resp = client.delete(f"/api/systems/{shelf.id}", headers=gm_headers)
+
+        assert resp.status_code == 409
+        assert "still holds books" in resp.json()["detail"]
+        assert _exists(GameSystem, id=shelf.id)
+        assert _exists(BookSystemLink, book_id=book.id, game_system_id=shelf.id)
+
+    def test_a_link_to_a_book_the_gm_cannot_see_still_refuses(self, client, gm_headers):
+        from backend.models import BookSystemLink
+
+        home = make_game_system()
+        shelf = make_game_system(name="Quiet Shelf")
+        book = make_book(home.id, access_level="admin")
+        _add(BookSystemLink(book_id=book.id, game_system_id=shelf.id))
+
+        resp = client.delete(f"/api/systems/{shelf.id}", headers=gm_headers)
+
+        assert resp.status_code == 409
+        assert not any(ch.isdigit() for ch in resp.json()["detail"])
+        assert _exists(BookSystemLink, book_id=book.id, game_system_id=shelf.id)
+
+    def test_a_link_to_its_own_missing_book_does_not_keep_it(self, client, admin_headers):
+        from backend.models import BookSystemLink
+
+        system = make_game_system()
+        book = make_book(system.id, is_missing=True)
+        _add(BookSystemLink(book_id=book.id, game_system_id=system.id))
+
+        resp = client.delete(f"/api/systems/{system.id}", headers=admin_headers)
+
+        assert resp.status_code == 200, resp.text
+        assert not _exists(GameSystem, id=system.id)
+
     def test_a_container_with_systems_inside(self, client, admin_headers):
         container = make_game_system(container_kind="family")
         make_game_system(parent_id=container.id)
