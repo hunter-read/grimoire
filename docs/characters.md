@@ -406,6 +406,8 @@ You can put a character in any campaign you are at the table for:
 Pick the campaign when you create the character, or change it later from the
 dropdown under the character's name in the sheet's header. Choosing **No
 campaign** takes the character off the table, and the sheet is private again.
+Leaving a campaign, or being removed from it, does the same for every character
+you had in it.
 
 ### Letting the GM edit
 
@@ -419,8 +421,8 @@ character is built on.
   setting stay yours, and only you can delete the character.
 - Only the GM who runs the campaign gets in. The other players at the table
   still just read the sheet.
-- Moving the character to another campaign turns it off, so a new GM has to be
-  let in again.
+- Moving the character to another campaign, or leaving the campaign, turns it
+  off, so a new GM has to be let in again.
 - It is only offered when the campaign has a GM besides you - not for a
   character in no campaign or in your own personal campaign.
 
@@ -438,6 +440,9 @@ The character becomes the player's, as if they had made it:
 - It stays in the campaign, with its portrait and pictures.
 - **Let the GM edit** is switched on, so you can keep adjusting it. The player
   can switch that off like any other time.
+- If the player later leaves the campaign or is removed from it, the character
+  goes with them like any other they play there: out of the campaign, and no
+  longer editable by you.
 - If the player hasn't installed the sheet, your copy is installed for them.
   If they already have it, their copy is used, even an older one, so check
   for a sheet update if the character was built on a newer version.

@@ -638,10 +638,9 @@ class TestMergedGuestLosesOneCampaign:
         # session's next refresh - as when a GM regenerates a code.
         assert not _refreshes(client, refresh)
         _assert_code_replaced(client, keep, absorb["campaign_id"], chars[absorb["campaign_id"]])
-        # Like any member's, the character from the campaign they left stays theirs.
-        assert _account_state(keep["user_id"])[2][chars[keep["campaign_id"]]] == keep[
-            "campaign_id"
-        ]
+        # Like any member's, the character from the campaign they left stays
+        # theirs, out of that campaign.
+        assert _account_state(keep["user_id"])[2][chars[keep["campaign_id"]]] is None
 
     def test_gm_removing_through_the_member_route(self, client, gm_headers, merged_guest):
         keep, absorb, chars = merged_guest

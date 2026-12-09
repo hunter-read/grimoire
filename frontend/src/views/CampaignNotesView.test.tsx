@@ -17,8 +17,14 @@ vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ user: mockUser }) }
 // Stub WikiView: expose a button that flips onViewingNoteChange so we can assert
 // the parent header hides/shows without rendering the whole wiki.
 vi.mock('../components/campaigns/WikiView', () => ({
-  default: ({ onViewingNoteChange }: { onViewingNoteChange: (viewing: boolean) => void }) => (
-    <div data-testid="wiki">
+  default: ({
+    isOwner,
+    onViewingNoteChange,
+  }: {
+    isOwner: boolean
+    onViewingNoteChange: (viewing: boolean) => void
+  }) => (
+    <div data-testid="wiki" data-owner={String(isOwner)}>
       <button data-testid="open-note" onClick={() => onViewingNoteChange(true)} />
       <button data-testid="close-note" onClick={() => onViewingNoteChange(false)} />
     </div>
@@ -53,6 +59,15 @@ describe('CampaignNotesView', () => {
     renderView()
     expect(await screen.findByText('The Tithe')).toBeInTheDocument()
     expect(screen.getByTestId('wiki')).toBeInTheDocument()
+  })
+
+  it('runs the wiki for its owner only, not for an admin who joined', async () => {
+    const { unmount } = renderView()
+    expect((await screen.findByTestId('wiki')).dataset.owner).toBe('true')
+    unmount()
+    mockUser = { id: 'someadmin', role: 'admin', campaign_access: true }
+    renderView()
+    expect((await screen.findByTestId('wiki')).dataset.owner).toBe('false')
   })
 
   it('links back to the overview', async () => {

@@ -11,10 +11,14 @@ type Guest = Awaited<ReturnType<typeof campaigns.listGuests>>[number]
 
 export interface GuestPanelProps {
   campaignId: string
+  /** Whether new guests can be added. An owner who is no longer a GM or an
+   * admin keeps their existing guests - listing, sharing, new codes, removal -
+   * but adds no more. */
+  canAdd?: boolean
   onChanged?: () => void
 }
 
-export default function GuestPanel({ campaignId, onChanged }: GuestPanelProps) {
+export default function GuestPanel({ campaignId, canAdd = true, onChanged }: GuestPanelProps) {
   const { t } = useTranslation()
   const [guests, setGuests] = useState<Guest[] | null>(null)
   const [nickname, setNickname] = useState('')
@@ -87,35 +91,40 @@ export default function GuestPanel({ campaignId, onChanged }: GuestPanelProps) {
   return (
     // Rendered inside an anchored popover, which supplies the padding and framing.
     <div>
-      <form onSubmit={(e) => void create(e)} style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
-        <input
-          type="text"
-          value={nickname}
-          onChange={(e) => setNickname(e.target.value)}
-          aria-label={t('guests.nicknamePlaceholder')}
-          placeholder={t('guests.nicknamePlaceholder')}
-          maxLength={100}
-          style={{ flex: 1 }}
-        />
-        <button
-          type="submit"
-          disabled={busy}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 5,
-            padding: '6px 12px',
-            background: 'var(--bg-deep)',
-            border: '1px solid var(--border)',
-            borderRadius: 6,
-            color: 'var(--text-dim)',
-            cursor: busy ? 'default' : 'pointer',
-            fontSize: 12,
-          }}
+      {canAdd && (
+        <form
+          onSubmit={(e) => void create(e)}
+          style={{ display: 'flex', gap: 8, marginBottom: 12 }}
         >
-          <LuUserPlus size={12} /> {t('guests.add')}
-        </button>
-      </form>
+          <input
+            type="text"
+            value={nickname}
+            onChange={(e) => setNickname(e.target.value)}
+            aria-label={t('guests.nicknamePlaceholder')}
+            placeholder={t('guests.nicknamePlaceholder')}
+            maxLength={100}
+            style={{ flex: 1 }}
+          />
+          <button
+            type="submit"
+            disabled={busy}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 5,
+              padding: '6px 12px',
+              background: 'var(--bg-deep)',
+              border: '1px solid var(--border)',
+              borderRadius: 6,
+              color: 'var(--text-dim)',
+              cursor: busy ? 'default' : 'pointer',
+              fontSize: 12,
+            }}
+          >
+            <LuUserPlus size={12} /> {t('guests.add')}
+          </button>
+        </form>
+      )}
 
       {guests.length === 0 ? (
         <div style={{ fontSize: 13, color: 'var(--text-muted)', paddingBottom: 4 }}>

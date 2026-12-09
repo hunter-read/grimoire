@@ -190,6 +190,17 @@ describe('InvitePanel', () => {
     )
   })
 
+  it('says why when the list cannot be loaded', async () => {
+    campaignsMock.eligibleMembers.mockRejectedValue(
+      new Error('Only GMs and admins can add people to a campaign')
+    )
+    render(<InvitePanel campaignId="c1" onInvited={vi.fn()} />)
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Only GMs and admins can add people to a campaign'
+    )
+    expect(screen.queryByText('All users have already been invited.')).toBeNull()
+  })
+
   it('calls invite and onInvited when Invite button is clicked', async () => {
     campaignsMock.eligibleMembers.mockResolvedValue([
       { id: 'u2', username: 'bob', display_name: null, role: 'player', already_invited: false },

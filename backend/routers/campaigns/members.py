@@ -11,12 +11,13 @@ from sqlalchemy.orm import Session
 
 from ...auth import CurrentUser, get_current_user
 from ...config import get_db
-from ...models import CampaignMember, User
+from ...models import Campaign, CampaignMember, Character, User
 from ._helpers import (
     assert_can_manage,
     assert_not_archived,
     assert_not_locked,
     get_campaign_or_404,
+    is_gm_or_admin,
     user_has_campaign_access,
 )
 from ...services.campaigns.upload_files import (
@@ -29,6 +30,55 @@ from ._schemas import InvitePayload, MemberStatusUpdate
 from ._writable import ACCESS_DISABLED, ARCHIVED, writable_while
 
 
+def assert_can_add_people(campaign: Campaign, user: CurrentUser, db: Session) -> None:
+    """Bringing people into a campaign - inviting users, listing who can be
+    invited, making guests - is for the owner of a group campaign who is a GM
+    or an admin now.
+
+    A personal campaign has no members to add, and an owner whose role was
+    lowered to player keeps their campaign but no longer adds people to it.
+    Seeing, sharing, re-coding and removing the guests they already have stays
+    open to them.
+    """
+    assert_can_manage(campaign, user, db)
+    if not campaign.is_gm_campaign:
+        raise HTTPException(400, "Only GM campaigns support invitations")
+    if not is_gm_or_admin(user):
+        raise HTTPException(403, "Only GMs and admins can add people to a campaign")
+
+
+def detach_member_characters(db: Session, campaign_id: str, user_id: str) -> None:
+    """Take a departing member's characters out of the campaign.
+
+    A character belongs to its player, not the table: once the player leaves
+    or is removed, the sheet goes back to being only theirs, so the GM and the
+    remaining players no longer read it. Edit access was given to this
+    campaign's GM, so it is turned off too, as when the player moves the
+    character to another campaign. Does not commit.
+    """
+    db.query(Character).filter_by(campaign_id=campaign_id, user_id=user_id).update(
+        {Character.campaign_id: None, Character.gm_can_edit: False},
+        synchronize_session=False,
+    )
+
+
+def _end_membership(db: Session, member: CampaignMember, *, by_self: bool) -> None:
+    """Delete a membership row and what hangs off it. Does not commit.
+
+    Their character art, token and sheet go with the membership, and their
+    characters leave the campaign with them. A guest with no other campaign has
+    nothing left once removed, so its account goes too; a merged guest keeps its
+    other campaigns. ``by_self`` is whether the member is the one leaving.
+    """
+    user_id, guest_code = member.user_id, member.guest_code
+    was_guest = bool(member.is_guest)
+    remove_after_commit(db, member_upload_paths([member]))
+    detach_member_characters(db, member.campaign_id, user_id)
+    db.delete(member)
+    if was_guest:
+        release_guest_membership(db, user_id, guest_code, by_guest=by_self)
+
+
 def invite_member(
     campaign_id: str,
     data: InvitePayload,
@@ -36,13 +86,15 @@ def invite_member(
     db: Session = Depends(get_db),
 ):
     c = get_campaign_or_404(db, campaign_id)
-    assert_can_manage(c, current_user, db)
-    if not c.is_gm_campaign:
-        raise HTTPException(400, "Only GM campaigns support invitations")
+    assert_can_add_people(c, current_user, db)
 
     target = db.query(User).filter_by(id=data.user_id).first()
     if not target:
         raise HTTPException(404, "User not found")
+    # A guest is made for one campaign, from its guest panel; it is never
+    # invited into another as a member.
+    if target.is_guest or target.role == "guest":
+        raise HTTPException(400, "Guests cannot be invited to a campaign")
     if not user_has_campaign_access(db, target.id):
         raise HTTPException(
             403,
@@ -54,11 +106,14 @@ def invite_member(
         .filter_by(campaign_id=campaign_id, user_id=data.user_id)
         .first()
     )
-    if existing:
+    if existing and existing.status != "declined":
         raise HTTPException(409, "User already invited")
 
-    member = CampaignMember(campaign_id=campaign_id, user_id=data.user_id, status="invited")
-    db.add(member)
+    if existing:
+        # A row declined before declining removed it: inviting again reopens it.
+        existing.status = "invited"
+    else:
+        db.add(CampaignMember(campaign_id=campaign_id, user_id=data.user_id, status="invited"))
     db.commit()
     return {"user_id": data.user_id, "status": "invited"}
 
@@ -75,8 +130,13 @@ def update_member_status(
 ):
     c = get_campaign_or_404(db, campaign_id)
     is_owner = c.owner_id == current_user.id
-    if user_id != current_user.id and not is_owner:
+    is_self = user_id == current_user.id
+    if not is_self and not is_owner:
         raise HTTPException(403, "Cannot update another member's status")
+    # Joining or turning down a campaign is the invitee's own answer; the GM
+    # sets character details for others but never answers for them.
+    if data.status is not None and not is_self:
+        raise HTTPException(403, "Only the invited user can accept or decline")
     declining_only = (
         data.status == "declined"
         and data.character_name is None
@@ -100,6 +160,17 @@ def update_member_status(
         # invitation but cannot join (accept) a campaign.
         if data.status == "accepted" and not user_has_campaign_access(db, member.user_id):
             raise HTTPException(403, "Your campaign access has been disabled")
+        # Only an open invitation can be accepted - not one declined before
+        # declining removed the row, and not a membership already taken up.
+        if data.status == "accepted" and member.status != "invited":
+            raise HTTPException(409, "There is no pending invitation to accept")
+        if data.status == "declined":
+            # Declining removes the row, so there is no invitation left to
+            # accept later; the GM can invite them again. Declining after
+            # joining is leaving.
+            _end_membership(db, member, by_self=True)
+            db.commit()
+            return {"user_id": user_id, "status": "declined"}
         member.status = data.status
 
     if data.character_name is not None:
@@ -155,15 +226,7 @@ def remove_member(
         db.query(CampaignMember).filter_by(campaign_id=campaign_id, user_id=user_id).first()
     )
     if member:
-        was_guest = bool(member.is_guest)
-        guest_code = member.guest_code
-        # Their character art, token and sheet go with the membership.
-        remove_after_commit(db, member_upload_paths([member]))
-        db.delete(member)
-        # A guest with no other campaign has nothing left once removed, so its
-        # account goes too; a merged guest keeps its other campaigns.
-        if was_guest:
-            release_guest_membership(db, user_id, guest_code, by_guest=is_self)
+        _end_membership(db, member, by_self=is_self)
         db.commit()
 
 
@@ -173,10 +236,13 @@ def eligible_members(
     db: Session = Depends(get_db),
 ):
     c = get_campaign_or_404(db, campaign_id)
-    assert_can_manage(c, current_user, db)
+    assert_can_add_people(c, current_user, db)
 
+    # A declined row (kept from before declining removed it) can be invited again.
     existing = {
-        m.user_id for m in db.query(CampaignMember).filter_by(campaign_id=campaign_id).all()
+        m.user_id
+        for m in db.query(CampaignMember).filter_by(campaign_id=campaign_id).all()
+        if m.status != "declined"
     }
     # Guests are not invitable here — they're created via the guest panel.
     users = (

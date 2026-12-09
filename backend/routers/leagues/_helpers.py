@@ -46,6 +46,19 @@ def get_league(db: Session, league_id: str, user: CurrentUser, *, manage: bool =
     return league
 
 
+def get_league_to_add_people(db: Session, league_id: str, user: CurrentUser) -> League:
+    """The league, for adding players or guests to it.
+
+    That is for its organiser while they are a GM or an admin, as starting a
+    league is, and for any admin. An organiser whose role was lowered to
+    player keeps the league and runs it, but adds no one new.
+    """
+    league = get_league(db, league_id, user, manage=True)
+    if user.role not in ("gm", "admin"):
+        raise HTTPException(403, "Only GMs and admins can add people to a league")
+    return league
+
+
 def check_system(db: Session, user: CurrentUser, game_system_id: Optional[str]) -> None:
     if game_system_id and wargame_system(db, user, game_system_id) is None:
         raise HTTPException(400, "That is not a wargame system in the library")

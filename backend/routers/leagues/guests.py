@@ -33,7 +33,7 @@ from ...models import Army, League, LeagueMember, User
 from ...services.app_settings import get_raw, guest_access_effective
 from ...services.campaigns.user_data import generate_guest_code
 from ...sessions import revoke_user_sessions
-from ._helpers import get_league, is_admin, leave
+from ._helpers import get_league, get_league_to_add_people, is_admin, leave
 from ._schemas import GuestCreate
 
 
@@ -120,7 +120,7 @@ def create_guest(
 ):
     """Invite a guest: a new code-only account, a member of this league."""
     _assert_guest_access(db)
-    league = get_league(db, league_id, current_user, manage=True)
+    league = get_league_to_add_people(db, league_id, current_user)
     nickname = resolve_display_name(db, data.nickname, None, current_user.id) or "Guest"
     user = User(
         username=f"guest_{secrets.token_hex(8)}",
