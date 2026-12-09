@@ -442,8 +442,8 @@ class TestReadersOutsideTheScan:
             _container(lib, "Uv Line")
             _pdf(lib, "books", "Uv Line", "A&B", "Core", "amp.pdf")
             _pdf(lib, "books", "Uv Line", "AB", "Core", "plain.pdf")
-            _pdf(lib, "books", "Top&Level", "Core", "amp.pdf")
-            _pdf(lib, "books", "Toplevel", "Core", "plain.pdf")
+            _pdf(lib, "books", "Top&Level", "Core", "top-amp.pdf")
+            _pdf(lib, "books", "Toplevel", "Core", "top-plain.pdf")
             _scan(lib, tmp)
             homes = _homes(lib)
             plain_child = homes["plain.pdf"][0]
