@@ -11,6 +11,7 @@ from pathlib import Path
 from backend.config import SessionLocal
 from backend.models import GameSystem
 from backend.indexer import scan_library
+from backend.indexer.system_slugs import system_slug
 
 
 def _mk_lib():
@@ -54,7 +55,7 @@ class TestSortPrefixStripping:
         _touch_pdf(_books_dir(lib, "!!Dungeons & Dragons"))
         _scan(lib, tmp)
 
-        system = _get_system_by_slug("dungeons-dragons")
+        system = _get_system_by_slug(system_slug("Dungeons & Dragons"))
         assert system is not None
         assert system.name == "Dungeons & Dragons"
 
@@ -84,7 +85,7 @@ class TestSortPrefixStripping:
         _touch_pdf(_books_dir(lib, "!!Vampire: The Masquerade"))
         _scan(lib, tmp)
 
-        system = _get_system_by_slug("vampire-the-masquerade")
+        system = _get_system_by_slug(system_slug("Vampire: The Masquerade"))
         assert system is not None
         assert system.name == "Vampire: The Masquerade"
 

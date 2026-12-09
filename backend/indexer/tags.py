@@ -19,7 +19,6 @@ from ..models import (
     Model3DFolder,
     Audio,
     AudioFolder,
-    GameSystem,
     GenericMap,
     MapFolder,
     Token,
@@ -28,7 +27,7 @@ from ..models import (
 from ..models.game_types import GAME_TYPE_TTRPG, GAME_TYPE_WARGAME
 from ..services import tag_service
 from ..services.browse.paths import own_gallery_key
-from .categories import slugify
+from .system_slugs import find_system, folder_system_name, slug_pair
 from .metadata import resolve_armory_dir, resolve_collection_dir
 
 logger = logging.getLogger("grimoire.indexer")
@@ -226,12 +225,8 @@ def _apply_tags_from_library(
             if not tags:
                 continue
 
-            system_slug = slugify(system_dir.name)
-            system = (
-                session.query(GameSystem)
-                .filter_by(slug=system_slug, game_type=game_type)
-                .first()
-            )
+            name = folder_system_name(system_dir.name)[0]
+            system = find_system(session, slug_pair(name), game_type, name)
             if system:
                 # Additive: tags.json only adds system tags (issue #235).
                 tag_service.add_resource_tags(session, "system", system.id, tags)

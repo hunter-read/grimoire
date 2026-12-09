@@ -31,8 +31,8 @@ from ...indexer.constants import (
     NSFW_MARKER,
     SINGLETON_CONTAINER_KINDS,
 )
+from ...indexer.system_slugs import find_system, slug_pair
 from ...models.game_types import game_type_for_path
-from ...models.library import GameSystem
 from .constants import (
     SCAFFOLD_CATEGORY_FOLDERS,
     WARGAME_SCAFFOLD_CATEGORY_FOLDERS,
@@ -172,19 +172,15 @@ def system_for_folder(db: Session, path: Path) -> Optional[Any]:
     parts = rel.split("/")
     if len(parts) < 2 or not in_book_section(path):
         return None
-    systems = db.query(GameSystem).filter(GameSystem.game_type == game_type_for_path(rel))
     if len(parts) > 2:
         # Inside containers, the system folder is the one just past the last
         # container. Anything deeper (or a plain system's category) is not one.
         depth = _system_depth_for(db, parts)
         if depth != len(parts):
             return None
-        return systems.filter(GameSystem.slug == _container_child_slug(parts, depth)).first()
+        return find_system(db, _container_child_slug(parts, depth), game_type_for_path(rel))
     name = _system_folder_name(parts[1])
-    return (
-        systems.filter(GameSystem.name == name).first()
-        or systems.filter(GameSystem.slug == slugify(name)).first()
-    )
+    return find_system(db, slug_pair(name), game_type_for_path(rel), name)
 
 
 def find_singleton_container(kind: str, *, ignore: Optional[Path] = None) -> Optional[str]:

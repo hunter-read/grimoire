@@ -652,6 +652,8 @@ must be non-empty (`422` otherwise).
 
 **PATCH fields:** `name`, `slug`, `description`, `publishers`, `character_builder_url` (legacy), `character_builder_urls`, `urls`, `cover_image`, `cover_book_id`, `tags`, `genre` (legacy), `genres`, `dice_materials`, `system_family`, `parent_system`, `edition`, `license`, `year`, `is_explicit`, `codex_id` (the linked [Grimoire Codex DB](#grimoire-codex-db-issue-35) record; unlink with `DELETE /api/codex/systems/:id/link`), `access_level` (**admin only**; `""`/`"gm"`/`"admin"` - a system has no `inherit` state. See [Access levels](#access-levels-issue-258))
 
+A system's `slug` comes from its folder name: a name with characters other than letters, digits, spaces, `_` and `-` ends in a short hash of itself (`gun-slinger` for `Gun Slinger`, `gunslinger-c485dd` for `Gun&Slinger`), so two folders whose names differ only in punctuation stay two systems. See [the data model](data-model.md).
+
 **Publishers format:** `[{"name": "Publisher Name", "url": "https://..."}]`
 
 **Link-list format** (`urls`, `character_builder_urls`): `[{"label": "DriveThruRPG", "url": "https://..."}]`
@@ -1670,7 +1672,7 @@ A term may be prefixed with a field name to search only that field:
 | `author` | `authors` | Book authors |
 | `artist` | `artists` | Book artists; audio artist |
 | `publisher` | — | Book publisher |
-| `system` | `game` | Game system name or slug |
+| `system` | `game` | Game system name or slug (a term without a hyphen must match a whole slug) |
 | `category` | — | Book category (`core`, `supplement`, …) |
 | `tag` | `tags` | Tags on books, maps, tokens, audio, and 3D models |
 | `year` | — | Publication year: `year:2015`, `year:>2015`, `year:<=2020`, `year:2015-2020` |
@@ -1690,7 +1692,7 @@ Rules:
 * **Filters are ANDed; repeated values for one field are ORed.**
   `system:pbta category:core` narrows, `tag:forest tag:swamp` widens. A query
   keeps its first 64 filters, all fields together; any past that are dropped.
-* **`system:` matches the systems the caller can see**, by name or slug. A book
+* **`system:` matches the systems the caller can see**, by name or slug (only a term with a hyphen is looked for inside slugs, since a punctuated system's slug ends in a hash of its name). A book
   that is open inside a GM-only system is not found by that system's name.
 * **Quoted phrases** (`author:"Gary Gygax"`, single or double quotes) keep spaces
   together.
