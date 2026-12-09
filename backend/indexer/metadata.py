@@ -14,6 +14,7 @@ from ..models import Book
 from ..models.collections import SECTIONS
 from ..models.game_types import ARMORY_FOLDER_NAMES, ARMORY_SECTION
 from ..models.languages import stored_language
+from ..text.entities import decode_entities
 from .constants import (
     IMAGE_EXTS,
     _AUDIO_COVER_STEMS,
@@ -314,7 +315,10 @@ def opf_fields(root: ElementTree.Element) -> dict:
         # it can start no tag, and searching there would rescan to the end once
         # per `<`.
         end = description.rfind(">") + 1
-        description = (re.sub(r"<[^>]+>", "", description[:end]) + description[end:]).strip()
+        description = re.sub(r"<[^>]+>", "", description[:end]) + description[end:]
+        # Entities are decoded only once the tags are gone, so an escaped
+        # "&lt;b&gt;" stays as text rather than being stripped as a tag.
+        description = decode_entities(description).strip()
         if description:
             meta["description"] = description
 

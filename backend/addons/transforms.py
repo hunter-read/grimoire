@@ -5,11 +5,11 @@ transform that exists here, so no add-on YAML can ever cause arbitrary code to
 run. Add new entries here (and to the schema) when a real source needs one.
 """
 import re
-from html import unescape
 from typing import Callable, Iterable, Union
 from urllib.parse import urlsplit, urlunsplit
 
 from ..text import slugs
+from ..text.entities import decode_entities
 
 # Words a title-caser should leave lowercase when they aren't the first word.
 _MINOR_WORDS = frozenset({"of", "the", "and", "in", "on", "a", "an", "to", "for", "or"})
@@ -71,13 +71,12 @@ def strip_html(value: str) -> str:
     because they would render as literal markup and because storing third-party
     HTML is not something a metadata import should quietly do.
     """
-    if "<" not in value:
-        return value.strip()
     # Turn block boundaries into newlines first so paragraphs don't run together.
+    # Text with no tags at all still goes through: it can hold entities.
     text = _BLOCK_END.sub("\n\n", value)
     text = _LINE_BREAK.sub("\n", text)
     text = _TAG.sub("", text)
-    text = unescape(text)
+    text = decode_entities(text)
     text = _WS.sub(" ", text)
     text = "\n".join(line.strip() for line in text.split("\n"))
     return _BLANK_LINES.sub("\n\n", text).strip()

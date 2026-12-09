@@ -232,6 +232,34 @@ class TestParseOpfMetadataEdgeCases:
         path = _write_opf(self.tmp, "test.opf", opf)
         assert "description" not in parse_opf_metadata(path)
 
+    def test_description_entities_are_decoded(self):
+        """Calibre escapes the HTML once more for the XML, so entities survive the tag strip."""
+        opf = dedent("""\
+            <?xml version='1.0' encoding='utf-8'?>
+            <package xmlns="http://www.idpf.org/2007/opf" version="2.0">
+                <metadata xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:opf="http://www.idpf.org/2007/opf">
+                    <dc:title>Test</dc:title>
+                    <dc:description>&lt;p&gt;Dungeons &amp;amp; Dragons&amp;nbsp;5e &amp;lt;b&amp;gt;&lt;/p&gt;</dc:description>
+                </metadata>
+            </package>
+        """)
+        path = _write_opf(self.tmp, "test.opf", opf)
+        # The escaped "<b>" was text, so it stays text rather than being stripped.
+        assert parse_opf_metadata(path)["description"] == "Dungeons & Dragons 5e <b>"
+
+    def test_description_keeps_an_ampersand_that_starts_no_entity(self):
+        opf = dedent("""\
+            <?xml version='1.0' encoding='utf-8'?>
+            <package xmlns="http://www.idpf.org/2007/opf" version="2.0">
+                <metadata xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:opf="http://www.idpf.org/2007/opf">
+                    <dc:title>Test</dc:title>
+                    <dc:description>&lt;p&gt;https://x.test/?a=1&amp;copy=2&lt;/p&gt;</dc:description>
+                </metadata>
+            </package>
+        """)
+        path = _write_opf(self.tmp, "test.opf", opf)
+        assert parse_opf_metadata(path)["description"] == "https://x.test/?a=1&copy=2"
+
     def test_cover_href_path_stripped_to_filename(self):
         opf = dedent("""\
             <?xml version='1.0' encoding='utf-8'?>
