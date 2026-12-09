@@ -64,7 +64,7 @@ def create_pin(
     c, page = _editable_map_page(db, campaign_id, page_id, current_user)
     visibility = _check_visibility(c, current_user, data.visibility or "page")
     target_id = resolve_pin_target(
-        db, c, page, current_user, data.target_page_id, data.target_title
+        db, c, page, current_user, data.target_page_id, data.target_title, visibility
     )
     pin = WikiMapPin(
         page_id=page.id,
@@ -118,7 +118,9 @@ def update_pin(
         pin.visibility = _check_visibility(c, current_user, data.visibility)
     # A title names a page (or a new stub); "" for the id unlinks the pin.
     if data.target_title is not None and data.target_title.strip():
-        pin.target_page_id = resolve_pin_target(db, c, page, current_user, None, data.target_title)
+        pin.target_page_id = resolve_pin_target(
+            db, c, page, current_user, None, data.target_title, pin.visibility or "page"
+        )
     elif data.target_page_id is not None:
         pin.target_page_id = (
             resolve_pin_target(db, c, page, current_user, data.target_page_id, None)

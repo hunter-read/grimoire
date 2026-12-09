@@ -323,14 +323,16 @@ def resolve_pin_target(
     user: CurrentUser,
     target_page_id: Optional[str],
     target_title: Optional[str],
+    pin_visibility: str = "page",
 ) -> Optional[str]:
     """The page id a pin should link to, creating a stub for a new title.
 
     By id, the page must be one ``user`` can see. By title, a page ``user`` can
     see under that title is reused, and otherwise a stub is created exactly as a
     ``[[Page Title]]`` link would make one - with the map page's visibility, so a
-    pin on a shared map doesn't spawn a page only its author can open. Neither
-    given: an unlinked pin.
+    pin on a shared map doesn't spawn a page only its author can open. A GM-only
+    pin (``pin_visibility`` ``"gm"``) is the GM's alone, and so is the stub its
+    title makes. Neither given: an unlinked pin.
     """
     if target_page_id:
         target = db.query(WikiPage).filter_by(id=target_page_id, campaign_id=campaign.id).first()
@@ -356,7 +358,7 @@ def resolve_pin_target(
         title=title,
         slug=_ensure_unique_slug(db, campaign.id, slugify(title)),
         body="",
-        visibility=page.visibility,
+        visibility="gm" if pin_visibility == "gm" else page.visibility,
         page_type="note",
         created_by_id=user.id,
     )

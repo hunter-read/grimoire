@@ -233,6 +233,30 @@ class TestPins:
         again = _pin(client, gm_headers, campaign_id, page["id"], target_title=title).json()
         assert again["target_page_id"] == pin["target_page_id"]
 
+    def test_a_gm_only_pins_title_makes_a_gm_only_page(
+        self, client, gm_headers, player_headers, campaign_id
+    ):
+        m = _link_map(client, gm_headers, campaign_id)
+        page = _map_page(client, gm_headers, campaign_id, m.id, visibility="group")
+        title = f"Hidden Lair of Vex {uid()}"
+        pin = _pin(
+            client, gm_headers, campaign_id, page["id"], target_title=title, visibility="gm"
+        ).json()
+        assert _get(client, gm_headers, campaign_id, pin["target_page_id"])["visibility"] == "gm"
+        listed = client.get(f"/api/campaigns/{campaign_id}/wiki", headers=player_headers).json()
+        assert title not in {p["title"] for p in listed}
+
+        # Retargeting a GM-only pin by title does the same.
+        other = f"Second Lair {uid()}"
+        resp = client.patch(
+            f"/api/campaigns/{campaign_id}/wiki/{page['id']}/pins/{pin['id']}",
+            json={"target_title": other},
+            headers=gm_headers,
+        )
+        assert resp.status_code == 200, resp.text
+        listed = client.get(f"/api/campaigns/{campaign_id}/wiki", headers=player_headers).json()
+        assert other not in {p["title"] for p in listed}
+
     def test_coordinates_are_fractions(self, client, gm_headers, campaign_id):
         m = _link_map(client, gm_headers, campaign_id)
         page = _map_page(client, gm_headers, campaign_id, m.id)
