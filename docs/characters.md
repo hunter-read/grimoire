@@ -86,6 +86,10 @@ Three boxes, because a custom sheet is three things:
 quoting every key, no trailing-comma errors, and you can leave comments. JSON
 works too - it is read first, and YAML only if that fails. YAML anchors and
 aliases (`&name` / `*name`) are not supported - write the repeated part out.
+An unquoted date such as `version: 2026-01-01` is kept as the text you wrote,
+and so is every key (`on:` and `1:` are the keys `"on"` and `"1"`). A list or
+mapping used as a key, binary data (`!!binary`) and sets (`!!set`) are not
+supported.
 
 The layout and stylesheet are separate boxes rather than fields inside the
 document because HTML embedded in JSON has to be escaped, which turns a readable

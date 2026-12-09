@@ -200,8 +200,25 @@ class TestStripHtml:
     def test_unescapes_entities(self):
         assert transforms.strip_html("<p>Tom &amp; Jerry &mdash; ok</p>") == "Tom & Jerry — ok"
 
-    def test_plain_text_is_only_trimmed(self):
+    def test_unescapes_entities_without_any_tags(self):
+        assert transforms.strip_html("Tom &amp; Jerry&nbsp;ok ") == "Tom & Jerry ok"
+
+    def test_a_non_breaking_space_becomes_a_space(self):
+        assert transforms.strip_html("<p>5&nbsp;&nbsp;e</p>") == "5 e"
+
+    def test_plain_text_is_trimmed_with_its_spacing_tidied(self):
         assert transforms.strip_html("  already plain  ") == "already plain"
+        # Text with no tags gets the same tidying as text with them: runs of
+        # spaces collapse, lines are trimmed, and blank lines stop at one.
+        assert transforms.strip_html("a  b\t c \n  d\n\n\n\ne") == "a b c\nd\n\ne"
+
+    def test_only_entities_ending_in_a_semicolon_are_decoded(self):
+        # A link's query string keeps its "&copy=", which the old entities
+        # without a ";" would read as a copyright sign.
+        assert (
+            transforms.strip_html("See https://x.test/?a=1&copy=2&lt=3 &amp; &#38; &#x26; &ampx;")
+            == "See https://x.test/?a=1&copy=2&lt=3 & & & &ampx;"
+        )
 
     def test_collapses_runaway_blank_lines(self):
         assert "\n\n\n" not in transforms.strip_html("<p>a</p><p></p><p></p><p>b</p>")

@@ -108,4 +108,4 @@ class TestOpfDescription:
 
     def test_tags_stripped_as_before(self):
         root = self._root("<div><p>Heroes &amp; villains.</p></div> a < b")
-        assert opf_fields(root)["description"] == "Heroes &amp; villains. a < b"
+        assert opf_fields(root)["description"] == "Heroes & villains. a < b"

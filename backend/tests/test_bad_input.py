@@ -219,6 +219,59 @@ def test_a_sheet_with_an_impossible_date_is_a_400(client, admin_headers):
     assert resp.status_code == 400, resp.text
 
 
+#: A sheet that validates, to which each case below adds one line of YAML.
+_DATED_SHEET = "id: dated-sheet\nname: Dated\nfields:\n  hp: {type: number, label: HP}\n"
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "version: 2026-01-01\n",
+        "meta:\n  2026-01-01: x\n",
+        "updated: 2026-01-01T10:00:00Z\n",
+        "on: x\n",
+        "1: x\n",
+    ],
+    ids=["date-value", "date-key", "datetime-value", "on-key", "number-key"],
+)
+def test_a_sheet_with_an_unquoted_date_or_key_is_saved_as_text(
+    client, player_headers, line
+):
+    resp = client.post(
+        "/api/characters/schemas", json={"text": _DATED_SHEET + line}, headers=player_headers
+    )
+    try:
+        assert resp.status_code == 200, resp.text
+        if line.startswith("version"):
+            assert resp.json()["version"] == "2026-01-01"
+        if line in ("on: x\n", "1: x\n"):
+            assert resp.json()["document"][line.split(":")[0]] == "x"
+    finally:
+        client.delete("/api/characters/schemas/dated-sheet", headers=player_headers)
+
+
+@pytest.mark.parametrize(
+    "line,message",
+    [
+        ("blob: !!binary aGVsbG8=\n", "not supported"),
+        ("tags: !!set {a, b}\n", "not supported"),
+        ("[a, b]: x\n", "plain text"),
+    ],
+    ids=["binary", "set", "list-key"],
+)
+def test_a_sheet_with_binary_data_a_set_or_a_list_key_is_a_400(
+    client, player_headers, line, message
+):
+    resp = client.post(
+        "/api/characters/schemas", json={"text": _DATED_SHEET + line}, headers=player_headers
+    )
+    assert resp.status_code == 400, resp.text
+    assert message in resp.json()["detail"]
+    # Refused before anything was stored.
+    got = client.get("/api/characters/schemas/dated-sheet", headers=player_headers)
+    assert got.status_code == 404, got.text
+
+
 def test_an_empty_system_id_links_no_system(client, gm_headers):
     campaign = client.post("/api/campaigns", json={"name": "x", "system_id": ""}, headers=gm_headers)
     assert campaign.status_code == 201, campaign.text
@@ -318,6 +371,42 @@ def test_an_upload_name_past_the_limit_is_a_400(client, admin_headers, library_d
         files={"file": ("x" * 600 + ".pdf", b"%PDF-1.4", "application/pdf")},
     )
     assert resp.status_code == 400, resp.text
+
+
+@pytest.mark.parametrize(
+    "name,status", [("é" * 200, 400), ("é" * 127, 200)], ids=["400-bytes", "254-bytes"]
+)
+def test_a_folder_name_past_255_bytes_is_a_400(client, admin_headers, library_dir, name, status):
+    """Within the 255 characters the request allows, but 400 bytes as UTF-8."""
+    resp = client.post(
+        "/api/files/folder", json={"parent": library_dir, "name": name}, headers=admin_headers
+    )
+    assert resp.status_code == status, resp.text
+    if status == 400:
+        assert "bytes" in resp.json()["detail"]
+
+
+def test_a_folder_whose_whole_path_is_too_long_is_a_400(client, admin_headers, library_dir):
+    """Each name fits, but the path as a whole is past what the system can look up."""
+    import os
+
+    from backend.config import LIBRARY_PATH
+
+    try:
+        path_max = os.pathconf(LIBRARY_PATH, "PC_PATH_MAX")
+    except (OSError, ValueError):
+        path_max = 4096
+    segment = "n" * 250
+    parent = library_dir
+    # Nest folders until one more name would carry the path past the limit.
+    while len(os.fsencode(os.path.join(LIBRARY_PATH, parent, segment))) < path_max:
+        parent = f"{parent}/{segment}"
+        os.mkdir(os.path.join(LIBRARY_PATH, parent))
+    resp = client.post(
+        "/api/files/folder", json={"parent": parent, "name": segment}, headers=admin_headers
+    )
+    assert resp.status_code == 400, resp.text
+    assert "too long" in resp.json()["detail"]
 
 
 def test_an_upload_name_at_the_limit_is_kept(client, admin_headers, library_dir):

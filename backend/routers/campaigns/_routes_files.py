@@ -100,7 +100,7 @@ def register(router: APIRouter) -> None:
             "Copies an image Grimoire already holds — a campaign file, library map "
             "or token, book cover, or audio artwork — into the campaign banner. "
             "Body: {source_type, source_id}. The caller must be able to read the "
-            "source in its own right. Campaign owner or GM required."
+            "source in its own right. Only the campaign's owner may set it."
         ),
         response_model=BannerUploadOut,
     )
@@ -111,7 +111,7 @@ def register(router: APIRouter) -> None:
         summary="Set the banner focal point",
         description=(
             "Sets where the banner sits vertically inside the 2:1 hero, as a 0-100 "
-            "percentage (50 = centred). Body: {focus_y}. Campaign owner or GM required."
+            "percentage (50 = centred). Body: {focus_y}. Only the campaign's owner may set it."
         ),
         response_model=BannerFocusOut,
     )
@@ -201,7 +201,7 @@ def register(router: APIRouter) -> None:
         "/{campaign_id}/files/{file_id}/token",
         update_token_file,
         methods=["PUT"],
-        summary="Replace a campaign image with a new version of the token (GM)",
+        summary="Replace a campaign image with a new version of the token (owner)",
         response_model=TokenFileUpdateOut,
     )
     router.add_api_route(
@@ -290,11 +290,12 @@ def register(router: APIRouter) -> None:
         "/{campaign_id}/files",
         upload_campaign_file,
         methods=["POST"],
-        summary="Upload a campaign file (GM); links it as a resource",
+        summary="Upload a campaign file (owner); links it as a resource",
         description=(
             "Uploads a file and links it as a `file` resource. Optional form fields "
             "`category_id` / `new_category_name` file it under a resource category "
-            "in the same call. GM or admin role required."
+            "in the same call. Only the campaign's owner may upload; an admin is held "
+            "to the same rule, but not to the upload limits."
         ),
         status_code=201,
         response_model=LinkedResourceOut,
@@ -303,7 +304,7 @@ def register(router: APIRouter) -> None:
         "/{campaign_id}/images",
         upload_campaign_image,
         methods=["POST"],
-        summary="Upload an image (GM); links it as an image resource for note embedding",
+        summary="Upload an image (owner); links it as an image resource for note embedding",
         status_code=201,
         response_model=LinkedResourceOut,
     )

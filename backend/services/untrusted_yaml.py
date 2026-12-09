@@ -16,11 +16,22 @@ built. The error is a ``yaml.YAMLError``, so callers already handling a
 malformed document need no new ``except``. So is a value that reads as a type
 but cannot be built - ``2026-13-45`` looks like a date and is not one - which
 ``yaml.safe_load`` lets out as a bare ``ValueError``.
+
+Most of what comes out is stored in a JSON column or sent back as JSON, so
+the types JSON has no spelling for are not built. An unquoted date
+(``version: 2026-01-01``) is an innocent thing to write, so a date or time is
+kept as the text it was written as. A mapping key is always the text it was
+written as - ``on:``, ``1:`` and ``~:`` are the keys ``"on"``, ``"1"`` and
+``"~"``, not a boolean, a number and a null - and a list or mapping used as a
+key is refused. Binary data (``!!binary``) and sets (``!!set``) have no JSON
+spelling and nothing here needs them, so they are refused too. (``.inf`` and
+``.nan`` are still read as floats, which Python's JSON writes and reads.)
 """
-from typing import IO, Any, Union
+from typing import IO, Any, NoReturn, Union
 
 import yaml
 from yaml.composer import ComposerError
+from yaml.constructor import ConstructorError
 
 __all__ = ["MAX_DEPTH", "UntrustedYAMLError", "safe_load", "too_deep"]
 
@@ -54,6 +65,54 @@ class _BoundedLoader(yaml.SafeLoader):
             return super().compose_node(parent, index)
         finally:
             self._depth -= 1
+
+    def construct_mapping(self, node: yaml.Node, deep: bool = False) -> dict[Any, Any]:
+        """A mapping whose keys are the text they were written as.
+
+        YAML 1.1 reads ``on``, ``yes``, ``1`` and ``~`` as a boolean, a number
+        and a null, which a document stored as JSON cannot keep as keys - and
+        ``1:`` beside ``'1':`` would quietly collapse into one once it was. A
+        repeated key, either way, keeps its last value, as it always has.
+        """
+        if not isinstance(node, yaml.MappingNode):
+            raise ConstructorError(
+                None, None, f"expected a mapping, but found {node.id}", node.start_mark
+            )
+        self.flatten_mapping(node)  # ``<<:`` merge keys, as SafeLoader reads them
+        mapping: dict[Any, Any] = {}
+        for key_node, value_node in node.value:
+            if not isinstance(key_node, yaml.ScalarNode):
+                raise ConstructorError(
+                    None, None, "a key must be plain text, not a list or a mapping",
+                    key_node.start_mark,
+                )
+            mapping[str(key_node.value)] = self.construct_object(value_node, deep=deep)
+        return mapping
+
+    def construct_timestamp_text(self, node: yaml.Node) -> str:
+        """A date or time, as the text it was written as.
+
+        It is still read as a date first, so one that cannot be (``2026-13-45``)
+        is refused as before rather than quietly kept.
+        """
+        text = str(self.construct_scalar(node))
+        # ``!!timestamp`` can be written on anything, and the stock reader fails
+        # with an AttributeError on text that is not shaped like a date at all.
+        if not isinstance(node, yaml.ScalarNode) or not self.timestamp_regexp.match(text):
+            raise ConstructorError(None, None, f"{text!r} is not a date", node.start_mark)
+        self.construct_yaml_timestamp(node)
+        return text
+
+    def refuse_type(self, node: yaml.Node) -> NoReturn:
+        kind = "binary data (!!binary)" if node.tag.endswith(":binary") else "a set (!!set)"
+        raise ConstructorError(None, None, f"{kind} is not supported", node.start_mark)
+
+
+_BoundedLoader.add_constructor(
+    "tag:yaml.org,2002:timestamp", _BoundedLoader.construct_timestamp_text
+)
+_BoundedLoader.add_constructor("tag:yaml.org,2002:binary", _BoundedLoader.refuse_type)
+_BoundedLoader.add_constructor("tag:yaml.org,2002:set", _BoundedLoader.refuse_type)
 
 
 def safe_load(stream: Union[str, bytes, IO[str], IO[bytes]]) -> Any:
