@@ -28,6 +28,7 @@ from sqlalchemy.orm import Session
 
 from ...auth import GUEST_SCOPE_WARGAME, CurrentUser, get_current_user
 from ...config import BASE_URL, get_db
+from ...display_names import resolve_display_name
 from ...models import Army, League, LeagueMember, User
 from ...services.app_settings import get_raw, guest_access_effective
 from ...services.campaigns.user_data import generate_guest_code
@@ -120,10 +121,10 @@ def create_guest(
     """Invite a guest: a new code-only account, a member of this league."""
     _assert_guest_access(db)
     league = get_league(db, league_id, current_user, manage=True)
-    nickname = (data.nickname or "").strip() or "Guest"
+    nickname = resolve_display_name(db, data.nickname, None, current_user.id) or "Guest"
     user = User(
         username=f"guest_{secrets.token_hex(8)}",
-        display_name=nickname[:100],
+        display_name=nickname,
         role="guest",
         is_guest=True,
         guest_scope=GUEST_SCOPE_WARGAME,

@@ -295,7 +295,9 @@ def convert_guest(
         raise HTTPException(404, "User not found")
     if not user.is_guest:
         raise HTTPException(400, "User is not a guest")
-    _assert_session_for_credentials(current_user, data.password, data.role)
+    # Converting always gives the account a new role (and, with password
+    # sign-in on, a password), and a role is only changed from a session.
+    api_keys.assert_session(current_user)
 
     new_username = data.username.strip()
     if username_taken(db, new_username, exclude_id=user.id):

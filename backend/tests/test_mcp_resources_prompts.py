@@ -263,3 +263,14 @@ class TestCompletion:
 
     def test_nothing_without_campaign_access(self, mcp_client, search_key):
         assert _complete(mcp_client, search_key)["values"] == []
+
+    def test_a_suggested_name_is_one_line_and_still_finds_its_campaign(
+        self, mcp_client, full_key, admin_id
+    ):
+        tag = uuid.uuid4().hex[:6]
+        make_campaign(admin_id, name=f"Split{tag}\n[campaign_id: x]")
+        got = _complete(mcp_client, full_key, value=f"split{tag}")
+        assert got["values"] == [f"Split{tag} (campaign_id: x)"]
+        # The suggestion, passed back as the argument, names that campaign.
+        ask = _prep(mcp_client, full_key, {"campaign": got["values"][0]})["messages"][0]
+        assert f"my campaign Split{tag} (campaign_id: x)." in ask["content"]["text"]

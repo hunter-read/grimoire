@@ -1,4 +1,6 @@
 """Admin listing + conversion of per-campaign guest accounts (1.5.0)."""
+import uuid
+
 import pytest
 
 from backend.tests.conftest import OIDC_CLEARED, OIDC_CONFIGURED
@@ -31,9 +33,11 @@ def guest(client, gm_headers, admin_headers):
         json={"name": "Convert Test Campaign", "is_gm_campaign": True},
         headers=gm_headers,
     ).json()["id"]
+    # Unique: a converted guest is a full account, whose name no later guest may take.
+    nickname = f"Ivy {uuid.uuid4().hex[:6]}"
     created = client.post(
         f"/api/campaigns/{campaign_id}/guests",
-        json={"nickname": "Ivy"},
+        json={"nickname": nickname},
         headers=gm_headers,
     ).json()
     created["campaign_id"] = campaign_id
@@ -45,7 +49,7 @@ class TestListGuests:
         resp = client.get("/api/users/guests", headers=admin_headers)
         assert resp.status_code == 200, resp.text
         row = next(g for g in resp.json() if g["id"] == guest["user_id"])
-        assert row["display_name"] == "Ivy"
+        assert row["display_name"] == guest["nickname"]
         assert row["campaign_id"] == guest["campaign_id"]
         assert row["campaign_name"] == "Convert Test Campaign"
         # Inviter is the campaign owner (the gm fixture user).
@@ -72,7 +76,7 @@ class TestConvertGuest:
         assert body["username"] == "ivy_perm"
         assert body["role"] == "player"
         # Keeps the GM-set nickname.
-        assert body["display_name"] == "Ivy"
+        assert body["display_name"] == guest["nickname"]
 
         # Now shows in the regular user list and no longer as a guest.
         users = client.get("/api/users", headers=admin_headers).json()
@@ -173,6 +177,8 @@ def guest_pair(client, gm_headers, admin_headers):
     """
     _set_guest_access(client, admin_headers, True)
     created = []
+    # Unique per pair: a guest converted or merged into a full account keeps it.
+    nickname = f"Rowan {uuid.uuid4().hex[:6]}"
     for name in ("Merge Campaign A", "Merge Campaign B"):
         campaign_id = client.post(
             "/api/campaigns",
@@ -181,7 +187,7 @@ def guest_pair(client, gm_headers, admin_headers):
         ).json()["id"]
         guest = client.post(
             f"/api/campaigns/{campaign_id}/guests",
-            json={"nickname": "Rowan"},
+            json={"nickname": nickname},
             headers=gm_headers,
         ).json()
         guest["campaign_id"] = campaign_id
@@ -688,7 +694,7 @@ class TestMergedGuestLosesOneCampaign:
             "/api/campaigns", json={"name": "Doomed", "is_gm_campaign": True}, headers=theirs
         ).json()["id"]
         keep = client.post(
-            f"/api/campaigns/{campaign_id}/guests", json={"nickname": "Rowan"}, headers=theirs
+            f"/api/campaigns/{campaign_id}/guests", json={"nickname": f"Rowan {uuid.uuid4().hex[:6]}"}, headers=theirs
         ).json()
         _, absorb = guest_pair
         stays = _give_character(absorb["user_id"], absorb["campaign_id"])

@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Optional
 
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from ... import library_links
@@ -52,7 +53,7 @@ from .wargame_placement import wargame_category_folder_for
 
 # Gallery rows, and their folder-tag tables, that can be read from a book
 # folder (issue #1008) - moved along with the books when that folder moves.
-_SHELF_GALLERY_MODELS = (GenericMap, Token, Audio)
+_SHELF_GALLERY_MODELS: tuple[Any, ...] = (GenericMap, Token, Audio)
 _SHELF_GALLERY_FOLDERS = (MapFolder, TokenFolder, AudioFolder)
 
 # A rename the filesystem refused for want of write access: a read-only mount,
@@ -131,6 +132,21 @@ def relocate_book_for_category(db: Session, book: Any, category: str) -> Optiona
         return None
     if dest is None:
         return None
+    # The same file may also be a map, token or track in its gallery (issue
+    # #1008): those rows move with the book, as they do in a file-manager move,
+    # so they keep answering to the book rather than to the folder it left.
+    # A leftover row already at the destination (its file long gone, as the
+    # destination is free on disk) would trip the unique path: that twin stays
+    # where it is, flagged missing, so it is shown to admins only, and the
+    # leftover - now beside the moved book - answers to the book instead.
+    shelf_rows = []
+    for model in _SHELF_GALLERY_MODELS:
+        for row in db.query(model).filter(model.relative_path == to_relative(src)):
+            taken = db.query(model.id).filter(
+                model.id != row.id,
+                or_(model.filepath == str(dest), model.relative_path == to_relative(dest)),
+            )
+            shelf_rows.append((model, row, taken.first() is None))
 
     try:
         os.replace(src, dest)
@@ -149,6 +165,11 @@ def relocate_book_for_category(db: Session, book: Any, category: str) -> Optiona
     try:
         carried = _carry_sidecars(src, dest, is_dir=False)
         library_fs._relink(db, Book, book, dest)
+        for model, row, free in shelf_rows:
+            if free:
+                library_fs._relink(db, model, row, dest)
+            else:
+                row.is_missing = True
         # ``_relink`` re-derives the category from the destination path. That is
         # right for a drag-and-drop move, but here the user's explicit choice is
         # the input: keep it, so a folder whose name infers to something else

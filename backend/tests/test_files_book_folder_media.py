@@ -118,3 +118,160 @@ def test_an_own_folder_named_like_a_shelf_keeps_its_tags_on_rename():
     finally:
         db.close()
         shutil.rmtree(os.path.join(LIB, "maps", "Armory"), ignore_errors=True)
+
+
+def test_a_category_change_moves_its_gallery_rows_with_the_book(shelf):
+    from backend.models import Book
+
+    m = _shelf_map(shelf)
+    os.makedirs(os.path.join(LIB, "books", shelf, "Adventures"), exist_ok=True)
+    db = SessionLocal()
+    try:
+        book = db.query(Book).filter_by(filepath=m.filepath).one()
+        moved_to = fs.relocate_book_for_category(db, book, "adventure")
+        db.commit()
+    finally:
+        db.close()
+
+    assert moved_to == f"books/{shelf}/Adventures/cave.png"
+    db = SessionLocal()
+    try:
+        row = db.get(GenericMap, m.id)
+        assert row.relative_path == moved_to
+        assert row.filepath == db.query(Book).filter_by(relative_path=moved_to).one().filepath
+    finally:
+        db.close()
+
+
+def test_a_restricted_book_keeps_its_map_hidden_after_a_category_change(
+    shelf, client, admin_headers, player_headers
+):
+    from backend.models import Book
+
+    m = _shelf_map(shelf)
+    os.makedirs(os.path.join(LIB, "books", shelf, "Adventures"), exist_ok=True)
+    db = SessionLocal()
+    book = db.query(Book).filter_by(filepath=m.filepath).one()
+    book.access_level = "gm"
+    book_id = book.id
+    db.commit()
+    db.close()
+
+    resp = client.patch(
+        f"/api/books/{book_id}", json={"category": "adventure"}, headers=admin_headers
+    )
+    assert resp.json()["moved_to"] == f"books/{shelf}/Adventures/cave.png"
+    assert client.get(f"/api/maps/{m.id}", headers=player_headers).status_code == 404
+    listed = client.get("/api/maps", params={"q": "cave"}, headers=player_headers).json()
+    assert m.id not in [x["id"] for x in listed["maps"]]
+
+
+def test_deleting_the_book_record_and_file_takes_its_gallery_row(shelf):
+    from backend.models import Book
+    from backend.services.library_fs.deletes import delete_record
+
+    m = _shelf_map(shelf)
+    db = SessionLocal()
+    try:
+        book = db.query(Book).filter_by(filepath=m.filepath).one()
+        delete_record(db, Book, book, delete_file=True)
+        assert db.get(GenericMap, m.id) is None
+        assert not os.path.exists(m.filepath)
+    finally:
+        db.close()
+
+
+def test_forgetting_only_the_book_record_keeps_its_gallery_row(shelf):
+    from backend.models import Book
+    from backend.services.library_fs.deletes import delete_record
+
+    m = _shelf_map(shelf)
+    db = SessionLocal()
+    try:
+        book = db.query(Book).filter_by(filepath=m.filepath).one()
+        delete_record(db, Book, book, delete_file=False)
+        assert db.get(GenericMap, m.id) is not None
+    finally:
+        db.close()
+
+
+def test_a_merge_deleting_the_book_takes_its_gallery_row(shelf):
+    from backend.models import Book
+    from backend.services.library_fs.deletes import delete_records, finish_deletes
+
+    m = _shelf_map(shelf)
+    db = SessionLocal()
+    try:
+        book = db.query(Book).filter_by(filepath=m.filepath).one()
+        staged = delete_records(db, Book, [book], delete_files=True)
+        db.commit()
+        finish_deletes(staged)
+        assert db.get(GenericMap, m.id) is None
+        assert not os.path.exists(m.filepath)
+    finally:
+        db.close()
+
+
+def test_a_category_change_moves_a_token_twin_too(shelf):
+    from backend.models import Book, Token
+
+    from .conftest import make_token
+
+    system = make_game_system(name=shelf, slug=shelf.lower())
+    rel = f"books/{shelf}/Tokens/orc.png"
+    path = os.path.join(LIB, rel)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "wb") as f:
+        f.write(b"grimoire-test-fixture")
+    make_book(system.id, filename="orc.png", filepath=path, relative_path=rel, category="tokens")
+    token = make_token(
+        filename="orc.png",
+        filepath=path,
+        relative_path=rel,
+        source_system_id=system.id,
+        source_category="tokens",
+    )
+    os.makedirs(os.path.join(LIB, "books", shelf, "Adventures"), exist_ok=True)
+    db = SessionLocal()
+    try:
+        book = db.query(Book).filter_by(filepath=path).one()
+        moved_to = fs.relocate_book_for_category(db, book, "adventure")
+        db.commit()
+        assert moved_to == f"books/{shelf}/Adventures/orc.png"
+        assert db.get(Token, token.id).relative_path == moved_to
+    finally:
+        db.close()
+
+
+def test_a_leftover_row_at_the_destination_does_not_stop_the_move(shelf):
+    from backend.models import Book
+
+    m = _shelf_map(shelf)
+    dest_rel = f"books/{shelf}/Adventures/cave.png"
+    os.makedirs(os.path.join(LIB, "books", shelf, "Adventures"), exist_ok=True)
+    # A map row whose file left the destination long ago.
+    leftover = make_map(
+        filename="cave.png",
+        filepath=os.path.join(LIB, dest_rel),
+        relative_path=dest_rel,
+        source_system_id=m.source_system_id,
+        source_category="adventure",
+        is_missing=True,
+    )
+    db = SessionLocal()
+    try:
+        book = db.query(Book).filter_by(filepath=m.filepath).one()
+        moved_to = fs.relocate_book_for_category(db, book, "adventure")
+        db.commit()
+    finally:
+        db.close()
+
+    assert moved_to == dest_rel
+    assert os.path.exists(os.path.join(LIB, dest_rel))
+    db = SessionLocal()
+    try:
+        twin = db.get(GenericMap, m.id)
+        assert twin.relative_path == f"books/{shelf}/Maps/cave.png" and twin.is_missing
+        assert db.get(GenericMap, leftover.id).relative_path == dest_rel
+    finally:
+        db.close()

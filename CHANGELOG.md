@@ -24,15 +24,21 @@ Release candidates are omitted; their contents are rolled into the stable releas
 
 - A character sheet's last edit is no longer lost without notice when it can't be saved as you leave: it is kept in your browser and offered back
 - Character sheet edits whose save failed while you were still on the sheet are now sent again with the next save, instead of being dropped
+- Signing out no longer leaves a character sheet's unsaved edit behind in the browser
+- Moving to another character while a sheet is still saving no longer mixes up the two characters' edits
+- A character sheet edit turned away because your session ran out is now kept in your browser and offered back, instead of being lost
 - Only one library scan runs at a time, even with several workers and no Valkey
 - **Watch for Changes** now picks up changes in the `armory/` folder
 - Quick search no longer drops a book whose title matches exactly when many books match
 - The audio player no longer covers the **Save** button in campaign notes
+- Saving something while signed in to an account that was just deleted now signs you out, instead of failing with a server error
 - Opening something in a system's compendium no longer jumps to the top of the page
 - The sign-in page for AI apps now says that **Read and write** only lets an app add things, not edit or delete them
 - Character sheet formulas now give the same value while you edit as after the sheet is saved
 - In sheet formulas, `round` rounds halves up (`round(2.5)` is 3), and `%` of a negative number is never negative
 - Two system folders whose names differ only in punctuation, such as `Gun&Slinger` and `Gunslinger`, are now separate systems instead of sharing one
+- A game system whose shelf holds only books linked from other systems can no longer be deleted as empty, which removed those links
+- A 3D-model folder named Armory, Books or Models shows its folder tags on a model's page again, and **Download folder** works for it
 
 ## [1.12.0] - 2026-12-03
 

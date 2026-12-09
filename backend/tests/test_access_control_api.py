@@ -1175,6 +1175,59 @@ class TestTagsAndStatsCountOnlyVisible:
         client.post("/api/tags", json={"value": empty}, headers=admin_headers)
         assert client.get(f"/api/tags/{empty}/items", headers=player_headers).status_code == 200
 
+    def test_a_tag_only_on_a_hidden_variant_is_left_out(
+        self, client, player_headers, admin_headers
+    ):
+        tag = f"variantonly{uuid.uuid4().hex[:6]}"
+        system = make_game_system()
+        parent = make_book(system.id)
+        child = make_book(system.id, variant_parent_id=parent.id, tags=[tag])
+        _set_level(child.id, "admin")
+
+        def listed(headers, **params):
+            rows = client.get("/api/tags", params=params, headers=headers).json()["tags"]
+            return {t["internal"] for t in rows}
+
+        assert tag not in listed(player_headers)
+        assert tag in listed(admin_headers)
+
+    def test_a_tag_only_on_a_visible_variant_stays_listed(
+        self, client, player_headers, gm_headers
+    ):
+        tag = f"variantopen{uuid.uuid4().hex[:6]}"
+        system = make_game_system()
+        parent = make_book(system.id)
+        make_book(system.id, variant_parent_id=parent.id, tags=[tag])
+
+        for headers in (player_headers, gm_headers):
+            rows = client.get("/api/tags", headers=headers).json()["tags"]
+            assert {t["internal"]: t["count"] for t in rows}.get(tag) == 0
+        client.post(
+            "/api/favorites", json={"item_type": "tag", "item_id": tag}, headers=player_headers
+        )
+        try:
+            items = client.get("/api/favorites", headers=player_headers).json()["items"]
+            assert any(f["item_type"] == "tag" and f["item_id"] == tag for f in items)
+        finally:
+            client.delete(f"/api/favorites/tag/{tag}", headers=player_headers)
+
+    def test_a_favourite_tag_only_on_a_hidden_variant_is_left_out(
+        self, client, player_headers
+    ):
+        tag = f"variantfav{uuid.uuid4().hex[:6]}"
+        system = make_game_system()
+        parent = make_book(system.id)
+        child = make_book(system.id, variant_parent_id=parent.id, tags=[tag])
+        _set_level(child.id, "admin")
+        client.post(
+            "/api/favorites", json={"item_type": "tag", "item_id": tag}, headers=player_headers
+        )
+        try:
+            items = client.get("/api/favorites", headers=player_headers).json()["items"]
+            assert not any(f["item_type"] == "tag" and f["item_id"] == tag for f in items)
+        finally:
+            client.delete(f"/api/favorites/tag/{tag}", headers=player_headers)
+
     def test_tag_folder_groups_skip_hidden_systems(self, client, player_headers, admin_headers):
         from backend.models import BookFolder
 

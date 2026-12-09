@@ -1031,6 +1031,42 @@ class TestSessionOnlyChanges:
         )
         assert resp.status_code == 403
 
+    def test_converting_a_guest_needs_a_session_without_a_password_too(
+        self, client, admin_headers, admin_key
+    ):
+        """Converting gives the account a role, which only a session sets."""
+        from backend.models import User
+        from backend.tests.conftest import OIDC_CLEARED, OIDC_CONFIGURED
+
+        db = SessionLocal()
+        guest = User(username=f"guest-{uuid.uuid4().hex[:6]}", role="guest", is_guest=True)
+        db.add(guest)
+        db.commit()
+        guest_id = guest.id
+        db.close()
+        # Password sign-in off, so the conversion would need no password.
+        client.patch("/api/settings", json=OIDC_CONFIGURED, headers=admin_headers)
+        client.patch("/api/settings", json={"password_auth_enabled": False}, headers=admin_headers)
+        try:
+            for role in ("gm", "player"):
+                resp = client.post(
+                    f"/api/users/{guest_id}/convert",
+                    json={"username": f"conv-{uuid.uuid4().hex[:6]}", "role": role},
+                    headers=admin_key,
+                )
+                assert resp.status_code == 403, resp.text
+            db = SessionLocal()
+            try:
+                row = db.query(User).filter_by(id=guest_id).one()
+                assert row.is_guest and row.role == "guest"
+            finally:
+                db.close()
+        finally:
+            client.patch(
+                "/api/settings", json={"password_auth_enabled": True}, headers=admin_headers
+            )
+            client.patch("/api/settings", json=OIDC_CLEARED, headers=admin_headers)
+
     def test_own_email_is_changed_from_a_session_only(self, client, player_headers):
         key, _ = _create(client, player_headers, {"users": "write"})
         resp = client.patch(

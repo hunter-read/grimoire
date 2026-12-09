@@ -54,7 +54,9 @@ def _visible_ids(db: Session, resource_type: str, user: Any) -> Any:
     return None
 
 
-def live_links(db: Session, resource_type: str, user: Any = None) -> Any:
+def live_links(
+    db: Session, resource_type: str, user: Any = None, *, parents_only: bool = True
+) -> Any:
     """A query over ``resource_type``'s links whose resource is live and shows.
 
     Selects whole rows; callers narrow it with ``with_entities`` (the tag ids,
@@ -70,13 +72,14 @@ def live_links(db: Session, resource_type: str, user: Any = None) -> Any:
     fifteen times faster. ``None`` for a type with no table.
 
     With ``user``, only links to items that user can see count: books,
-    systems, and gallery rows read from a book shelf.
+    systems, and gallery rows read from a book shelf. ``parents_only=False``
+    keeps the links to variant children too.
     """
     model, has_variants = _resource_model(resource_type)
     if model is None:
         return None
     live = exists().where(model.id == ResourceTag.resource_id)
-    if has_variants:
+    if has_variants and parents_only:
         live = live.where(variants.parent_filter(model))
     q = db.query(ResourceTag).filter(ResourceTag.resource_type == resource_type, live)
     visible = _visible_ids(db, resource_type, user)
@@ -142,7 +145,11 @@ def resources_for_tag(
 
 
 def live_link_counts(
-    db: Session, resource_type: Optional[str] = None, *, user: Any = None
+    db: Session,
+    resource_type: Optional[str] = None,
+    *,
+    user: Any = None,
+    parents_only: bool = True,
 ) -> dict[str, int]:
     """``{tag_id: live link count}`` — links whose resource still exists and shows.
 
@@ -158,11 +165,12 @@ def live_link_counts(
     library of a few hundred thousand files cost seconds per tag listing
     (issue #221).
 
-    With ``user``, counts only what that user can see.
+    With ``user``, counts only what that user can see. ``parents_only=False``
+    counts variant children too.
     """
     counts: dict[str, int] = {}
     for rtype in [resource_type] if resource_type else _taggable_types():
-        q = live_links(db, rtype, user)
+        q = live_links(db, rtype, user, parents_only=parents_only)
         if q is None:
             continue
         rows = q.with_entities(ResourceTag.tag_id, func.count()).group_by(ResourceTag.tag_id)

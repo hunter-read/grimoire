@@ -113,8 +113,8 @@ def list_tags(
     if viewer is not None:
         # A tag used only on things this user cannot see is left out; one that
         # nobody has used yet stays, as it does for everyone.
-        totals = tag_service.tag_totals(db)
-        merged = [t for t in merged if t["count"] or not totals.get(t["internal"])]
+        keep = tag_service.keep_for_viewer(db, viewer)
+        merged = [t for t in merged if keep(t["internal"], t["count"])]
     fav = {
         r.item_id
         for r in db.query(Favorite).filter_by(user_id=user.id, item_type="tag").all()
