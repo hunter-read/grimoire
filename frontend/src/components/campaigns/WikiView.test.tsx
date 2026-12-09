@@ -85,6 +85,7 @@ const page = {
   // The viewer authored this page, so they may also reclassify and delete it —
   // those are author-only, unlike editing (issues #232 / #233).
   is_mine: true,
+  can_classify: true,
   can_delete: true,
   is_hidden: false,
   body: 'Here be dragons',
@@ -212,7 +213,13 @@ describe('WikiView visibility editor', () => {
   // page is editable — a public page everyone contributes to is still only
   // reclassifiable by its author (issues #232 / #233).
   it('shows a read-only badge for pages the user did not author', async () => {
-    const theirs = { ...page, is_mine: false, can_delete: false, visibility: 'group' }
+    const theirs = {
+      ...page,
+      is_mine: false,
+      can_classify: false,
+      can_delete: false,
+      visibility: 'group',
+    }
     campaignsMock.listWikiPages.mockResolvedValue([theirs])
     campaignsMock.getWikiPage.mockResolvedValue(theirs)
     renderView({ isOwner: false })
@@ -1178,13 +1185,21 @@ describe('WikiView community note templates', () => {
 // can narrow it to their own, or put individual notes away, without changing
 // anything for anyone else (issue #232).
 describe('WikiView filters and hiding', () => {
-  const mine = { ...page, id: 'p1', title: 'Mine', is_mine: true, can_delete: true }
+  const mine = {
+    ...page,
+    id: 'p1',
+    title: 'Mine',
+    is_mine: true,
+    can_classify: true,
+    can_delete: true,
+  }
   const theirs = {
     ...page,
     id: 'p2',
     title: 'Theirs',
     slug: 'theirs',
     is_mine: false,
+    can_classify: false,
     can_delete: false,
     visibility: 'group',
   }
@@ -1306,13 +1321,21 @@ describe('WikiView filters and hiding', () => {
 })
 
 describe('WikiView multiselect', () => {
-  const mine = { ...page, id: 'p1', title: 'Mine', is_mine: true, can_delete: true }
+  const mine = {
+    ...page,
+    id: 'p1',
+    title: 'Mine',
+    is_mine: true,
+    can_classify: true,
+    can_delete: true,
+  }
   const theirs = {
     ...page,
     id: 'p2',
     title: 'Theirs',
     slug: 'theirs',
     is_mine: false,
+    can_classify: false,
     can_delete: false,
     visibility: 'group',
   }
@@ -1414,6 +1437,22 @@ describe('WikiView multiselect', () => {
     await waitFor(() => expect(campaigns.deleteWikiPage).toHaveBeenCalledWith('c1', 'p1'))
     expect(campaigns.hideWikiPage).toHaveBeenCalledWith('c1', 'p2')
     // The note the user could not delete is untouched on the server.
+    expect(campaigns.deleteWikiPage).not.toHaveBeenCalledWith('c1', 'p2')
+  })
+
+  // A page the GM may delete without having written it (an empty stub) is
+  // hidden by a bulk delete, which only promises to delete the user's own.
+  it('hides rather than deletes a deletable note the user did not write', async () => {
+    campaignsMock.listWikiPages.mockResolvedValue([mine, { ...theirs, can_delete: true }])
+    renderView()
+    ctrlClick(await treeTitle('Mine'))
+    ctrlClick(await treeTitle('Theirs'))
+    fireEvent.click(screen.getByRole('button', { name: /Delete selected/i }))
+
+    expect(await screen.findByText('Delete 1 note you created.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Delete and hide' }))
+    await waitFor(() => expect(campaigns.hideWikiPage).toHaveBeenCalledWith('c1', 'p2'))
+    expect(campaigns.deleteWikiPage).toHaveBeenCalledWith('c1', 'p1')
     expect(campaigns.deleteWikiPage).not.toHaveBeenCalledWith('c1', 'p2')
   })
 

@@ -218,6 +218,16 @@ class TestStripGmSecrets:
         body = "a\n||\n```\nx || y\n```\n||\nb"
         assert strip_gm_secrets(body) == "a\n\nb"
 
+    def test_many_markers_between_many_fences_strip_quickly(self):
+        # Every line alternating a marker and a fence: each fence used to be
+        # checked against every secret span, which grew with their product.
+        body = "||\n```\nx\n```\n" * 25_000  # 325,000 characters
+        start = time.perf_counter()
+        stripped = strip_gm_secrets(body)
+        assert time.perf_counter() - start < 5
+        # Each secret wraps one fence; the fence after its closing marker stays.
+        assert stripped == "\n```\nx\n```\n" * 12_500
+
 
 class TestBackslashBeforePipes:
     """A ``||`` right after a backslash is never a marker, so a player's pipes,

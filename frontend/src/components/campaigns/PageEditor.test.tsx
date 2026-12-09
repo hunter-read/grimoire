@@ -198,7 +198,13 @@ describe('PageEditor', () => {
   it('omits visibility and share lists when they did not change', async () => {
     const user = userEvent.setup()
     renderEditor({
-      page: { ...existing, is_mine: false, visibility: 'group', created_by_id: 'u1' },
+      page: {
+        ...existing,
+        is_mine: false,
+        can_classify: false,
+        visibility: 'group',
+        created_by_id: 'u1',
+      },
     })
     await user.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(campaigns.updateWikiPage).toHaveBeenCalled())
@@ -262,8 +268,14 @@ describe('PageEditor', () => {
   // Editing someone else's page is allowed on a public page, but classifying
   // it is not — that stays with the author.
   it('disables the visibility control on a page the user did not author', () => {
-    renderEditor({ isOwner: false, page: { ...existing, is_mine: false } })
+    renderEditor({ isOwner: false, page: { ...existing, is_mine: false, can_classify: false } })
     expect(screen.getByLabelText('Visibility')).toBeDisabled()
+  })
+
+  // The GM on a page whose author is gone: not theirs, but theirs to classify.
+  it('enables the visibility control when the server says the user may classify', () => {
+    renderEditor({ isOwner: true, page: { ...existing, is_mine: false, can_classify: true } })
+    expect(screen.getByLabelText('Visibility')).not.toBeDisabled()
   })
 
   // A personal campaign has one viewer, so there is nothing to classify
@@ -296,7 +308,7 @@ describe('PageEditor', () => {
   })
 
   it('withholds the GM secret button from a player, even on their own page', () => {
-    renderEditor({ isOwner: false, page: { ...existing, is_mine: true } })
+    renderEditor({ isOwner: false, page: { ...existing, is_mine: true, can_classify: true } })
     expect(screen.queryByRole('button', { name: /GM secret/i })).toBeNull()
   })
 

@@ -59,11 +59,14 @@ export default function useWikiBulkSelection({
   const multiSelecting = selectedIds.size > 0
 
   // Split the selection the way the confirm dialog reports it: notes the user
-  // authored are deleted, the rest can only be hidden. Hiding a parent takes its
-  // children with it, so those are counted for the warning too.
+  // authored are deleted, the rest can only be hidden. A note the GM may delete
+  // without having written it is hidden here too - the dialog promises to
+  // delete only the user's own - and deleted from its own page instead. Hiding
+  // a parent takes its children with it, so those are counted for the warning.
   const selectedPages = pages ? pages.filter((p) => selectedIds.has(p.id)) : []
-  const toDelete = selectedPages.filter((p) => p.can_delete)
-  const toHide = selectedPages.filter((p) => !p.can_delete && !p.is_hidden)
+  const deletable = (p: (typeof selectedPages)[number]) => p.can_delete && p.is_mine
+  const toDelete = selectedPages.filter(deletable)
+  const toHide = selectedPages.filter((p) => !deletable(p) && !p.is_hidden)
   // Children swept along by hiding a parent, excluding any already selected in
   // their own right so they aren't counted twice.
   const hiddenChildCount = pages

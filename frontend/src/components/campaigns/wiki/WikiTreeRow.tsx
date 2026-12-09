@@ -361,7 +361,7 @@ export default function WikiTreeRow({ page: p, depth, flat = false, tree }: Wiki
         {isSharedCampaign && (
           <RowVisibilityControl
             visibility={p.visibility}
-            isMine={p.is_mine}
+            isMine={p.can_classify}
             authorIsGm={isOwner}
             rowHovered={hovered}
             onSetVisibility={(v: string) => void changePageVisibility(p.id, v)}

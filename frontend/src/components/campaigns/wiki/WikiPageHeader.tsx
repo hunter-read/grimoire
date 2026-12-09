@@ -149,11 +149,12 @@ export default function WikiPageHeader({
             <LuPencil size={13} /> {t('common.edit')}
           </button>
         )}
-        {/* Only the author may reclassify; everyone else sees the
-            level as a plain badge. Neither appears in a personal
-            campaign, which has no audience to classify against. */}
+        {/* Only the author may reclassify (or the GM, once the author
+            is gone); everyone else sees the level as a plain badge.
+            Neither appears in a personal campaign, which has no
+            audience to classify against. */}
         {isSharedCampaign &&
-          (page.is_mine ? (
+          (page.can_classify ? (
             <VisibilityEditor
               campaign={campaign}
               isOwner={isOwner}

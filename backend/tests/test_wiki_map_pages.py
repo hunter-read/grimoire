@@ -233,6 +233,30 @@ class TestPins:
         again = _pin(client, gm_headers, campaign_id, page["id"], target_title=title).json()
         assert again["target_page_id"] == pin["target_page_id"]
 
+    def test_a_gm_only_pins_title_makes_a_gm_only_page(
+        self, client, gm_headers, player_headers, campaign_id
+    ):
+        m = _link_map(client, gm_headers, campaign_id)
+        page = _map_page(client, gm_headers, campaign_id, m.id, visibility="group")
+        title = f"Hidden Lair of Vex {uid()}"
+        pin = _pin(
+            client, gm_headers, campaign_id, page["id"], target_title=title, visibility="gm"
+        ).json()
+        assert _get(client, gm_headers, campaign_id, pin["target_page_id"])["visibility"] == "gm"
+        listed = client.get(f"/api/campaigns/{campaign_id}/wiki", headers=player_headers).json()
+        assert title not in {p["title"] for p in listed}
+
+        # Retargeting a GM-only pin by title does the same.
+        other = f"Second Lair {uid()}"
+        resp = client.patch(
+            f"/api/campaigns/{campaign_id}/wiki/{page['id']}/pins/{pin['id']}",
+            json={"target_title": other},
+            headers=gm_headers,
+        )
+        assert resp.status_code == 200, resp.text
+        listed = client.get(f"/api/campaigns/{campaign_id}/wiki", headers=player_headers).json()
+        assert other not in {p["title"] for p in listed}
+
     def test_coordinates_are_fractions(self, client, gm_headers, campaign_id):
         m = _link_map(client, gm_headers, campaign_id)
         page = _map_page(client, gm_headers, campaign_id, m.id)
@@ -540,10 +564,11 @@ class TestDeletingAPinsTarget:
         pins = _get(client, player_headers, campaign_id, page["id"])["pins"]
         assert [p["label"] for p in pins] == ["T"]
 
-    def test_deleting_a_pages_author_keeps_its_pin_hidden(
+    def test_deleting_a_pages_author_takes_its_pin_with_it(
         self, client, admin_headers, gm_headers, player_headers, campaign_id
     ):
-        """The page outlives its author, unreadable, so the pin stays linked and unseen."""
+        """A page only its author could read goes with their account, and the
+        pin to it with the page, so it never shows to anyone."""
         from backend.config import SessionLocal
         from backend.models import WikiMapPin, WikiPage
 
@@ -569,7 +594,12 @@ class TestDeletingAPinsTarget:
 
         resp = client.delete(f"/api/users/{user.json()['id']}", headers=admin_headers)
         assert resp.status_code == 204, resp.text
-        assert _pin_rows(page["id"]) == [("Theirs", note_id, "page")]
+        assert _pin_rows(page["id"]) == []
+        db = SessionLocal()
+        try:
+            assert db.query(WikiPage).filter_by(id=note_id).first() is None
+        finally:
+            db.close()
         for headers in (gm_headers, player_headers):
             assert _get(client, headers, campaign_id, page["id"])["pins"] == []
 

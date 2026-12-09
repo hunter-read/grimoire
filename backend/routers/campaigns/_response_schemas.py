@@ -561,6 +561,9 @@ class WikiPageListItem(WikiPageSummaryOut):
     can_delete: bool
     is_hidden: bool
     is_mine: bool
+    # May change the page's visibility and sharing: its author, or the campaign
+    # owner on a page whose author is gone.
+    can_classify: bool
 
 
 class WikiPageSearchHit(WikiPageSummaryOut):
@@ -638,6 +641,8 @@ class WikiPageDetailOut(BaseModel):
     can_edit: bool
     can_delete: bool
     is_mine: bool
+    # See WikiPageListItem.can_classify.
+    can_classify: bool
     is_hidden: bool
     # Empty unless the viewer is the author of a `members`-visibility page.
     shared_user_ids: list[str]

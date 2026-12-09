@@ -1,4 +1,5 @@
 """Tests for the campaign wiki (page-centric notes with visibility + [[links]])."""
+import re
 import uuid
 
 import pytest
@@ -361,8 +362,11 @@ class TestWikiVisibility:
             f"/api/campaigns/{cid}/wiki/{page['id']}", headers=player_headers
         )
         assert resp.status_code == 403
-        # ...and the GM cannot delete the player's page either.
-        theirs = _create(client, player_headers, cid, title="Player Page", visibility="group").json()
+        # ...and the GM cannot delete the player's page either (one with text:
+        # an empty page is the owner's to clear away).
+        theirs = _create(
+            client, player_headers, cid, title="Player Page", body="notes", visibility="group"
+        ).json()
         assert (
             client.delete(f"/api/campaigns/{cid}/wiki/{theirs['id']}", headers=gm_headers).status_code
             == 403
@@ -1348,6 +1352,72 @@ class TestWikiMigration:
             assert db.query(SessionNote).filter_by(campaign_id=cid).count() == 0
         finally:
             db.close()
+
+    def _legacy_note(self, cid, title, content, user_id):
+        from backend.config import SessionLocal
+        from backend.models import PlayerSessionNote, SessionNote
+
+        db = SessionLocal()
+        try:
+            s = SessionNote(campaign_id=cid, session_date="2024-02-01", title=title)
+            db.add(s)
+            db.flush()
+            db.add(PlayerSessionNote(session_id=s.id, user_id=user_id, content=content))
+            db.commit()
+        finally:
+            db.close()
+
+    def _migrate(self, cid):
+        from backend import wiki_migration
+        from backend.config import SessionLocal
+        from backend.models import WikiPage
+
+        db = SessionLocal()
+        try:
+            wiki_migration.migrate(db)
+            return [
+                (p.id, p.title, p.body)
+                for p in db.query(WikiPage).filter_by(campaign_id=cid).all()
+            ]
+        finally:
+            db.close()
+
+    def test_a_players_pipes_stay_literal_text(
+        self, client, gm_headers, player_headers, player_id, campaign_with_member
+    ):
+        cid = campaign_with_member
+        self._legacy_note(cid, "Recap", "Guest recap. ||", player_id)
+        [(pid, _, body)] = self._migrate(cid)
+        # No `||` is left without a backslash in front, so none is a marker.
+        assert re.search(r"(?<!\\)\|\|", body) is None
+
+        # The GM adds a secret after it; the player still reads none of it.
+        url = f"/api/campaigns/{cid}/wiki/{pid}"
+        resp = client.patch(
+            url,
+            json={"body": body + " ||GM: the innkeeper is the villain||"},
+            headers=gm_headers,
+        )
+        assert resp.status_code == 200, resp.text
+        assert "innkeeper" not in client.get(url, headers=player_headers).json()["body"]
+
+    def test_the_gms_note_keeps_its_secrets(self, gm_id, gm_campaign):
+        cid = gm_campaign["id"]
+        self._legacy_note(cid, "Recap", "open ||hidden||", gm_id)
+        [(_, _, body)] = self._migrate(cid)
+        assert body == "open ||hidden||"
+
+    def test_titles_and_bodies_are_held_to_the_page_rules(
+        self, gm_id, gm_campaign, monkeypatch
+    ):
+        from backend import wiki_migration
+
+        monkeypatch.setattr(wiki_migration, "WIKI_BODY_MAX_LENGTH", 5)
+        cid = gm_campaign["id"]
+        self._legacy_note(cid, "Act [1] | Start", "0123456789", gm_id)
+        [(_, title, body)] = self._migrate(cid)
+        assert "|" not in title and "[" not in title
+        assert body == "01234"
 
 
 class TestWikiNesting:

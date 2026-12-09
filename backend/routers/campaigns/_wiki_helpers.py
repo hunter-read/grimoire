@@ -6,21 +6,24 @@ or delete a page; which pages a user has hidden; and the `[[Page Title]]` link
 graph that is rebuilt on every save. See ``wikilinks.py`` for the target grammar.
 """
 
+from bisect import bisect_right
 from typing import Optional
 
 from fastapi import HTTPException
 from ...auth import CurrentUser
 from ...models import WikiPage, WikiPageHidden, WikiPageLink, WikiPageShare
-from ._helpers import can_view, strip_gm_secrets
+from ._helpers import _secret_spans, can_view, strip_gm_secrets
 from ...text.wikilinks import (
     LinkTarget,
     build_target,
     clean_title,
     is_embed,
+    link_key,
     parse_page_links,
     parse_target,
     slugify,
     sub_links,
+    sub_links_at,
     title_is_linkable,
 )
 
@@ -161,15 +164,54 @@ def can_edit_page(page: WikiPage, campaign, user: CurrentUser, db) -> bool:
     return page_editable(page, user.id, _single_page_shares(db, page, user.id))
 
 
-def can_delete_page(page: WikiPage, user: CurrentUser) -> bool:
-    """Only the author may delete a page.
+def acts_as_author(page: WikiPage, campaign, user: CurrentUser) -> bool:
+    """Whether `user` decides who sees `page`, as its author does.
+
+    The author does. Once the author's account is gone - a guest removed from
+    the campaign, a deleted user - the page's ``created_by_id`` is cleared, and
+    the campaign owner stands in for them, so the page is never left with
+    nobody able to delete it or change who sees it.
+    """
+    if page.created_by_id is None:
+        return bool(campaign.owner_id == user.id)
+    return page.created_by_id == user.id
+
+
+def is_stub_page(page: WikiPage, *, has_children: bool) -> bool:
+    """Whether `page` is still what an unknown `[[link]]` creates: an empty note
+    at the top level, with no icon, date or subpages - nothing anyone added."""
+    return (
+        page.page_type == "note"
+        and not (page.body or "").strip()
+        and not page.parent_id
+        and not page.icon
+        and not page.icon_color
+        and not page.session_date
+        and not has_children
+    )
+
+
+def can_delete_page(
+    page: WikiPage, campaign, user: CurrentUser, *, visible: bool, has_children: bool
+) -> bool:
+    """Whether `user`, already known to have campaign access, may delete a page.
 
     Deliberately narrower than editing: a player must not be able to delete a
     GM's page just because it is public and therefore editable, and the GM must
     not be able to delete a player's page either. Anyone who merely wants it out
     of their way can hide it instead.
+
+    Two cases go to the campaign owner, on a page they can see (`visible`): a
+    page whose author is gone (see `acts_as_author`), and a stub
+    (`is_stub_page`), which holds nothing to lose - so the pages someone's
+    `[[links]]` created can be cleared away. An author-less page the owner
+    can't read stays with the people it was shared with.
     """
-    return page.created_by_id == user.id
+    if page.created_by_id == user.id:
+        return True
+    if campaign.owner_id != user.id or not visible:
+        return False
+    return page.created_by_id is None or is_stub_page(page, has_children=has_children)
 
 
 def is_page_hidden(db, page_id: str, user_id: str) -> bool:
@@ -266,26 +308,50 @@ class SlugAllocator:
         return slug
 
 
-def resolve_link_target(db, campaign_id: str, link: LinkTarget):
-    """Resolve a parsed [[...]] target to a WikiPage, or None.
+class LinkResolver:
+    """Resolve parsed [[...]] targets to page ids in one campaign, from one query.
 
     Identity beats text: a link carrying `:id-` resolves by that id alone, so it
     keeps pointing at the same page across renames and title collisions (issue
     #287). A stale id (target deleted) resolves to None rather than silently
     falling back to the title, which would re-point the link at whatever page
-    happens to hold that title now.
+    happens to hold that title now. An unpinned link resolves by its title's
+    slug.
+
+    Built once, it can serve several pages' rebuilds in one request - an
+    import's - as `rebuild_links` adds each page it creates.
     """
-    if link.page_id:
-        return (
-            db.query(WikiPage)
-            .filter_by(id=link.page_id, campaign_id=campaign_id)
-            .first()
-        )
-    return (
-        db.query(WikiPage)
-        .filter_by(campaign_id=campaign_id, slug=slugify(link.title))
-        .first()
-    )
+
+    def __init__(self, db, campaign_id: str) -> None:
+        self._ids: set[str] = set()
+        self._by_slug: dict[str, str] = {}
+        for page_id, slug in db.query(WikiPage.id, WikiPage.slug).filter_by(
+            campaign_id=campaign_id
+        ):
+            self._ids.add(page_id)
+            self._by_slug.setdefault(slug, page_id)
+
+    def __call__(self, link: LinkTarget) -> Optional[str]:
+        if link.page_id:
+            return link.page_id if link.page_id in self._ids else None
+        return self._by_slug.get(slugify(link.title))
+
+    def add(self, page: WikiPage) -> None:
+        """Count a page created since this was built."""
+        self._ids.add(page.id)
+        self._by_slug.setdefault(page.slug, page.id)
+
+
+def links_openly_to(body: str, page: WikiPage) -> bool:
+    """Whether `body` links to `page` outside the GM's ||secrets||.
+
+    The same resolution as `LinkResolver`, against one known page, so it needs
+    no query: a pinned link names the page's id, an unpinned one its slug.
+    """
+    for link in parse_page_links(strip_gm_secrets(body or "")):
+        if (link.page_id == page.id) if link.page_id else (slugify(link.title) == page.slug):
+            return True
+    return False
 
 
 def _pin_targets(db, page: WikiPage) -> set:
@@ -309,52 +375,99 @@ def _rebuild_link_rows(db, campaign_id: str, page: WikiPage) -> None:
     """
     db.query(WikiPageLink).filter_by(source_page_id=page.id).delete()
     target_ids = _pin_targets(db, page)
+    resolve = LinkResolver(db, campaign_id)
     for link in parse_page_links(page.body or ""):
-        target = resolve_link_target(db, campaign_id, link)
-        if target is not None and target.id != page.id:
-            target_ids.add(target.id)
+        target_id = resolve(link)
+        if target_id is not None and target_id != page.id:
+            target_ids.add(target_id)
     for tid in target_ids:
         db.add(
             WikiPageLink(campaign_id=campaign_id, source_page_id=page.id, target_page_id=tid)
         )
 
 
-def rebuild_links(db, campaign, page: WikiPage, current_user: CurrentUser) -> None:
+# The most pages one save may create for `[[links]]` naming no page yet. Each is
+# a row and an id, so a body of thousands of distinct links would otherwise turn
+# one save into thousands of pages. Links past the cap stay as they are - shown
+# as a page still to be created - and a later save creates the next ones.
+MAX_NEW_PAGES_PER_SAVE = 50
+
+
+def rebuild_links(
+    db,
+    campaign,
+    page: WikiPage,
+    current_user: CurrentUser,
+    resolve: Optional[LinkResolver] = None,
+) -> None:
     """Re-parse a page's body, auto-create stub targets, and rebuild backlink rows.
 
     Stub pages inherit the source page's visibility so a [[link]] in a group page
-    doesn't silently create a GM-only target the players can't reach.
+    doesn't silently create a GM-only target the players can't reach. A link
+    that sits only inside the GM's ||secrets|| is read by the GM alone, so its
+    page is GM-only - and is created only when the GM saves: a player saving
+    the page never read the secret their save carries back in.
 
     Only an *unpinned* `[[Title]]` auto-creates its target. A link pinned with
     `:id-` names a page that already existed, so an unresolvable one means the
     target was deleted — resurrecting it as an empty stub is what silently
     duplicated pages after a delete or rename (issue #287). Those render as broken
-    links instead.
+    links instead. At most `MAX_NEW_PAGES_PER_SAVE` stubs are created.
+
+    The link rows include links inside secrets, so the GM's backlinks and
+    renames follow them; `get_page` leaves those out of anyone else's backlinks.
+
+    `resolve` is a `LinkResolver` for the campaign shared by several calls in
+    one request; one is built when none is given.
     """
     db.query(WikiPageLink).filter_by(source_page_id=page.id).delete()
 
+    body = page.body or ""
+    links = parse_page_links(body)
+    open_keys = (
+        {link_key(link) for link in parse_page_links(strip_gm_secrets(body))}
+        if links
+        else set()
+    )
+    is_gm = campaign.owner_id == current_user.id
+    if resolve is None:
+        resolve = LinkResolver(db, campaign.id)
+    allocate: Optional[SlugAllocator] = None
+    stubs: list[WikiPage] = []
+
     target_ids = _pin_targets(db, page)
-    for link in parse_page_links(page.body or ""):
-        target = resolve_link_target(db, campaign.id, link)
-        if target is None:
-            if link.page_id:
-                continue  # stale pin — leave it broken rather than re-creating
-            # A link's title can still hold a `[` or a line break; the stub's
-            # title can't, or renaming it would write them into other pages. It
-            # resolves all the same, by slug.
-            target = WikiPage(
-                campaign_id=campaign.id,
-                title=clean_title(link.title) or "Untitled",
-                slug=_ensure_unique_slug(db, campaign.id, slugify(link.title)),
-                body="",
-                visibility=page.visibility,
-                page_type="note",
-                created_by_id=current_user.id,
-            )
-            db.add(target)
-            db.flush()
-        if target.id != page.id:
-            target_ids.add(target.id)
+    for link in links:
+        target_id = resolve(link)
+        if target_id is not None:
+            if target_id != page.id:
+                target_ids.add(target_id)
+            continue
+        if link.page_id:
+            continue  # stale pin — leave it broken rather than re-creating
+        in_open = link_key(link) in open_keys
+        if (not in_open and not is_gm) or len(stubs) >= MAX_NEW_PAGES_PER_SAVE:
+            continue
+        if allocate is None:
+            allocate = SlugAllocator(db, campaign.id)
+        # A link's title can still hold a `[` or a line break; the stub's
+        # title can't, or renaming it would write them into other pages. It
+        # resolves all the same, by slug.
+        stub = WikiPage(
+            campaign_id=campaign.id,
+            title=clean_title(link.title) or "Untitled",
+            slug=allocate(slugify(link.title)),
+            body="",
+            visibility=page.visibility if in_open else "gm",
+            page_type="note",
+            created_by_id=current_user.id,
+        )
+        db.add(stub)
+        stubs.append(stub)
+    if stubs:
+        db.flush()
+        for stub in stubs:
+            resolve.add(stub)
+            target_ids.add(stub.id)
 
     for tid in target_ids:
         db.add(
@@ -362,7 +475,21 @@ def rebuild_links(db, campaign, page: WikiPage, current_user: CurrentUser) -> No
         )
 
 
-def rewrite_inbound_titles(db, campaign_id: str, page: WikiPage, old_title: str) -> None:
+def _readers(page: WikiPage, shares: dict[str, set]) -> Optional[set]:
+    """Who may read `page`: a set of user ids, or None for every campaign viewer.
+
+    `page_visible` turned around. `shares` maps a page id to the users it is
+    shared with.
+    """
+    if page.visibility == "group":
+        return None
+    readers = {page.created_by_id} - {None}
+    if page.visibility == "members":
+        readers |= shares.get(page.id, set())
+    return readers
+
+
+def rewrite_inbound_titles(db, campaign, page: WikiPage, old_title: str) -> None:
     """After a rename, update the visible title in links pointing at this page.
 
     Walks the pages that link here and rewrites the title portion of each
@@ -370,6 +497,13 @@ def rewrite_inbound_titles(db, campaign_id: str, page: WikiPage, old_title: str)
     `:#Heading` suffix (and any `|label`) untouched. Matching is by resolved
     identity, so a pinned link is rewritten precisely while an unpinned one is
     only touched when its old title actually resolved here.
+
+    A page is rewritten only where everyone who reads it can read the renamed
+    page too: the new title must not reach someone the page is hidden from. A
+    link inside the GM's ||secrets|| is read by the GM alone, so it is renamed
+    when the GM can see the page. Anywhere else an unpinned link keeps its old
+    text but gains the page's `:id-` pin, so a later save doesn't re-point it
+    at a new page made under the old title.
 
     Without this a rename leaves `[[Old Title]]` text everywhere — dangling if
     unpinned, merely stale if pinned (issue #287).
@@ -382,35 +516,79 @@ def rewrite_inbound_titles(db, campaign_id: str, page: WikiPage, old_title: str)
         row.source_page_id
         for row in db.query(WikiPageLink).filter_by(target_page_id=page.id).all()
     ]
-    for src in db.query(WikiPage).filter(WikiPage.id.in_(source_ids)).all() if source_ids else []:
+    if not source_ids:
+        return
+    shares: dict[str, set] = {}
+    for share_page_id, user_id in db.query(WikiPageShare.page_id, WikiPageShare.user_id).filter(
+        WikiPageShare.page_id.in_([page.id, *source_ids])
+    ):
+        shares.setdefault(share_page_id, set()).add(user_id)
+    target_readers = _readers(page, shares)
+    owner_reads_target = target_readers is None or campaign.owner_id in target_readers
 
-        def repl(m):
-            target, label = m.group(1), m.group(2)
-            if is_embed(target):
+    def retarget(m, keep_title: bool):
+        """A link pointing at the renamed page under its new title - or, with
+        `keep_title`, under the text it had, pinned to the page by id."""
+        target, label = m.group(1), m.group(2)
+        if is_embed(target):
+            return m.group(0)
+        link = parse_target(target)
+        # Only rewrite links that actually point at the renamed page.
+        if link.page_id:
+            if link.page_id != page.id or keep_title:
                 return m.group(0)
-            link = parse_target(target)
-            # Only rewrite links that actually point at the renamed page.
-            if link.page_id:
-                if link.page_id != page.id:
-                    return m.group(0)
-            elif slugify(link.title) != old_slug:
-                return m.group(0)
+        elif slugify(link.title) != old_slug:
+            return m.group(0)
+        if keep_title:
+            new_target = build_target(link.title, page.id, link.heading)
+        else:
             new_target = build_target(page.title, link.page_id, link.heading)
-            return f"[[{new_target}|{label}]]" if label else f"[[{new_target}]]"
+        return f"[[{new_target}|{label}]]" if label else f"[[{new_target}]]"
 
+    def renamed(m):
+        return retarget(m, keep_title=False)
+
+    def pinned(m):
+        return retarget(m, keep_title=True)
+
+    for src in db.query(WikiPage).filter(WikiPage.id.in_(source_ids)).all():
         # A fence's `[[...]]` was never a link to this page; leave the code be.
         body = src.body or ""
-        updated = sub_links(repl, body)
+        updated = sub_links(renamed, body)
         if updated == body:
             continue
-        # The new title must change the links and nothing else a player reads:
-        # what they see afterwards has to be what they saw before with the
-        # same rewrite applied. A body where the rewrite would re-pair the GM's
-        # ||secret|| markers keeps its old link text instead, as a stale title
-        # is the lesser harm (merge_gm_secrets holds edits to the same rule).
-        if strip_gm_secrets(updated) != sub_links(repl, strip_gm_secrets(body)):
+        seen_before = strip_gm_secrets(body)
+        src_readers = _readers(src, shares)
+        if target_readers is None or (
+            src_readers is not None and src_readers <= target_readers
+        ):
+            # The rewrite must change the links and nothing else a player
+            # reads: what they see afterwards has to be what they saw before
+            # with the same rewrite applied. A body where it would re-pair the
+            # GM's ||secret|| markers keeps its old link text instead, as a
+            # stale title is the lesser harm (merge_gm_secrets holds edits to
+            # the same rule).
+            if strip_gm_secrets(updated) == sub_links(renamed, seen_before):
+                src.body = updated
             continue
-        src.body = updated
+        # Someone reads this page who can't read the renamed one. The links
+        # they read keep their text, pinned so a later save doesn't re-point
+        # them at a new page under the old title. Those inside the GM's
+        # secrets, read by the GM alone, take the new title when the GM can
+        # read the page.
+        secrets = _secret_spans(body)
+        starts = [start for start, _ in secrets]
+
+        def in_secret(at: int) -> bool:
+            i = bisect_right(starts, at) - 1
+            return i >= 0 and at < secrets[i][1]
+
+        def placed(m, at):
+            return renamed(m) if owner_reads_target and in_secret(at) else pinned(m)
+
+        updated = sub_links_at(placed, body)
+        if updated != body and strip_gm_secrets(updated) == sub_links(pinned, seen_before):
+            src.body = updated
 
 
 def _resolve_parent(

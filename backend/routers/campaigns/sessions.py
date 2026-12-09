@@ -13,6 +13,7 @@ from ._helpers import (
     assert_can_manage,
     assert_not_archived,
     can_view,
+    escape_player_pipes,
     extract_snippet,
     get_campaign_or_404,
 )
@@ -246,20 +247,24 @@ def upsert_player_note(
     if not session:
         raise HTTPException(404, "Session not found")
 
+    # A player note becomes a shared wiki page at startup (wiki_migration), where
+    # the GM may add ||secrets||. A player's own `||` is stored as literal text,
+    # as on a wiki save, so it can never pair with one of the GM's markers.
+    content = data.content if c.owner_id == current_user.id else escape_player_pipes(data.content)
     note = (
         db.query(PlayerSessionNote)
         .filter_by(session_id=session_id, user_id=current_user.id)
         .first()
     )
     if note:
-        note.content = data.content
+        note.content = content
     else:
         note = PlayerSessionNote(
-            session_id=session_id, user_id=current_user.id, content=data.content
+            session_id=session_id, user_id=current_user.id, content=content
         )
         db.add(note)
     db.commit()
-    return {"content": data.content}
+    return {"content": content}
 
 
 def upsert_gm_note(
