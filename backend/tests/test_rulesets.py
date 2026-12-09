@@ -395,6 +395,30 @@ class TestImportExport:
         )
         assert resp.status_code == 400
 
+    @pytest.mark.parametrize(
+        "extra,status",
+        [
+            ("    cast: 2026-01-01\n", 200),
+            ("    notes:\n      2026-01-01: first cast\n", 200),
+            ("    sigil: !!binary aGVsbG8=\n", 400),
+            ("    schools: !!set {evocation}\n", 400),
+            ("    on: x\n    1: y\n", 200),
+            ("    ? [a, b]\n    : x\n", 400),
+        ],
+        ids=["date-value", "date-key", "binary", "set", "bool-and-number-keys", "list-key"],
+    )
+    def test_a_pasted_ruleset_with_yaml_only_values_is_never_a_500(
+        self, client, gm_headers, schemas, gm_campaign, extra, status
+    ):
+        ruleset = _create(client, gm_headers, campaign_id=gm_campaign).json()
+        text = "entries:\n  spell:\n  - name: Dated Bolt\n    level: 1\n" + extra
+        resp = client.post(
+            f"/api/rulesets/{ruleset['id']}/import", json={"text": text}, headers=gm_headers
+        )
+        assert resp.status_code == status, resp.text
+        if status == 200:
+            assert resp.json()["imported"] == 1
+
     def test_a_player_cannot_import_into_the_table_ruleset(
         self, client, gm_headers, player_headers, schemas, gm_campaign
     ):

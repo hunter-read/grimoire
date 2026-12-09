@@ -45,6 +45,54 @@ class TestSafeLoad:
     def test_errors_are_yaml_errors(self):
         assert issubclass(untrusted_yaml.UntrustedYAMLError, yaml.YAMLError)
 
+    def test_dates_and_times_stay_the_text_they_were_written_as(self):
+        text = (
+            "version: 2026-01-01\n"
+            "at: 2026-01-01T10:00:00Z\n"
+            "spaced: 2026-01-01 10:00:00\n"
+            "tagged: !!timestamp 2026-02-03\n"
+            "2026-04-05: a date key\n"
+            "list: [2026-06-07]\n"
+        )
+        assert untrusted_yaml.safe_load(text) == {
+            "version": "2026-01-01",
+            "at": "2026-01-01T10:00:00Z",
+            "spaced": "2026-01-01 10:00:00",
+            "tagged": "2026-02-03",
+            "2026-04-05": "a date key",
+            "list": ["2026-06-07"],
+        }
+
+    def test_keys_stay_the_text_they_were_written_as(self):
+        text = (
+            "on: a\nyes: b\n1: c\n1.5: d\n~: e\nnull: f\n2026-13-45: g\n"
+            "nested: {2: h, true: i}\n"
+            "merged:\n  <<: {3: j}\n  k: 4\n"
+        )
+        assert untrusted_yaml.safe_load(text) == {
+            "on": "a", "yes": "b", "1": "c", "1.5": "d", "~": "e", "null": "f",
+            "2026-13-45": "g", "nested": {"2": "h", "true": "i"}, "merged": {"3": "j", "k": 4},
+        }
+
+    def test_a_key_written_twice_keeps_its_last_value(self):
+        assert untrusted_yaml.safe_load("1: a\n'1': b\nx: c\nx: d\n") == {"1": "b", "x": "d"}
+
+    @pytest.mark.parametrize(
+        "text,message",
+        [
+            ("x: !!binary aGVsbG8=\n", "binary"),
+            ("x: !!set {a, b}\n", "set"),
+            ("x: !!timestamp hello\n", "not a date"),
+            ("x: !!timestamp [1]\n", "scalar"),
+            ("[1]: x\n", "plain text"),
+            ("{a: 1}: x\n", "plain text"),
+        ],
+        ids=["binary", "set", "timestamp-not-a-date", "timestamp-on-a-list", "list-key", "map-key"],
+    )
+    def test_values_json_cannot_hold_are_refused(self, text, message):
+        with pytest.raises(yaml.YAMLError, match=message):
+            untrusted_yaml.safe_load(text)
+
 
 class TestTooDeep:
     def test_scalars_and_shallow_values(self):

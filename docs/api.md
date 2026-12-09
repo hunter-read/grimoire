@@ -2571,8 +2571,10 @@ user's own copy always wins over it. The browse listing marks each sheet with
 `text` is parsed as **JSON and then as YAML**, the same rule add-on indexes
 follow. YAML is the friendlier of the two for a hand-written sheet: no quoting
 every key, no trailing-comma errors, and comments are allowed. YAML aliases
-(`*name`) are not supported, and a document nested more than 100 levels deep is
-refused; either is a 400, as is text over 512 KB. A `document` sent already
+(`*name`), binary data (`!!binary`), sets (`!!set`) and keys that are lists or
+mappings are not supported, and a document nested more than 100 levels deep is
+refused; each is a 400, as is text over 512 KB. An unquoted date or time, and
+every key, is kept as the text it was written as (`on:` is the key `"on"`). A `document` sent already
 parsed is held to the same nesting limit and to 2 MB as JSON, here and on
 `POST /api/rulesets/:id/import`.
 
