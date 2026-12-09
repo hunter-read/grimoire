@@ -217,6 +217,20 @@ describe('signing out with an edit still to save', () => {
     expect(mockUpdate).toHaveBeenCalledTimes(1)
     expect(keptDrafts()).toEqual([])
   })
+
+  it('does not send a rename still waiting behind a save', async () => {
+    const first = heldSave()
+    renderApp()
+    await setField('Strength', '18')
+    await saveSent(1)
+    await setField('Name', 'Vexa')
+    await userEvent.tab()
+    await click('sign out')
+    first.succeed()
+    await settle()
+    expect(mockUpdate).toHaveBeenCalledTimes(1)
+    expect(sessionStorage.getItem('grimoire:suppress_oidc_autolaunch')).toBe('1')
+  })
 })
 
 describe('a session that runs out with an edit still to save', () => {

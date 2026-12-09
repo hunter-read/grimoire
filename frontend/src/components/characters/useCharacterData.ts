@@ -5,6 +5,7 @@ import type { Schema } from '../../api'
 import { accessTokenUser, getAccessToken } from '../../api/accessToken'
 import { useAuth } from '../../context/AuthContext'
 import { characterDraftKey, clearDraft, draftsForgotten } from '../../utils/noteDrafts'
+import type { DraftsForgotten } from '../../utils/noteDrafts'
 import { OVERRIDES_KEY } from './expressions'
 import { findSheetDraft, keepSheetDraft, sheetSaveBody } from './sheetDraft'
 import type { SheetDraft } from './sheetDraft'
@@ -43,7 +44,7 @@ function retryable(error: unknown): boolean {
 export interface Opening {
   characterId: string
   /** `draftsForgotten()` as the sheet opened: a change means a sign-out since. */
-  signOuts: string
+  signOuts: DraftsForgotten
   closed: boolean
 }
 
@@ -54,6 +55,15 @@ function tokenIsFor(userId: string | number | null | undefined): boolean {
   if (!getAccessToken()) return false
   const holder = accessTokenUser()
   return holder === null || userId == null || holder === String(userId)
+}
+
+// Signed out since the sheet opened: in this tab, which sends nothing more for
+// it; or in any tab, which leaves nothing of it in the browser.
+const signedOutHere = (opening: Opening): boolean =>
+  draftsForgotten().here !== opening.signOuts.here
+function signedOutAnywhere(opening: Opening): boolean {
+  const now = draftsForgotten()
+  return now.here !== opening.signOuts.here || now.anywhere !== opening.signOuts.anywhere
 }
 
 /**
@@ -117,7 +127,11 @@ export default function useCharacterData(characterId: string, clearQueues: () =>
   // before writing, and drops what it worked out for a sheet since left: the
   // route keeps this view mounted, so `dataRef` and the save queue would
   // otherwise take it into the next one.
-  const openingRef = useRef<Opening>({ characterId, signOuts: '', closed: false })
+  const openingRef = useRef<Opening>({
+    characterId,
+    signOuts: { here: 0, anywhere: null },
+    closed: false,
+  })
 
   useEffect(() => {
     let cancelled = false
@@ -178,18 +192,19 @@ export default function useCharacterData(characterId: string, clearQueues: () =>
     (opening: Opening) => {
       const { data, unset } = takePending()
       if (!Object.keys(data).length && !unset.length) return
-      const signedOut = () => draftsForgotten() !== opening.signOuts
-      if (signedOut()) return
+      if (signedOutHere(opening)) return
       const userId = userIdRef.current
       const key = characterDraftKey(userId, opening.characterId)
       const updatedAt = updatedAtRef.current
       const keep = () => {
-        if (!signedOut()) keepSheetDraft(key, data, unset, updatedAt)
+        if (!signedOutAnywhere(opening)) keepSheetDraft(key, data, unset, updatedAt)
       }
       // Checked when its turn comes, behind any save still out: by then the
-      // player may have signed out, or the session run out.
+      // player may have signed out, or the session run out. A sign-out in
+      // another tab still lets the edits go out with this user's token, but
+      // not stay in the browser.
       queueRef.current = queueRef.current.then(async () => {
-        if (signedOut()) return
+        if (signedOutHere(opening)) return
         if (!tokenIsFor(userId)) return keep()
         try {
           await charactersApi.update(opening.characterId, sheetSaveBody(data, unset))
@@ -284,7 +299,7 @@ export default function useCharacterData(characterId: string, clearQueues: () =>
           // The sheet closed while this save was out: keep the edits the way
           // the closing save does, to offer back on the next open - unless the
           // player signed out meanwhile.
-          if (draftsForgotten() === opening.signOuts) {
+          if (!signedOutAnywhere(opening)) {
             keepSheetDraft(
               characterDraftKey(userIdRef.current, opening.characterId),
               payload,
@@ -438,10 +453,17 @@ export default function useCharacterData(characterId: string, clearQueues: () =>
 
   const rename = async (name: string) => {
     const opening = openingRef.current
+    const userId = userIdRef.current
     try {
-      const updated = await enqueue(characterId, () => charactersApi.update(characterId, { name }))
+      const updated = await enqueue(characterId, () =>
+        // Waited behind a save while the sheet closed: not sent once signed
+        // out, nor without a token for whoever renamed it.
+        opening.closed && (signedOutHere(opening) || !tokenIsFor(userId))
+          ? Promise.resolve(null)
+          : charactersApi.update(characterId, { name })
+      )
       // Not on another character's sheet, if the player has moved on.
-      if (!opening.closed) setCharacter(updated)
+      if (updated && !opening.closed) setCharacter(updated)
     } catch (e) {
       if (!opening.closed) setError((e as Error).message)
     }
