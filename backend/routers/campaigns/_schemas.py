@@ -9,6 +9,7 @@ from ...display_names import clean_display_name
 from .._link_urls import require_http_url
 from .._names import Name, OptionalId
 from ...services.bulk_service import MAX_BULK_ITEMS
+from ...text.wiki_bodies import WIKI_BODY_MAX_LENGTH
 
 # Who a private resource is shared with: a campaign's own members.
 MAX_SHARED_USERS = 500
@@ -149,6 +150,23 @@ class ResourceGroupOrder(BaseModel):
     ordered_keys: List[str]
 
 
+def check_wiki_body_length(v: Optional[str]) -> Optional[str]:
+    """Refuse a page or template body over ``WIKI_BODY_MAX_LENGTH`` characters.
+
+    A validator rather than ``max_length`` so the editor, which shows the
+    message as it is, can say what was too long.
+    """
+    if v is not None and len(v) > WIKI_BODY_MAX_LENGTH:
+        raise ValueError(
+            f"Too long: a page holds at most {WIKI_BODY_MAX_LENGTH:,} characters"
+        )
+    return v
+
+
+# Documents the cap in the OpenAPI schema, where the validator above is not seen.
+_BODY_SCHEMA: JsonDict = {"maxLength": WIKI_BODY_MAX_LENGTH}
+
+
 class SessionNoteCreate(BaseModel):
     session_date: str  # YYYY-MM-DD
     title: str = ""
@@ -159,12 +177,19 @@ class SessionNoteUpdate(BaseModel):
 
 
 class PlayerNoteUpdate(BaseModel):
-    content: str
+    # Becomes a wiki page body at startup (wiki_migration), so held to the same cap.
+    content: str = Field(..., json_schema_extra=_BODY_SCHEMA)
+
+    _check_content = field_validator("content")(check_wiki_body_length)
 
 
 class GMNoteUpdate(BaseModel):
-    internal_content: Optional[str] = None
-    external_content: Optional[str] = None
+    internal_content: Optional[str] = Field(None, json_schema_extra=_BODY_SCHEMA)
+    external_content: Optional[str] = Field(None, json_schema_extra=_BODY_SCHEMA)
+
+    _check_content = field_validator("internal_content", "external_content")(
+        check_wiki_body_length
+    )
 
 
 class ScheduleUpsert(BaseModel):
@@ -195,29 +220,6 @@ class AvailabilityUpdate(BaseModel):
     status: str  # available | tentative | unavailable
     is_cancelled: Optional[bool] = None  # GM only
     user_id: Optional[str] = None  # GM/admin only — set another member's availability
-
-
-# The longest wiki page body accepted, in characters. Far beyond any real note
-# (a long session log runs to tens of thousands), but it keeps each save, and
-# the link and heading parsing done on it, a bounded amount of work.
-WIKI_BODY_MAX_LENGTH = 1_000_000
-
-
-def check_wiki_body_length(v: Optional[str]) -> Optional[str]:
-    """Refuse a page or template body over ``WIKI_BODY_MAX_LENGTH`` characters.
-
-    A validator rather than ``max_length`` so the editor, which shows the
-    message as it is, can say what was too long.
-    """
-    if v is not None and len(v) > WIKI_BODY_MAX_LENGTH:
-        raise ValueError(
-            f"Too long: a page holds at most {WIKI_BODY_MAX_LENGTH:,} characters"
-        )
-    return v
-
-
-# Documents the cap in the OpenAPI schema, where the validator above is not seen.
-_BODY_SCHEMA: JsonDict = {"maxLength": WIKI_BODY_MAX_LENGTH}
 
 
 class WikiPageCreate(BaseModel):

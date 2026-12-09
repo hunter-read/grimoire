@@ -8,10 +8,15 @@ For each legacy SessionNote we roll any non-empty content into wiki pages:
 Sessions whose notes are all empty are purged. Migrated SessionNote rows are
 deleted afterward, which also makes this safe to run on every startup (a second
 run finds nothing left to migrate).
+
+Each page is held to what saving it in the wiki would allow: a title a
+`[[link]]` can hold, a body within the page limit, and in a player's note any
+`||` stored as literal text - only the GM's `||secrets||` are hidden.
 """
 
 from .config import logger
-from .text.wikilinks import slugify
+from .text.wiki_bodies import WIKI_BODY_MAX_LENGTH, escape_player_pipes
+from .text.wikilinks import clean_title, slugify
 
 
 def _unique_slug(db, WikiPage, campaign_id: str, base: str) -> str:
@@ -64,10 +69,11 @@ def migrate(db) -> None:
         base = session.title.strip() if session.title else ""
         if not base:
             base = f"Session {session.session_date}" if session.session_date else "Session"
-        return f"{base} - {suffix}" if suffix else base
+        return clean_title(f"{base} - {suffix}" if suffix else base) or "Session"
 
     def _add_page(campaign_id, title, body, visibility, created_by_id, session_date):
         nonlocal created
+        body = body[:WIKI_BODY_MAX_LENGTH]
         slug = _unique_slug(db, WikiPage, campaign_id, slugify(title))
         db.add(
             WikiPage(
@@ -111,10 +117,13 @@ def migrate(db) -> None:
         for pn in player_notes:
             if (pn.content or "").strip():
                 author = user_names.get(pn.user_id, "Player")
+                # The page is a shared one the GM may add secrets to, so a
+                # player's own `||` must not pair with the GM's markers.
+                content = pn.content if pn.user_id == owner_id else escape_player_pipes(pn.content)
                 _add_page(
                     s.campaign_id,
                     _title_for(s, f"{author}'s Notes"),
-                    pn.content,
+                    content,
                     "group",
                     pn.user_id,
                     s.session_date,

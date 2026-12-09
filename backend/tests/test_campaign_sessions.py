@@ -209,6 +209,46 @@ class TestSessionNotes:
         )
         assert r.status_code == 403
 
+    def test_a_players_pipes_are_stored_as_literal_text(
+        self, client, gm_headers, player_headers, member_player, gm_campaign
+    ):
+        cid = gm_campaign["id"]
+        s = _make_session(client, gm_headers, cid)
+        r = client.put(
+            f"/api/campaigns/{cid}/sessions/{s['id']}/notes/player",
+            json={"content": "Guest recap. ||"},
+            headers=player_headers,
+        )
+        assert r.status_code == 200
+        assert r.json()["content"] == "Guest recap. \\|\\|"
+
+    def test_the_gms_own_player_note_keeps_its_pipes(self, client, gm_headers, gm_campaign):
+        cid = gm_campaign["id"]
+        s = _make_session(client, gm_headers, cid)
+        r = client.put(
+            f"/api/campaigns/{cid}/sessions/{s['id']}/notes/player",
+            json={"content": "mine ||hidden||"},
+            headers=gm_headers,
+        )
+        assert r.json()["content"] == "mine ||hidden||"
+
+    def test_notes_over_the_page_limit_are_refused(
+        self, client, gm_headers, player_headers, member_player, gm_campaign, monkeypatch
+    ):
+        from backend.routers.campaigns import _schemas
+
+        monkeypatch.setattr(_schemas, "WIKI_BODY_MAX_LENGTH", 10)
+        cid = gm_campaign["id"]
+        s = _make_session(client, gm_headers, cid)
+        base = f"/api/campaigns/{cid}/sessions/{s['id']}/notes"
+        too_long = "x" * 11
+        r = client.put(f"{base}/player", json={"content": too_long}, headers=player_headers)
+        assert r.status_code == 422
+        r = client.put(f"{base}/gm", json={"external_content": too_long}, headers=gm_headers)
+        assert r.status_code == 422
+        r = client.put(f"{base}/gm", json={"internal_content": "x" * 10}, headers=gm_headers)
+        assert r.status_code == 200
+
 
 class TestSessionSearch:
     def test_search_finds_player_and_gm_notes(

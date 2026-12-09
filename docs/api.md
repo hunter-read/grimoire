@@ -2017,7 +2017,7 @@ Because a player edits this stripped body, a player saving an edit would otherwi
 
 #### Sessions (legacy)
 
-Superseded by the wiki. On startup, any non-empty legacy session notes are rolled into wiki pages (GM internal → a `gm` page, GM external → a `group` page, each player note → a `group` page) and the legacy session rows are removed; empty sessions are simply purged. These endpoints remain for backward compatibility.
+Superseded by the wiki. On startup, any non-empty legacy session notes are rolled into wiki pages (GM internal → a `gm` page, GM external → a `group` page, each player note → a `group` page) and the legacy session rows are removed; empty sessions are simply purged. Each page is held to what a wiki save allows: characters a page title can't hold become spaces, a body is cut at 1,000,000 characters, and a player's `||` is stored escaped as literal text. These endpoints remain for backward compatibility.
 
 | Endpoint | Method | Auth | Description |
 |----------|--------|------|-------------|
@@ -2027,8 +2027,8 @@ Superseded by the wiki. On startup, any non-empty legacy session notes are rolle
 | `/api/campaigns/:id/sessions/:sid` | GET | member or owner | Session detail. GM sees `internal_content`; members, an admin who joined included, see only `external_content`. |
 | `/api/campaigns/:id/sessions/:sid` | PATCH | owner | Update `title`. Members, guests included, get `403` |
 | `/api/campaigns/:id/sessions/:sid` | DELETE | owner | Delete session and all notes |
-| `/api/campaigns/:id/sessions/:sid/notes/player` | PUT | member or owner | Save own player note. Body: `{content}` |
-| `/api/campaigns/:id/sessions/:sid/notes/gm` | PUT | owner | Save GM notes. Body: `{internal_content?, external_content?}` |
+| `/api/campaigns/:id/sessions/:sid/notes/player` | PUT | member or owner | Save own player note. Body: `{content}`. As on a wiki save, a non-owner's `||` is stored escaped as literal text, and content over 1,000,000 characters is `422` |
+| `/api/campaigns/:id/sessions/:sid/notes/gm` | PUT | owner | Save GM notes. Body: `{internal_content?, external_content?}`, each at most 1,000,000 characters (`422`) |
 
 #### Schedule
 
