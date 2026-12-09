@@ -53,10 +53,16 @@ def _secret_spans(body: str) -> list[tuple[int, int]]:
     fences = [m.span() for m in FENCE_RE.finditer(body)]
     spans = [m.span() for m in _GM_SECRET_RE.finditer(_blank(body, fences))]
     prose = list(spans)
+    # Both lists are in order and the prose spans don't overlap, so the only
+    # one that can hold a fence is the last to start at or before it: one
+    # pointer walks the prose spans once for all the fences.
+    i = 0
     for start, end in fences:
+        while i + 1 < len(prose) and prose[i + 1][0] <= start:
+            i += 1
         # A prose span starts and ends in prose, so it holds a fence whole or
         # not at all.
-        if any(s <= start and end <= e for s, e in prose):
+        if prose and prose[i][0] <= start and end <= prose[i][1]:
             continue
         spans.extend(m.span() for m in _GM_SECRET_RE.finditer(body, start, end))
     # Every leftover marker is outside the spans so far, so a span this finds
