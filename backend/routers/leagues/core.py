@@ -17,6 +17,7 @@ from ._helpers import (
     delete_rows,
     detail,
     get_league,
+    get_league_to_add_people,
     is_admin,
     is_eligible,
     leave,
@@ -114,7 +115,7 @@ def eligible_members(
     db: Session = Depends(get_db),
 ):
     """Users the organiser can add: anyone with a full account not already in."""
-    league = get_league(db, league_id, current_user, manage=True)
+    league = get_league_to_add_people(db, league_id, current_user)
     already = {m.user_id for m in db.query(LeagueMember).filter_by(league_id=league.id)}
     out = [
         {"id": user.id, "name": user.display_name or user.username}
@@ -131,7 +132,7 @@ def add_member(
     db: Session = Depends(get_db),
 ):
     """Add a player (organiser). Adding someone already in changes nothing."""
-    league = get_league(db, league_id, current_user, manage=True)
+    league = get_league_to_add_people(db, league_id, current_user)
     user = db.query(User).filter_by(id=data.user_id).first()
     if not is_eligible(user):
         raise HTTPException(404, "User not found")
