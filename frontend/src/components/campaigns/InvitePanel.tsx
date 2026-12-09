@@ -15,13 +15,18 @@ export default function InvitePanel({ campaignId, onInvited }: InvitePanelProps)
   const [users, setUsers] = useState<Schema<'EligibleMemberOut'>[] | null>(null)
   const [loading, setLoading] = useState(false)
   const [query, setQuery] = useState('')
+  const [loadError, setLoadError] = useState('')
 
   useEffect(() => {
     campaigns
       .eligibleMembers(campaignId)
       .then(setUsers)
-      .catch(() => setUsers([]))
-  }, [campaignId])
+      .catch((e: unknown) => {
+        // Say why the list is empty, rather than suggesting everyone is invited.
+        setLoadError((e as Error | undefined)?.message || t('common.error'))
+        setUsers([])
+      })
+  }, [campaignId, t])
 
   const invite = async (userId: string) => {
     setLoading(true)
@@ -46,6 +51,14 @@ export default function InvitePanel({ campaignId, onInvited }: InvitePanelProps)
   }, [uninvited, query])
 
   if (!users) return <Spinner size={16} />
+
+  if (loadError) {
+    return (
+      <div role="alert" style={{ fontSize: 13, color: 'var(--danger)', padding: '8px 0' }}>
+        {loadError}
+      </div>
+    )
+  }
 
   if (uninvited.length === 0) {
     return (

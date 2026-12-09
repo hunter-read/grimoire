@@ -43,7 +43,8 @@ export default function CampaignNotesView() {
     )
   }
 
-  const isOwner = campaign.owner_id === user?.id || user?.role === 'admin'
+  // Only the owner runs the wiki; an admin who joined is a player here.
+  const isOwner = campaign.owner_id === user?.id
   // Read-only when the owner's access is locked or the viewer's own access is off.
   // Only the /auth/me shape carries campaign_access; absent reads as enabled.
   const canManage =

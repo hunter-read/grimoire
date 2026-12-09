@@ -125,7 +125,9 @@ vi.mock('../components/campaigns/InvitePanel', () => ({
   default: () => <div data-testid="invite-panel" />,
 }))
 vi.mock('../components/campaigns/GuestPanel', () => ({
-  default: () => <div data-testid="guest-panel" />,
+  default: ({ canAdd }: { canAdd?: boolean }) => (
+    <div data-testid="guest-panel" data-can-add={String(canAdd)} />
+  ),
 }))
 
 import api, { campaigns } from '../api'
@@ -427,13 +429,42 @@ describe('CampaignDetailView permissions', () => {
     expect(screen.queryByText(/Invite/i)).not.toBeInTheDocument()
   })
 
-  it('admins can manage a campaign they do not own', async () => {
+  it('treats an admin who joined as a player, who can leave', async () => {
     mockUser = { id: 'someadmin', role: 'admin', campaign_access: true }
+    const base = makeCampaign()
+    mockLoad({
+      campaign: makeCampaign({
+        members: [
+          ...base.members,
+          { user_id: 'someadmin', username: 'root', is_owner: false, status: 'accepted' },
+        ],
+      }),
+    })
+    renderView()
+    await screen.findByText('Lost Mines')
+    expectNoMenuItem(/^Edit$/i)
+    expect(screen.queryByText(/Invite/i)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /leave campaign/i })).toBeInTheDocument()
+  })
+
+  it('an owner made a player keeps the guest list but cannot invite', async () => {
+    mockUser = { id: 'owner1', role: 'player', campaign_access: true }
+    mockGuestEnabled = true
     mockLoad()
     renderView()
     await screen.findByText('Lost Mines')
-    openActionsMenu()
-    expect(screen.getByRole('menuitem', { name: /^Edit$/i })).toBeInTheDocument()
+    expect(screen.queryByText(/Invite/i)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByText(/Guests/i))
+    expect(screen.getByTestId('guest-panel').dataset.canAdd).toBe('false')
+  })
+
+  it('lets a GM owner add guests', async () => {
+    mockGuestEnabled = true
+    mockLoad()
+    renderView()
+    await screen.findByText('Lost Mines')
+    fireEvent.click(screen.getByText(/Guests/i))
+    expect(screen.getByTestId('guest-panel').dataset.canAdd).toBe('true')
   })
 
   it('shows a self-disabled read-only notice when own access is disabled', async () => {

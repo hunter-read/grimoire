@@ -56,6 +56,19 @@ describe('GuestPanel', () => {
     expect(onChanged).toHaveBeenCalled()
   })
 
+  it('keeps existing guests but offers no new one when it cannot add', async () => {
+    campaignsMock.listGuests.mockResolvedValue([
+      { id: 'm1', user_id: 'g1', nickname: 'Alice', guest_code: 'ABC1234567' },
+    ])
+    campaignsMock.regenerateGuestCode.mockResolvedValue({})
+    render(<GuestPanel campaignId="c1" canAdd={false} onChanged={vi.fn()} />)
+    expect(await screen.findByText('Alice')).toBeTruthy()
+    expect(screen.queryByPlaceholderText(/nickname/i)).toBeNull()
+    expect(screen.queryByText(/^Add$/)).toBeNull()
+    fireEvent.click(screen.getByTitle(/regenerate/i))
+    await waitFor(() => expect(campaigns.regenerateGuestCode).toHaveBeenCalledWith('c1', 'm1'))
+  })
+
   it('opens the share modal with copy/email actions', async () => {
     campaignsMock.listGuests.mockResolvedValue([
       { id: 'm1', user_id: 'g1', nickname: 'Alice', guest_code: 'ABC1234567' },

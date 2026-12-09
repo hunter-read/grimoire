@@ -243,7 +243,9 @@ export default function CampaignDetailView() {
     )
   }
 
-  const isOwner = campaign.owner_id === user?.id || user?.role === 'admin'
+  // Only the owner runs the campaign. An admin who joined it is a player here,
+  // as the server treats them.
+  const isOwner = campaign.owner_id === user?.id
   const isGmCampaign = campaign.is_gm_campaign
 
   // The campaign is locked (read-only for everyone) when it's archived or when
@@ -254,6 +256,9 @@ export default function CampaignDetailView() {
   const selfDisabled = campaignAccess === false
   const isArchived = !!campaign.is_archived
   const canManage = isOwner && !campaign.locked && !selfDisabled
+  // Bringing people in - inviting, adding guests - also needs the owner to be a
+  // GM or an admin now; an owner made a player still looks after their guests.
+  const canAddPeople = canManage && (user?.role === 'gm' || user?.role === 'admin')
   const readOnlyNotice = isArchived
     ? t('campaigns.readOnlyArchived')
     : campaign.locked
@@ -277,10 +282,7 @@ export default function CampaignDetailView() {
   // Bringing a character to the table is for the people at it - the owner and
   // accepted players, not an admin looking in - and not while it is read-only.
   const canAddCharacter =
-    (campaign.owner_id === user?.id || isAcceptedMember) &&
-    !campaign.locked &&
-    !isArchived &&
-    !selfDisabled
+    (isOwner || isAcceptedMember) && !campaign.locked && !isArchived && !selfDisabled
 
   // A personal campaign's character is its owner's, and their token is kept on
   // the campaign - the server lets the owner alone set it, so an admin looking
@@ -627,18 +629,20 @@ export default function CampaignDetailView() {
                   </h2>
                   {canManage && (
                     <div style={{ display: 'flex', gap: 6 }}>
-                      <button
-                        ref={inviteBtnRef}
-                        onClick={() => {
-                          setShowInvite(!showInvite)
-                          setShowGuests(false)
-                        }}
-                        aria-haspopup="dialog"
-                        aria-expanded={showInvite}
-                        style={ROSTER_BTN}
-                      >
-                        <LuUserPlus size={12} /> {t('campaignDetail.overview.invite')}
-                      </button>
+                      {canAddPeople && (
+                        <button
+                          ref={inviteBtnRef}
+                          onClick={() => {
+                            setShowInvite(!showInvite)
+                            setShowGuests(false)
+                          }}
+                          aria-haspopup="dialog"
+                          aria-expanded={showInvite}
+                          style={ROSTER_BTN}
+                        >
+                          <LuUserPlus size={12} /> {t('campaignDetail.overview.invite')}
+                        </button>
+                      )}
                       {guest_access_enabled && (
                         <button
                           ref={guestBtnRef}
@@ -659,7 +663,7 @@ export default function CampaignDetailView() {
 
                 {/* Both panels float over the roster rather than pushing it down, so
                     the player list stays put while you invite. */}
-                {showInvite && (
+                {showInvite && canAddPeople && (
                   <AnchoredPopover
                     anchorRef={inviteBtnRef}
                     onClose={() => setShowInvite(false)}
@@ -682,7 +686,7 @@ export default function CampaignDetailView() {
                     onClose={() => setShowGuests(false)}
                     label={t('guests.guests')}
                   >
-                    <GuestPanel campaignId={campaign.id} onChanged={load} />
+                    <GuestPanel campaignId={campaign.id} canAdd={canAddPeople} onChanged={load} />
                   </AnchoredPopover>
                 )}
 
