@@ -100,7 +100,9 @@ def create_guest(
     _assert_guest_access(db)
     _get_managed_campaign(db, campaign_id, current_user)
 
-    nickname = (data.nickname or "").strip() or "Guest"
+    from ...display_names import resolve_display_name
+
+    nickname = resolve_display_name(db, data.nickname, None, current_user.id) or "Guest"
     code = generate_guest_code(db)
 
     guest_user = User(

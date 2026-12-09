@@ -70,7 +70,8 @@ def _find_campaign(ctx: ToolContext, wanted: str) -> Optional[dict[str, Any]]:
     rows = campaign_rows(ctx)
     needle = wanted.strip().lower()
     for c in rows:
-        if c["id"] == wanted.strip() or c["name"].lower() == needle:
+        # A completion offers the name as inline() writes it, so that is a match too.
+        if c["id"] == wanted.strip() or needle in (c["name"].lower(), inline(c["name"]).lower()):
             return c
     partial = [c for c in rows if needle in c["name"].lower()]
     return partial[0] if len(partial) == 1 else None
@@ -202,7 +203,9 @@ def complete(ref: Any, argument: Any, ctx: ToolContext) -> dict[str, Any]:
         and _allowed(PROMPTS["prep_session"], ctx)
     ):
         typed = str(argument.get("value") or "").lower()
-        values = sorted(c["name"] for c in campaign_rows(ctx) if typed in c["name"].lower())
+        values = sorted(
+            inline(c["name"]) for c in campaign_rows(ctx) if typed in c["name"].lower()
+        )
     return {
         "completion": {
             "values": values[:MAX_COMPLETIONS],

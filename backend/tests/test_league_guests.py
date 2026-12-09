@@ -81,7 +81,9 @@ def _login(client, code):
     return r
 
 
-def _invite(client, headers, league_id, nickname="Recruit"):
+def _invite(client, headers, league_id, nickname=None):
+    # Unique: a converted guest is a full account, whose name no later guest may take.
+    nickname = nickname or f"Recruit {uid()}"
     r = client.post(f"/api/leagues/{league_id}/guests", json={"nickname": nickname}, headers=headers)
     assert r.status_code == 201, r.text
     return r.json()

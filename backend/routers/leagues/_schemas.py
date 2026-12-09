@@ -2,8 +2,9 @@
 import datetime
 from typing import Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
+from ...display_names import DISPLAY_NAME_MAX_LENGTH, clean_display_name
 from .._names import Name, OptionalId
 
 
@@ -34,7 +35,12 @@ class MemberAdd(BaseModel):
 
 
 class GuestCreate(BaseModel):
-    nickname: str = Field(default="", max_length=100)
+    nickname: str = Field(default="", max_length=DISPLAY_NAME_MAX_LENGTH)
+
+    @field_validator("nickname")
+    @classmethod
+    def nickname_valid(cls, v: str) -> str:
+        return clean_display_name(v) or ""
 
 
 class BookAdd(BaseModel):

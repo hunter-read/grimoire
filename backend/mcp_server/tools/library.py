@@ -342,7 +342,7 @@ def add_bookmark(args: AddBookmarkArgs, ctx: ToolContext) -> str:
 
     book = load_book(ctx, args.book_id)
     if book["page_count"] and args.page > book["page_count"]:
-        raise HTTPException(400, f"{book['title']} has {book['page_count']} pages")
+        raise HTTPException(400, f"{inline(book['title'])} has {book['page_count']} pages")
     bm = create_bookmark(
         data=BookmarkCreate(
             book_id=args.book_id, page_number=args.page, label=args.label, notes=args.notes
