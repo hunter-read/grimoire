@@ -55,7 +55,7 @@ from ...unicode_guard import holds_lone_surrogate
 from ._helpers import assert_can_manage, get_campaign_or_404
 from ...text.wiki_bodies import WIKI_BODY_MAX_LENGTH
 from ._wiki_map_io import apply_imported_map
-from ._wiki_helpers import SlugAllocator
+from ._wiki_helpers import LinkResolver, SlugAllocator
 from .wiki import (
     _page_summary,
     rebuild_links,
@@ -293,8 +293,11 @@ def import_wiki(
 
     # Rebuild links after all pages exist so cross-references resolve to real
     # targets instead of spawning stubs.
+    # One resolver for every page, rather than a query for the campaign's
+    # pages per page imported.
+    resolve = LinkResolver(db, campaign_id)
     for page in created:
-        rebuild_links(db, c, page, current_user)
+        rebuild_links(db, c, page, current_user, resolve)
 
     db.commit()
     for page in created:

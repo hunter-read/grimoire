@@ -17,6 +17,7 @@ from ...text.wikilinks import (
     build_target,
     clean_title,
     is_embed,
+    link_key,
     parse_page_links,
     parse_target,
     slugify,
@@ -305,26 +306,50 @@ class SlugAllocator:
         return slug
 
 
-def resolve_link_target(db, campaign_id: str, link: LinkTarget):
-    """Resolve a parsed [[...]] target to a WikiPage, or None.
+class LinkResolver:
+    """Resolve parsed [[...]] targets to page ids in one campaign, from one query.
 
     Identity beats text: a link carrying `:id-` resolves by that id alone, so it
     keeps pointing at the same page across renames and title collisions (issue
     #287). A stale id (target deleted) resolves to None rather than silently
     falling back to the title, which would re-point the link at whatever page
-    happens to hold that title now.
+    happens to hold that title now. An unpinned link resolves by its title's
+    slug.
+
+    Built once, it can serve several pages' rebuilds in one request - an
+    import's - as `rebuild_links` adds each page it creates.
     """
-    if link.page_id:
-        return (
-            db.query(WikiPage)
-            .filter_by(id=link.page_id, campaign_id=campaign_id)
-            .first()
-        )
-    return (
-        db.query(WikiPage)
-        .filter_by(campaign_id=campaign_id, slug=slugify(link.title))
-        .first()
-    )
+
+    def __init__(self, db, campaign_id: str) -> None:
+        self._ids: set[str] = set()
+        self._by_slug: dict[str, str] = {}
+        for page_id, slug in db.query(WikiPage.id, WikiPage.slug).filter_by(
+            campaign_id=campaign_id
+        ):
+            self._ids.add(page_id)
+            self._by_slug.setdefault(slug, page_id)
+
+    def __call__(self, link: LinkTarget) -> Optional[str]:
+        if link.page_id:
+            return link.page_id if link.page_id in self._ids else None
+        return self._by_slug.get(slugify(link.title))
+
+    def add(self, page: WikiPage) -> None:
+        """Count a page created since this was built."""
+        self._ids.add(page.id)
+        self._by_slug.setdefault(page.slug, page.id)
+
+
+def links_openly_to(body: str, page: WikiPage) -> bool:
+    """Whether `body` links to `page` outside the GM's ||secrets||.
+
+    The same resolution as `LinkResolver`, against one known page, so it needs
+    no query: a pinned link names the page's id, an unpinned one its slug.
+    """
+    for link in parse_page_links(strip_gm_secrets(body or "")):
+        if (link.page_id == page.id) if link.page_id else (slugify(link.title) == page.slug):
+            return True
+    return False
 
 
 def _pin_targets(db, page: WikiPage) -> set:
@@ -348,52 +373,99 @@ def _rebuild_link_rows(db, campaign_id: str, page: WikiPage) -> None:
     """
     db.query(WikiPageLink).filter_by(source_page_id=page.id).delete()
     target_ids = _pin_targets(db, page)
+    resolve = LinkResolver(db, campaign_id)
     for link in parse_page_links(page.body or ""):
-        target = resolve_link_target(db, campaign_id, link)
-        if target is not None and target.id != page.id:
-            target_ids.add(target.id)
+        target_id = resolve(link)
+        if target_id is not None and target_id != page.id:
+            target_ids.add(target_id)
     for tid in target_ids:
         db.add(
             WikiPageLink(campaign_id=campaign_id, source_page_id=page.id, target_page_id=tid)
         )
 
 
-def rebuild_links(db, campaign, page: WikiPage, current_user: CurrentUser) -> None:
+# The most pages one save may create for `[[links]]` naming no page yet. Each is
+# a row and an id, so a body of thousands of distinct links would otherwise turn
+# one save into thousands of pages. Links past the cap stay as they are - shown
+# as a page still to be created - and a later save creates the next ones.
+MAX_NEW_PAGES_PER_SAVE = 50
+
+
+def rebuild_links(
+    db,
+    campaign,
+    page: WikiPage,
+    current_user: CurrentUser,
+    resolve: Optional[LinkResolver] = None,
+) -> None:
     """Re-parse a page's body, auto-create stub targets, and rebuild backlink rows.
 
     Stub pages inherit the source page's visibility so a [[link]] in a group page
-    doesn't silently create a GM-only target the players can't reach.
+    doesn't silently create a GM-only target the players can't reach. A link
+    that sits only inside the GM's ||secrets|| is read by the GM alone, so its
+    page is GM-only - and is created only when the GM saves: a player saving
+    the page never read the secret their save carries back in.
 
     Only an *unpinned* `[[Title]]` auto-creates its target. A link pinned with
     `:id-` names a page that already existed, so an unresolvable one means the
     target was deleted — resurrecting it as an empty stub is what silently
     duplicated pages after a delete or rename (issue #287). Those render as broken
-    links instead.
+    links instead. At most `MAX_NEW_PAGES_PER_SAVE` stubs are created.
+
+    The link rows include links inside secrets, so the GM's backlinks and
+    renames follow them; `get_page` leaves those out of anyone else's backlinks.
+
+    `resolve` is a `LinkResolver` for the campaign shared by several calls in
+    one request; one is built when none is given.
     """
     db.query(WikiPageLink).filter_by(source_page_id=page.id).delete()
 
+    body = page.body or ""
+    links = parse_page_links(body)
+    open_keys = (
+        {link_key(link) for link in parse_page_links(strip_gm_secrets(body))}
+        if links
+        else set()
+    )
+    is_gm = campaign.owner_id == current_user.id
+    if resolve is None:
+        resolve = LinkResolver(db, campaign.id)
+    allocate: Optional[SlugAllocator] = None
+    stubs: list[WikiPage] = []
+
     target_ids = _pin_targets(db, page)
-    for link in parse_page_links(page.body or ""):
-        target = resolve_link_target(db, campaign.id, link)
-        if target is None:
-            if link.page_id:
-                continue  # stale pin — leave it broken rather than re-creating
-            # A link's title can still hold a `[` or a line break; the stub's
-            # title can't, or renaming it would write them into other pages. It
-            # resolves all the same, by slug.
-            target = WikiPage(
-                campaign_id=campaign.id,
-                title=clean_title(link.title) or "Untitled",
-                slug=_ensure_unique_slug(db, campaign.id, slugify(link.title)),
-                body="",
-                visibility=page.visibility,
-                page_type="note",
-                created_by_id=current_user.id,
-            )
-            db.add(target)
-            db.flush()
-        if target.id != page.id:
-            target_ids.add(target.id)
+    for link in links:
+        target_id = resolve(link)
+        if target_id is not None:
+            if target_id != page.id:
+                target_ids.add(target_id)
+            continue
+        if link.page_id:
+            continue  # stale pin — leave it broken rather than re-creating
+        in_open = link_key(link) in open_keys
+        if (not in_open and not is_gm) or len(stubs) >= MAX_NEW_PAGES_PER_SAVE:
+            continue
+        if allocate is None:
+            allocate = SlugAllocator(db, campaign.id)
+        # A link's title can still hold a `[` or a line break; the stub's
+        # title can't, or renaming it would write them into other pages. It
+        # resolves all the same, by slug.
+        stub = WikiPage(
+            campaign_id=campaign.id,
+            title=clean_title(link.title) or "Untitled",
+            slug=allocate(slugify(link.title)),
+            body="",
+            visibility=page.visibility if in_open else "gm",
+            page_type="note",
+            created_by_id=current_user.id,
+        )
+        db.add(stub)
+        stubs.append(stub)
+    if stubs:
+        db.flush()
+        for stub in stubs:
+            resolve.add(stub)
+            target_ids.add(stub.id)
 
     for tid in target_ids:
         db.add(

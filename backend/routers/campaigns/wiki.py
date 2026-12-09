@@ -56,6 +56,7 @@ from ._wiki_helpers import (
     check_page_title,
     hidden_page_ids,
     is_page_hidden,
+    links_openly_to,
     page_visible,
     parse_page_link_titles,
     rebuild_links,
@@ -220,7 +221,8 @@ def get_page(
     # Backlinks: other pages that link here, filtered to what the viewer can see.
     # A map page with a pin here says so ("pinned on Sword Coast"); the pin
     # itself may still be one this viewer can't see, but the link is the map
-    # page's, and they can see that.
+    # page's, and they can see that. A link written only inside the GM's
+    # ||secrets|| is the GM's to see: anyone else reads the page without it.
     backlink_rows = db.query(WikiPageLink).filter_by(target_page_id=page.id).all()
     pinned_on = pinned_source_ids(db, page.id)
     source_ids = [row.source_page_id for row in backlink_rows]
@@ -232,8 +234,16 @@ def get_page(
     backlinks = []
     for source_id in source_ids:
         src = by_id.get(source_id)
-        if src and access.can_view(src):
-            backlinks.append({**_page_summary(src), "via_pin": src.id in pinned_on})
+        if not src or not access.can_view(src):
+            continue
+        if (
+            not is_gm
+            and src.id not in pinned_on
+            and "||" in (src.body or "")
+            and not links_openly_to(src.body or "", page)
+        ):
+            continue
+        backlinks.append({**_page_summary(src), "via_pin": src.id in pinned_on})
 
     # Share lists are the author's to see and set; to anyone else they'd leak who
     # else holds access to a page they merely read.
