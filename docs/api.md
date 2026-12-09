@@ -1739,12 +1739,12 @@ without risking markup injection.
 
 | Endpoint | Method | Auth | Description |
 |----------|--------|------|-------------|
-| `/api/campaigns/:id/invite` | POST | owner (gm/admin) | Invite a user. Body: `{user_id}`. GM campaigns only (400 otherwise). 403 when the owner's role is now `player`, or if the target user's `campaign_access` is disabled. |
-| `/api/campaigns/:id/members/:user_id` | PATCH | member (own) or owner | Accept/decline or set character name. Body: `{status?, character_name?}`. A user with `campaign_access` disabled cannot `accept` (403) but may `decline`. In a campaign whose owner's campaign access is disabled, declining is the only change allowed (anything else is 403); an archived campaign refuses every change (409). |
+| `/api/campaigns/:id/invite` | POST | owner (gm/admin) | Invite a user. Body: `{user_id}`. GM campaigns only (400 otherwise). 400 for a guest account - guests are added through `POST /guests`. 403 when the owner's role is now `player`, or if the target user's `campaign_access` is disabled. |
+| `/api/campaigns/:id/members/:user_id` | PATCH | member (own) or owner | Accept/decline or set character name. Body: `{status?, character_name?}`. Only the invited user sets `status` - the owner may set another member's character name or sheet link but gets 403 for `status`. Declining deletes the membership, so there is no invitation left to accept (404); the owner can invite them again. Accepting anything but an open invitation is 409. A member who had already joined and declines leaves, as with `DELETE`. A user with `campaign_access` disabled cannot `accept` (403) but may `decline`. In a campaign whose owner's campaign access is disabled, declining is the only change allowed (anything else is 403); an archived campaign refuses every change (409). |
 | `/api/campaigns/:id/members/:user_id` | DELETE | owner or self | Remove member, and the art, token and sheet they uploaded to it. Their [characters](#characters) in the campaign leave it (`campaign_id` cleared, `gm_can_edit` off), so the rest of the table no longer reads them. A member removing **themselves** works even on an archived campaign (nobody is held in a campaign because its GM archived it); the owner removing *someone else* is a roster edit and returns 409 while archived, or 403 while the owner's campaign access is disabled. |
 | `/api/campaigns/:id/eligible-members` | GET | owner (gm/admin) | Users eligible to be invited (each includes `campaign_access`). GM campaigns only (400 otherwise); 403 when the owner's role is now `player`. |
 
-Member statuses: `invited` → `accepted` or `declined`
+Member statuses: `invited` → `accepted`. Declining an invitation, or declining after joining, ends the membership and deletes its row, so `declined` is only reported back by the PATCH. A `declined` row kept from an older version can't be accepted; inviting that user again reopens it as `invited`.
 
 #### Guests
 

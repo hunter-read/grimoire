@@ -289,6 +289,16 @@ class TestACharacterLeavesWithItsPlayer:
         assert resp.status_code == 204
         _assert_detached(client, admin_headers, party)
 
+    def test_when_the_player_declines_after_joining(self, client, admin_headers, party):
+        resp = client.patch(
+            f"/api/campaigns/{party['id']}/members/{party['player_id']}",
+            json={"status": "declined"},
+            headers=party["player"],
+        )
+        assert resp.status_code == 200
+        assert _member_status(party["id"], party["player_id"]) is None
+        _assert_detached(client, admin_headers, party)
+
     def test_other_campaigns_keep_their_characters(self, client, admin_headers, party):
         # A second character, in a campaign the player owns, is untouched.
         own = client.post("/api/campaigns", json={"name": "Mine"}, headers=party["player"])
@@ -339,6 +349,7 @@ class TestACharacterLeavesWithItsPlayer:
             db.commit()
         finally:
             db.close()
+
 
     def test_a_merged_guests_character_leaves_a_campaign_the_target_only_was_invited_to(
         self, client, admin_headers, guest_access
@@ -416,3 +427,100 @@ class TestACharacterLeavesWithItsPlayer:
             db.commit()
         finally:
             db.close()
+
+
+# ---------------------------------------------------------------------------
+# Invitations are answered by the invitee, once
+# ---------------------------------------------------------------------------
+
+
+class TestInvitations:
+    def test_the_gm_cannot_accept_for_the_invitee(self, client, admin_headers):
+        _, gm, _, _ = _make_user(client, admin_headers, "gm")
+        cid = _gm_campaign(client, gm)
+        target_id, _, _, _ = _make_user(client, admin_headers)
+        assert _invite(client, gm, cid, target_id).status_code == 201
+        url = f"/api/campaigns/{cid}/members/{target_id}"
+        for status in ("accepted", "declined"):
+            resp = client.patch(url, json={"status": status}, headers=gm)
+            assert resp.status_code == 403, status
+        assert _member_status(cid, target_id) == "invited"
+
+    def test_the_gm_still_sets_a_members_character_name(self, client, admin_headers):
+        _, gm, _, _ = _make_user(client, admin_headers, "gm")
+        cid = _gm_campaign(client, gm)
+        target_id, target, _, _ = _make_user(client, admin_headers)
+        _join(client, gm, cid, target_id, target)
+        resp = client.patch(
+            f"/api/campaigns/{cid}/members/{target_id}",
+            json={"character_name": "Vex"},
+            headers=gm,
+        )
+        assert resp.status_code == 200
+        assert resp.json()["character_name"] == "Vex"
+
+    def test_a_declined_invitation_cannot_be_accepted_later(self, client, admin_headers):
+        _, gm, _, _ = _make_user(client, admin_headers, "gm")
+        cid = _gm_campaign(client, gm)
+        target_id, target, _, _ = _make_user(client, admin_headers)
+        assert _invite(client, gm, cid, target_id).status_code == 201
+        url = f"/api/campaigns/{cid}/members/{target_id}"
+        declined = client.patch(url, json={"status": "declined"}, headers=target)
+        assert declined.status_code == 200
+        assert declined.json()["status"] == "declined"
+        assert _member_status(cid, target_id) is None
+        assert client.patch(url, json={"status": "accepted"}, headers=target).status_code == 404
+        assert client.get(f"/api/campaigns/{cid}", headers=target).status_code == 403
+        # The GM can invite them again.
+        assert _invite(client, gm, cid, target_id).status_code == 201
+
+    def test_a_guest_cannot_be_invited_into_another_campaign(
+        self, client, admin_headers, guest_access
+    ):
+        _, gm, _, _ = _make_user(client, admin_headers, "gm")
+        cid = _gm_campaign(client, gm)
+        other_cid = _gm_campaign(client, gm)
+        guest = client.post(
+            f"/api/campaigns/{cid}/guests", json={"nickname": "Eve"}, headers=gm
+        ).json()
+        resp = _invite(client, gm, other_cid, guest["user_id"])
+        assert resp.status_code == 400
+        assert _member_status(other_cid, guest["user_id"]) is None
+
+    def test_an_older_declined_row_cannot_be_accepted_but_can_be_reinvited(
+        self, client, admin_headers
+    ):
+        _, gm, _, _ = _make_user(client, admin_headers, "gm")
+        cid = _gm_campaign(client, gm)
+        target_id, target, _, _ = _make_user(client, admin_headers)
+        # As declining left it before declining removed the row.
+        db = SessionLocal()
+        try:
+            db.add(CampaignMember(campaign_id=cid, user_id=target_id, status="declined"))
+            db.commit()
+        finally:
+            db.close()
+        url = f"/api/campaigns/{cid}/members/{target_id}"
+        assert client.patch(url, json={"status": "accepted"}, headers=target).status_code == 409
+        assert _member_status(cid, target_id) == "declined"
+
+        listed = client.get(f"/api/campaigns/{cid}/eligible-members", headers=gm).json()
+        assert next(u for u in listed if u["id"] == target_id)["already_invited"] is False
+        assert _invite(client, gm, cid, target_id).status_code == 201
+        assert _member_status(cid, target_id) == "invited"
+        listed = client.get(f"/api/campaigns/{cid}/eligible-members", headers=gm).json()
+        assert next(u for u in listed if u["id"] == target_id)["already_invited"] is True
+        assert client.patch(url, json={"status": "accepted"}, headers=target).status_code == 200
+
+    def test_a_member_cannot_accept_twice(self, client, admin_headers):
+        _, gm, _, _ = _make_user(client, admin_headers, "gm")
+        cid = _gm_campaign(client, gm)
+        target_id, target, _, _ = _make_user(client, admin_headers)
+        _join(client, gm, cid, target_id, target)
+        resp = client.patch(
+            f"/api/campaigns/{cid}/members/{target_id}",
+            json={"status": "accepted"},
+            headers=target,
+        )
+        assert resp.status_code == 409
+        assert _member_status(cid, target_id) == "accepted"
