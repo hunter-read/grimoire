@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from typing import Any, Iterable
 
-from sqlalchemy import ColumnElement, and_, func, or_, select
+from sqlalchemy import ColumnElement, and_, or_, select
 from sqlalchemy.orm import Query, Session
 
 from ..models import Book, BookSystemLink, GameSystem
@@ -51,16 +51,19 @@ def on_any_shelf(system_ids: Iterable[str]) -> ColumnElement[bool]:
     return or_(Book.game_system_id.in_(ids), Book.id.in_(linked))
 
 
-def linked_counts(q: Query, system_ids: Iterable[str]) -> dict[str, tuple[int, int]]:
-    """``{system_id: (books, pages)}`` linked onto each system, through ``q``.
+def linked_rows(q: Query, system_ids: Iterable[str]) -> list[tuple[str, str, str | None, int]]:
+    """``(book_id, shelf_id, home_id, pages)`` for each book linked onto one of ``system_ids``.
 
     ``q`` is a ``Book`` query already narrowed to what the user may see (access
     level, explicit content, variants), so a linked book counts exactly where it
-    would show. A link to the book's own system is not counted twice.
+    would show. A link to the book's own system is left out, as that book is
+    counted in its folder. Rows rather than per-shelf counts, for totals over
+    several shelves at once, where a book linked onto two of them, or onto one
+    beside its home, must count once.
     """
     ids = list(system_ids)
     if not ids:
-        return {}
+        return []
     rows = (
         q.join(BookSystemLink, BookSystemLink.book_id == Book.id)
         .filter(
@@ -68,14 +71,11 @@ def linked_counts(q: Query, system_ids: Iterable[str]) -> dict[str, tuple[int, i
             or_(Book.game_system_id.is_(None), Book.game_system_id != BookSystemLink.game_system_id),
         )
         .with_entities(
-            BookSystemLink.game_system_id,
-            func.count(Book.id),
-            func.coalesce(func.sum(Book.page_count), 0),
+            Book.id, BookSystemLink.game_system_id, Book.game_system_id, Book.page_count
         )
-        .group_by(BookSystemLink.game_system_id)
         .all()
     )
-    return {sid: (int(count), int(pages or 0)) for sid, count, pages in rows}
+    return [(bid, shelf, home, int(pages or 0)) for bid, shelf, home, pages in rows]
 
 
 def add_counts(

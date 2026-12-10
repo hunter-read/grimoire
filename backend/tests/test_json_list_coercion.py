@@ -141,6 +141,8 @@ def _system_payload(**overrides):
         "license": "",
         "book_count": 0,
         "total_page_count": 0,
+        "collection_book_count": 0,
+        "collection_page_count": 0,
         "has_cover": False,
         "is_explicit": False,
         "is_system_agnostic": False,

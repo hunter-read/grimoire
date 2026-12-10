@@ -118,12 +118,16 @@ def serialize_system_summary(
     tags: list[str] | None = None,
     child_count: int = 0,
     paths: Optional[ReaderPaths] = None,
+    collection: Optional[tuple[int, int]] = None,
 ) -> dict[str, Any]:
     """Serialize a GameSystem for the systems list (no book payload).
 
     ``tags`` are the system's shared tags (display strings) from a batch lookup.
     ``child_count`` is the number of systems nested inside this one when it is a
     container folder (issues #261/#262); zero for ordinary systems.
+    ``collection`` is ``(books, pages)`` for the system and every system nested
+    beneath it, as the reader sees them (issue #1079); its own counts when
+    omitted, which is right for a system with nothing nested in it.
 
     ``paths`` is the reader's view of the system tree. A container's access
     level does not apply to its children, so a system can be visible inside a
@@ -158,6 +162,10 @@ def serialize_system_summary(
         "year": system.year,
         "book_count": book_count,
         "total_page_count": total_page_count,
+        # A container's totals including its nested systems', for a sort by
+        # size. The same as the two above for a system holding no others.
+        "collection_book_count": collection[0] if collection else book_count,
+        "collection_page_count": collection[1] if collection else total_page_count,
         "cover_image": system.cover_image,
         "cover_book_id": cover_book_id,
         # Whether GET /systems/{id}/cover will serve something — folder art or an

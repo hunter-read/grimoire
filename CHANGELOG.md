@@ -22,6 +22,7 @@ Release candidates are omitted; their contents are rolled into the stable releas
 
 ### Fixed
 
+- Sorting the library by book or page count now ranks a collection of systems by the books inside it, instead of treating it as empty
 - Book descriptions newly read from Calibre files or add-ons now show characters such as `&` instead of codes like `&amp;`
 - Creating a folder whose name or path is too long, such as a long accented or non-Latin name, now says so instead of failing with a server error
 - Pasting a sheet or ruleset with an unquoted date such as `version: 2026-01-01` no longer fails with a server error; the date is kept as written

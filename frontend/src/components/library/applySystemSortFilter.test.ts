@@ -53,6 +53,31 @@ describe('applySystemSortFilter', () => {
     expect(out.map((s) => s.id)).toEqual(['b', 'a', 'c'])
   })
 
+  it('ranks a collection by the books and pages of the systems it holds', () => {
+    // Issue #1079: a collection's own shelf is empty, its editions are not.
+    const collection = {
+      id: 'k',
+      name: 'Kappa',
+      book_count: 0,
+      total_page_count: 0,
+      collection_book_count: 9,
+      collection_page_count: 900,
+    }
+    const all = [...systems, collection]
+    const byBooks = applySystemSortFilter(all, { sort: 'book_count', order: 'desc' })
+    expect(byBooks.map((s) => s.id)).toEqual(['k', 'b', 'a', 'c'])
+    const byPages = applySystemSortFilter(all, { sort: 'page_count', order: 'asc' })
+    expect(byPages.map((s) => s.id)).toEqual(['b', 'a', 'c', 'k'])
+  })
+
+  it('treats missing counts as zero', () => {
+    const bare = [{ id: 'x', name: 'X' }, ...systems]
+    const out = applySystemSortFilter(bare, { sort: 'book_count', order: 'asc' })
+    expect(out[0].id).toBe('x')
+    const byPages = applySystemSortFilter(bare, { sort: 'page_count', order: 'asc' })
+    expect(byPages[0].id).toBe('x')
+  })
+
   it('sorts null years last', () => {
     const out = applySystemSortFilter(systems, { sort: 'year', order: 'asc' })
     expect(out[out.length - 1].id).toBe('c')
