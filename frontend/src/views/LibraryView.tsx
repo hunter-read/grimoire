@@ -171,9 +171,12 @@ export default function LibraryView({ gameType = 'ttrpg' }: LibraryViewProps) {
   // scoped to the user by /systems.
   const gridSystems = systems.filter(inGrid)
 
-  // The bar filters (genre/family/explicit/favorites/tags), then sorts.
+  // The bar filters (genre/family/explicit/favorites/tags), then sorts. A
+  // grouped container's card stands for everything in it, so it ranks by that;
+  // flattened, its children sit beside it and its card is its own shelf only.
   const normalSystems = applySystemSortFilter(gridSystems, sortFilter, {
     isFavorite: isFavSystem,
+    collectionTotals: grouped,
   })
 
   // Bulk tagging and bulk edit are undefined for a container (it holds systems,

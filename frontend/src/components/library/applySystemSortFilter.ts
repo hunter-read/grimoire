@@ -26,6 +26,10 @@ export type SortableSystem = {
   tags?: readonly string[] | null
   book_count?: number | null
   total_page_count?: number | null
+  // A collection's totals with its nested systems' books included (issue
+  // #1079); the same as the two above for a system holding no others.
+  collection_book_count?: number | null
+  collection_page_count?: number | null
   year?: number | null
 }
 
@@ -47,15 +51,18 @@ const has = (field: unknown, wanted: unknown): boolean => {
  * Filter + sort systems.
  * @param systems array of system rows
  * @param state { sort, order, filters }
- * @param opts { isFavorite: (id) => bool } for the favorites filter
+ * @param opts { isFavorite: (id) => bool } for the favorites filter, and
+ *   `collectionTotals` (default true): rank a container by what it holds, its
+ *   nested systems' books included. Off when the grid lists those systems
+ *   beside it, where its card stands for its own shelf alone.
  */
 export function applySystemSortFilter<S extends SortableSystem>(
   systems: S[],
   state: Partial<SortFilterState> | null | undefined,
-  opts: { isFavorite?: (id: string) => boolean } = {}
+  opts: { isFavorite?: (id: string) => boolean; collectionTotals?: boolean } = {}
 ): S[] {
   const { sort = 'name', order = 'asc', filters = {} } = state || {}
-  const { isFavorite } = opts
+  const { isFavorite, collectionTotals = true } = opts
   const search = (filters.search || '').trim().toLowerCase()
   let out = systems.filter((s) => {
     if (search && !(s.name || '').toLowerCase().includes(search)) return false
@@ -71,10 +78,15 @@ export function applySystemSortFilter<S extends SortableSystem>(
     return true
   })
   const dir = order === 'desc' ? -1 : 1
+  // A collection's own shelf is often empty, so it ranks by what it holds.
+  const books = (s: SortableSystem) =>
+    (collectionTotals ? s.collection_book_count : null) ?? s.book_count ?? 0
+  const pages = (s: SortableSystem) =>
+    (collectionTotals ? s.collection_page_count : null) ?? s.total_page_count ?? 0
   const cmp: Record<string, SystemCompare> = {
     name: (a, b) => a.name.localeCompare(b.name),
-    book_count: (a, b) => (a.book_count || 0) - (b.book_count || 0),
-    page_count: (a, b) => (a.total_page_count || 0) - (b.total_page_count || 0),
+    book_count: (a, b) => books(a) - books(b),
+    page_count: (a, b) => pages(a) - pages(b),
     year: (a, b) => {
       const ay = a.year == null ? Infinity : a.year
       const by = b.year == null ? Infinity : b.year

@@ -536,6 +536,43 @@ describe('LibraryView', () => {
       expect(screen.getByText('Dungeons & Dragons')).toBeInTheDocument()
     })
 
+    // Issue #1079: a container's own shelf is empty, its editions are not.
+    describe('sorted by book count', () => {
+      const sized = () =>
+        withContainer().map((s) =>
+          s.id === 'ctr'
+            ? { ...s, book_count: 1, collection_book_count: 9 }
+            : s.id === 's1'
+              ? { ...s, book_count: 5, collection_book_count: 5 }
+              : { ...s, book_count: 4, collection_book_count: 4 }
+        )
+      const renderSorted = () =>
+        render(
+          <MemoryRouter initialEntries={['/library?sort=book_count&order=desc']}>
+            <LibraryView />
+          </MemoryRouter>
+        )
+      const before = (a: HTMLElement, b: HTMLElement) =>
+        Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+
+      it('ranks a grouped container by the books it holds', async () => {
+        mockGet.mockResolvedValue(sized())
+        renderSorted()
+        const container = await screen.findByText('Dungeons & Dragons')
+        expect(before(container, screen.getByText('Standalone'))).toBe(true)
+      })
+
+      it('ranks a flattened container by its own shelf, its children beside it', async () => {
+        mockUserPrefs = { ...mockUserPrefs, systemsGrouped: false }
+        mockGet.mockResolvedValue(sized())
+        renderSorted()
+        const child = await screen.findByText('D&D 5e')
+        const container = screen.getByText('Dungeons & Dragons')
+        expect(before(child, container)).toBe(true)
+        expect(before(screen.getByText('Standalone'), container)).toBe(true)
+      })
+    })
+
     it('starts flattened when the stored preference says so', async () => {
       mockUserPrefs = { ...mockUserPrefs, systemsGrouped: false }
       mockGet.mockResolvedValue(withContainer())

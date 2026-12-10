@@ -18628,6 +18628,10 @@ export interface components {
             children: components["schemas"]["SystemSummary"][];
             /** Codex Id */
             codex_id?: string | null;
+            /** Collection Book Count */
+            collection_book_count: number;
+            /** Collection Page Count */
+            collection_page_count: number;
             /** Container Kind */
             container_kind: string;
             /** Cover Book Id */
@@ -18733,6 +18737,10 @@ export interface components {
             child_count: number;
             /** Codex Id */
             codex_id?: string | null;
+            /** Collection Book Count */
+            collection_book_count: number;
+            /** Collection Page Count */
+            collection_page_count: number;
             /** Container Kind */
             container_kind: string;
             /** Cover Book Id */

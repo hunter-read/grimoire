@@ -25,6 +25,7 @@ from ...services.systems import (
 )
 from ._schemas import BookFolderUpdate, GameSystemBulkUpdate, GameSystemUpdate
 from ._serializers import _category_depth, serialize_book, serialize_system_summary
+from ._totals import descendants, direct_child_counts, link_counts, subtree_totals
 
 # Sort keys accepted by list_systems. Value is the summary dict key to sort on.
 _SYSTEM_SORT_KEYS = {"name", "book_count", "page_count", "year"}
@@ -106,24 +107,23 @@ def list_systems(
     if game_type:
         system_q = system_q.filter(GameSystem.game_type == game_type)
     systems = access_control.visible_systems(db, system_q, user).all()
+    paths = ReaderPaths(db, current_user)
     # Books linked onto a shelf count on it too (issue #446), through the same
     # narrowing, so the card's number is what the shelf shows.
-    agg = book_links.add_counts(
-        agg, book_links.linked_counts(_count_base(db, user, can_see_explicit), [s.id for s in systems])
-    )
-    # Number of child systems per container, for the container's card; only
-    # the children this user can see, matching the container page.
-    child_q: OrmQuery[Any] = db.query(GameSystem.parent_id, func.count(GameSystem.id)).filter(
-        GameSystem.parent_id.isnot(None)
-    )
-    child_counts = {
-        pid: count
-        for pid, count in access_control.visible_systems(db, child_q, user)
-        .group_by(GameSystem.parent_id)
-        .all()
+    links = book_links.linked_rows(_count_base(db, user, can_see_explicit), [s.id for s in systems])
+    home_agg = agg
+    agg = book_links.add_counts(home_agg, link_counts(links))
+    # The systems this user can see, each to the container they see it in. A
+    # container's card counts its children here and its totals take in all it
+    # holds (issue #1079), so a collection sorts by what drilling into it shows.
+    tree = {
+        s.id: paths.shown_parent_id(s)
+        for s in systems
+        if can_see_explicit or not s.is_explicit
     }
+    child_counts = direct_child_counts(tree)
+    totals = subtree_totals(home_agg, tree, links)
     system_tags = tag_service.display_tags_for_resources(db, "system", [s.id for s in systems])
-    paths = ReaderPaths(db, current_user)
     covers = resolve_cover_book_ids(db, systems, user, firsts=auto_covers)
     result = []
     for s in systems:
@@ -161,6 +161,7 @@ def list_systems(
             tags=system_tags.get(s.id, []),
             child_count=child_counts.get(s.id, 0),
             paths=paths,
+            collection=totals.get(s.id),
         )
         if description_chars is not None:
             row["description"] = _excerpt(row["description"], description_chars)
@@ -192,8 +193,11 @@ def _sort_systems(rows: list[dict], sort: str, order: str) -> list[dict]:
     reverse = order == "desc"
     if key == "name":
         return sorted(rows, key=lambda r: r["name"].lower(), reverse=reverse)
+    # A container ranks by what it holds, its nested systems' books included.
+    if key == "book_count":
+        return sorted(rows, key=lambda r: r["collection_book_count"], reverse=reverse)
     if key == "page_count":
-        return sorted(rows, key=lambda r: r["total_page_count"], reverse=reverse)
+        return sorted(rows, key=lambda r: r["collection_page_count"], reverse=reverse)
     if key == "year":
         # Systems with no year sort last regardless of direction.
         return sorted(
@@ -249,7 +253,7 @@ def get_system(
     # Container folders hold systems rather than (only) books — return those
     # children so the detail view can render them as systems (issues #261/#262).
     paths = ReaderPaths(db, current_user)
-    children = _serialize_children(db, system, can_see_explicit, user, paths)
+    children, collection = _serialize_children(db, system, can_see_explicit, user, paths)
     system_tags = tag_service.display_tags_for_resource(db, "system", system.id)
 
     if not include_books:
@@ -276,6 +280,7 @@ def get_system(
             tags=system_tags,
             child_count=len(children),
             paths=paths,
+            collection=collection,
         )
         summary["books"] = []
         summary["children"] = children
@@ -283,6 +288,10 @@ def get_system(
         return summary
 
     books = book_q.all()
+    if collection is None:
+        # Holding no systems, its totals are its shelf's, before the book
+        # filters below narrow it, as a container's are.
+        collection = (len(books), sum(b.page_count or 0 for b in books))
 
     # Cover resolution ignores the sort/filter args (must be stable). Containers
     # never borrow a child's book as their cover — see resolve_cover_book_id.
@@ -317,6 +326,7 @@ def get_system(
         tags=system_tags,
         child_count=len(children),
         paths=paths,
+        collection=collection,
     )
     book_factions = factions_for_books(db, [b.id for b in books])
     homes = book_links.homes_for(db, books, system.id, current_user)
@@ -361,15 +371,19 @@ def _scope_path(db: Session, system: GameSystem, paths: ReaderPaths) -> Optional
 
 def _serialize_children(
     db: Session, system: GameSystem, can_see_explicit: bool, user: Any, paths: ReaderPaths
-) -> list[dict]:
+) -> tuple[list[dict], Optional[tuple[int, int]]]:
     """Serialize a container's child systems, newest-style summary rows.
 
     Returns an empty list for ordinary systems, so the field is always present
     and the caller never has to branch on ``container_kind``. Children, and the
     books counted for them, are only those ``user`` can see.
+
+    Also returns the container's own ``(books, pages)`` with all it holds
+    (issue #1079), counted in the same pass so a book on two of its shelves
+    counts once; None when it holds no systems.
     """
     if not system.container_kind:
-        return []
+        return [], None
     child_q = access_control.visible_systems(
         db, db.query(GameSystem).filter(GameSystem.parent_id == system.id), user
     )
@@ -377,14 +391,18 @@ def _serialize_children(
         child_q = child_q.filter(GameSystem.is_explicit != True)  # noqa: E712
     children = child_q.all()
     if not children:
-        return []
+        return [], None
+    # A child container's card counts the systems nested in it, and its totals
+    # take in their books (issue #1079), so those are counted here as well.
+    parents = _nested_parents(db, system.id, children, can_see_explicit, user)
+    counted = list(parents)
 
     agg_q: OrmQuery[Any] = db.query(
         Book.game_system_id,
         func.count(Book.id),
         func.coalesce(func.sum(Book.page_count), 0),
     ).filter(
-        Book.game_system_id.in_([c.id for c in children]),
+        Book.game_system_id.in_(counted),
         variants.parent_filter(Book),
     )
     if not can_see_explicit:
@@ -394,10 +412,10 @@ def _serialize_children(
         gsid: (count, pages)
         for gsid, count, pages in agg_q.group_by(Book.game_system_id).all()
     }
-    agg = book_links.add_counts(
-        agg,
-        book_links.linked_counts(_count_base(db, user, can_see_explicit), [c.id for c in children]),
-    )
+    links = book_links.linked_rows(_count_base(db, user, can_see_explicit), counted)
+    totals = subtree_totals(agg, parents, links)
+    agg = book_links.add_counts(agg, link_counts(links))
+    child_counts = direct_child_counts(parents)
     child_tags = tag_service.display_tags_for_resources(db, "system", [c.id for c in children])
     covers = resolve_cover_book_ids(db, children, user)
     rows = []
@@ -410,10 +428,37 @@ def _serialize_children(
                 int(total_pages or 0),
                 covers[c.id],
                 tags=child_tags.get(c.id, []),
+                child_count=child_counts.get(c.id, 0),
                 paths=paths,
+                collection=totals.get(c.id),
             )
         )
-    return sorted(rows, key=lambda r: r["name"].lower())
+    return sorted(rows, key=lambda r: r["name"].lower()), totals.get(system.id)
+
+
+def _nested_parents(
+    db: Session, root: str, children: list[GameSystem], can_see_explicit: bool, user: Any
+) -> dict[str, Optional[str]]:
+    """``root``, its ``children`` and every system ``user`` can see nested beneath them.
+
+    Each maps to its container, and ``root`` to None, so totals stop at it. A
+    system the user cannot see is left out, cutting off what is nested in it,
+    as it is from the list the user browses.
+    """
+    parents: dict[str, Optional[str]] = {root: None}
+    parents.update({c.id: root for c in children})
+    containers = [c.id for c in children if c.container_kind]
+    if not containers:
+        return parents
+    tree_q = access_control.visible_systems(
+        db, db.query(GameSystem.id, GameSystem.parent_id), user
+    )
+    if not can_see_explicit:
+        tree_q = tree_q.filter(GameSystem.is_explicit != True)  # noqa: E712
+    tree: dict[str, Optional[str]] = dict(tree_q.all())
+    for sid in descendants(containers, tree):
+        parents[sid] = tree[sid]
+    return parents
 
 
 def _sort_books(books: list[Book], sort: str, order: str) -> list[Book]:

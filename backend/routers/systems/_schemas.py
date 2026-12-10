@@ -292,6 +292,11 @@ class SystemSummary(BaseModel):
     year: Optional[int] = None
     book_count: int
     total_page_count: int
+    # `book_count` / `total_page_count` plus those of every system nested inside
+    # this one that the caller can see (issue #1079); equal to them for a system
+    # holding no others. What a sort by book or page count ranks a container by.
+    collection_book_count: int
+    collection_page_count: int
     cover_image: Optional[str] = None
     # Null for container folders, which own no books.
     cover_book_id: Optional[str] = None
