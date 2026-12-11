@@ -83,6 +83,26 @@ def test_a_field_on_the_character_is_still_found_inside_a_repeat():
         svc.validate_schema(_document(html))
 
 
+def test_a_nested_repeat_reads_only_its_own_row():
+    # The renderer draws `item` inside the spells repeat as the character's
+    # field, not the outer gear row's text column: that is what is checked.
+    doc = _document(
+        '<g-repeat over="gear"><g-repeat over="spells">'
+        '<g-field name="item" stepper /></g-repeat></g-repeat>'
+    )
+    doc["fields"]["item"] = {"type": "number"}
+    assert svc.validate_schema(doc)
+
+
+def test_an_outer_row_column_is_not_read_inside_an_inner_repeat():
+    html = (
+        '<g-repeat over="spells"><g-repeat over="gear">'
+        '<g-field name="prepared" stepper /></g-repeat></g-repeat>'
+    )
+    # `prepared` is the outer entry's checkbox; inside gear it names nothing.
+    assert svc.validate_schema(_document(html))
+
+
 def test_a_column_name_outside_its_repeat_is_not_a_column():
     # Outside the repeat, `qty` names nothing; the renderer draws nothing for it.
     assert svc.validate_schema(_document('<g-field name="qty" stepper />'))

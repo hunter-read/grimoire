@@ -25,13 +25,22 @@ describe('NumberStepper', () => {
 
   it('stops at the bounds', async () => {
     renderStepper({ value: 0, min: 0, max: 3 })
-    expect(screen.getByRole('button', { name: 'Decrease HP' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Increase HP' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Decrease HP' })).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    )
+    expect(screen.getByRole('button', { name: 'Increase HP' })).toHaveAttribute(
+      'aria-disabled',
+      'false'
+    )
   })
 
   it('stops at the top too', () => {
     renderStepper({ value: 3, min: 0, max: 3 })
-    expect(screen.getByRole('button', { name: 'Increase HP' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Increase HP' })).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    )
   })
 
   it('brings a value typed past a bound back within it', async () => {
@@ -40,16 +49,26 @@ describe('NumberStepper', () => {
     expect(onChange).toHaveBeenCalledWith(10)
   })
 
-  it('steps an empty field from zero, or from its minimum', async () => {
+  it('steps an empty field from zero', async () => {
     const onChange = renderStepper({ value: null })
     await userEvent.click(screen.getByRole('button', { name: 'Increase HP' }))
-    expect(onChange).toHaveBeenLastCalledWith(1)
+    await userEvent.click(screen.getByRole('button', { name: 'Decrease HP' }))
+    expect(onChange.mock.calls).toEqual([[1], [-1]])
   })
 
-  it('steps an empty field with a minimum from that minimum', async () => {
+  it('lands an empty field’s first press on its minimum, not past it', async () => {
     const onChange = renderStepper({ value: '', min: 3 })
-    await userEvent.click(screen.getByRole('button', { name: 'Decrease HP' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Increase HP' }))
     expect(onChange).toHaveBeenLastCalledWith(3)
+  })
+
+  it('does nothing pressed at a bound, keeping focus there', async () => {
+    const onChange = renderStepper({ value: 0, min: 0 })
+    const down = screen.getByRole('button', { name: 'Decrease HP' })
+    await userEvent.click(down)
+    expect(onChange).not.toHaveBeenCalled()
+    expect(down).toHaveFocus()
+    expect(down).toBeEnabled()
   })
 
   it('reads a number stored as text', async () => {
@@ -69,9 +88,12 @@ describe('NumberStepper', () => {
     expect(onChange).toHaveBeenCalledWith(0)
   })
 
-  it('has nothing to reset at its target', () => {
-    renderStepper({ value: 0, resetTo: 0 })
-    expect(screen.getByRole('button', { name: 'Reset HP' })).toBeDisabled()
+  it('has nothing to reset at its target', async () => {
+    const onChange = renderStepper({ value: 0, resetTo: 0 })
+    const reset = screen.getByRole('button', { name: 'Reset HP' })
+    expect(reset).toHaveAttribute('aria-disabled', 'true')
+    await userEvent.click(reset)
+    expect(onChange).not.toHaveBeenCalled()
   })
 
   it('does nothing without a way to change the value', () => {
@@ -80,6 +102,8 @@ describe('NumberStepper', () => {
         <span />
       </NumberStepper>
     )
-    for (const button of screen.getAllByRole('button')) expect(button).toBeDisabled()
+    for (const button of screen.getAllByRole('button')) {
+      expect(button).toHaveAttribute('aria-disabled', 'true')
+    }
   })
 })

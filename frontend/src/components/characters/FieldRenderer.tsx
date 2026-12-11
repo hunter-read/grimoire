@@ -6,7 +6,7 @@ import { fieldInput, fieldLabel, iconBtn } from './characterStyles'
 import OverridableValue from './OverridableValue'
 import CompactNumber from './CompactNumber'
 import NumberStepper from './NumberStepper'
-import { clampTo } from './numberStep'
+import { clampTo, numberOf } from './numberStep'
 import ListField from './ListField'
 import MultiSelectField from './MultiSelectField'
 import ContentRefField from './ContentRefField'
@@ -257,7 +257,7 @@ export default function FieldRenderer({
       title={t('characters.resetToAuto')}
       style={{ ...iconBtn, padding: 2 }}
     >
-      <LuRotateCcw size={12} />
+      <LuRotateCcw size={12} aria-hidden="true" />
     </button>
   )
 
@@ -305,12 +305,11 @@ function renderControl({
       const box = renderNumberBox({ inputId, definition, value, onChange, autoFocus, variant })
       if (stepper === undefined) return box
       // A field worked out by `default_from` already offers its own way back,
-      // to the automatic value, so its stepper adds no second reset.
+      // to the automatic value, so its stepper adds no second reset. The
+      // target is held to the bounds, as the server holds what it stores.
       const resetTo =
         stepper === 'reset' && !definition.default_from
-          ? typeof definition.default === 'number'
-            ? definition.default
-            : clampTo(0, definition.min, definition.max)
+          ? clampTo(numberOf(definition.default) ?? 0, definition.min, definition.max)
           : undefined
       return (
         <NumberStepper

@@ -30,8 +30,13 @@ const step: CSSProperties = {
  * A sheet used to spend two or three `actions` on every field it wanted to
  * step, and ran out after about ten. These buttons belong to the field instead:
  * one press is one, held to the field's `min` and `max`, and the box between
- * them still takes a typed number. An empty field steps from 0 (or its `min`).
- * `stepper="reset"` adds a button back to the field's `default`.
+ * them still takes a typed number. An empty field steps from 0, so its first
+ * press lands on 1 or -1, or on the bound nearest. A value past a bound (old
+ * data, or a bound since tightened) comes back to that bound on the press
+ * toward it. `stepper="reset"` adds a button back to the field's `default`.
+ *
+ * A button at its bound is `aria-disabled` rather than `disabled`, so focus
+ * stays on it for someone stepping with the keyboard.
  */
 export default function NumberStepper({
   children,
@@ -44,10 +49,13 @@ export default function NumberStepper({
 }: NumberStepperProps) {
   const { t } = useTranslation()
   const current = numberOf(value)
-  const from = current ?? clampTo(0, min, max)
   const atMin = current !== null && typeof min === 'number' && current <= min
   const atMax = current !== null && typeof max === 'number' && current >= max
-  const by = (delta: number) => onChange?.(clampTo(from + delta, min, max))
+  const by = (delta: number) => onChange?.(clampTo((current ?? 0) + delta, min, max))
+  const atReset = current === resetTo
+  // Muted like a disabled control, but still focusable.
+  const idle = (off: boolean): CSSProperties =>
+    off ? { ...step, opacity: 0.4, cursor: 'default' } : step
 
   return (
     <div className="gc-stepper" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
@@ -56,9 +64,9 @@ export default function NumberStepper({
         className="gc-stepper-button"
         aria-label={t('characters.stepper.decrease', { label })}
         title={t('characters.stepper.decrease', { label })}
-        disabled={!onChange || atMin}
-        onClick={() => by(-1)}
-        style={step}
+        aria-disabled={!onChange || atMin}
+        onClick={() => !atMin && by(-1)}
+        style={idle(!onChange || atMin)}
       >
         <LuMinus size={12} aria-hidden="true" />
       </button>
@@ -68,9 +76,9 @@ export default function NumberStepper({
         className="gc-stepper-button"
         aria-label={t('characters.stepper.increase', { label })}
         title={t('characters.stepper.increase', { label })}
-        disabled={!onChange || atMax}
-        onClick={() => by(1)}
-        style={step}
+        aria-disabled={!onChange || atMax}
+        onClick={() => !atMax && by(1)}
+        style={idle(!onChange || atMax)}
       >
         <LuPlus size={12} aria-hidden="true" />
       </button>
@@ -80,9 +88,9 @@ export default function NumberStepper({
           className="gc-stepper-button gc-stepper-reset"
           aria-label={t('characters.stepper.reset', { label })}
           title={t('characters.stepper.reset', { label })}
-          disabled={!onChange || current === resetTo}
-          onClick={() => onChange?.(resetTo)}
-          style={step}
+          aria-disabled={!onChange || atReset}
+          onClick={() => !atReset && onChange?.(resetTo)}
+          style={idle(!onChange || atReset)}
         >
           <LuRotateCcw size={12} aria-hidden="true" />
         </button>

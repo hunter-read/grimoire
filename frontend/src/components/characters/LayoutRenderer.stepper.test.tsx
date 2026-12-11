@@ -60,7 +60,10 @@ describe('LayoutRenderer — steppers', () => {
         children: [{ tag: 'g-field', attrs: { name: 'qty', stepper: '' }, children: [] }],
       },
     ])
-    expect(screen.getByRole('button', { name: 'Decrease Qty' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Decrease Qty' })).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    )
     await userEvent.click(screen.getByRole('button', { name: 'Increase Qty' }))
     expect(onChange).toHaveBeenCalledWith('equipment', [{ name: 'Torch', qty: 1 }])
   })

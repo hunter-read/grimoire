@@ -60,8 +60,10 @@ def _check_steppers(document: dict, fields: dict) -> None:
 
     Inside a `<g-repeat>` a name may be the repeated list's column, or a
     content_list's per-entry field, before it is a field on the character -
-    the renderer reads it in that order, so the check does too. A name that
-    resolves to nothing is left to the renderer, which draws nothing for it.
+    the renderer reads it in that order, so the check does too. Only the
+    innermost repeat's row counts: a nested repeat starts a fresh row, as it
+    does in the renderer. A name that resolves to nothing is left to the
+    renderer, which draws nothing for it.
     """
 
     def row_names(over: Any) -> dict:
@@ -95,7 +97,7 @@ def _check_steppers(document: dict, fields: dict) -> None:
                     raise SchemaError(
                         f"{label}: <g-field name={name!r} stepper> needs a number field"
                     )
-            inner = {**scope, **row_names(attrs.get("over"))} if tag == "g-repeat" else scope
+            inner = row_names(attrs.get("over")) if tag == "g-repeat" else scope
             walk(node.get("children") or [], label, inner)
 
     for key, label in (("layout_ast", "layout_html"), ("mobile_layout_ast", "mobile_layout_html")):

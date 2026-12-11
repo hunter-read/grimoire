@@ -342,6 +342,32 @@ describe('FieldRenderer — derived values', () => {
       expect(onChange).toHaveBeenCalledWith(10)
     })
 
+    it('holds a default past the bounds to them, and reads a default written as text', async () => {
+      const onChange = vi.fn()
+      const { rerender } = render(
+        <FieldRenderer
+          name="hp"
+          definition={{ ...hp, default: 25 }}
+          value={4}
+          onChange={onChange}
+          stepper="reset"
+        />
+      )
+      await userEvent.click(screen.getByRole('button', { name: 'Reset HP' }))
+      expect(onChange).toHaveBeenLastCalledWith(20)
+      rerender(
+        <FieldRenderer
+          name="hp"
+          definition={{ ...hp, default: '10' }}
+          value={4}
+          onChange={onChange}
+          stepper="reset"
+        />
+      )
+      await userEvent.click(screen.getByRole('button', { name: 'Reset HP' }))
+      expect(onChange).toHaveBeenLastCalledWith(10)
+    })
+
     it('resets a field with no default to zero, within its bounds', async () => {
       const onChange = vi.fn()
       render(
