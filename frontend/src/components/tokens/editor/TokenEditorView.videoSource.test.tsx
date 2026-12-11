@@ -118,6 +118,25 @@ describe('picking the art', () => {
     await waitFor(() => expect(loadImage).toHaveBeenCalledWith('/api/token/anim1/thumb'))
   })
 
+  it('frames an animated token opened by URL from its thumbnail', async () => {
+    routeParams = { tokenId: 'anim1' }
+    // The file is a video, which will not decode as an image.
+    vi.mocked(loadImage).mockRejectedValueOnce(new Error('not an image'))
+    render(<TokenEditorView />)
+    await waitFor(() => expect(loadImage).toHaveBeenCalledWith('/api/token/anim1/thumb'))
+    expect(loadImage).toHaveBeenNthCalledWith(1, '/api/tokens/anim1/file')
+    await screen.findByTestId('token-editor-canvas')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('frames a token opened by URL from its file when it decodes', async () => {
+    routeParams = { tokenId: 'still1' }
+    render(<TokenEditorView />)
+    await screen.findByTestId('token-editor-canvas')
+    expect(loadImage).toHaveBeenCalledTimes(1)
+    expect(loadImage).toHaveBeenCalledWith('/api/tokens/still1/file')
+  })
+
   it('frames a still token from its file', async () => {
     render(<TokenEditorView />)
     await userEvent.click(await screen.findByRole('button', { name: 'pick-still' }))

@@ -30,6 +30,8 @@ export default function useArrowKeyNavigation(
     const handler = (e: KeyboardEvent) => {
       const tag = document.activeElement?.tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA') return
+      // A focused player seeks with the arrows (an animated map or token).
+      if (tag === 'VIDEO' || tag === 'AUDIO') return
       // A modified arrow belongs to the browser or a screen reader (Alt+Left
       // is back), not to item navigation.
       if (e.ctrlKey || e.metaKey || e.altKey) return

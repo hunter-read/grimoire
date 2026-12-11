@@ -590,8 +590,8 @@ books/
   subfolders count too, and the closest one wins, so `Maps/Ambience/` is audio. The
   system's own folder never counts. The armory works the same way.
 - **Nothing moves.** The files stay where they are, and an image or PDF stays a book on
-  its shelf as well. Audio, animated maps and Universal VTT files, which the shelf does not
-  list, appear only in the gallery.
+  its shelf as well. Audio, animated maps and tokens, and Universal VTT files, which the
+  shelf does not list, appear only in the gallery.
 - **Where they show.** A gallery names these folders by their whole path, so they sit
   under a **books** (or **armory**) folder at the top of the gallery, never merged with a
   `maps/` folder of the same name. They carry an **In books** or **In armory** badge, and

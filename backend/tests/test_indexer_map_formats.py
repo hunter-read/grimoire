@@ -286,6 +286,22 @@ class TestTokenVideoScan:
         assert t is not None, "mp4 should be registered as a token"
         assert t.has_thumbnail is False
 
+    def test_a_decodable_video_token_gets_a_thumbnail(self):
+        import io
+
+        from PIL import Image
+        from unittest.mock import patch
+
+        buf = io.BytesIO()
+        Image.new("RGB", (64, 64), "red").save(buf, "PNG")
+        name = f"flame_{os.path.basename(self.tmp)}.webm"
+        (self.token_dir / name).write_bytes(b"\x1a\x45\xdf\xa3fake-webm")
+        with patch("backend.indexer.video_frames.video_first_frame", return_value=buf.getvalue()):
+            self._scan()
+
+        t = self._get(name)
+        assert t is not None and t.has_thumbnail is True
+
     def test_vtt_data_in_tokens_is_not_registered(self):
         name = f"walls_{os.path.basename(self.tmp)}.uvtt"
         (self.token_dir / name).write_text("{}")

@@ -212,7 +212,10 @@ def serve_token_file(
     # A large file can take minutes to send; don't hold a pooled connection
     # through it.
     release_connection(db)
-    return serve_user_file(t.filepath, media, filename=t.filename)
+    # An animated token is played in place (LoopingVideoPane points a <video
+    # src> here), so like an animated map it carries no attachment hint.
+    inline = media.startswith("video/")
+    return serve_user_file(t.filepath, media, filename=None if inline else t.filename)
 
 
 def serve_token_thumbnail(

@@ -408,3 +408,12 @@ class TestAnimatedTokens:
         resp = client.get(f"/api/tokens/{t.id}/file", headers=admin_headers)
         assert resp.status_code == 200
         assert resp.headers["content-type"] == "video/webm"
+        # Played in place, so no download hint, unlike a still token.
+        assert "attachment" not in resp.headers.get("content-disposition", "")
+
+    def test_a_still_token_is_still_a_download(self, client, admin_headers, tmp_path):
+        f = tmp_path / "orc.png"
+        f.write_bytes(b"fake-png")
+        t = make_token(filename="orc.png", filepath=str(f))
+        resp = client.get(f"/api/tokens/{t.id}/file", headers=admin_headers)
+        assert "attachment" in resp.headers["content-disposition"]

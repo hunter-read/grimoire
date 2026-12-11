@@ -59,6 +59,19 @@ describe('useArrowKeyNavigation', () => {
     expect(onPrev).not.toHaveBeenCalled()
   })
 
+  // Its own arrows seek through an animated map or token.
+  it.each(['video', 'audio'])('stays out of the way while a focused %s seeks', (tag) => {
+    const player = document.createElement(tag)
+    player.tabIndex = 0
+    document.body.appendChild(player)
+    player.focus()
+    renderHook(() => useArrowKeyNavigation(onNext, onPrev))
+    press('ArrowLeft')
+    press('ArrowRight')
+    expect(onPrev).not.toHaveBeenCalled()
+    expect(onNext).not.toHaveBeenCalled()
+  })
+
   // The callbacks change identity every time the sibling index moves, so a
   // listener bound to a stale closure would navigate from the wrong position.
   it('calls the latest callbacks after a re-render', () => {

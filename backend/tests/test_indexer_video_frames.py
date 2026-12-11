@@ -126,10 +126,29 @@ class TestVideoFirstFrame:
                 assert video_first_frame("/maps/keep.webm") is None
 
     def test_none_on_empty_output(self):
-        # A clip shorter than the seek offset exits 0 with nothing on the pipe.
+        # Nothing at the seek offset nor from the start: no frame at all.
         with patch("backend.indexer.video_frames.ffmpeg_path", return_value="/x/ffmpeg"):
-            with patch("subprocess.run", return_value=_Proc(0, b"")):
+            with patch("subprocess.run", return_value=_Proc(0, b"")) as run:
                 assert video_first_frame("/maps/tiny.webm") is None
+        assert run.call_count == 2
+
+    def test_a_clip_shorter_than_the_seek_is_read_from_its_start(self):
+        # A sub-second animated token: the seek lands past its end, exiting 0
+        # with an empty pipe, so the frame is taken from the first one instead.
+        png = _png_bytes()
+        with patch("backend.indexer.video_frames.ffmpeg_path", return_value="/x/ffmpeg"):
+            with patch(
+                "subprocess.run", side_effect=[_Proc(0, b""), _Proc(0, png)]
+            ) as run:
+                assert video_first_frame("/tokens/flicker.webm") == png
+        seeks = [c[0][0][c[0][0].index("-ss") + 1] for c in run.call_args_list]
+        assert seeks == ["0.5", "0"]
+
+    def test_a_failed_decode_is_not_retried(self):
+        with patch("backend.indexer.video_frames.ffmpeg_path", return_value="/x/ffmpeg"):
+            with patch("subprocess.run", return_value=_Proc(1, b"", b"boom")) as run:
+                assert video_first_frame("/maps/broken.webm") is None
+        assert run.call_count == 1
 
     def test_none_on_timeout(self):
         with patch("backend.indexer.video_frames.ffmpeg_path", return_value="/x/ffmpeg"):
@@ -325,3 +344,22 @@ class TestRealDecode:
         assert generate_thumbnail(str(clip), str(out)) is True
         w, h = Image.open(out).size
         assert w <= 300 and h <= 400
+
+    def test_real_clip_shorter_than_the_seek_produces_a_thumbnail(self, tmp_path):
+        """A fraction-of-a-second loop, as animated tokens can be, still gets one."""
+        exe = ffmpeg_path()
+        clip = tmp_path / "flicker.mp4"
+        made = subprocess.run(
+            [
+                exe, "-nostdin", "-loglevel", "error",
+                "-f", "lavfi", "-i", "testsrc=size=128x128:rate=10",
+                "-t", "0.2", "-pix_fmt", "yuv420p", "-y", str(clip),
+            ],
+            capture_output=True,
+            timeout=60,
+        )
+        if made.returncode != 0 or not clip.exists():
+            pytest.skip("host ffmpeg cannot encode a test clip")
+
+        out = tmp_path / "thumb.webp"
+        assert generate_thumbnail(str(clip), str(out)) is True
