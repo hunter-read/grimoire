@@ -68,10 +68,11 @@ _NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 #: Bounds on a sheet's size. Traveller is the yardstick: a check DM for each of
 #: some 130 skills against six characteristics is about a thousand computed
 #: values, and the 2 MiB document cap still bounds what a payload can carry.
-#: Pendragon already has over 900 fields, so the field cap leaves room to grow
-#: in step with the document cap.
+#: Pendragon already has over 900 fields, so both caps leave room to grow in
+#: step with the document cap. Every render evaluates every computed value, up
+#: to MAX_COMPUTE_PASSES times, so this is also what bounds that work.
 MAX_FIELDS = 4000
-MAX_COMPUTED = 1500
+MAX_COMPUTED = 6000
 #: A computed value may depend on others, so evaluation is iterative. This caps
 #: the passes — deeper than any real sheet, and it makes a cyclic schema
 #: terminate rather than spin.

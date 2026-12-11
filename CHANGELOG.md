@@ -19,7 +19,7 @@ Release candidates are omitted; their contents are rolled into the stable releas
 
 - Pages that AI assistants view are cached like the reader's, and count toward the render queue limit
 - The app stays lighter while audio plays, since the playback position no longer redraws the whole page
-- Character sheets can be four times larger: up to 2 MB, 4000 fields and 1 MB for each layout
+- Character sheets can be four times larger: up to 2 MB, 4000 fields, 6000 computed values and 1 MB for each layout
 
 ### Fixed
 
