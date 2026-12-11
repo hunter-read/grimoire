@@ -7,6 +7,7 @@ property that has to be asserted, not assumed.
 import pytest
 
 from backend.services import characters as svc
+from backend.services.characters.schema.base import MAX_FIELDS
 
 
 # ---------------------------------------------------------------------------
@@ -1744,3 +1745,33 @@ class TestAtArity:
     )
     def test_reads(self, formula, expected):
         assert svc.evaluate(formula, {"L": [{"a": 1}]}) == expected
+
+
+class TestFieldCap:
+    """A sheet with thousands of fields fits; a hostile one is still refused."""
+
+    @staticmethod
+    def _with_fields(count):
+        fields = {f"f{i}": {"type": "number"} for i in range(count)}
+        return {"id": "many", "name": "Many", "version": "1.0.0", "fields": fields}
+
+    def test_a_sheet_past_the_old_cap_validates(self):
+        assert MAX_FIELDS == 4000
+        validated = svc.validate_schema(self._with_fields(1001))
+        assert len(validated["fields"]) == 1001
+
+    def test_a_sheet_at_the_cap_validates(self):
+        validated = svc.validate_schema(self._with_fields(MAX_FIELDS))
+        assert len(validated["fields"]) == MAX_FIELDS
+
+    def test_a_sheet_over_the_cap_is_refused(self):
+        with pytest.raises(svc.SchemaError, match="more than 4000 fields"):
+            svc.validate_schema(self._with_fields(MAX_FIELDS + 1))
+
+    def test_a_content_type_over_the_cap_is_refused(self):
+        doc = self._with_fields(1)
+        doc["content_types"] = {
+            "spell": {"fields": {f"f{i}": {"type": "text"} for i in range(4001)}}
+        }
+        with pytest.raises(svc.SchemaError, match="more than 4000 fields"):
+            svc.validate_schema(doc)
