@@ -216,7 +216,7 @@ def shared_file(resource_type: str, record: Any) -> SharedFile:
     if resource_type == "model":
         return SharedFile(media_type=model_mime(record.filepath), path=record.filepath)
 
-    # token: an animated one (.webm) is shared as the video it is, so the share
+    # token: an animated one (.webm/.mp4) is shared as the video it is, so the share
     # page plays it rather than drawing a broken image.
     ext = Path(record.filepath).suffix.lower().lstrip(".")
     media = map_video_mime(f".{ext}") or {"jpg": "image/jpeg", "svg": "image/svg+xml"}.get(

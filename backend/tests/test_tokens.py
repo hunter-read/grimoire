@@ -393,6 +393,14 @@ class TestAnimatedTokens:
         assert body["is_archive"] is True
         assert body["is_video"] is False
 
+    def test_an_mp4_token_is_a_video_served_as_mp4(self, client, admin_headers, tmp_path):
+        f = tmp_path / "ring.mp4"
+        f.write_bytes(b"\x00\x00\x00\x18ftypmp42")
+        t = make_token(filename="ring.mp4", filepath=str(f), relative_path="Anim/ring.mp4")
+        assert client.get(f"/api/tokens/{t.id}", headers=admin_headers).json()["is_video"] is True
+        resp = client.get(f"/api/tokens/{t.id}/file", headers=admin_headers)
+        assert resp.headers["content-type"] == "video/mp4"
+
     def test_video_token_is_served_as_video(self, client, admin_headers, tmp_path):
         f = tmp_path / "flame.webm"
         f.write_bytes(b"\x1a\x45\xdf\xa3fake-webm")

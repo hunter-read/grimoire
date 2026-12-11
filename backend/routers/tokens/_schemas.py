@@ -59,7 +59,7 @@ class TokenOut(VariantCountMixin):
     # row added before that was tracked.
     added_at: Optional[datetime] = None
     is_archive: bool
-    # An animated token (.webm, issue #1083): the file is played as a video,
+    # An animated token (.webm/.mp4, issue #1083): the file is played as a video,
     # while its thumbnail is a still frame like any other token's.
     is_video: bool = False
 

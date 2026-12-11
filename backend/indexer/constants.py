@@ -342,11 +342,11 @@ VTT_DATA_EXTS = {".uvtt", ".dd2vtt"}
 # not reuse it as a "cannot be thumbnailed" test.
 MAP_OPAQUE_EXTS = MAP_VIDEO_EXTS | VTT_DATA_EXTS
 MAP_IMAGE_EXTS = IMAGE_EXTS | PDF_EXTS | MAP_OPAQUE_EXTS
-# Animated tokens (issue #1083). WebM alone: it is what VTT token packs ship,
-# because it carries transparency. An .mp4 has none, so one under tokens/ is
-# far more likely a misfiled animated map than a token. Thumbnailed from a
-# frame through the same decode-only ffmpeg as animated maps.
-TOKEN_VIDEO_EXTS = {".webm"}
+# Animated tokens (issue #1083). WebM is what VTT token packs mostly ship, as it
+# carries transparency; MP4 has none but is still used for animated portraits
+# and ring effects. Thumbnailed from a frame through the same decode-only ffmpeg
+# as animated maps.
+TOKEN_VIDEO_EXTS = {".webm", ".mp4"}
 TOKEN_EXTS = IMAGE_EXTS | TOKEN_VIDEO_EXTS
 
 # Browser-playable MIME types for the animated battlemap formats. Used when

@@ -111,7 +111,7 @@ export default function MediaCard({
   // Which item field signals an available thumbnail/artwork (audio uses artwork).
   const hasThumbnail = item[config.thumbnailFlag || 'has_thumbnail']
 
-  // Animated maps (.webm/.mp4) and tokens (.webm) are thumbnailed from a
+  // Animated maps and tokens (.webm/.mp4) are thumbnailed from a
   // decoded frame; until one exists, or when the clip cannot be decoded, the
   // placeholder icon says "video" rather than falling back to the generic pin.
   const isVideoItem = isVideoFilename(item.filename)

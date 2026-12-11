@@ -13,7 +13,7 @@ interface LoopingVideoPaneProps {
 }
 
 /**
- * Player pane for animated battlemaps (.webm/.mp4) and animated tokens (.webm).
+ * Player pane for animated battlemaps and animated tokens (.webm/.mp4).
  *
  * Publishers like CzePeku ship looping video variants alongside the stills, and
  * VTT token packs ship animated tokens, so these behave like a picture, not like

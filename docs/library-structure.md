@@ -537,13 +537,11 @@ tokens/
     └── my-ring.svg
 ```
 
-Tokens can be still images or animated `.webm` files, the format VTT token packs ship
-because it keeps the token's transparency. An animated token plays on a muted loop in its
-detail view, and the gallery shows a frame from it like any other token. It can't be
-framed in the [token editor](token-editor.md) directly, since the editor draws on a still
-image - picking one there frames that still frame instead. `.mp4` files are not indexed
-under `tokens/`: they carry no transparency, so one there is almost always an animated map
-that belongs under `maps/`.
+Tokens can be still images or animated `.webm` and `.mp4` files. WebM is what most VTT
+token packs ship, because it keeps the token's transparency. An animated token plays on a
+muted loop in its detail view, and the gallery shows a frame from it like any other token.
+It can't be framed in the [token editor](token-editor.md) directly, since the editor draws
+on a still image - picking one there frames that still frame instead.
 
 A folder holding a `.frames-container` marker file offers its images as frames in the
 [token editor](token-editor.md) - the same convention `books/` uses for

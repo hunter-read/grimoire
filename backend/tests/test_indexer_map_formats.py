@@ -72,13 +72,13 @@ class TestUploadAcceptance:
         allowed = allowed_upload_exts(Path(LIBRARY_PATH) / "maps" / "CzePeku")
         assert ".uvtt" in allowed
 
-    def test_tokens_tree_accepts_webm_but_not_other_map_formats(self):
-        # Animated tokens ship as WebM (issue #1083). An .mp4 has no
-        # transparency, so one there is a misfiled map, as is a VTT export.
+    def test_tokens_tree_accepts_video_but_not_vtt_data(self):
+        # Animated tokens (issue #1083). A VTT export is a map, never a token.
         allowed = allowed_upload_exts(Path(LIBRARY_PATH) / "tokens" / "Pack")
         assert ".webm" in allowed
-        assert ".mp4" not in allowed
+        assert ".mp4" in allowed
         assert ".uvtt" not in allowed
+        assert ".dd2vtt" not in allowed
 
 
 # ---------------------------------------------------------------------------
@@ -277,16 +277,25 @@ class TestTokenVideoScan:
         assert t is not None, "webm should be registered as a token"
         assert t.has_thumbnail is False
 
-    def test_mp4_in_tokens_is_not_registered(self):
+    def test_mp4_token_registered_even_when_undecodable(self):
         name = f"loop_{os.path.basename(self.tmp)}.mp4"
         (self.token_dir / name).write_bytes(b"\x00\x00\x00\x18ftypmp42")
         self._scan()
 
+        t = self._get(name)
+        assert t is not None, "mp4 should be registered as a token"
+        assert t.has_thumbnail is False
+
+    def test_vtt_data_in_tokens_is_not_registered(self):
+        name = f"walls_{os.path.basename(self.tmp)}.uvtt"
+        (self.token_dir / name).write_text("{}")
+        self._scan()
+
         assert self._get(name) is None
 
-    def test_token_exts_add_only_webm_to_images(self):
+    def test_token_exts_add_only_video_to_images(self):
         from backend.indexer.constants import IMAGE_EXTS, TOKEN_EXTS, TOKEN_VIDEO_EXTS
 
-        assert TOKEN_VIDEO_EXTS == {".webm"}
-        assert TOKEN_EXTS == IMAGE_EXTS | {".webm"}
+        assert TOKEN_VIDEO_EXTS == {".webm", ".mp4"}
+        assert TOKEN_EXTS == IMAGE_EXTS | {".webm", ".mp4"}
         assert TOKEN_VIDEO_EXTS <= MAP_VIDEO_EXTS
