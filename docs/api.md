@@ -2962,7 +2962,11 @@ and returned as derived `layout_ast` / `styles_css`:
 ```
 
 Directives include `g-field`, `g-computed`, `g-label`, `g-value`, `g-section`,
-`g-if`, `g-repeat`, `g-order` and `g-order-item`. Inside a `g-repeat` over a list field, a `g-field`
+`g-if`, `g-repeat`, `g-order` and `g-order-item`. A `g-field` on a number field (or a
+number column or per-entry field inside a `g-repeat`) takes `stepper` to draw −/+ buttons
+around it, held to the field's `min`/`max`, and `stepper="reset"` adds a button back to
+its `default` (0, within its bounds, when it has none). `stepper` on any other field, or
+with another value, is a 400. Inside a `g-repeat` over a list field, a `g-field`
 naming one of that list's columns addresses **that row's** cell, so a custom
 layout can draw an editable table of its own. A `g-repeat` may also go over a
 `content_list`: each pass reads the entry as `row` - the catalog entry with the

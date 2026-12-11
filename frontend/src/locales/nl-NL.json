@@ -4255,7 +4255,12 @@
     "forEveryone": "voor iedereen",
     "pasteForEveryone": "Voor iedereen op deze server installeren",
     "confirmUninstallForEveryone": "{{name}} voor iedereen verwijderen? Personages die erop gebouwd zijn blijven bestaan, en wie een eigen kopie heeft houdt die.",
-    "uninstallForEveryone": "{{name}} voor iedereen verwijderen"
+    "uninstallForEveryone": "{{name}} voor iedereen verwijderen",
+    "stepper": {
+      "decrease": "{{label}} verlagen",
+      "increase": "{{label}} verhogen",
+      "reset": "{{label}} herstellen"
+    }
   },
   "contentPacks": {
     "title": "Inhoudspakketten",

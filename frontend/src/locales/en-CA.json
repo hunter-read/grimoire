@@ -4255,7 +4255,12 @@
     "forEveryone": "for everyone",
     "pasteForEveryone": "Install for everyone on this server",
     "confirmUninstallForEveryone": "Remove {{name}} for everyone? Characters built on it are kept, and anyone with their own copy keeps it.",
-    "uninstallForEveryone": "Remove {{name}} for everyone"
+    "uninstallForEveryone": "Remove {{name}} for everyone",
+    "stepper": {
+      "decrease": "Decrease {{label}}",
+      "increase": "Increase {{label}}",
+      "reset": "Reset {{label}}"
+    }
   },
   "contentPacks": {
     "title": "Content packs",

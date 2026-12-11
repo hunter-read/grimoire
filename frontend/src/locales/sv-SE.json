@@ -4255,7 +4255,12 @@
     "forEveryone": "för alla",
     "pasteForEveryone": "Installera för alla på den här servern",
     "confirmUninstallForEveryone": "Ta bort {{name}} för alla? Rollpersoner byggda på det behålls, och den som har en egen kopia behåller den.",
-    "uninstallForEveryone": "Ta bort {{name}} för alla"
+    "uninstallForEveryone": "Ta bort {{name}} för alla",
+    "stepper": {
+      "decrease": "Minska {{label}}",
+      "increase": "Öka {{label}}",
+      "reset": "Återställ {{label}}"
+    }
   },
   "rulesets": {
     "title": "Regeluppsättningar",
