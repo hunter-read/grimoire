@@ -2580,9 +2580,9 @@ follow. YAML is the friendlier of the two for a hand-written sheet: no quoting
 every key, no trailing-comma errors, and comments are allowed. YAML aliases
 (`*name`), binary data (`!!binary`), sets (`!!set`) and keys that are lists or
 mappings are not supported, and a document nested more than 100 levels deep is
-refused; each is a 400, as is text over 512 KB. An unquoted date or time, and
+refused; each is a 400, as is text over 2 MB. An unquoted date or time, and
 every key, is kept as the text it was written as (`on:` is the key `"on"`). A `document` sent already
-parsed is held to the same nesting limit and to 2 MB as JSON, here and on
+parsed is held to the same nesting limit and to 8 MB as JSON, here and on
 `POST /api/rulesets/:id/import`.
 
 `layout` and `styles` carry a custom sheet's HTML and CSS as their own fields

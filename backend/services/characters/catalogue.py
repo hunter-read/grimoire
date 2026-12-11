@@ -31,7 +31,10 @@ from ...addons.credentials import SourceCredentials
 from ...addons.fetch import AddonFetchError, download_file, fetch_document
 from ...addons.registry import is_newer
 from ..catalogue_sources import source_failures
+from .documents import MAX_DOCUMENT_BYTES
+from .layout_html import MAX_HTML_BYTES
 from .schema import SchemaError, validate_schema
+from .styles import MAX_STYLE_BYTES
 
 logger = logging.getLogger("grimoire.characters.catalogue")
 
@@ -57,12 +60,13 @@ CATALOGUE_CACHE_TTL = 3600
 FETCH_TIMEOUT = 10
 
 #: A sheet is one JSON document. Bounded well below the shared add-on cap so a
-#: hostile catalogue cannot hand us something enormous and call it a sheet.
-MAX_SHEET_BYTES = 512 * 1024
-#: A layout and a stylesheet are bounded separately, matching the engine's own
-#: caps on `layout_html` and `styles` (and their `mobile_` counterparts).
-MAX_LAYOUT_BYTES = 256 * 1024
-MAX_STYLES_BYTES = 128 * 1024
+#: hostile catalogue cannot hand us something enormous and call it a sheet, and
+#: the same as the cap on a pasted one, so installing and pasting agree.
+MAX_SHEET_BYTES = MAX_DOCUMENT_BYTES
+#: A layout and a stylesheet are bounded separately, by the engine's own caps
+#: on `layout_html` and `styles` (and their `mobile_` counterparts).
+MAX_LAYOUT_BYTES = MAX_HTML_BYTES
+MAX_STYLES_BYTES = MAX_STYLE_BYTES
 
 #: Each sidecar file a catalogue entry may list: its kind (the index keys are
 #: `<kind>_path` and `<kind>_sha256`), the document key it fills, and its cap.

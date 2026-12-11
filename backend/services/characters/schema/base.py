@@ -67,7 +67,7 @@ _NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 #: Bounds on a sheet's size. Traveller is the yardstick: a check DM for each of
 #: some 130 skills against six characteristics is about a thousand computed
-#: values, and the 512 KiB document cap still bounds what a payload can carry.
+#: values, and the 2 MiB document cap still bounds what a payload can carry.
 MAX_FIELDS = 1000
 MAX_COMPUTED = 1500
 #: A computed value may depend on others, so evaluation is iterative. This caps

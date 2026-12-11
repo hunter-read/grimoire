@@ -3,6 +3,10 @@ from typing import Annotated, Any, Literal, Optional
 
 from pydantic import BaseModel, Field, StringConstraints
 
+from ...services.characters.documents import MAX_DOCUMENT_BYTES
+from ...services.characters.layout_html import MAX_HTML_BYTES
+from ...services.characters.styles import MAX_STYLE_BYTES
+
 
 class SchemaSummary(BaseModel):
     """One installed schema, without its document — enough to list and pick."""
@@ -55,12 +59,13 @@ class SchemaImport(BaseModel):
 
     document: dict[str, Any] = Field(default_factory=dict)
     # The sheet as text, parsed as JSON then YAML. Bounded so a paste cannot
-    # hand the parser something enormous.
-    text: str = Field(default="", max_length=512 * 1024)
-    layout: str = Field(default="", max_length=256 * 1024)
-    styles: str = Field(default="", max_length=128 * 1024)
-    mobile_layout: str = Field(default="", max_length=256 * 1024)
-    mobile_styles: str = Field(default="", max_length=128 * 1024)
+    # hand the parser something enormous: the same caps the engine and the
+    # catalogue hold a sheet, a layout and a stylesheet to.
+    text: str = Field(default="", max_length=MAX_DOCUMENT_BYTES)
+    layout: str = Field(default="", max_length=MAX_HTML_BYTES)
+    styles: str = Field(default="", max_length=MAX_STYLE_BYTES)
+    mobile_layout: str = Field(default="", max_length=MAX_HTML_BYTES)
+    mobile_styles: str = Field(default="", max_length=MAX_STYLE_BYTES)
     source_id: Optional[str] = None
     source_url: Optional[str] = None
     source_version: Optional[str] = None
