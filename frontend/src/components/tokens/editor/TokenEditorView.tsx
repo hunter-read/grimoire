@@ -27,6 +27,7 @@ import type { ImageSourcePick } from '../../images/ImageSourceBrowser'
 import type { TokenRecipeKind } from '../../../api'
 import { buildRecipe, librarySource } from './tokenRecipe'
 import type { SourceRef } from './tokenRecipe'
+import { isVideoFilename } from '../../../utils/videoFiles'
 
 /**
  * Where the editor was opened from, when a member row opened it: who the token
@@ -252,11 +253,13 @@ export default function TokenEditorView() {
   )
 
   const onPickSource = useCallback(
-    ({ source_type: type, source_id: id }: ImageSourcePick) => {
+    ({ source_type: type, source_id: id, name }: ImageSourcePick) => {
       // The picker only offers tokens, which have a full-resolution file. The
       // other branches are the safety net for any type a future caller might
       // pass: maps also have a real file, everything else only a thumbnail.
-      const library = type === 'token' || type === 'map'
+      // An animated token's file is a video, which a canvas cannot draw, so it
+      // is framed from its thumbnail: a still from the clip.
+      const library = (type === 'token' || type === 'map') && !isVideoFilename(name)
       const url = library ? mediaUrl(`/${type}s/${id}/file`) : imageSources.thumbUrl(type, id)
       // Only a library file can be pointed back to by a recipe.
       if (url) void applySource(url, library ? { type, id } : null)

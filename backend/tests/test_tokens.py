@@ -365,3 +365,38 @@ class TestUpdateToken:
             "/api/tokens/nope", json={"description": "x"}, headers=gm_headers
         )
         assert resp.status_code == 404
+
+
+class TestAnimatedTokens:
+    """A .webm token is played, not drawn (issue #1083)."""
+
+    def test_list_flags_a_video_token(self, client, admin_headers):
+        make_token(filename="flame.webm", relative_path="Anim/flame.webm")
+        make_token(filename="still.png", relative_path="Anim/still.png")
+        resp = client.get("/api/tokens", headers=admin_headers)
+        rows = {t["filename"]: t for t in resp.json()["tokens"] if t["relative_path"].startswith("Anim/")}
+        assert rows["flame.webm"]["is_video"] is True
+        assert rows["still.png"]["is_video"] is False
+
+    def test_detail_flags_a_video_token_without_measuring_it(self, client, admin_headers, tmp_path):
+        f = tmp_path / "flame.webm"
+        f.write_bytes(b"\x1a\x45\xdf\xa3fake-webm")
+        t = make_token(filename="flame.webm", filepath=str(f), relative_path="Anim/flame.webm")
+        body = client.get(f"/api/tokens/{t.id}", headers=admin_headers).json()
+        assert body["is_video"] is True
+        assert body["is_archive"] is False
+        assert body["pixel_width"] is None and body["pixel_height"] is None
+
+    def test_an_archive_is_never_a_video(self, client, admin_headers):
+        t = make_token(filename="pack.webm.zip", relative_path="Anim/pack.webm.zip")
+        body = client.get(f"/api/tokens/{t.id}", headers=admin_headers).json()
+        assert body["is_archive"] is True
+        assert body["is_video"] is False
+
+    def test_video_token_is_served_as_video(self, client, admin_headers, tmp_path):
+        f = tmp_path / "flame.webm"
+        f.write_bytes(b"\x1a\x45\xdf\xa3fake-webm")
+        t = make_token(filename="flame.webm", filepath=str(f))
+        resp = client.get(f"/api/tokens/{t.id}/file", headers=admin_headers)
+        assert resp.status_code == 200
+        assert resp.headers["content-type"] == "video/webm"

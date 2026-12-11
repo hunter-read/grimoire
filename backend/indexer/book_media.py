@@ -41,7 +41,12 @@ from ..sql_paths import path_under
 from ._context import _ScanContext
 from ._db import _db_call
 from .categories import book_folder_media_kind
-from .constants import BOOK_FOLDER_MEDIA_MARKERS, IMAGE_EXTS, MAP_IMAGE_EXTS, MEDIA_THUMB_SIZES
+from .constants import (
+    BOOK_FOLDER_MEDIA_MARKERS,
+    MAP_IMAGE_EXTS,
+    MEDIA_THUMB_SIZES,
+    TOKEN_EXTS,
+)
 
 logger = logging.getLogger("grimoire.indexer")
 
@@ -151,7 +156,7 @@ def scan_book_media(ctx: _ScanContext) -> bool:
         if found.kind == "audio":
             stopped = _scan_audio_dir(ctx, found.root, files, source)
         else:
-            exts = MAP_IMAGE_EXTS if found.kind == "maps" else IMAGE_EXTS
+            exts = MAP_IMAGE_EXTS if found.kind == "maps" else TOKEN_EXTS
             stopped = _scan_media_dir(
                 ctx,
                 found.root,

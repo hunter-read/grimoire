@@ -72,10 +72,12 @@ class TestUploadAcceptance:
         allowed = allowed_upload_exts(Path(LIBRARY_PATH) / "maps" / "CzePeku")
         assert ".uvtt" in allowed
 
-    def test_tokens_tree_still_rejects_video(self):
-        # Tokens are images only; a video there is a misfiled map.
+    def test_tokens_tree_accepts_webm_but_not_other_map_formats(self):
+        # Animated tokens ship as WebM (issue #1083). An .mp4 has no
+        # transparency, so one there is a misfiled map, as is a VTT export.
         allowed = allowed_upload_exts(Path(LIBRARY_PATH) / "tokens" / "Pack")
-        assert ".webm" not in allowed
+        assert ".webm" in allowed
+        assert ".mp4" not in allowed
         assert ".uvtt" not in allowed
 
 
@@ -238,3 +240,53 @@ class TestMapFormatScan:
         webm = self._get_map(f"still_{stem}.webm")
         assert png is not None and png.has_thumbnail is True
         assert webm is not None and webm.has_thumbnail is False
+
+
+class TestTokenVideoScan:
+    """An animated token is registered like any other token (issue #1083)."""
+
+    def setup_method(self):
+        tmp = tempfile.mkdtemp()
+        self.tmp = tmp
+        self.lib = Path(tmp) / "library"
+        self.token_dir = self.lib / "tokens" / f"Animated_{os.path.basename(tmp)}"
+        self.token_dir.mkdir(parents=True)
+
+    def _scan(self):
+        db = SessionLocal()
+        try:
+            scan_library(str(self.lib), self.tmp, db)
+        finally:
+            db.close()
+
+    def _get(self, filename: str):
+        from backend.models import Token
+
+        db = SessionLocal()
+        try:
+            return db.query(Token).filter(Token.filename == filename).first()
+        finally:
+            db.close()
+
+    def test_webm_token_registered_even_when_undecodable(self):
+        name = f"dragon_{os.path.basename(self.tmp)}.webm"
+        (self.token_dir / name).write_bytes(b"\x1a\x45\xdf\xa3fake-webm")
+        self._scan()
+
+        t = self._get(name)
+        assert t is not None, "webm should be registered as a token"
+        assert t.has_thumbnail is False
+
+    def test_mp4_in_tokens_is_not_registered(self):
+        name = f"loop_{os.path.basename(self.tmp)}.mp4"
+        (self.token_dir / name).write_bytes(b"\x00\x00\x00\x18ftypmp42")
+        self._scan()
+
+        assert self._get(name) is None
+
+    def test_token_exts_add_only_webm_to_images(self):
+        from backend.indexer.constants import IMAGE_EXTS, TOKEN_EXTS, TOKEN_VIDEO_EXTS
+
+        assert TOKEN_VIDEO_EXTS == {".webm"}
+        assert TOKEN_EXTS == IMAGE_EXTS | {".webm"}
+        assert TOKEN_VIDEO_EXTS <= MAP_VIDEO_EXTS

@@ -1061,7 +1061,9 @@
       "folderTags": "Maplabels",
       "tokenTags": "Tokenlabels",
       "editTags": "Bewerken",
-      "noTags": "Geen"
+      "noTags": "Geen",
+      "loading": "Token laden…",
+      "videoFailed": "Dit geanimeerde token kon niet worden afgespeeld."
     },
     "framesFolder": "Randen"
   },

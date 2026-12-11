@@ -1061,7 +1061,9 @@
       "folderTags": "Tag della cartella",
       "tokenTags": "Tag del token",
       "editTags": "Modifica",
-      "noTags": "Nessuno"
+      "noTags": "Nessuno",
+      "loading": "Caricamento token…",
+      "videoFailed": "Non è stato possibile riprodurre questo token animato."
     },
     "framesFolder": "Cornici"
   },

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { LuX, LuChevronLeft, LuChevronRight, LuTriangleAlert } from 'react-icons/lu'
 import { mediaUrl, bookPageUrl } from '../../api'
 import Spinner from '../Spinner'
+import { isVideoFilename } from '../../utils/videoFiles'
 
 // Rendered page width for a book preview. Deliberately small: this is a "is this
 // the book I think it is" glance, not the reader, and a narrow render is both
@@ -169,12 +170,35 @@ export default function PreviewModal({ type, item, onClose }: PreviewModalProps)
       )
     }
 
-    // Maps and tokens are single images served whole.
-    return failed ? (
-      <div style={emptyStyle}>
-        <LuTriangleAlert size={16} /> {t('files.previewFailed')}
-      </div>
-    ) : (
+    if (failed) {
+      return (
+        <div style={emptyStyle}>
+          <LuTriangleAlert size={16} /> {t('files.previewFailed')}
+        </div>
+      )
+    }
+
+    // An animated map or token: its first frame, muted, with play to hand. No
+    // autoplay - this is a glance to tell files apart, not the detail view.
+    if (isVideoFilename(item.filename)) {
+      return (
+        <video
+          src={mediaUrl(`/${type}s/${item.id}/file`)}
+          aria-label={title}
+          data-testid="preview-video"
+          controls
+          loop
+          muted
+          playsInline
+          preload="metadata"
+          onError={() => setFailed(true)}
+          style={{ maxWidth: '100%', maxHeight: '100%', display: 'block', margin: '0 auto' }}
+        />
+      )
+    }
+
+    // Maps and tokens are otherwise single images served whole.
+    return (
       <img
         src={mediaUrl(`/${type}s/${item.id}/file`)}
         alt={title}

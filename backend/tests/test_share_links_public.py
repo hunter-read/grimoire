@@ -152,6 +152,14 @@ class TestTypes:
         assert r.headers["content-type"] == "image/jpeg"
         assert "sandbox" not in r.headers["content-security-policy"]
 
+    def test_an_animated_token_is_shared_as_video(self, client, gm_headers, tmp_path):
+        path = tmp_path / "Flame.webm"
+        path.write_bytes(b"\x1a\x45\xdf\xa3fake-webm")
+        t = make_token(filename="Flame.webm", filepath=str(path))
+        link = create(client, gm_headers, "token", t.id).json()
+        assert _fetch(client, link, "/meta").json()["media_kind"] == "video"
+        assert _fetch(client, link).headers["content-type"] == "video/webm"
+
     def test_svg_is_served_as_an_inert_document(self, client, gm_headers, tmp_path):
         path = tmp_path / "Rune.svg"
         path.write_bytes(b'<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"/>')

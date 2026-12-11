@@ -43,7 +43,7 @@ export const VARIANT_KINDS_BY_TYPE: Record<VariantResourceType, string[]> = {
     'black-and-white',
     'other',
   ],
-  token: ['version', 'color-variation', 'black-and-white', 'other'],
+  token: ['version', 'color-variation', 'black-and-white', 'video', 'image', 'other'],
   audio: ['version', 'remix', 'slowed', 'sped-up', 'other'],
   model: ['version', 'presupported', 'unsupported', 'split', 'merged', 'other'],
 }

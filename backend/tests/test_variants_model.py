@@ -460,10 +460,18 @@ class TestKindVocabulary:
     def test_map_only_kinds_are_map_only(self):
         from backend.models.variants import VARIANT_KINDS_BY_TYPE, kinds_for
 
-        for kind in ("universal-vtt", "video", "image", "gridded", "gridless"):
+        for kind in ("universal-vtt", "gridded", "gridless"):
             assert kind in kinds_for("map"), kind
             for other in set(VARIANT_KINDS_BY_TYPE) - {"map"}:
                 assert kind not in kinds_for(other), (kind, other)
+
+    def test_the_animated_still_pair_is_for_maps_and_tokens(self):
+        # An animated token and its still are a pair too (issue #1083).
+        from backend.models.variants import VARIANT_KINDS_BY_TYPE, kinds_for
+
+        for kind in ("video", "image"):
+            for rtype in VARIANT_KINDS_BY_TYPE:
+                assert (kind in kinds_for(rtype)) == (rtype in {"map", "token"}), (kind, rtype)
 
     def test_version_and_other_are_universal(self):
         from backend.models.variants import VARIANT_KINDS_BY_TYPE, kinds_for

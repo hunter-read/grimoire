@@ -23,6 +23,7 @@ from ...indexer.constants import (
     DOC_EXTS,
     IMAGE_EXTS,
     MAP_IMAGE_EXTS,
+    TOKEN_EXTS,
 )
 from .constants import _UPLOAD_CHUNK, LibraryFSError
 from .moves import _dest_for
@@ -66,7 +67,7 @@ def allowed_upload_exts(destination: Path) -> AbstractSet[str]:
     if section == "maps":
         return MAP_IMAGE_EXTS | ARCHIVE_EXTS
     if section == "tokens":
-        return IMAGE_EXTS | ARCHIVE_EXTS
+        return TOKEN_EXTS | ARCHIVE_EXTS
     if section == "audio":
         return AUDIO_EXTS
     if section == "models":

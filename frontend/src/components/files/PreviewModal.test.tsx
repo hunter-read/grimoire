@@ -106,6 +106,27 @@ describe('PreviewModal', () => {
     expect(screen.queryByTestId('preview-next')).not.toBeInTheDocument()
   })
 
+  it.each([
+    ['map', 'storm.mp4', '/api/maps/m1/file'],
+    ['token', 'flame.webm', '/api/tokens/m1/file'],
+  ])('plays an animated %s, muted and waiting for play', (type, filename, src) => {
+    render(<PreviewModal type={type} item={{ id: 'm1', filename }} onClose={vi.fn()} />)
+    const video = screen.getByTestId('preview-video') as HTMLVideoElement
+    expect(video).toHaveAttribute('src', src)
+    expect(video.muted).toBe(true)
+    expect(video.loop).toBe(true)
+    expect(video.autoplay).toBe(false)
+    expect(screen.queryByTestId('preview-image')).not.toBeInTheDocument()
+  })
+
+  it('reports a video that fails to play', () => {
+    render(
+      <PreviewModal type="token" item={{ id: 't1', filename: 'flame.webm' }} onClose={vi.fn()} />
+    )
+    fireEvent.error(screen.getByTestId('preview-video'))
+    expect(screen.getByText('files.previewFailed')).toBeInTheDocument()
+  })
+
   it('renders audio as a player', () => {
     render(<PreviewModal type="audio" item={{ id: 'a1', title: 'Tavern' }} onClose={vi.fn()} />)
     expect(screen.getByTestId('preview-audio')).toHaveAttribute('src', '/api/audio/a1/file')

@@ -19217,6 +19217,11 @@ export interface components {
             is_explicit: boolean;
             /** Is Missing */
             is_missing: boolean;
+            /**
+             * Is Video
+             * @default false
+             */
+            is_video?: boolean;
             /** Pixel Height */
             pixel_height?: number | null;
             /** Pixel Width */
@@ -19325,6 +19330,11 @@ export interface components {
             is_explicit: boolean;
             /** Is Missing */
             is_missing: boolean;
+            /**
+             * Is Video
+             * @default false
+             */
+            is_video?: boolean;
             /** Relative Path */
             relative_path: string;
             /** Tags */

@@ -18,7 +18,7 @@ from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from ...auth import CurrentUser
-from ...indexer import archive_ext, archive_mime, is_vtt_data, slugify
+from ...indexer import archive_ext, archive_mime, is_vtt_data, map_video_mime, slugify
 from ...indexer.models3d import model_mime
 from ...models import Audio, Book, GenericMap, Model3D, Token
 from ...services.media.access import assert_media_access
@@ -216,9 +216,12 @@ def shared_file(resource_type: str, record: Any) -> SharedFile:
     if resource_type == "model":
         return SharedFile(media_type=model_mime(record.filepath), path=record.filepath)
 
-    # token
+    # token: an animated one (.webm) is shared as the video it is, so the share
+    # page plays it rather than drawing a broken image.
     ext = Path(record.filepath).suffix.lower().lstrip(".")
-    media = {"jpg": "image/jpeg", "svg": "image/svg+xml"}.get(ext, f"image/{ext}")
+    media = map_video_mime(f".{ext}") or {"jpg": "image/jpeg", "svg": "image/svg+xml"}.get(
+        ext, f"image/{ext}"
+    )
     return SharedFile(media_type=media, path=record.filepath)
 
 

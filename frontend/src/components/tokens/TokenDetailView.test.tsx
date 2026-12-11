@@ -146,6 +146,62 @@ describe('TokenDetailView', () => {
     expect(document.querySelector('img')).toBeNull()
   })
 
+  it('plays an animated token and offers no token editor for it', async () => {
+    mockApi('t2', { filename: 'flame.webm', is_video: true })
+    render(<TokenDetailView />)
+    const video = await waitFor(() => {
+      const el = document.querySelector('video')
+      expect(el).not.toBeNull()
+      return el!
+    })
+    expect(video.getAttribute('src')).toBe('http://localhost/tokens/t2/file')
+    expect(video.loop).toBe(true)
+    expect(video.muted).toBe(true)
+    expect(document.querySelector('img')).toBeNull()
+    // A canvas cannot frame a video, so the editor link is not offered.
+    expect(document.querySelector('a[href="/tokens/t2/editor"]')).toBeNull()
+  })
+
+  it('offers the token editor for a still token', async () => {
+    mockApi('t2')
+    render(<TokenDetailView />)
+    await waitFor(() => expect(document.querySelector('img')).not.toBeNull())
+    expect(document.querySelector('a[href="/tokens/t2/editor"]')).not.toBeNull()
+    expect(document.querySelector('video')).toBeNull()
+  })
+
+  it('does not preload an animated neighbour as an image', async () => {
+    const created: string[] = []
+    // The prefetch hook reaches the global constructor, so stub that.
+    vi.stubGlobal(
+      'Image',
+      class {
+        set src(value: string) {
+          created.push(value)
+        }
+      }
+    )
+    try {
+      api.get.mockImplementation((url: string) => {
+        if (url.split('?')[0] === '/tokens')
+          return Promise.resolve({
+            total: 3,
+            tokens: [
+              SIBLINGS[0],
+              SIBLINGS[1],
+              { id: 't3', filename: 'c.webm', relative_path: 'DnD/Goblins/c.webm', is_video: true },
+            ],
+          })
+        return Promise.resolve(detail('t2'))
+      })
+      render(<TokenDetailView />)
+      await waitFor(() => expect(created).toContain('http://localhost/tokens/t1/file'))
+      expect(created).not.toContain('http://localhost/tokens/t3/file')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('navigates to the next token with the right arrow key', async () => {
     mockApi('t2')
     render(<TokenDetailView />)

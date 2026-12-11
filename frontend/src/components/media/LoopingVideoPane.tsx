@@ -4,24 +4,33 @@ import Spinner from '../Spinner'
 import useMediaLoadState from '../../hooks/useMediaLoadState'
 import { mediaDisplayName } from '../../utils/mediaDisplayName'
 
-interface MapVideoPaneProps {
-  mapId: string
+interface LoopingVideoPaneProps {
+  /** Which gallery the item belongs to: its file is served from `/<collection>/<id>/file`. */
+  collection: 'maps' | 'tokens'
+  id: string
   filename: string
   isMobilePhone?: boolean
 }
 
 /**
- * Player pane for animated battlemaps (.webm/.mp4).
+ * Player pane for animated battlemaps (.webm/.mp4) and animated tokens (.webm).
  *
- * Publishers like CzePeku ship looping video variants alongside the stills, so
- * these behave like a map, not like a movie: they loop, start muted (many carry
- * no audio at all, and an autoplaying soundtrack at the table is unwelcome), and
- * autoplay — muted autoplay is what browsers allow without a user gesture.
- * Controls stay on so the GM can pause or scrub.
+ * Publishers like CzePeku ship looping video variants alongside the stills, and
+ * VTT token packs ship animated tokens, so these behave like a picture, not like
+ * a movie: they loop, start muted (many carry no audio at all, and an
+ * autoplaying soundtrack at the table is unwelcome), and autoplay - muted
+ * autoplay is what browsers allow without a user gesture. Controls stay on so
+ * the GM can pause or scrub.
  */
-export default function MapVideoPane({ mapId, filename, isMobilePhone }: MapVideoPaneProps) {
+export default function LoopingVideoPane({
+  collection,
+  id,
+  filename,
+  isMobilePhone,
+}: LoopingVideoPaneProps) {
   const { t } = useTranslation()
-  const { loaded: ready, failed, onLoad, onError } = useMediaLoadState(mapId)
+  const { loaded: ready, failed, onLoad, onError } = useMediaLoadState(id)
+  const isToken = collection === 'tokens'
 
   return (
     <>
@@ -39,24 +48,24 @@ export default function MapVideoPane({ mapId, filename, isMobilePhone }: MapVide
         >
           <Spinner size={32} />
           <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-            {t('maps.detail.loading')}
+            {isToken ? t('tokens.detail.loading') : t('maps.detail.loading')}
           </span>
         </div>
       )}
       {failed ? (
         <p role="alert" style={{ color: 'var(--text-muted)' }}>
-          {t('maps.detail.videoFailed')}
+          {isToken ? t('tokens.detail.videoFailed') : t('maps.detail.videoFailed')}
         </p>
       ) : (
         <video
-          key={mapId}
-          src={mediaUrl(`/maps/${mapId}/file`)}
+          key={id}
+          src={mediaUrl(`/${collection}/${id}/file`)}
           aria-label={mediaDisplayName(filename)}
           controls
           loop
           muted
-          // An animated battlemap loops forever; under reduced motion it waits
-          // for play. The native controls pause it either way.
+          // An animated map or token loops forever; under reduced motion it
+          // waits for play. The native controls pause it either way.
           autoPlay={!prefersReducedMotion()}
           playsInline
           preload="metadata"
@@ -64,7 +73,8 @@ export default function MapVideoPane({ mapId, filename, isMobilePhone }: MapVide
           onError={onError}
           style={{
             maxWidth: '100%',
-            maxHeight: isMobilePhone ? undefined : 'calc(100vh - 60px)',
+            // A token sits in a padded pane, sized like a still token's image.
+            maxHeight: isMobilePhone ? undefined : isToken ? '80vh' : 'calc(100vh - 60px)',
             borderRadius: 4,
             boxShadow: '0 4px 24px var(--overlay)',
             opacity: ready ? 1 : 0,
