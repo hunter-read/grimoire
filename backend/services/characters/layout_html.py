@@ -99,8 +99,10 @@ _TAG_ATTRS: dict[str, frozenset] = {
     # `visible_if` is the same expression `g-if` takes, as an attribute: it
     # hides one element without wrapping it, which reads better for a single
     # field than a <g-if> around it.
+    # `stepper` draws a number field's own −/+ buttons (issue #1081), and
+    # `stepper="reset"` a reset beside them - so a −/+ pair costs no actions.
     "g-field": frozenset(
-        {"name", "label", "placeholder", "readonly", "variant", "visible_if"}
+        {"name", "label", "placeholder", "readonly", "variant", "visible_if", "stepper"}
     ),
     "g-computed": frozenset({"name", "label", "format", "variant", "visible_if"}),
     "g-label": frozenset({"name", "text"}),

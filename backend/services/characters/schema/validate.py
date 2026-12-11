@@ -51,6 +51,59 @@ _ORDER_CHILDREN: frozenset = frozenset({"g-repeat", "g-order-item", "g-if"})
 _ORDER_FIELD_TYPES: frozenset = frozenset({"text", "textarea"})
 
 
+#: What `<g-field stepper>` may say: present alone, or `reset` for a reset too.
+_STEPPER_VALUES: frozenset = frozenset({"", "reset"})
+
+
+def _check_steppers(document: dict, fields: dict) -> None:
+    """Refuse a `<g-field stepper>` on anything but a number, or with a bad value.
+
+    Inside a `<g-repeat>` a name may be the repeated list's column, or a
+    content_list's per-entry field, before it is a field on the character -
+    the renderer reads it in that order, so the check does too. Only the
+    innermost repeat's row counts: a nested repeat starts a fresh row, as it
+    does in the renderer. A name that resolves to nothing is left to the
+    renderer, which draws nothing for it.
+    """
+
+    def row_names(over: Any) -> dict:
+        definition = fields.get(over) if isinstance(over, str) else None
+        if not isinstance(definition, dict):
+            return {}
+        if definition.get("type") == "list":
+            return {
+                column.get("key"): column
+                for column in definition.get("columns") or []
+                if isinstance(column, dict)
+            }
+        per_entry = definition.get("per_entry_fields")
+        return dict(per_entry) if isinstance(per_entry, dict) else {}
+
+    def walk(nodes: list, label: str, scope: dict) -> None:
+        for node in nodes:
+            if not isinstance(node, dict):
+                continue
+            tag = node.get("tag")
+            attrs = node.get("attrs") or {}
+            if tag == "g-field" and "stepper" in attrs:
+                name = attrs.get("name")
+                if attrs["stepper"] not in _STEPPER_VALUES:
+                    raise SchemaError(
+                        f"{label}: <g-field name={name!r}> has stepper="
+                        f"{attrs['stepper']!r}; it takes no value, or 'reset'"
+                    )
+                definition = scope.get(name) or fields.get(name)
+                if isinstance(definition, dict) and definition.get("type", "text") != "number":
+                    raise SchemaError(
+                        f"{label}: <g-field name={name!r} stepper> needs a number field"
+                    )
+            inner = row_names(attrs.get("over")) if tag == "g-repeat" else scope
+            walk(node.get("children") or [], label, inner)
+
+    for key, label in (("layout_ast", "layout_html"), ("mobile_layout_ast", "mobile_layout_html")):
+        walk(list(document.get(key) or []), label, {})
+
+
 def _check_order_blocks(document: dict, fields: dict) -> None:
     """Refuse a `<g-order>` that would lose what it holds, or keep its order nowhere.
 
@@ -358,6 +411,7 @@ def validate_schema(document: Any, *, scope: str = "gc-sheet", stored: bool = Fa
     normalised.update(_derive_html_layouts(document, scope))
     _check_action_buttons(normalised, document.get("actions"), document.get("prompts"))
     _check_order_blocks(normalised, fields)
+    _check_steppers(normalised, fields)
     if not stored:
         _refuse_each_reading_row_computed(normalised, fields)
 

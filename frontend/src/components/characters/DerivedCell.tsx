@@ -13,6 +13,8 @@ interface Props {
   onChange?: (value: unknown) => void
   readOnly?: boolean
   hideLabel?: boolean
+  /** `<g-field stepper>` on a number column: −/+ around the cell. */
+  stepper?: string
 }
 
 /**
@@ -35,6 +37,7 @@ export default function DerivedCell({
   onChange,
   readOnly = false,
   hideLabel = false,
+  stepper,
 }: Props) {
   const [cleared, setCleared] = useState(false)
   const derivable = !!definition.default_from
@@ -59,6 +62,7 @@ export default function DerivedCell({
         onChange={readOnly ? undefined : onChange}
         readOnly={readOnly}
         hideLabel={hideLabel}
+        stepper={stepper}
       />
     )
   }
@@ -81,6 +85,7 @@ export default function DerivedCell({
         }
         readOnly={readOnly}
         hideLabel={hideLabel}
+        stepper={stepper}
       />
     </div>
   )

@@ -10,6 +10,7 @@ Release candidates are omitted; their contents are rolled into the stable releas
 
 ### Added
 
+- Custom character sheets can give a number field its own −/+ buttons, without using up the sheet's actions
 - Animated tokens: `.webm` and `.mp4` files in the token library play on a loop in their detail view, with a still frame as their thumbnail
 - **Campaign notes save as you write.** Notes shared with others wait for **Save**, with a draft kept in your browser
 - Unsaved notes are offered back after a lost connection or a closed tab, and Ctrl+S saves without closing the editor

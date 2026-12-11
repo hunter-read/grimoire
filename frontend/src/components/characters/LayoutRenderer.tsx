@@ -388,6 +388,7 @@ function renderDirective(node: LayoutNode, ctx: RenderContext): ReactNode {
             onChange={columnLocked ? undefined : (value) => rowScope.edit(name, value)}
             readOnly={columnLocked}
             hideLabel={attrs.label === ''}
+            stepper={attrs.stepper}
           />
         )
       }
@@ -417,6 +418,7 @@ function renderDirective(node: LayoutNode, ctx: RenderContext): ReactNode {
           readOnly={readOnly || attrs.readonly !== undefined}
           hideLabel={attrs.label === ''}
           variant={attrs.variant}
+          stepper={attrs.stepper}
           entries={entries}
           schemaId={schemaId || schemaDocument?.id}
           contentTypes={schemaDocument?.content_types || {}}

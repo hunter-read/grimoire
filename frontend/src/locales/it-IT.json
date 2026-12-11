@@ -4255,7 +4255,12 @@
     "forEveryone": "per tutti",
     "pasteForEveryone": "Installa per tutti su questo server",
     "confirmUninstallForEveryone": "Rimuovere {{name}} per tutti? I personaggi creati con essa restano, e chi ne ha una propria copia la mantiene.",
-    "uninstallForEveryone": "Rimuovi {{name}} per tutti"
+    "uninstallForEveryone": "Rimuovi {{name}} per tutti",
+    "stepper": {
+      "decrease": "Diminuisci {{label}}",
+      "increase": "Aumenta {{label}}",
+      "reset": "Reimposta {{label}}"
+    }
   },
   "contentPacks": {
     "title": "Pacchetti di contenuti",

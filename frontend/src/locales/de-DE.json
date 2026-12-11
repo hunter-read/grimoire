@@ -4255,7 +4255,12 @@
     "forEveryone": "für alle",
     "pasteForEveryone": "Für alle auf diesem Server installieren",
     "confirmUninstallForEveryone": "{{name}} für alle entfernen? Charaktere damit bleiben erhalten, und wer eine eigene Kopie hat, behält sie.",
-    "uninstallForEveryone": "{{name}} für alle entfernen"
+    "uninstallForEveryone": "{{name}} für alle entfernen",
+    "stepper": {
+      "decrease": "{{label}} verringern",
+      "increase": "{{label}} erhöhen",
+      "reset": "{{label}} zurücksetzen"
+    }
   },
   "contentPacks": {
     "title": "Inhaltspakete",

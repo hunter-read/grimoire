@@ -5,6 +5,8 @@ import { LuRotateCcw, LuLink } from 'react-icons/lu'
 import { fieldInput, fieldLabel, iconBtn } from './characterStyles'
 import OverridableValue from './OverridableValue'
 import CompactNumber from './CompactNumber'
+import NumberStepper from './NumberStepper'
+import { clampTo, numberOf } from './numberStep'
 import ListField from './ListField'
 import MultiSelectField from './MultiSelectField'
 import ContentRefField from './ContentRefField'
@@ -52,6 +54,8 @@ interface Props {
   overridden?: boolean
   variant?: string
   derivedValue?: unknown
+  /** `<g-field stepper>`: "" for −/+ around a number, "reset" for a reset too. */
+  stepper?: string
 }
 
 /**
@@ -94,6 +98,7 @@ export default function FieldRenderer({
   // The value as the sheet reads it. Only a list uses it: its rows with their
   // `default_from` cells worked out, shown in the cells the player left empty.
   derivedValue,
+  stepper,
 }: Props) {
   const { t } = useTranslation()
   const inputId = useId()
@@ -218,6 +223,7 @@ export default function FieldRenderer({
     autoFocus,
     label,
     variant,
+    stepper,
   })
   if (!derived && !onReset) {
     return (
@@ -251,7 +257,7 @@ export default function FieldRenderer({
       title={t('characters.resetToAuto')}
       style={{ ...iconBtn, padding: 2 }}
     >
-      <LuRotateCcw size={12} />
+      <LuRotateCcw size={12} aria-hidden="true" />
     </button>
   )
 
@@ -275,6 +281,7 @@ interface ControlArgs {
   autoFocus: boolean
   label: string
   variant?: string
+  stepper?: string
 }
 
 function renderControl({
@@ -286,6 +293,7 @@ function renderControl({
   autoFocus,
   label,
   variant,
+  stepper,
 }: ControlArgs): ReactNode {
   // A control shows what it was given; anything that is not text or a number
   // shows as empty rather than "[object Object]".
@@ -293,32 +301,29 @@ function renderControl({
   const commonStyle = fieldInput
 
   switch (type) {
-    case 'number':
-      if (variant === 'compact') {
-        return (
-          <CompactNumber
-            id={inputId}
-            value={value as number | string | null | undefined}
-            min={definition.min}
-            max={definition.max}
-            autoFocus={autoFocus}
-            onChange={onChange}
-            style={commonStyle}
-          />
-        )
-      }
+    case 'number': {
+      const box = renderNumberBox({ inputId, definition, value, onChange, autoFocus, variant })
+      if (stepper === undefined) return box
+      // A field worked out by `default_from` already offers its own way back,
+      // to the automatic value, so its stepper adds no second reset. The
+      // target is held to the bounds, as the server holds what it stores.
+      const resetTo =
+        stepper === 'reset' && !definition.default_from
+          ? clampTo(numberOf(definition.default) ?? 0, definition.min, definition.max)
+          : undefined
       return (
-        <input
-          id={inputId}
-          type="number"
-          value={shown}
+        <NumberStepper
+          value={value}
+          label={label}
           min={definition.min}
           max={definition.max}
-          autoFocus={autoFocus}
-          onChange={(e) => onChange?.(e.target.value === '' ? null : Number(e.target.value))}
-          style={{ ...commonStyle, textAlign: 'center' }}
-        />
+          onChange={onChange}
+          resetTo={resetTo}
+        >
+          {box}
+        </NumberStepper>
       )
+    }
 
     case 'checkbox':
       return (
@@ -381,6 +386,52 @@ function renderControl({
         />
       )
   }
+}
+
+interface NumberBoxArgs {
+  inputId: string
+  definition: FieldDefinition
+  value: unknown
+  onChange?: (value: unknown) => void
+  autoFocus: boolean
+  variant?: string
+}
+
+/** A number field's own box: compact (no spinner) or the browser's number input. */
+function renderNumberBox({
+  inputId,
+  definition,
+  value,
+  onChange,
+  autoFocus,
+  variant,
+}: NumberBoxArgs): ReactNode {
+  if (variant === 'compact') {
+    return (
+      <CompactNumber
+        id={inputId}
+        value={value as number | string | null | undefined}
+        min={definition.min}
+        max={definition.max}
+        autoFocus={autoFocus}
+        onChange={onChange}
+        style={fieldInput}
+      />
+    )
+  }
+  const shown = typeof value === 'string' || typeof value === 'number' ? value : ''
+  return (
+    <input
+      id={inputId}
+      type="number"
+      value={shown}
+      min={definition.min}
+      max={definition.max}
+      autoFocus={autoFocus}
+      onChange={(e) => onChange?.(e.target.value === '' ? null : Number(e.target.value))}
+      style={{ ...fieldInput, textAlign: 'center' }}
+    />
+  )
 }
 
 // Read-only display. A checkbox reads as a tick rather than "true", and a select

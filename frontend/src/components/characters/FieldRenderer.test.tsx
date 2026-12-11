@@ -298,4 +298,110 @@ describe('FieldRenderer — derived values', () => {
     )
     expect(screen.getByLabelText('Hero')).toHaveValue('')
   })
+
+  describe('a number with a stepper', () => {
+    const hp = { type: 'number', label: 'HP', min: 0, max: 20 }
+
+    it('draws −/+ around the box, which still takes a typed number', async () => {
+      const onChange = vi.fn()
+      render(<FieldRenderer name="hp" definition={hp} value={5} onChange={onChange} stepper="" />)
+      expect(screen.getByRole('spinbutton')).toHaveValue(5)
+      await userEvent.click(screen.getByRole('button', { name: 'Increase HP' }))
+      expect(onChange).toHaveBeenCalledWith(6)
+      expect(screen.queryByRole('button', { name: 'Reset HP' })).not.toBeInTheDocument()
+    })
+
+    it('keeps a compact box between the buttons', () => {
+      render(
+        <FieldRenderer
+          name="hp"
+          definition={hp}
+          value={5}
+          onChange={vi.fn()}
+          variant="compact"
+          stepper=""
+        />
+      )
+      expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument()
+      expect(screen.getByDisplayValue('5')).toHaveAttribute('inputmode', 'numeric')
+      expect(screen.getByRole('button', { name: 'Decrease HP' })).toBeInTheDocument()
+    })
+
+    it('resets to the field’s default', async () => {
+      const onChange = vi.fn()
+      render(
+        <FieldRenderer
+          name="hp"
+          definition={{ ...hp, default: 10 }}
+          value={4}
+          onChange={onChange}
+          stepper="reset"
+        />
+      )
+      await userEvent.click(screen.getByRole('button', { name: 'Reset HP' }))
+      expect(onChange).toHaveBeenCalledWith(10)
+    })
+
+    it('holds a default past the bounds to them, and reads a default written as text', async () => {
+      const onChange = vi.fn()
+      const { rerender } = render(
+        <FieldRenderer
+          name="hp"
+          definition={{ ...hp, default: 25 }}
+          value={4}
+          onChange={onChange}
+          stepper="reset"
+        />
+      )
+      await userEvent.click(screen.getByRole('button', { name: 'Reset HP' }))
+      expect(onChange).toHaveBeenLastCalledWith(20)
+      rerender(
+        <FieldRenderer
+          name="hp"
+          definition={{ ...hp, default: '10' }}
+          value={4}
+          onChange={onChange}
+          stepper="reset"
+        />
+      )
+      await userEvent.click(screen.getByRole('button', { name: 'Reset HP' }))
+      expect(onChange).toHaveBeenLastCalledWith(10)
+    })
+
+    it('resets a field with no default to zero, within its bounds', async () => {
+      const onChange = vi.fn()
+      render(
+        <FieldRenderer
+          name="hp"
+          definition={{ type: 'number', label: 'HP', min: 1 }}
+          value={4}
+          onChange={onChange}
+          stepper="reset"
+        />
+      )
+      await userEvent.click(screen.getByRole('button', { name: 'Reset HP' }))
+      expect(onChange).toHaveBeenCalledWith(1)
+    })
+
+    it('adds no second reset to a field worked out by default_from', () => {
+      render(
+        <FieldRenderer
+          name="hp"
+          definition={{ ...hp, default_from: 'level * 2' }}
+          value={4}
+          onChange={vi.fn()}
+          onReset={vi.fn()}
+          stepper="reset"
+        />
+      )
+      expect(screen.queryByRole('button', { name: 'Reset HP' })).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Use the automatic value' })).toBeInTheDocument()
+    })
+
+    it('is a plain value when read only', () => {
+      render(<FieldRenderer name="hp" definition={hp} value={5} readOnly stepper="reset" />)
+      expect(screen.queryByRole('button')).not.toBeInTheDocument()
+      expect(screen.getByText('5')).toBeInTheDocument()
+    })
+  })
 })
