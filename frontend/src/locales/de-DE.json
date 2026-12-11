@@ -1061,7 +1061,9 @@
       "folderTags": "Ordner-Tags",
       "tokenTags": "Token-Tags",
       "editTags": "Bearbeiten",
-      "noTags": "Keine"
+      "noTags": "Keine",
+      "loading": "Token wird geladen…",
+      "videoFailed": "Dieses animierte Token konnte nicht abgespielt werden."
     },
     "framesFolder": "Rahmen"
   },

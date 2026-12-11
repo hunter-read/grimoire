@@ -27,6 +27,7 @@ import type { ImageSourcePick } from '../../images/ImageSourceBrowser'
 import type { TokenRecipeKind } from '../../../api'
 import { buildRecipe, librarySource } from './tokenRecipe'
 import type { SourceRef } from './tokenRecipe'
+import { isVideoFilename } from '../../../utils/videoFiles'
 
 /**
  * Where the editor was opened from, when a member row opened it: who the token
@@ -136,9 +137,14 @@ export default function TokenEditorView() {
   }, [])
 
   // `place` puts the art where a recipe left it; without one, new art starts
-  // centred and unzoomed.
+  // centred and unzoomed. Resolves true once the art is loaded.
   const applySource = useCallback(
-    async (src: string | Blob, ref: SourceRef | null, place?: () => void, failure?: string) => {
+    async (
+      src: string | Blob,
+      ref: SourceRef | null,
+      place?: () => void,
+      failure?: string
+    ): Promise<boolean> => {
       setError('')
       setLoadingSource(true)
       try {
@@ -147,10 +153,12 @@ export default function TokenEditorView() {
         setSourceRef(ref)
         if (place) place()
         else transform.reset()
+        return true
       } catch {
         setError(failure || t('tokenEditor.loadFailed'))
         setSource(null)
         setSourceRef(null)
+        return false
       } finally {
         setLoadingSource(false)
       }
@@ -162,7 +170,17 @@ export default function TokenEditorView() {
   // is same-origin and authenticated by cookie, so the canvas stays untainted.
   useEffect(() => {
     if (!tokenId) return
-    void applySource(mediaUrl(`/tokens/${tokenId}/file`), { type: 'token', id: tokenId })
+    void (async () => {
+      const ok = await applySource(mediaUrl(`/tokens/${tokenId}/file`), {
+        type: 'token',
+        id: tokenId,
+      })
+      // An animated token's file is a video, which a canvas cannot draw. Its
+      // detail page offers no editor link, but a URL can still land here:
+      // frame the still the gallery shows instead, as picking one does.
+      const thumb = ok ? null : imageSources.thumbUrl('token', tokenId)
+      if (thumb) await applySource(thumb, null)
+    })()
     // applySource is stable enough for this one-shot; re-running on every render
     // would refetch the image endlessly.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -252,11 +270,13 @@ export default function TokenEditorView() {
   )
 
   const onPickSource = useCallback(
-    ({ source_type: type, source_id: id }: ImageSourcePick) => {
+    ({ source_type: type, source_id: id, name }: ImageSourcePick) => {
       // The picker only offers tokens, which have a full-resolution file. The
       // other branches are the safety net for any type a future caller might
       // pass: maps also have a real file, everything else only a thumbnail.
-      const library = type === 'token' || type === 'map'
+      // An animated token's file is a video, which a canvas cannot draw, so it
+      // is framed from its thumbnail: a still from the clip.
+      const library = (type === 'token' || type === 'map') && !isVideoFilename(name)
       const url = library ? mediaUrl(`/${type}s/${id}/file`) : imageSources.thumbUrl(type, id)
       // Only a library file can be pointed back to by a recipe.
       if (url) void applySource(url, library ? { type, id } : null)

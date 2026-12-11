@@ -1061,7 +1061,9 @@
       "folderTags": "Mapptaggar",
       "tokenTags": "Tokentaggar",
       "editTags": "Redigera",
-      "noTags": "Inga"
+      "noTags": "Inga",
+      "loading": "Läser in token…",
+      "videoFailed": "Den här animerade token kunde inte spelas upp."
     },
     "framesFolder": "Ramar"
   },

@@ -15,7 +15,7 @@ import { formatSize } from '../../utils'
 import InlineTagEditor from './InlineTagEditor'
 import MapPdfViewer from './MapPdfViewer'
 import MapImagePane from './MapImagePane'
-import MapVideoPane from './MapVideoPane'
+import LoopingVideoPane from '../media/LoopingVideoPane'
 import MapVttPane from './MapVttPane'
 import MapGridEditor from './MapGridEditor'
 import ArchivePlaceholder from '../media/ArchivePlaceholder'
@@ -351,7 +351,12 @@ export default function MapDetailView() {
             }}
           >
             {isVideo ? (
-              <MapVideoPane mapId={mapId} filename={map.filename} isMobilePhone={isMobilePhone} />
+              <LoopingVideoPane
+                collection="maps"
+                id={mapId}
+                filename={map.filename}
+                isMobilePhone={isMobilePhone}
+              />
             ) : isVtt ? (
               <MapVttPane
                 mapId={mapId}

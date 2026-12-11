@@ -21,7 +21,7 @@ from ...services.browse.paths import gallery_folder
 from ...services.content_cache import content_token
 from ...file_cache import etag_matches
 from ...auth import require_gm_or_admin, get_current_user, CurrentUser
-from ...indexer import archive_ext, archive_mime, slugify
+from ...indexer import TOKEN_VIDEO_EXTS, archive_ext, archive_mime, map_video_mime, slugify
 from .._browse import MAX_MEDIA_LIMIT, MAX_OFFSET, media_browse_params
 from .._bulk_schemas import BulkAddTags, BulkFolderTags
 from ...services.media.access import (
@@ -33,6 +33,11 @@ from ...services.media.access import (
 from .._thumbnails import clear_stale_thumbnail_flag as _clear_stale_thumbnail_flag
 from ...services.media.access import allow_explicit
 from ._schemas import FolderTagsUpdate, TokenBulkUpdate, TokenUpdate
+
+
+def _is_video(filename: str) -> bool:
+    """True for an animated token, which the browser plays rather than draws."""
+    return not archive_ext(filename) and Path(filename).suffix.lower() in TOKEN_VIDEO_EXTS
 
 router = APIRouter()
 
@@ -69,6 +74,7 @@ def list_tokens(
                 "variant_count": vcounts.get(t.id, 0),
                 "variant_kinds": vkinds.get(t.id, []),
                 "is_archive": bool(archive_ext(t.filename)),
+                "is_video": _is_video(t.filename),
                 "added_at": utc_iso(t.added_at),
             }
             for t in tokens
@@ -140,8 +146,10 @@ def get_token(
     folder = db.query(TokenFolder).filter_by(path=folder_path).first()
 
     is_archive = bool(archive_ext(t.filename))
-    if is_archive:
-        # Archives are opaque blobs — there is no image to measure.
+    is_video = _is_video(t.filename)
+    if is_archive or is_video:
+        # Archives are opaque blobs, and Pillow cannot read a video: there is
+        # no image to measure.
         pixel_width, pixel_height = None, None
     else:
         try:
@@ -167,6 +175,7 @@ def get_token(
         "is_explicit": bool(t.is_explicit),
         "is_missing": bool(t.is_missing),
         "is_archive": is_archive,
+        "is_video": is_video,
         "added_at": utc_iso(t.added_at),
         "pixel_width": pixel_width,
         "pixel_height": pixel_height,
@@ -198,11 +207,15 @@ def serve_token_file(
         media = archive_mime(arc_ext)
     else:
         ext = Path(t.filepath).suffix.lower()
-        media = f"image/{ext[1:]}"
+        # An animated token needs a video type, or <video> will not play it.
+        media = map_video_mime(ext) or f"image/{ext[1:]}"
     # A large file can take minutes to send; don't hold a pooled connection
     # through it.
     release_connection(db)
-    return serve_user_file(t.filepath, media, filename=t.filename)
+    # An animated token is played in place (LoopingVideoPane points a <video
+    # src> here), so like an animated map it carries no attachment hint.
+    inline = media.startswith("video/")
+    return serve_user_file(t.filepath, media, filename=None if inline else t.filename)
 
 
 def serve_token_thumbnail(

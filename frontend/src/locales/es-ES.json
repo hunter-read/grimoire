@@ -1061,7 +1061,9 @@
       "folderTags": "Etiquetas de carpeta",
       "tokenTags": "Etiquetas de la ficha",
       "editTags": "Editar",
-      "noTags": "Ninguna"
+      "noTags": "Ninguna",
+      "loading": "Cargando ficha…",
+      "videoFailed": "No se pudo reproducir esta ficha animada."
     },
     "framesFolder": "Marcos"
   },

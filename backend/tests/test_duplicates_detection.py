@@ -584,6 +584,13 @@ class TestSuggestKindScoping:
             kind, _ = duplicates.suggest_kind(_Rec(name), _Rec("Theme.mp3"), "audio")
             assert kind == "other", name
 
+    def test_suggests_an_animated_token_and_its_still(self):
+        # An animated token and its still are one token in two forms (issue #1083).
+        kind, _ = duplicates.suggest_kind(_Rec("Dragon.webm"), _Rec("Dragon.png"), "token")
+        assert kind == "video"
+        kind, _ = duplicates.suggest_kind(_Rec("Dragon.png"), _Rec("Dragon.webm"), "token")
+        assert kind == "image"
+
     def test_suggests_a_token_colour_variation(self):
         kind, _ = duplicates.suggest_kind(
             _Rec("Goblin_color_variant.png"), _Rec("Goblin.png"), "token"

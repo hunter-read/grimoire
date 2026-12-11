@@ -68,17 +68,35 @@ def video_first_frame(filepath: str) -> Optional[bytes]:
     The PNG is an intermediate that never touches disk: it goes straight into
     Pillow, which resizes and re-encodes it as the WebP thumbnail like every
     other format. Never raises.
+
+    The frame is taken FRAME_SEEK_SECONDS in, past a battlemap's fade-in. A clip
+    shorter than that - an animated token's flicker can be a fraction of a
+    second - decodes nothing there, so it is read again from its first frame
+    rather than left without a thumbnail that every rescan would retry.
     """
     exe = ffmpeg_path()
     if exe is None:
         logger.debug(f"No ffmpeg available; skipping video thumbnail for {filepath}")
         return None
 
+    frame, short = _grab_frame(exe, filepath, FRAME_SEEK_SECONDS)
+    if frame is None and short:
+        frame, _ = _grab_frame(exe, filepath, 0)
+    return frame
+
+
+def _grab_frame(exe: str, filepath: str, seek: float) -> tuple[Optional[bytes], bool]:
+    """One frame at *seek* seconds, and whether the miss was a clip too short.
+
+    The flag is True only for a clean exit with nothing on the pipe, which is
+    what ffmpeg does when the seek lands past the end. A failure, a timeout or
+    an oversized frame is not worth a second attempt.
+    """
     cmd = [
         exe,
         "-nostdin",  # never block waiting on a terminal that isn't there
         "-loglevel", "error",
-        "-ss", str(FRAME_SEEK_SECONDS),
+        "-ss", str(seek),
         "-i", filepath,
         "-frames:v", "1",
         "-f", "image2pipe",
@@ -95,20 +113,22 @@ def video_first_frame(filepath: str) -> Optional[bytes]:
         )
     except subprocess.TimeoutExpired:
         logger.warning(f"ffmpeg timed out after {_FFMPEG_TIMEOUT}s reading {filepath}")
-        return None
+        return None, False
     except OSError as e:
         logger.warning(f"Could not run ffmpeg for {filepath}: {e}")
-        return None
+        return None, False
 
     if proc.returncode != 0 or not proc.stdout:
         # A clip shorter than the seek offset decodes zero frames and exits 0
         # with an empty pipe, so "no output" is a normal miss, not an error.
-        detail = proc.stderr.decode("utf-8", "replace").strip()
-        logger.warning(f"No frame extracted from {filepath}: {detail or 'empty output'}")
-        return None
+        short = proc.returncode == 0 and seek > 0
+        if not short:
+            detail = proc.stderr.decode("utf-8", "replace").strip()
+            logger.warning(f"No frame extracted from {filepath}: {detail or 'empty output'}")
+        return None, short
 
     if len(proc.stdout) > _MAX_FRAME_BYTES:
         logger.warning(f"Frame from {filepath} exceeds {_MAX_FRAME_BYTES} bytes; ignoring")
-        return None
+        return None, False
 
-    return proc.stdout
+    return proc.stdout, False

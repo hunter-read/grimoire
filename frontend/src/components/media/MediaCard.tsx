@@ -16,6 +16,7 @@ import VariantBadge from './VariantBadge'
 import ShelfBadge from './ShelfBadge'
 import RecentlyAddedBadge from '../RecentlyAddedBadge'
 import { shelfOf } from './mediaConfig'
+import { isVideoFilename } from '../../utils/videoFiles'
 import type { BadgeCorner, MediaConfig, MediaItem } from './mediaConfig'
 
 /** The modifier keys held when a card is toggled in bulk mode. */
@@ -110,10 +111,10 @@ export default function MediaCard({
   // Which item field signals an available thumbnail/artwork (audio uses artwork).
   const hasThumbnail = item[config.thumbnailFlag || 'has_thumbnail']
 
-  // Animated maps (.webm/.mp4) never get a thumbnail — extracting a frame needs
-  // a video decoder the image deliberately does not ship — so the placeholder
-  // icon says "video" rather than falling back to the generic map pin.
-  const isVideoItem = /\.(webm|mp4)$/i.test(item.filename || '')
+  // Animated maps and tokens (.webm/.mp4) are thumbnailed from a
+  // decoded frame; until one exists, or when the clip cannot be decoded, the
+  // placeholder icon says "video" rather than falling back to the generic pin.
+  const isVideoItem = isVideoFilename(item.filename)
   const PlaceholderIcon = isVideoItem ? LuFileVideo : Icon
 
   // Track ref for the global audio player (audio gallery only). Archives in the

@@ -26,6 +26,7 @@ import ShelfLocationRow from '../media/ShelfLocationRow'
 import { getFolderPath } from '../media/mediaConfig'
 import TagSection from '../TagSection'
 import ArchivePlaceholder from '../media/ArchivePlaceholder'
+import LoopingVideoPane from '../media/LoopingVideoPane'
 import SiblingNavButtons from '../media/SiblingNavButtons'
 import SiblingPosition from '../media/SiblingPosition'
 import { isArchiveMedia } from '../../constants'
@@ -85,8 +86,13 @@ export default function TokenDetailView() {
     resetKey: tokenId,
   })
 
-  // Warm the cache for neighbouring tokens so prev/next feels instant.
-  const tokenFileUrl = useCallback((tok: { id: string }) => mediaUrl(`/tokens/${tok.id}/file`), [])
+  // Warm the cache for neighbouring tokens so prev/next feels instant. Not for
+  // an animated one: an image preload would fetch the whole video for nothing.
+  const tokenFileUrl = useCallback(
+    (tok: { id: string; is_video?: boolean }) =>
+      tok.is_video ? null : mediaUrl(`/tokens/${tok.id}/file`),
+    []
+  )
   useImagePrefetch(siblings, siblingIdx, tokenFileUrl)
   usePageTitle(token?.filename ?? null)
 
@@ -104,6 +110,7 @@ export default function TokenDetailView() {
 
   const currentFolderTags = token.folder_tags ?? []
   const isArchive = isArchiveMedia(token)
+  const isVideo = !isArchive && Boolean(token.is_video)
 
   const saveTokenTags = async (tags: string[]) => {
     await runSave(async () => {
@@ -216,8 +223,9 @@ export default function TokenDetailView() {
           </button>
         )}
         {/* The discovery entry: you are looking at a piece of art and want it
-            framed. Archives have no image to work from, so it is hidden there. */}
-        {!token.is_archive && (
+            framed. Archives and animated tokens have no still image to work
+            from, so it is hidden there. */}
+        {!token.is_archive && !isVideo && (
           <Link
             to={`/tokens/${tokenId}/editor`}
             title={t('tokenEditor.title')}
@@ -280,18 +288,27 @@ export default function TokenDetailView() {
               position: 'relative',
             }}
           >
-            <img
-              src={mediaUrl(`/tokens/${tokenId}/file`)}
-              alt={mediaDisplayName(token.filename)}
-              style={{
-                maxWidth: '100%',
-                maxHeight: '80vh',
-                borderRadius: 4,
-                boxShadow: '0 4px 24px var(--overlay)',
-                ...imageStyle,
-              }}
-              draggable={false}
-            />
+            {isVideo ? (
+              <LoopingVideoPane
+                collection="tokens"
+                id={tokenId!}
+                filename={token.filename}
+                isMobilePhone={isMobilePhone}
+              />
+            ) : (
+              <img
+                src={mediaUrl(`/tokens/${tokenId}/file`)}
+                alt={mediaDisplayName(token.filename)}
+                style={{
+                  maxWidth: '100%',
+                  maxHeight: '80vh',
+                  borderRadius: 4,
+                  boxShadow: '0 4px 24px var(--overlay)',
+                  ...imageStyle,
+                }}
+                draggable={false}
+              />
+            )}
             <SiblingNavButtons
               hasPrev={hasPrev}
               hasNext={hasNext}

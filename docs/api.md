@@ -1270,12 +1270,12 @@ all is stored as `null`.
 
 | Endpoint | Method | Auth | Description |
 |----------|--------|------|-------------|
-| `/api/tokens` | GET | any | Paginated token list (items include `is_archive`). Query: `limit`, `offset`, and the [browse parameters](#browsing-the-media-collections) |
+| `/api/tokens` | GET | any | Paginated token list (items include `is_archive`, and `is_video` for an animated `.webm`/`.mp4` token). Query: `limit`, `offset`, and the [browse parameters](#browsing-the-media-collections) |
 | `/api/tokens/groups` | GET | any (not guest) | Folders holding matching tokens, with counts. Query: the browse filters |
 | `/api/tokens/index` | GET | any (not guest) | Where each letter (or added month) starts in the flat list of tokens, for a jump rail. Query: the browse filters, `sort`, `order` |
-| `/api/tokens/:id` | GET | any | Token detail incl. `is_archive`, `folder_path` and `source_system_id` (as for maps) (`pixel_width`/`pixel_height` are `null` for archives) |
+| `/api/tokens/:id` | GET | any | Token detail incl. `is_archive`, `is_video`, `folder_path` and `source_system_id` (as for maps) (`pixel_width`/`pixel_height` are `null` for archives and animated tokens) |
 | `/api/tokens/:id` | PATCH | gm/admin | Update `description`, `tags`, `is_explicit` |
-| `/api/tokens/:id/file` | GET | any | Download the token image, or the archive (served with the archive's MIME type) |
+| `/api/tokens/:id/file` | GET | any | Download the token image, the animated token (as `video/webm` or `video/mp4`), or the archive (served with the archive's MIME type) |
 | `/api/tokens/:id/thumbnail` | GET | any | WebP thumbnail |
 | `/api/tokens/bulk` | POST | gm/admin | Bulk update. Body: `{items: [{id, description?, tags?, is_explicit?}]}` |
 | `/api/tokens/bulk/tags` | POST | gm/admin | Bulk **add** tags. Body: `{ids, tags}` |
@@ -3644,12 +3644,12 @@ audio track is not a distinction that exists:
 | *(any)* | `version`, `other` |
 | `book` | + `printer-friendly`, `form-fillable`, `spreads`, `single-page`, `black-and-white` |
 | `map` | + `printer-friendly`, `black-and-white`, `gridded`, `gridless`, `universal-vtt`, `video`, `image` |
-| `token` | + `black-and-white`, `color-variation` |
+| `token` | + `black-and-white`, `color-variation`, `video`, `image` |
 | `audio` | + `remix`, `slowed`, `sped-up` |
 
 `universal-vtt` is a `.dd2vtt`/`.uvtt` export carrying walls and lights;
-`video` and `image` are the animated and still cuts of one map, a pair in the
-same way `gridded`/`gridless` are.
+`video` and `image` are the animated and still cuts of one map or token, a pair
+in the same way `gridded`/`gridless` are.
 
 A kind outside its collection's list is rejected — as a per-child `errors` entry
 on `link` (the same skip-and-continue contract as a bad id), and as a `400` on
@@ -4036,7 +4036,7 @@ interrupted upload never leaves a truncated file for the scanner to index.
 Validation is per collection: only extensions the destination tree actually
 indexes are accepted (documents/images/archives under `books/` and the armory, images,
 animated maps (`.webm`/`.mp4`), Universal VTT data (`.uvtt`/`.dd2vtt`) and
-archives under `maps/`, images and archives under `tokens/`, audio under
+archives under `maps/`, images, animated tokens (`.webm`/`.mp4`) and archives under `tokens/`, audio under
 `audio/`), because a file the
 scanner ignores is an upload that silently does nothing. Uploads into the library
 root are refused. The supplied filename is reduced to its final component, so a

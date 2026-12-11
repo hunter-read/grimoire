@@ -537,6 +537,12 @@ tokens/
     └── my-ring.svg
 ```
 
+Tokens can be still images or animated `.webm` and `.mp4` files. WebM is what most VTT
+token packs ship, because it keeps the token's transparency. An animated token plays on a
+muted loop in its detail view, and the gallery shows a frame from it like any other token.
+It can't be framed in the [token editor](token-editor.md) directly, since the editor draws
+on a still image - picking one there frames that still frame instead.
+
 A folder holding a `.frames-container` marker file offers its images as frames in the
 [token editor](token-editor.md) - the same convention `books/` uses for
 `.parent-system-container` and friends, so the folder keeps whatever name reads best.
@@ -584,8 +590,8 @@ books/
   subfolders count too, and the closest one wins, so `Maps/Ambience/` is audio. The
   system's own folder never counts. The armory works the same way.
 - **Nothing moves.** The files stay where they are, and an image or PDF stays a book on
-  its shelf as well. Audio, animated maps and Universal VTT files, which the shelf does not
-  list, appear only in the gallery.
+  its shelf as well. Audio, animated maps and tokens, and Universal VTT files, which the
+  shelf does not list, appear only in the gallery.
 - **Where they show.** A gallery names these folders by their whole path, so they sit
   under a **books** (or **armory**) folder at the top of the gallery, never merged with a
   `maps/` folder of the same name. They carry an **In books** or **In armory** badge, and

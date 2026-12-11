@@ -925,6 +925,8 @@ class TestKindVocabularyByType:
             ("map", "image"),
             ("map", "gridded"),
             ("token", "color-variation"),
+            ("token", "video"),
+            ("token", "image"),
             ("audio", "remix"),
             ("audio", "slowed"),
             ("audio", "sped-up"),
@@ -942,12 +944,14 @@ class TestKindVocabularyByType:
     @pytest.mark.parametrize(
         "rtype,kind",
         [
-            # Map-only kinds, refused everywhere else.
+            # Map-only kinds, refused everywhere else. video/image are shared
+            # with tokens, for an animated token and its still.
             ("book", "gridless"),
             ("token", "gridded"),
             ("audio", "universal-vtt"),
+            ("token", "universal-vtt"),
             ("book", "video"),
-            ("token", "image"),
+            ("audio", "image"),
             # Book-only kinds.
             ("map", "form-fillable"),
             ("token", "spreads"),

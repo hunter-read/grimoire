@@ -1061,7 +1061,9 @@
       "folderTags": "Étiquettes du dossier",
       "tokenTags": "Étiquettes du pion",
       "editTags": "Modifier",
-      "noTags": "Aucune"
+      "noTags": "Aucune",
+      "loading": "Chargement du pion…",
+      "videoFailed": "Ce pion animé n'a pas pu être lu."
     },
     "framesFolder": "Cadres"
   },

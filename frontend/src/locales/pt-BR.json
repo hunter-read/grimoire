@@ -1061,7 +1061,9 @@
       "folderTags": "Tags da pasta",
       "tokenTags": "Tags do token",
       "editTags": "Editar",
-      "noTags": "Nenhuma"
+      "noTags": "Nenhuma",
+      "loading": "Carregando token…",
+      "videoFailed": "Não foi possível reproduzir este token animado."
     },
     "framesFolder": "Molduras"
   },

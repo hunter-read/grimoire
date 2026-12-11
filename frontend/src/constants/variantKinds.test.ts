@@ -69,8 +69,10 @@ describe('VARIANT_KINDS_BY_TYPE', () => {
     expect([...VARIANT_KINDS_BY_TYPE.token].sort()).toEqual([
       'black-and-white',
       'color-variation',
+      'image',
       'other',
       'version',
+      'video',
     ])
     expect([...VARIANT_KINDS_BY_TYPE.audio].sort()).toEqual([
       'other',
@@ -89,9 +91,19 @@ describe('VARIANT_KINDS_BY_TYPE', () => {
   })
 
   it('keeps the map-only kinds off the other collections', () => {
-    for (const kind of ['gridded', 'gridless', 'universal-vtt', 'video', 'image']) {
+    for (const kind of ['gridded', 'gridless', 'universal-vtt']) {
       expect(VARIANT_KINDS_BY_TYPE.map).toContain(kind)
       for (const type of ['book', 'token', 'audio'] as const) {
+        expect(VARIANT_KINDS_BY_TYPE[type]).not.toContain(kind)
+      }
+    }
+  })
+
+  it('shares the animated/still pair between maps and tokens only', () => {
+    for (const kind of ['video', 'image']) {
+      expect(VARIANT_KINDS_BY_TYPE.map).toContain(kind)
+      expect(VARIANT_KINDS_BY_TYPE.token).toContain(kind)
+      for (const type of ['book', 'audio'] as const) {
         expect(VARIANT_KINDS_BY_TYPE[type]).not.toContain(kind)
       }
     }

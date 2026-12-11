@@ -72,6 +72,7 @@ from .constants import (
     MAP_IMAGE_EXTS,
     MEDIA_ARCHIVE_EXTS,
     MEDIA_THUMB_SIZES,
+    TOKEN_EXTS,
 )
 from .added_dates import first_import_done, mark_first_import_done
 from .factions import prune_empty_factions
@@ -250,7 +251,7 @@ def scan_library(
         )
         + count_book_media(GenericMap),
         "tokens": (
-            count(Token, tokens_walk_dir, IMAGE_EXTS | MEDIA_ARCHIVE_EXTS) if scan_tokens else 0
+            count(Token, tokens_walk_dir, TOKEN_EXTS | MEDIA_ARCHIVE_EXTS) if scan_tokens else 0
         )
         + count_book_media(Token),
         "audio": (
@@ -312,7 +313,7 @@ def scan_library(
 
     if scan_tokens and tokens_walk_dir.exists():
         _scan_media(
-            ctx, tokens_walk_dir, "tokens", IMAGE_EXTS, Token, MEDIA_THUMB_SIZES["tokens"]
+            ctx, tokens_walk_dir, "tokens", TOKEN_EXTS, Token, MEDIA_THUMB_SIZES["tokens"]
         )
         ctx.emit_progress(force=True)
         if ctx.stop_requested():

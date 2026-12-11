@@ -52,7 +52,8 @@ VARIANT_KINDS_BY_TYPE: dict[str, frozenset] = {
         "video",
         "image",
     },
-    "token": _UNIVERSAL | {"black-and-white", "color-variation"},
+    # video/image pair an animated token (.webm/.mp4) with its still (issue #1083).
+    "token": _UNIVERSAL | {"black-and-white", "color-variation", "video", "image"},
     "audio": _UNIVERSAL | {"remix", "slowed", "sped-up"},
     # presupported/unsupported are a pair for the same reason gridded/gridless
     # are: a resin print ships either with support structures already attached

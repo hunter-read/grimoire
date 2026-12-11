@@ -49,6 +49,8 @@ from .constants import (  # noqa: E402,F401
     PARENT_SYSTEM_MARKER,
     PDF_EXTS,
     TEXT_DOC_EXTS,
+    TOKEN_EXTS,
+    TOKEN_VIDEO_EXTS,
     UNCATEGORIZED,
     VTT_DATA_EXTS,
     _MP_CONTEXT,

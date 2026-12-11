@@ -111,8 +111,8 @@ vi.mock('./MapPdfViewer', () => ({
 vi.mock('./MapImagePane', () => ({
   default: ({ mapId }: { mapId: string }) => <div data-testid="image-pane">{`image:${mapId}`}</div>,
 }))
-vi.mock('./MapVideoPane', () => ({
-  default: ({ mapId }: { mapId: string }) => <div data-testid="video-pane">{`video:${mapId}`}</div>,
+vi.mock('../media/LoopingVideoPane', () => ({
+  default: ({ id }: { id: string }) => <div data-testid="video-pane">{`video:${id}`}</div>,
 }))
 vi.mock('./MapVttPane', () => ({
   default: ({ mapId, onData }: { mapId: string; onData: (data: object) => void }) => (
