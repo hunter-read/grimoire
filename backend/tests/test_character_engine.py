@@ -7,7 +7,7 @@ property that has to be asserted, not assumed.
 import pytest
 
 from backend.services import characters as svc
-from backend.services.characters.schema.base import MAX_FIELDS
+from backend.services.characters.schema.base import MAX_COMPUTED, MAX_FIELDS
 
 
 # ---------------------------------------------------------------------------
@@ -1775,3 +1775,28 @@ class TestFieldCap:
         }
         with pytest.raises(svc.SchemaError, match="more than 4000 fields"):
             svc.validate_schema(doc)
+
+
+class TestComputedCap:
+    """A sheet with thousands of computed values fits; a hostile one does not."""
+
+    @staticmethod
+    def _with_computed(count):
+        computed = {f"c{i}": {"formula": "a + 1"} for i in range(count)}
+        return {"id": "many", "name": "Many", "version": "1.0.0",
+                "fields": {"a": {"type": "number"}}, "computed": computed}
+
+    def test_a_sheet_past_the_old_cap_validates(self):
+        assert MAX_COMPUTED == 6000
+        validated = svc.validate_schema(self._with_computed(1501))
+        assert len(validated["computed"]) == 1501
+
+    def test_a_sheet_at_the_cap_validates_and_computes(self):
+        validated = svc.validate_schema(self._with_computed(MAX_COMPUTED))
+        values = svc.compute_values(validated, {"a": 2})
+        assert len(values) == MAX_COMPUTED
+        assert values[f"c{MAX_COMPUTED - 1}"] == 3
+
+    def test_a_sheet_over_the_cap_is_refused(self):
+        with pytest.raises(svc.SchemaError, match="more than 6000 computed values"):
+            svc.validate_schema(self._with_computed(MAX_COMPUTED + 1))
