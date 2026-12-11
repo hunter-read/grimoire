@@ -1112,3 +1112,44 @@ class TestStartingValues:
     def test_a_derived_field_is_not_stored(self, created):
         """Storing it would make it the player's own, and it would stop following."""
         assert "speed" not in created["data"]
+
+
+class TestSheetSizeCaps:
+    """A sheet near the old 512 KiB cap has room to grow; a hostile one does not."""
+
+    def test_a_sheet_past_the_old_cap_installs(self, client, admin_headers):
+        # Padded past the old 512 KiB cap: what counts is the size of the text.
+        text = json.dumps(dict(SCHEMA, id="big-sheet")) + " " * (600 * 1024)
+        assert 512 * 1024 < len(text) < 2 * 1024 * 1024
+        resp = client.post(
+            "/api/characters/schemas", json={"text": text}, headers=admin_headers
+        )
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["schema_id"] == "big-sheet"
+
+    def test_a_layout_past_the_old_cap_installs(self, client, admin_headers):
+        layout = "<p>a computed value per row</p>" * 10000
+        assert len(layout) > 256 * 1024
+        resp = client.post(
+            "/api/characters/schemas",
+            json={"document": dict(SCHEMA, id="big-layout"), "layout": layout},
+            headers=admin_headers,
+        )
+        assert resp.status_code == 200, resp.text
+
+    def test_text_over_the_cap_is_refused(self, client, admin_headers):
+        from backend.services.characters.documents import MAX_DOCUMENT_BYTES
+
+        resp = client.post(
+            "/api/characters/schemas",
+            json={"text": " " * (MAX_DOCUMENT_BYTES + 1)},
+            headers=admin_headers,
+        )
+        assert resp.status_code == 422
+
+    def test_pasting_and_installing_share_the_caps(self):
+        from backend.services.characters import catalogue, documents, layout_html, styles
+
+        assert catalogue.MAX_SHEET_BYTES == documents.MAX_DOCUMENT_BYTES == 2 * 1024 * 1024
+        assert catalogue.MAX_LAYOUT_BYTES == layout_html.MAX_HTML_BYTES == 1024 * 1024
+        assert catalogue.MAX_STYLES_BYTES == styles.MAX_STYLE_BYTES

@@ -115,3 +115,33 @@ class TestValueMarkdown:
     def test_it_takes_no_handlers(self):
         with pytest.raises(LayoutHtmlError):
             parse_layout_html('<g-value name="description" markdown onclick="x()" />')
+
+
+class TestSizeBounds:
+    """A full-featured sheet's layout fits; a hostile one is still refused."""
+
+    def test_a_layout_past_the_old_caps_parses(self):
+        # Over the old 256 KiB and 8000-element caps, under the new ones.
+        source = "<p>" + "a computed value per row" + "</p>"
+        source *= 12000
+        assert len(source.encode()) > 256 * 1024
+        assert len(parse_layout_html(source)) == 12000
+
+    def test_the_element_cap_scales_with_the_byte_cap(self):
+        from backend.services.characters import layout_html
+
+        # Real layouts run 30-50 bytes an element: one that fits the byte cap
+        # must not then be refused for its element count.
+        assert layout_html.MAX_NODES * 35 >= layout_html.MAX_HTML_BYTES
+
+    def test_a_layout_over_the_byte_cap_is_refused(self):
+        from backend.services.characters import layout_html
+
+        with pytest.raises(LayoutHtmlError, match="exceeds"):
+            parse_layout_html("x" * (layout_html.MAX_HTML_BYTES + 1))
+
+    def test_a_layout_over_the_element_cap_is_refused(self):
+        from backend.services.characters import layout_html
+
+        with pytest.raises(LayoutHtmlError, match="elements"):
+            parse_layout_html("<br>" * (layout_html.MAX_NODES + 1))

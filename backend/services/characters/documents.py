@@ -22,9 +22,12 @@ from .. import untrusted_yaml
 
 __all__ = ["DocumentError", "check_document", "parse_document"]
 
-#: Bounds what one paste can hand the parser. Matches the catalogue's own cap on
-#: a downloaded sheet, so pasting and installing are held to the same limit.
-MAX_DOCUMENT_BYTES = 512 * 1024
+#: Bounds what one paste can hand the parser. The catalogue's cap on a
+#: downloaded sheet is this same value, so pasting and installing are held to
+#: the same limit. A full-featured sheet (level-up prompts, per-row formulas)
+#: was already near 512 KiB, so this leaves it room to grow while still bounding
+#: a hostile payload.
+MAX_DOCUMENT_BYTES = 2 * 1024 * 1024
 
 #: Bounds the parsed document, as stored. Larger than the text cap because the
 #: same content is longer as JSON than as YAML (every string quoted, every list

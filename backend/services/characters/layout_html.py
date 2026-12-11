@@ -155,10 +155,12 @@ _VOID_TAGS: frozenset = frozenset({"br", "hr", "img"})
 
 #: Bounds. A sheet is a page, not a document tree — these are far above any
 #: real layout and exist so a hostile template cannot exhaust the parser.
-MAX_HTML_BYTES = 256 * 1024
+MAX_HTML_BYTES = 1024 * 1024
 # A skills table for a game with a hundred-odd skills, each with a DM per
-# characteristic, is several thousand elements on its own.
-MAX_NODES = 8000
+# characteristic, is several thousand elements on its own. Real layouts run
+# 30-50 bytes an element, so this keeps pace with the byte cap: a layout is not
+# refused for its element count long before it reaches MAX_HTML_BYTES.
+MAX_NODES = 32000
 MAX_DEPTH = 64
 
 
