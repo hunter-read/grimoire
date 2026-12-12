@@ -1,0 +1,9 @@
+/* The text-selection overlay over a page image (TextOverlay.tsx). Its text is
+   invisible, the page image shows through, so a selection tints the image
+   rather than covering it - and keeps the text unpainted, which Chromium would
+   otherwise draw in its selected-text colour, a second copy over the page's. */
+.text-overlay-word ::selection,
+.text-overlay-word::selection {
+  color: transparent;
+  background: rgb(0 100 255 / 0.3);
+}
