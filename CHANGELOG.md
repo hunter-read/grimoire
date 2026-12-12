@@ -25,6 +25,7 @@ Release candidates are omitted; their contents are rolled into the stable releas
 
 ### Fixed
 
+- Selecting text on a book page now highlights the words themselves, instead of boxes beside and above them, and no longer shows a second copy of the text in Chromium browsers
 - Sorting the library by book or page count now ranks a collection of systems by the books inside it, instead of treating it as empty
 - Book descriptions newly read from Calibre files or add-ons now show characters such as `&` instead of codes like `&amp;`
 - Creating a folder whose name or path is too long, such as a long accented or non-Latin name, now says so instead of failing with a server error
