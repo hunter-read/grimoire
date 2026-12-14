@@ -32,8 +32,10 @@ export default function SheetUpdatesNotice({ updates, onUpdated, onError }: Prop
     setBusy(true)
     try {
       // One at a time: each is a download, and a failure should say which.
+      // An admin's list includes server-wide copies; those must be updated
+      // server-wide, or the admin's own copy is updated and the notice stays.
       for (const update of updates) {
-        await charactersApi.installSheet(update.sheet_id)
+        await charactersApi.installSheet(update.sheet_id, Boolean(update.server_wide))
       }
       await onUpdated()
     } catch (e) {

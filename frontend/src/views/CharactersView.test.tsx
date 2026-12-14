@@ -423,9 +423,24 @@ describe('CharactersView', () => {
       expect(screen.getByText(/D&D 5e v1\.0\.0 → v1\.1\.0/)).toBeInTheDocument()
       await userEvent.click(screen.getByRole('button', { name: 'Update all' }))
       await waitFor(() => expect(mockInstallSheet).toHaveBeenCalledTimes(2))
-      expect(mockInstallSheet).toHaveBeenCalledWith('dnd-5e-abc')
-      expect(mockInstallSheet).toHaveBeenCalledWith('cairn-abc')
+      expect(mockInstallSheet).toHaveBeenCalledWith('dnd-5e-abc', false)
+      expect(mockInstallSheet).toHaveBeenCalledWith('cairn-abc', false)
       await waitFor(() => expect(screen.queryByText(/Newer versions/)).not.toBeInTheDocument())
+    })
+
+    it('updates a server-wide copy for everyone, not just the admin', async () => {
+      mockSheetUpdates.mockResolvedValueOnce({
+        updates: [
+          { ...UPDATES[0], server_wide: true },
+          { ...UPDATES[1], server_wide: false },
+        ],
+      })
+      mockInstallSheet.mockResolvedValue({})
+      renderView()
+      await userEvent.click(await screen.findByRole('button', { name: 'Update all' }))
+      await waitFor(() => expect(mockInstallSheet).toHaveBeenCalledTimes(2))
+      expect(mockInstallSheet).toHaveBeenCalledWith('dnd-5e-abc', true)
+      expect(mockInstallSheet).toHaveBeenCalledWith('cairn-abc', false)
     })
 
     it('reports a failed update', async () => {
