@@ -10,9 +10,12 @@ import sqlite3
 import tempfile
 import threading
 import zipfile
+from contextlib import contextmanager
 from datetime import datetime, timezone
-from typing import Any, Optional
+from typing import Any, Iterator, Optional
 
+from ... import config
+from ...file_locks import FileLock
 from ...models.dialect import is_postgres
 from ...config import (
     ARMY_ROSTER_DIR,
@@ -49,10 +52,12 @@ ASSET_DIRS: tuple[tuple[str, str], ...] = (
     (ARMY_ROSTER_DIR, "army_rosters"),
 )
 
-# One backup at a time per process. Creating a backup holds a read lock on the
-# database for the length of the snapshot, and two concurrent runs would race on
-# retention pruning as well.
+# One backup at a time. Creating a backup holds a read lock on the database for
+# the length of the snapshot, and two concurrent runs would race on retention
+# pruning as well. The thread lock covers this process; the file lock the other
+# workers, whose manual and scheduled backups would otherwise overlap.
 _lock = threading.Lock()
+LOCK_NAME = ".backup.lock"
 
 
 def snapshot_database(destination: str) -> None:
@@ -115,9 +120,31 @@ def create_backup(db: Any, trigger: str = "manual") -> BackupRecord:
     if not _lock.acquire(blocking=False):
         raise RuntimeError("A backup is already running.")
     try:
-        return _create_backup(db, trigger)
+        with _worker_lock():
+            return _create_backup(db, trigger)
     finally:
         _lock.release()
+
+
+@contextmanager
+def _worker_lock() -> Iterator[None]:
+    """Hold the backup's file lock, or raise when another worker has it.
+
+    A lock file that can't be opened at all is logged and skipped rather than
+    blocking every backup: the thread lock still covers this worker.
+    """
+    lock = FileLock(os.path.join(config.DATA_PATH, LOCK_NAME))
+    try:
+        acquired = lock.acquire(blocking=False)
+    except OSError as e:
+        logger.warning(f"Backup could not open its lock file: {e}")
+        acquired = None
+    if acquired is False:
+        raise RuntimeError("A backup is already running.")
+    try:
+        yield
+    finally:
+        lock.release()
 
 
 def _create_backup(db: Any, trigger: str) -> BackupRecord:

@@ -42,6 +42,7 @@ Release candidates are omitted; their contents are rolled into the stable releas
 - **Watch for Changes** now picks up changes in the `armory/` folder
 - A map, token or 3D model overwritten outside Grimoire now gets its new picture and size on the next rescan
 - Quick search no longer drops a book whose title matches exactly when many books match
+- With several workers, a change to the rescan or backup schedule now always takes effect, and two backups can no longer run at once
 - The audio player no longer covers the **Save** button in campaign notes
 - Weekly rescans and backups set for late evening or early morning now run on the day you picked, in time zones where that time falls on another day in UTC. A weekly schedule set before now shows the day it has really been running on, so check it
 - Saving something while signed in to an account that was just deleted now signs you out, instead of failing with a server error

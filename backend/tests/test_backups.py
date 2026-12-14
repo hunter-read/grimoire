@@ -624,6 +624,7 @@ class TestEnvLocks:
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("schedules_here")
 class TestBackupScheduler:
     """Exercises the scheduler thread directly, without waiting on real clocks."""
 
@@ -668,6 +669,9 @@ class TestBackupScheduler:
         from backend import backup_scheduler
         from backend.config import SessionLocal
 
+        backup_scheduler.start("daily", 3, 0, 0)
+        backup_scheduler._running = ("daily", 3, 0, 0)
+        real_stop = backup_scheduler.stop
         stopped = []
         monkeypatch.setattr(backup_scheduler, "stop", lambda: stopped.append(True))
 
@@ -676,6 +680,7 @@ class TestBackupScheduler:
             backup_scheduler.apply(db)  # default schedule is "off"
         finally:
             db.close()
+            real_stop()
 
         assert stopped == [True]
 

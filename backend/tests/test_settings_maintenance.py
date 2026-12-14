@@ -156,6 +156,7 @@ class TestPatchCleanupOnRescan:
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("schedules_here")
 class TestSchedulerApplyCleanup:
     def test_cleanup_fn_passed_when_enabled(self, client, admin_headers):
         with patch("backend.scheduler.start") as mock_start:

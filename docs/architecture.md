@@ -44,8 +44,10 @@ backend on port 9481.
 | [`backend/routers/`](../backend/routers/) | One package per feature area (see the router shape below). |
 | [`backend/services/`](../backend/services/) | Domain logic shared by more than one router, or used outside the HTTP layer: access control, app settings, book documents and access, campaign data, the library scan and cleanup, media access, share links, search, and more. Routers, the render pool, the scheduler, the library watcher and the MCP server all call into it. |
 | [`backend/library_watch/`](../backend/library_watch/) | Watching the library for changes: `changes.py` decides which filesystem events matter and whether a scoped or full scan covers them, `settings.py` resolves the env pins and detects network shares, `watcher.py` runs the `watchdog` observer, the quiet-period queue, and the supervisor that follows the settings. Started from `lifespan` in the worker that holds the scan lock. |
-| [`backend/scheduler.py`](../backend/scheduler.py), [`backend/session_creator.py`](../backend/session_creator.py) | Campaign session scheduling - apply recurrence on startup and auto-create upcoming sessions. |
+| [`backend/scheduler.py`](../backend/scheduler.py), [`backend/backup_scheduler.py`](../backend/backup_scheduler.py) | The scheduled library rescan and the scheduled backup: a thread each, sleeping until the next run. |
+| [`backend/session_creator.py`](../backend/session_creator.py) | Campaign session scheduling - apply recurrence on startup and auto-create upcoming sessions. |
 | [`backend/sessions.py`](../backend/sessions.py) | Login-session lifecycle behind refresh tokens: issue, rotate, revoke. Access tokens stay stateless; this is what makes a session revocable. |
+| [`backend/schedule_owner.py`](../backend/schedule_owner.py) | Picks the one worker that runs the scheduled rescans and backups (`scheduler.py`, `backup_scheduler.py`), by a file lock held for the life of the process, and keeps them in line with their settings. |
 | [`backend/session_purger.py`](../backend/session_purger.py) | Daily background thread deleting long-dead `auth_sessions` rows. Claims a file lock so only one worker runs it. |
 | [`backend/seed_users.py`](../backend/seed_users.py) | First-run / env-driven user pre-seeding. |
 
@@ -377,11 +379,21 @@ process on startup:
 3. **User seeding** - `seed_users(...)` applies env-driven / first-run accounts.
 4. **Wiki migrations** - `wiki_migration` and `wiki_category_migration` roll legacy session
    notes and flat note-categories into the current nested-page model.
-5. **Scheduler** - apply campaign session recurrence and start the session creator (skipped
-   under pytest).
+5. **Session creator** - apply campaign session recurrence and start the session creator
+   (skipped under pytest).
 6. **Library watcher** - in the lock-holding worker only, start the supervisor that keeps a
    `library_watch` watcher running to match the settings (also skipped under pytest), so a
    multi-worker server watches the library once.
+7. **Rescan and backup schedules** - every worker starts a
+   [`schedule_owner`](../backend/schedule_owner.py) thread (skipped under pytest). The worker
+   holding `DATA_PATH/.schedulers.lock`, taken for the life of the process, runs both
+   schedulers. With several workers it re-reads their settings every 10 seconds and the
+   others try for the lock, so a survivor takes over from a worker that died; a schedule
+   saved through another worker changes nothing there and reaches the owner at its next
+   look. A single worker, which uvicorn runs in its own process, applies every save at once
+   and stops polling once both schedules are applied. A backup also holds
+   `DATA_PATH/.backup.lock` while it runs, so a manual backup on one worker and a scheduled
+   one on another cannot overlap.
 
 ### Crash-isolated PDF indexing
 

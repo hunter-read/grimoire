@@ -13,11 +13,10 @@ from sqlalchemy import text
 from slowapi import _rate_limit_exceeded_handler
 
 from . import (
-    backup_scheduler,
     config,
     idle,
     library_watch,
-    scheduler,
+    schedule_owner,
     server_tick,
     session_creator,
     session_purger,
@@ -290,9 +289,13 @@ async def lifespan(app: FastAPI):
         logger.info("Startup scan already running in another worker, skipping.")
         if not config.under_test_run():
             idle.start(config.IDLE_RELEASE)
+            # Every worker follows the schedules, so one can take them over
+            # if the worker running them dies.
+            schedule_owner.start(DATA_PATH, SessionLocal)
         yield
         idle.stop()
         render_pool.shutdown()
+        schedule_owner.stop()
         return
 
     # Drop cached renders from a previous run. Page keys carry no content hash,
@@ -337,12 +340,9 @@ async def lifespan(app: FastAPI):
         db.close()
 
     if not config.under_test_run():
-        db = SessionLocal()
-        try:
-            scheduler.apply(db)
-            backup_scheduler.apply(db)
-        finally:
-            db.close()
+        # Scheduled rescans and backups run in one worker only, whichever
+        # takes their lock first; see schedule_owner.
+        schedule_owner.start(DATA_PATH, SessionLocal)
         # Rescan by itself when the library changes (issue #670). Here, in the
         # worker that holds the scan lock, so a multi-worker server watches once.
         library_watch.start(LIBRARY_PATH)
@@ -365,6 +365,7 @@ async def lifespan(app: FastAPI):
     library_watch.stop()
     idle.stop()
     render_pool.shutdown()
+    schedule_owner.stop()
 
 
 app = FastAPI(
