@@ -53,7 +53,7 @@ Join the [Discord server](https://discord.gg/9Sd4CGZC63) to chat, share feedback
    cd frontend && npm test && npm run typecheck
    ```
 
-   New frontend code is TypeScript, and so is any JavaScript file you modify - see
+   The frontend is TypeScript throughout - see
    [TypeScript in the frontend](../docs/typescript.md). If you change a backend route or
    model, run `npm run api:types` in `frontend/` and commit the regenerated API types.
 

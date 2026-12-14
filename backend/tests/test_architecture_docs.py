@@ -24,10 +24,16 @@ def _major(spec: str) -> int:
 
 
 def _stack_line() -> str:
-    text = _ARCHITECTURE.read_text(encoding="utf-8")
-    line = next((ln for ln in text.splitlines() if ln.startswith("- **Frontend** - React ")), None)
-    assert line, "docs/architecture.md has no '- **Frontend** - React …' stack line"
-    return line
+    """The Stack section's frontend bullet, its wrapped lines joined."""
+    lines = _ARCHITECTURE.read_text(encoding="utf-8").splitlines()
+    start = next((i for i, ln in enumerate(lines) if ln.startswith("- **Frontend** - React ")), None)
+    assert start is not None, "docs/architecture.md has no '- **Frontend** - React …' stack line"
+    bullet = [lines[start]]
+    for line in lines[start + 1 :]:
+        if not line.startswith("  "):
+            break
+        bullet.append(line.strip())
+    return " ".join(bullet)
 
 
 def test_frontend_versions_match_package_json():
@@ -35,23 +41,28 @@ def test_frontend_versions_match_package_json():
     versions = {**deps.get("devDependencies", {}), **deps.get("dependencies", {})}
     line = _stack_line()
     named = {
-        "react": re.search(r"React (\d+)", line),
-        "vite": re.search(r"Vite (\d+)", line),
-        "react-router-dom": re.search(r"React Router v(\d+)", line),
+        ("react",): re.search(r"React (\d+)", line),
+        ("vite",): re.search(r"Vite (\d+)", line),
+        ("react-router-dom", "react-router"): re.search(r"React Router v(\d+)", line),
     }
-    for package, match in named.items():
-        assert match, f"the stack line no longer names {package}'s version: {line}"
-        assert int(match.group(1)) == _major(versions[package]), (
-            f"docs/architecture.md says {package} {match.group(1)}, "
-            f"frontend/package.json has {versions[package]}"
+    for packages, match in named.items():
+        assert match, f"the stack line no longer names {packages[0]}'s version: {line}"
+        spec = next((versions[p] for p in packages if p in versions), None)
+        assert spec, f"frontend/package.json has none of {packages}"
+        assert int(match.group(1)) == _major(spec), (
+            f"docs/architecture.md says {packages[0]} {match.group(1)}, "
+            f"frontend/package.json has {spec}"
         )
 
 
 def test_workflow_count_matches_the_workflows_folder():
-    workflows = sorted((_REPO / ".github" / "workflows").glob("*.yml"))
+    folder = _REPO / ".github" / "workflows"
+    workflows = sorted([*folder.glob("*.yml"), *folder.glob("*.yaml")])
     text = _PIPELINES.read_text(encoding="utf-8")
     match = re.search(r"Grimoire uses (\w+) GitHub Actions workflows", text)
     assert match, "docs/pipelines.md no longer says how many workflows there are"
-    assert match.group(1) == _NUMBERS[len(workflows)], [w.name for w in workflows]
+    count = len(workflows)
+    spelled = _NUMBERS[count] if count < len(_NUMBERS) else str(count)
+    assert match.group(1) in (spelled, str(count)), [w.name for w in workflows]
     for workflow in workflows:
         assert f"`{workflow.name}`" in text, f"docs/pipelines.md does not describe {workflow.name}"
