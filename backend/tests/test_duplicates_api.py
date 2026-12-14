@@ -8,6 +8,7 @@ import os
 
 import pytest
 
+from backend.services.duplicates.results import mark_complete
 from backend.tests.conftest import (
     make_audio,
     make_book,
@@ -584,6 +585,7 @@ class TestDismissPrunesLiveResults:
             suggested_kinds={},
         )
         db.add(row)
+        mark_complete(db, "s1")
         db.commit()
         return row
 
@@ -786,12 +788,13 @@ class TestListGroups:
 
     @pytest.fixture
     def clean_groups(self):
-        """Each test owns the table: the listing is global across scans."""
+        """Each test owns the table, and its rows are the complete scan "s"."""
         from backend.config import SessionLocal
         from backend.models.duplicates import DuplicateGroup
 
         db = SessionLocal()
         db.query(DuplicateGroup).delete()
+        mark_complete(db, "s")
         db.commit()
         db.close()
         yield

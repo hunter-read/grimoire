@@ -102,7 +102,10 @@ def list_groups(
     variant family are filtered out here rather than deleted from the table: a
     read should not mutate, and the next scan clears them anyway.
     """
-    query = db.query(DuplicateGroup)
+    # Only the last complete scan's: a scan in flight, or one that stopped
+    # early, has rows in the table too.
+    scan_id = duplicates.complete_scan_id(db)
+    query = duplicates.current_groups(db, scan_id)
     if resource_type:
         query = query.filter_by(resource_type=resource_type)
     if min_confidence:
@@ -131,10 +134,6 @@ def list_groups(
         out.extend(_hydrate(db, rows))
 
     page = out[offset : offset + limit]
-    # The id of the run these groups came from. Read from the first surviving
-    # group rather than a separate query - every row of a completed scan carries
-    # the same scan_id.
-    scan_id = out[0]["scan_id"] if out else None
     for group in page:
         group.pop("scan_id", None)
 

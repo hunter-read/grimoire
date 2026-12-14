@@ -19,7 +19,7 @@ from ...models.collections import models_by_singular
 from ...models.duplicates import DuplicateGroup
 from ..filename_rules import variant_rules
 from ..jobs import Job, now
-from . import dismissals, scoring, signals
+from . import dismissals, results, scoring, signals
 from .grid import is_grid_pair
 from .grouping import Edge, build_groups
 
@@ -222,6 +222,20 @@ def _persist(db: Session, scan_id: str, resource_type: str, groups: list, by_id:
     return written
 
 
+def _discard(db: Session, scan_id: str) -> None:
+    """Delete a failed run's partial groups, as a cancelled run does its own.
+
+    Never raises: the scan has already failed, and the list ignores the rows
+    anyway; the next complete scan deletes whatever this could not.
+    """
+    try:
+        db.query(DuplicateGroup).filter_by(scan_id=scan_id).delete()
+        db.commit()
+    except Exception:  # noqa: BLE001 - see the docstring
+        db.rollback()
+        logger.exception("Could not discard a failed duplicate scan's partial results")
+
+
 def run_detection_sync(
     resource_types: Optional[Sequence[str]] = None,
     accuracy: str = signals.DEFAULT_ACCURACY,
@@ -275,6 +289,7 @@ def _run(resource_types: Optional[Sequence[str]], accuracy: str) -> dict:
     cancelled = False
     try:
         dismissals.sweep_stale(db)
+        results.drop_unfinished(db)
         db.commit()
 
         for resource_type in wanted:
@@ -325,16 +340,18 @@ def _run(resource_types: Optional[Sequence[str]], accuracy: str) -> dict:
             db.commit()
             logger.info("Duplicate scan cancelled - discarded partial results.")
         else:
-            # Swap in the new results only now, so the UI keeps showing the last
-            # complete scan for the whole time this one was running.
+            # Swap in the new results only now, in one transaction: until this
+            # commits the list reads the last complete scan (see ``results``).
             db.query(DuplicateGroup).filter(DuplicateGroup.scan_id != scan_id).delete(
                 synchronize_session=False
             )
+            results.mark_complete(db, scan_id)
             db.commit()
     except Exception as exc:  # noqa: BLE001 - a failed scan must not kill the worker
         db.rollback()
         logger.exception("Duplicate scan failed")
         set_status({"error": str(exc)[:300]})
+        _discard(db, scan_id)
     finally:
         db.close()
         set_status(

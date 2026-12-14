@@ -28,6 +28,7 @@ from .job import (
     run_detection_sync,
     set_status,
 )
+from .results import complete_scan_id, current_groups
 from .scoring import describe, suggest_keeper, suggest_kind, suggest_parent, version_token
 
 __all__ = [
@@ -48,6 +49,9 @@ __all__ = [
     "clear_stop",
     "is_stop_requested",
     "is_stale",
+    # results
+    "complete_scan_id",
+    "current_groups",
     "force_clear",
     # dismissals
     "dismiss",

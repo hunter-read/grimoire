@@ -36,6 +36,7 @@ Release candidates are omitted; their contents are rolled into the stable releas
 - Moving to another character while a sheet is still saving no longer mixes up the two characters' edits
 - A character sheet edit turned away because your session ran out is now kept in your browser and offered back, instead of being lost
 - Only one library scan runs at a time, even with several workers and no Valkey
+- While a duplicate scan runs, or after one fails, the duplicates list keeps showing the last complete scan instead of mixing in partial results
 - **Watch for Changes** now picks up changes in the `armory/` folder
 - Quick search no longer drops a book whose title matches exactly when many books match
 - The audio player no longer covers the **Save** button in campaign notes
