@@ -374,9 +374,10 @@ process on startup:
 7. **Rescan and backup schedules** - every worker starts a
    [`schedule_owner`](../backend/schedule_owner.py) thread (skipped under pytest). The worker
    holding `DATA_PATH/.schedulers.lock`, taken for the life of the process, runs both
-   schedulers and re-reads their settings every 10 seconds; the others only try for the
-   lock, so a survivor takes over from a worker that died. A schedule saved through another
-   worker changes nothing there and reaches the owner at its next look. A backup also holds
+   schedulers. With `WORKERS` above 1 it re-reads their settings every 10 seconds and the
+   others try for the lock, so a survivor takes over from a worker that died; a schedule
+   saved through another worker changes nothing there and reaches the owner at its next
+   look. With one worker every save is applied at once and nothing polls. A backup also holds
    `DATA_PATH/.backup.lock` while it runs, so a manual backup on one worker and a scheduled
    one on another cannot overlap.
 

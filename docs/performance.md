@@ -134,7 +134,7 @@ Grimoire is meant to be left running, so it is built to do next to nothing while
 Two settings do keep an idle server busy, and both are worth a look if `docker stats` shows Grimoire using CPU with nobody on it:
 
 - **Watching a network share.** On NFS, SMB and similar mounts Grimoire cannot be told about changes, so it [lists the whole library](file-management.md#watching-for-changes) every `LIBRARY_WATCH_POLL_INTERVAL` seconds (two minutes by default). On a large library that is real work. Raise the interval, or turn watching off and use a scheduled rescan.
-- **`WORKERS` above 1.** Each worker is a whole copy of the app and idles on its own.
+- **`WORKERS` above 1.** Each worker is a whole copy of the app and idles on its own. The workers also look every 10 seconds at the rescan and backup schedules, so a change saved in one reaches the one that runs them.
 
 - **`WORKERS`** - see [Workers](#workers) below.
 - **`RENDER_WORKERS`** - render workers exist only while someone is reading, but while they do, each costs about 50 MB on top of the memory its renders use, and its peak is higher than the same renders inside Grimoire would be (measured: about 415 MB in the worker against about 255 MB of growth in Grimoire, reading three illustrated books). Once reading stops the workers exit and Grimoire is back to its idle size - slightly below where in-process rendering settles, since none of the render memory was ever in Grimoire itself. `RENDER_WORKERS=0` trades the crash protection for the lower peak.

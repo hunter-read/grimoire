@@ -293,9 +293,9 @@ async def lifespan(app: FastAPI):
             # if the worker running them dies.
             schedule_owner.start(DATA_PATH, SessionLocal)
         yield
-        schedule_owner.stop()
         idle.stop()
         render_pool.shutdown()
+        schedule_owner.stop()
         return
 
     # Drop cached renders from a previous run. Page keys carry no content hash,
@@ -362,10 +362,10 @@ async def lifespan(app: FastAPI):
     startup_guard.finish()
     scan_isolation.shutdown(kill_busy=True)
     session_purger.stop()
-    schedule_owner.stop()
     library_watch.stop()
     idle.stop()
     render_pool.shutdown()
+    schedule_owner.stop()
 
 
 app = FastAPI(

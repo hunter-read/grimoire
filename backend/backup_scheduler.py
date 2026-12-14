@@ -26,6 +26,9 @@ _stop: Optional[threading.Event] = None
 # The schedule the running thread follows, or None - see scheduler._running.
 _running: Optional[tuple] = None
 
+# Held for the whole of apply() - see scheduler._apply_lock.
+_apply_lock = threading.Lock()
+
 # How long stop() waits for the thread; a backup in progress may take longer.
 JOIN_TIMEOUT = 5.0
 
@@ -80,17 +83,17 @@ def start(schedule: str, hour: int, minute: int, weekday: int) -> None:
         logger.info(f"Scheduled backups enabled: daily at {hour:02d}:{minute:02d} UTC")
 
 
-def stop() -> None:
+def stop(timeout: float = JOIN_TIMEOUT) -> None:
     """Stop the background backup thread if one is running.
 
-    A thread still writing a backup after ``JOIN_TIMEOUT`` finishes it and
-    exits; its stop flag stays set, so it cannot carry on.
+    A thread still writing a backup after ``timeout`` finishes it and exits;
+    its stop flag stays set, so it cannot carry on.
     """
     global _thread, _stop, _running
     if _stop is not None:
         _stop.set()
     if _thread and _thread.is_alive():
-        _thread.join(timeout=JOIN_TIMEOUT)
+        _thread.join(timeout=timeout)
         if _thread.is_alive():
             logger.info("Scheduled backup still running; it will stop when it finishes")
     _thread = None
@@ -110,12 +113,19 @@ def apply(db: Session) -> None:
 
     if not schedule_owner.owns():
         return
-    config = backup_service_module.backup_settings(db)
-    if config.schedule == "off":
-        stop()
-        return
-    wanted = (config.schedule, config.hour, config.minute, config.weekday)
-    if wanted == _running and _thread is not None:
-        return
-    start(*wanted)
-    _running = wanted
+    with _apply_lock:
+        config = backup_service_module.backup_settings(db)
+        wanted = (
+            None
+            if config.schedule == "off"
+            else (config.schedule, config.hour, config.minute, config.weekday)
+        )
+        if wanted == _running and (
+            wanted is None or (_thread is not None and _thread.is_alive())
+        ):
+            return
+        if wanted is None:
+            stop()
+        else:
+            start(*wanted)
+        _running = wanted

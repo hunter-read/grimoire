@@ -8,12 +8,14 @@ the new one.
 
 So the role goes with a file lock held for the life of the process, as the
 session purger's is (see ``session_purger``). Every worker runs a small
-follower thread. The one holding the lock re-reads both schedules every
-``POLL_SECONDS`` and brings its scheduler threads in line, and the others only
-try for the lock, which is how a survivor takes over from a worker that died.
-``scheduler.apply`` and ``backup_scheduler.apply`` change nothing outside the
-owner, so a settings change served by another worker takes effect at the
-owner's next look, a few seconds later.
+follower thread. With several workers, the one holding the lock re-reads both
+schedules every ``POLL_SECONDS`` and brings its scheduler threads in line, and
+the others only try for the lock, which is how a survivor takes over from a
+worker that died. ``scheduler.apply`` and ``backup_scheduler.apply`` change
+nothing outside the owner, so a settings change served by another worker takes
+effect at the owner's next look, a few seconds later. With one worker every
+change is saved in the owner, which applies it at once, so once the role is
+claimed the follower sleeps until shutdown.
 """
 import os
 import threading
@@ -21,6 +23,7 @@ from typing import Callable, Optional
 
 from sqlalchemy.orm import Session
 
+from . import config
 from .config import logger
 from .file_locks import FileLock
 
@@ -33,6 +36,9 @@ _lock: Optional[FileLock] = None
 _thread: Optional[threading.Thread] = None
 _stop: Optional[threading.Event] = None
 _poke = threading.Event()
+# The last error each schedule's look raised, so one that repeats on every
+# look is logged once rather than every few seconds.
+_errors: dict[str, str] = {}
 
 
 def owns() -> bool:
@@ -65,8 +71,17 @@ def sync(data_path: str, session_factory: Callable[[], Session]) -> None:
         return
     db = session_factory()
     try:
-        scheduler.apply(db)
-        backup_scheduler.apply(db)
+        # Each on its own, so a setting one cannot read leaves the other running.
+        for name, apply in (("rescan", scheduler.apply), ("backup", backup_scheduler.apply)):
+            try:
+                apply(db)
+            except Exception as e:  # noqa: BLE001 - a bad read must not end the thread
+                db.rollback()
+                if _errors.get(name) != str(e):
+                    logger.error("Could not apply the %s schedule: %s", name, e)
+                _errors[name] = str(e)
+            else:
+                _errors.pop(name, None)
     finally:
         db.close()
 
@@ -77,7 +92,8 @@ def _follow(data_path: str, session_factory: Callable[[], Session], stop: thread
             sync(data_path, session_factory)
         except Exception as e:  # noqa: BLE001 - a bad read must not end the thread
             logger.error("Scheduler settings error: %s", e)
-        _poke.wait(POLL_SECONDS)
+        # One worker is told of every change directly: nothing to poll for.
+        _poke.wait(POLL_SECONDS if config.WORKERS > 1 or not owns() else None)
         _poke.clear()
 
 
@@ -95,8 +111,13 @@ def start(data_path: str, session_factory: Callable[[], Session]) -> None:
     _thread.start()
 
 
-def stop() -> None:
-    """Stop following, stop this worker's schedulers, and give up the role."""
+def stop(timeout: float = 1.0) -> None:
+    """Stop following, stop this worker's schedulers, and give up the role.
+
+    Waits up to ``timeout`` for each thread, short by default: at shutdown a
+    scan or backup in progress is not waited for. Its stop flag is set, and
+    the threads are daemons, so they go with the process.
+    """
     global _thread, _stop, _lock
     from . import backup_scheduler, scheduler
 
@@ -104,11 +125,11 @@ def stop() -> None:
         _stop.set()
         _poke.set()
     if _thread is not None and _thread.is_alive():
-        _thread.join(timeout=5)
+        _thread.join(timeout=timeout)
     _thread = None
     _stop = None
     if _lock is not None:
-        scheduler.stop()
-        backup_scheduler.stop()
+        scheduler.stop(timeout)
+        backup_scheduler.stop(timeout)
         _lock.release()
         _lock = None

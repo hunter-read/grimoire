@@ -29,6 +29,11 @@ _stop: Optional[threading.Event] = None
 # restarting an unchanged hourly schedule each time would keep it from firing.
 _running: Optional[tuple] = None
 
+# Held for the whole of apply(): the owner's follower and a settings save in
+# the same worker both call it, and two starts overlapping a slow stop() would
+# each leave a thread running.
+_apply_lock = threading.Lock()
+
 # How long stop() waits for the thread before returning. A scan can take far
 # longer; the thread then exits on its own when the scan finishes.
 JOIN_TIMEOUT = 5.0
@@ -121,17 +126,17 @@ def start(
         logger.info(f"Scheduled rescan enabled: daily at {hour:02d}:{minute:02d} UTC")
 
 
-def stop() -> None:
+def stop(timeout: float = JOIN_TIMEOUT) -> None:
     """Stop the background rescan thread if one is running.
 
-    Waits up to ``JOIN_TIMEOUT`` for it. A thread still in a scan after that is
+    Waits up to ``timeout`` for it. A thread still in a scan after that is
     left to finish it and exit; its stop flag stays set, so it cannot carry on.
     """
     global _thread, _stop, _running
     if _stop is not None:
         _stop.set()
     if _thread and _thread.is_alive():
-        _thread.join(timeout=JOIN_TIMEOUT)
+        _thread.join(timeout=timeout)
         if _thread.is_alive():
             logger.info("Scheduled rescan still running; it will stop when it finishes")
     _thread = None
@@ -146,14 +151,23 @@ def apply(db: Session) -> None:
     few seconds, and after settings are updated. Does nothing in any other
     worker, and nothing when the schedule is the one already running.
     """
-    global _running
     from . import schedule_owner
-    from .models import AppSetting
     from .services.library_scan.runner import run_rescan_sync
     from .services.library_cleanup import run_cleanup_sync
 
     if not schedule_owner.owns():
         return
+    with _apply_lock:
+        _apply(db, run_rescan_sync, run_cleanup_sync)
+
+
+def _apply(
+    db: Session, rescan_fn: Callable[[], object], cleanup: Callable[[], None]
+) -> None:
+    """``apply`` itself, run under its lock."""
+    global _running
+    from .models import AppSetting
+
     rows = {r.key: r.value for r in db.query(AppSetting).all() if r.value is not None}
     enabled = rows.get("rescan_schedule_enabled", "false") == "true"
     interval = rows.get("rescan_schedule_interval", "daily")
@@ -163,11 +177,11 @@ def apply(db: Session) -> None:
     cleanup_on_rescan = rows.get("cleanup_on_rescan", "false") == "true"
 
     wanted = (interval, hour, minute, weekday, cleanup_on_rescan) if enabled else None
-    if wanted == _running and (wanted is None or _thread is not None):
+    if wanted == _running and (wanted is None or (_thread is not None and _thread.is_alive())):
         return
     if enabled:
-        cleanup_fn = run_cleanup_sync if cleanup_on_rescan else None
-        start(interval, hour, minute, weekday, run_rescan_sync, cleanup_fn)
+        cleanup_fn = cleanup if cleanup_on_rescan else None
+        start(interval, hour, minute, weekday, rescan_fn, cleanup_fn)
     else:
         stop()
     _running = wanted

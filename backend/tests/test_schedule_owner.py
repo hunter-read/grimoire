@@ -15,9 +15,6 @@ from backend import backup_scheduler, schedule_owner, scheduler
 from backend.config import SessionLocal
 from backend.file_locks import FileLock
 
-pytestmark = pytest.mark.xdist_group("schedulers")
-
-
 @pytest.fixture(autouse=True)
 def _no_owner():
     """Each test starts with no owner and no schedulers, and leaves none."""
@@ -128,6 +125,7 @@ class TestAChangeFromAnotherWorker:
 
         schedule_owner.sync(data_dir, SessionLocal)
         assert len(_threads("grimoire-scheduler")) == 1
+        assert first not in _threads("grimoire-scheduler")
         assert scheduler._running == ("weekly", 5, 0, 2, False)
 
         self._saved_elsewhere(lambda: _rescan(client, admin_headers, enabled=False))
@@ -148,11 +146,82 @@ class TestAChangeFromAnotherWorker:
 
         schedule_owner.sync(data_dir, SessionLocal)
         assert len(_threads("grimoire-backup-scheduler")) == 1
+        assert first not in _threads("grimoire-backup-scheduler")
         assert backup_scheduler._running == ("weekly", 6, 0, 4)
 
         self._saved_elsewhere(lambda: _backups(client, admin_headers, schedule="off"))
         schedule_owner.sync(data_dir, SessionLocal)
         assert _threads("grimoire-backup-scheduler") == []
+
+
+class TestTwoAppliesAtOnce:
+    def test_leave_one_scheduler_while_the_old_one_finishes_a_scan(
+        self, client, admin_headers, data_dir, schedules_off, monkeypatch
+    ):
+        """The follower and a settings save in the owner can apply at the same time."""
+        from backend.services.library_scan import runner
+
+        scanning, release = threading.Event(), threading.Event()
+
+        def long_scan():
+            scanning.set()
+            release.wait(10)
+
+        monkeypatch.setattr(runner, "run_rescan_sync", long_scan)
+        monkeypatch.setattr(scheduler, "_seconds_until_next", lambda *_a: 0.01)
+        monkeypatch.setattr(scheduler, "JOIN_TIMEOUT", 0.3)
+        monkeypatch.setattr(schedule_owner, "_lock", object())
+
+        _rescan(client, admin_headers, enabled=True, interval="daily", hour=1, minute=0)
+        [old] = _threads("grimoire-scheduler")
+        assert scanning.wait(5)
+
+        with patch.object(schedule_owner, "owns", return_value=False):
+            _rescan(client, admin_headers, enabled=True, interval="daily", hour=7, minute=0)
+
+        def apply():
+            db = SessionLocal()
+            try:
+                scheduler.apply(db)
+            finally:
+                db.close()
+
+        applies = [threading.Thread(target=apply) for _ in range(2)]
+        for t in applies:
+            t.start()
+        for t in applies:
+            t.join(10)
+        try:
+            # The old thread is still in its scan; beside it, exactly one new one.
+            assert len([t for t in _threads("grimoire-scheduler") if t is not old]) == 1
+            assert scheduler._running[:3] == ("daily", 7, 0)
+        finally:
+            release.set()
+        scheduler.stop()
+        old.join(5)
+        assert _threads("grimoire-scheduler") == []
+
+
+class TestALookThatFails:
+    def test_the_other_schedule_still_applies_and_the_error_is_logged_once(
+        self, client, admin_headers, data_dir, schedules_off, monkeypatch, caplog
+    ):
+        _backups(client, admin_headers, schedule="daily", hour=2)
+
+        def broken(db):
+            raise ValueError("invalid literal for int(): 'two'")
+
+        monkeypatch.setattr(scheduler, "apply", broken)
+        with caplog.at_level("ERROR", logger="grimoire"):
+            schedule_owner.sync(data_dir, SessionLocal)
+            schedule_owner.sync(data_dir, SessionLocal)
+        assert len(_threads("grimoire-backup-scheduler")) == 1
+        logged = [r for r in caplog.records if "rescan schedule" in r.getMessage()]
+        assert len(logged) == 1
+
+        monkeypatch.undo()
+        schedule_owner.sync(data_dir, SessionLocal)
+        assert schedule_owner._errors == {}
 
 
 class TestTheFollower:
@@ -183,6 +252,28 @@ class TestTheFollower:
         monkeypatch.setattr(schedule_owner, "POLL_SECONDS", 0.01)
         schedule_owner.start(data_dir, SessionLocal)
         assert again.wait(5)
+
+    @pytest.mark.parametrize("workers, polls", [(1, False), (2, True)])
+    def test_one_worker_does_not_poll_once_it_owns(self, monkeypatch, data_dir, workers, polls):
+        from backend import config
+
+        waits = []
+        looked = threading.Event()
+        monkeypatch.setattr(config, "WORKERS", workers)
+        monkeypatch.setattr(schedule_owner, "_lock", object())
+        monkeypatch.setattr(
+            schedule_owner._poke, "wait", lambda timeout=None: waits.append(timeout) or True
+        )
+        stop = threading.Event()
+
+        def once(path, factory):
+            looked.set()
+            stop.set()
+
+        monkeypatch.setattr(schedule_owner, "sync", once)
+        schedule_owner._follow(data_dir, SessionLocal, stop)
+        assert looked.is_set()
+        assert waits == [schedule_owner.POLL_SECONDS if polls else None]
 
     def test_an_unusable_lock_file_claims_nothing(self, monkeypatch, data_dir):
         def refuse(self, blocking=True):
