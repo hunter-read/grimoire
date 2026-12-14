@@ -109,6 +109,9 @@ describe('ScheduledRescanSection', () => {
   it('shows and saves a weekly rescan on the local day when UTC is on another', async () => {
     const tz = process.env.TZ
     process.env.TZ = 'America/Los_Angeles' // UTC-8 in winter, UTC-7 in summer
+    // The Monday before summer time starts, when a week ahead is an hour different.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-03-02T12:00:00Z'))
     try {
       // Monday 03:00 UTC is still Sunday evening in Los Angeles.
       get.mockResolvedValue(
@@ -119,10 +122,13 @@ describe('ScheduledRescanSection', () => {
         }) as never
       )
       patch.mockImplementation((body) => Promise.resolve(settings(body as never) as never))
-      render(<ScheduledRescanSection />)
+      const { dirty } = renderWithDirty()
       expect(
         await screen.findByRole('button', { name: 'maintenance.scheduledRescan.weekdays.sun' })
       ).toHaveAttribute('aria-pressed', 'true')
+      expect(screen.getByLabelText('maintenance.scheduledRescan.at')).toHaveValue('19:00')
+      // Loaded in a shifted zone, the form still matches what is saved.
+      expect(dirty()).toBeFalsy()
 
       fireEvent.click(screen.getByRole('button', { name: /saveSchedule/ }))
       await waitFor(() => expect(patch).toHaveBeenCalled())
@@ -133,7 +139,9 @@ describe('ScheduledRescanSection', () => {
         rescan_schedule_weekday: 0,
       })
     } finally {
-      process.env.TZ = tz
+      if (tz === undefined) delete process.env.TZ
+      else process.env.TZ = tz
+      vi.useRealTimers()
     }
   })
 

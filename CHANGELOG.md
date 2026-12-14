@@ -39,7 +39,7 @@ Release candidates are omitted; their contents are rolled into the stable releas
 - **Watch for Changes** now picks up changes in the `armory/` folder
 - Quick search no longer drops a book whose title matches exactly when many books match
 - The audio player no longer covers the **Save** button in campaign notes
-- Weekly rescans and backups set for late evening or early morning now run on the day you picked, in time zones where that time falls on another day in UTC
+- Weekly rescans and backups set for late evening or early morning now run on the day you picked, in time zones where that time falls on another day in UTC. A weekly schedule set before now shows the day it has really been running on, so check it
 - Saving something while signed in to an account that was just deleted now signs you out, instead of failing with a server error
 - Opening something in a system's compendium no longer jumps to the top of the page
 - The sign-in page for AI apps now says that **Read and write** only lets an app add things, not edit or delete them

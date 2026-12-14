@@ -9,14 +9,15 @@ const inZone = (tz: string) => {
 }
 
 beforeEach(() => {
-  vi.useFakeTimers()
+  vi.useFakeTimers({ toFake: ['Date'] })
   // A Wednesday in January: Sydney on summer time, Los Angeles on standard.
   vi.setSystemTime(new Date('2026-01-14T12:00:00Z'))
 })
 
 afterEach(() => {
   vi.useRealTimers()
-  process.env.TZ = originalTz
+  if (originalTz === undefined) delete process.env.TZ
+  else process.env.TZ = originalTz
 })
 
 describe('a weekly schedule across midnight', () => {
@@ -46,6 +47,9 @@ describe('a weekly schedule across midnight', () => {
 describe('every local weekday and time comes back as it was saved', () => {
   const zones = [
     'Pacific/Kiritimati', // UTC+14
+    'Etc/GMT+12', // UTC-12
+    'Asia/Kathmandu', // UTC+5:45
+    'Europe/Berlin',
     'Australia/Sydney',
     'Asia/Kolkata',
     'UTC',
@@ -53,15 +57,33 @@ describe('every local weekday and time comes back as it was saved', () => {
     'Pacific/Honolulu', // UTC-10
   ]
   const times = ['00:00', '00:30', '08:00', '12:00', '21:59', '23:45']
+  const moments = [
+    '2026-01-14T12:00:00Z',
+    // The local and UTC dates differ.
+    '2026-01-14T23:30:00Z',
+    // The weeks before summer time starts and ends, in the US and Europe.
+    '2026-03-02T00:00:00Z',
+    '2026-03-26T12:00:00Z',
+    '2026-10-26T12:00:00Z',
+    // And in Australia.
+    '2026-03-30T12:00:00Z',
+    '2026-09-28T12:00:00Z',
+  ]
 
   it.each(zones)('in %s', (tz) => {
     inZone(tz)
-    for (let weekday = 0; weekday < 7; weekday++) {
-      for (const time of times) {
-        const utc = localScheduleToUtc(time, weekday)
-        expect(utc.weekday).toBeGreaterThanOrEqual(0)
-        expect(utc.weekday).toBeLessThanOrEqual(6)
-        expect(utcScheduleToLocal(utc.hour, utc.minute, utc.weekday)).toEqual({ time, weekday })
+    for (const now of moments) {
+      vi.setSystemTime(new Date(now))
+      for (let weekday = 0; weekday < 7; weekday++) {
+        for (const time of times) {
+          const utc = localScheduleToUtc(time, weekday)
+          expect(utc.weekday).toBeGreaterThanOrEqual(0)
+          expect(utc.weekday).toBeLessThanOrEqual(6)
+          expect(utcScheduleToLocal(utc.hour, utc.minute, utc.weekday)).toEqual({
+            time,
+            weekday,
+          })
+        }
       }
     }
   })

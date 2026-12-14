@@ -75,6 +75,8 @@ describe('BackupScheduleSection', () => {
   it('shows and saves a weekly schedule on the local day when UTC is on another', async () => {
     const tz = process.env.TZ
     process.env.TZ = 'Australia/Brisbane' // UTC+10: Sunday 22:00 UTC is Monday 08:00
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-01-14T12:00:00Z'))
     try {
       vi.mocked(backups.getSettings).mockResolvedValue({
         ...SETTINGS,
@@ -98,7 +100,9 @@ describe('BackupScheduleSection', () => {
         backup_schedule_weekday: 0,
       })
     } finally {
-      process.env.TZ = tz
+      if (tz === undefined) delete process.env.TZ
+      else process.env.TZ = tz
+      vi.useRealTimers()
     }
   })
 
