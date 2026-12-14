@@ -38,7 +38,7 @@ from .constants import (
     VTT_DATA_EXTS,
 )
 from .hashing import apply_signature, file_signature, hash_file
-from .media_refresh import audio_signature_matches, reread_audio
+from .media_refresh import audio_signature_matches, refresh_media_file, reread_audio
 from .metadata import _find_folder_artwork, _read_audio_metadata
 from .models3d import THUMBNAILABLE_EXTS as MODEL_THUMBNAIL_EXTS
 from .thumbnails import archive_ext
@@ -143,14 +143,31 @@ def _candidates(
     return kept
 
 
+def _replaced_on_disk(row: Any, filepath: str) -> bool:
+    """Whether a registered file's size or mtime moved since it was read.
+
+    The file was overwritten outside Grimoire, so its hash, size and thumbnail
+    all describe the old bytes. Asked of the looked-up columns, at the cost of
+    one ``stat``. A row with no stored mtime predates the column and is left
+    alone: hashing and re-rendering every such file on one rescan would cost
+    far more than the rare replaced file it could find.
+    """
+    if row.file_mtime is None:
+        return False
+    signature = file_signature(filepath)
+    return signature is not None and not audio_signature_matches(row, signature)
+
+
 def _existing_needs_work(
     ctx: _ScanContext, section: str, title: str, filepath: str, row: Any, ext: str, arc_ext: str
 ) -> bool:
     """Whether a registered media row needs anything from this scan.
 
-    The same three questions the existing-row branch of ``_scan_media`` asks,
-    put to the looked-up columns, so the usual answer - nothing - costs no load.
+    The same questions the existing-row branch of ``_scan_media`` asks, put to
+    the looked-up columns, so the usual answer - nothing - costs no load.
     """
+    if _replaced_on_disk(row, filepath):
+        return True
     if _needs_model_thumbnail_requeue(row, ext):
         return True
     if getattr(row, "has_thumbnail", False) and not arc_ext:
@@ -241,7 +258,7 @@ def _scan_media_dir(
     ignore = ctx.ignore
     stats = ctx.stats
     singular = section[:-1]
-    columns = [model.id, model.filepath, model.has_thumbnail]
+    columns = [model.id, model.filepath, model.has_thumbnail, model.file_mtime, model.file_size]
     if hasattr(model, "thumbnail_pending"):
         columns.append(model.thumbnail_pending)
     # Read for the own tree too: a row that moved there from a book folder
@@ -314,6 +331,10 @@ def _scan_media_dir(
             if existing is None:
                 # Deleted since the directory was looked up.
                 continue
+
+        if existing and _replaced_on_disk(existing, filepath):
+            _refresh_replaced(ctx, section, existing, filepath)
+            continue
 
         if existing:
             # Backfill a thumbnail for a record registered before its format
@@ -427,6 +448,41 @@ def _scan_media_dir(
             session.rollback()
             logger.debug(f"{singular.capitalize()} already exists, skipping: {filepath}")
     return False
+
+
+def _refresh_replaced(ctx: _ScanContext, section: str, record: Any, filepath: str) -> None:
+    """Re-read a map, token or model whose file was overwritten outside Grimoire.
+
+    The same refresh an in-app replace runs: the new hash (which the image
+    routes' ETags are built from), size and mtime, a new thumbnail, a model's
+    triangle count, and for a map its cached page renders dropped. A scan
+    stopped part-way through the hash leaves the row as it was, so the next
+    scan finds the file changed and tries again.
+    """
+    stopped = False
+
+    def should_stop() -> bool:
+        # Remembered rather than asked again after: the scan's own check is
+        # throttled, and a hash cut short must never be committed beside the
+        # new mtime, or no later scan would see the file as changed.
+        nonlocal stopped
+        stopped = stopped or ctx.stop_requested()
+        return stopped
+
+    refresh_media_file(section, record, str(ctx.thumb_dir), should_stop=should_stop)
+    if stopped:
+        ctx.session.rollback()
+        return
+    if record.has_thumbnail:
+        ctx.note_thumbnail(section, filepath)
+    try:
+        _db_call(ctx.session.commit, f"commit replaced '{filepath}'", ctx.session)
+        ctx.stats[f"updated_{section}"] = ctx.stats.get(f"updated_{section}", 0) + 1
+        logger.info("Contents changed on disk, re-read: %s", filepath)
+    except DatabaseBusyError as e:
+        logger.error(f"DB error: {e} - rolling back '{filepath}'")
+        ctx.session.rollback()
+        ctx.stats["errors"] += 1
 
 
 # Why a registered track is loaded again on a rescan (see ``_audio_work``).

@@ -37,6 +37,7 @@ Release candidates are omitted; their contents are rolled into the stable releas
 - A character sheet edit turned away because your session ran out is now kept in your browser and offered back, instead of being lost
 - Only one library scan runs at a time, even with several workers and no Valkey
 - **Watch for Changes** now picks up changes in the `armory/` folder
+- A map, token or 3D model overwritten outside Grimoire now gets its new picture and size on the next rescan
 - Quick search no longer drops a book whose title matches exactly when many books match
 - The audio player no longer covers the **Save** button in campaign notes
 - Saving something while signed in to an account that was just deleted now signs you out, instead of failing with a server error
