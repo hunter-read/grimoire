@@ -6,8 +6,10 @@ Nothing in the schema does this for us: the polymorphic references
 book used to raise IntegrityError rather than cascade. See
 ``services/library_fs/references.py``.
 """
+import os
 import uuid
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 from sqlalchemy import text
@@ -603,8 +605,6 @@ class TestDeleteRecord:
 
 def _book_with_artifacts(tmp_path):
     """A book with its file, a thumbnail and a custom cover all on disk."""
-    import os
-
     from backend.config import BOOK_COVER_DIR
     from backend.services.library_fs.deletes import _thumbnails_of
 
@@ -677,6 +677,49 @@ class TestDeleteRecordOrder:
         assert not sidecar.exists()
         assert not cover.exists()
         assert not any(thumb.exists() for thumb in thumbs)
+
+    @pytest.mark.parametrize("errno, status", [(30, 409), (13, 400)])
+    def test_the_duplicates_route_keeps_everything_when_the_file_stays(
+        self, client, admin_headers, tmp_path, monkeypatch, errno, status
+    ):
+        book, target, thumbs, cover = _book_with_artifacts(tmp_path)
+        real_unlink = Path.unlink
+
+        def _refuse_the_library_file(self, *a, **kw):
+            if self == target:
+                raise OSError(errno, "refused")
+            return real_unlink(self, *a, **kw)
+
+        monkeypatch.setattr(Path, "unlink", _refuse_the_library_file)
+        with patch("backend.services.content_cache.invalidate_book_content") as pages:
+            resp = client.request(
+                "DELETE", f"/api/duplicates/items/book/{book.id}", headers=admin_headers
+            )
+        assert resp.status_code == status, resp.text
+        pages.assert_not_called()
+
+        db = SessionLocal()
+        try:
+            assert db.query(Book).filter_by(id=book.id).first() is not None
+        finally:
+            db.close()
+        assert target.exists() and cover.exists()
+        assert all(thumb.exists() for thumb in thumbs)
+
+    def test_a_failed_purge_does_not_fail_the_delete(self, tmp_path):
+        book, target, thumbs, cover = _book_with_artifacts(tmp_path)
+
+        db = SessionLocal()
+        try:
+            row = db.query(Book).filter_by(id=book.id).first()
+            with patch(
+                "backend.services.books.covers.remove_cover_files", side_effect=OSError("gone")
+            ):
+                result = delete_record(db, Book, row)
+        finally:
+            db.close()
+        assert result["file_deleted"] is True
+        assert not target.exists()
 
     def test_failed_commit_keeps_cover_and_thumbnails(self, tmp_path, monkeypatch):
         """Derived files go only once the row's deletion is committed."""

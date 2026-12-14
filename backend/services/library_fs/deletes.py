@@ -172,6 +172,8 @@ def delete_record(db: Session, model: Any, record: Any, *, delete_file: bool = T
     for row_model, row in doomed:
         purge_references(db, row_model, row.id)
         db.delete(row)
+    # Sent now, so a delete the database refuses fails before the file goes.
+    db.flush()
 
     removed_file = False
     if delete_file:
@@ -208,16 +210,21 @@ def _purge_derived_files(model: Any, record_id: str, filepath: str, thumbnails: 
     """Drop the derived artifacts of a row whose deletion has committed.
 
     Search rows went with the references inside the transaction, which is why
-    the content cache is invalidated here without a session.
+    the content cache is invalidated here without a session. Never raises: the
+    delete has already happened, and a leftover file is not worth reporting it
+    as failed.
     """
     from ..books.covers import remove_cover_files
     from ..content_cache import invalidate_book_content
 
-    _unlink_thumbnails(thumbnails)
-    if model is Book:
-        invalidate_book_content(record_id, filepath)
-        # A custom cover is user-authored, but it belongs to this row alone.
-        remove_cover_files(record_id)
+    try:
+        _unlink_thumbnails(thumbnails)
+        if model is Book:
+            invalidate_book_content(record_id, filepath)
+            # A custom cover is user-authored, but it belongs to this row alone.
+            remove_cover_files(record_id)
+    except Exception as e:  # noqa: BLE001 - see the docstring
+        logger.warning("Could not drop the derived files of %s: %s", filepath, e)
 
 
 def assert_records_deletable(records: list[Any]) -> None:
