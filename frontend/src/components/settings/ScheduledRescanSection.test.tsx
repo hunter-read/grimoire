@@ -3,7 +3,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import ScheduledRescanSection from './ScheduledRescanSection'
 import { settings as settingsApi, type Schema } from '../../api'
 import { SettingsDirtyContext } from './settingsDirty'
-import { localTimeToUtc } from './rescanTime'
+import { localScheduleToUtc } from './rescanTime'
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k }) }))
 vi.mock('../Spinner', () => ({ default: () => <span data-testid="spinner" /> }))
@@ -95,15 +95,54 @@ describe('ScheduledRescanSection', () => {
     fireEvent.click(screen.getByRole('button', { name: /saveSchedule/ }))
 
     expect(await screen.findByRole('status')).toHaveTextContent('maintenance.scheduledRescan.saved')
-    const { hour, minute } = localTimeToUtc('04:30')
+    const utc = localScheduleToUtc('04:30', 4)
     expect(patch).toHaveBeenCalledWith({
       rescan_schedule_enabled: true,
       rescan_schedule_interval: 'weekly',
-      rescan_schedule_hour: hour,
-      rescan_schedule_minute: minute,
-      rescan_schedule_weekday: 4,
+      rescan_schedule_hour: utc.hour,
+      rescan_schedule_minute: utc.minute,
+      rescan_schedule_weekday: utc.weekday,
       cleanup_on_rescan: true,
     })
+  })
+
+  it('shows and saves a weekly rescan on the local day when UTC is on another', async () => {
+    const tz = process.env.TZ
+    process.env.TZ = 'America/Los_Angeles' // UTC-8 in winter, UTC-7 in summer
+    // The Monday before summer time starts, when a week ahead is an hour different.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-03-02T12:00:00Z'))
+    try {
+      // Monday 03:00 UTC is still Sunday evening in Los Angeles.
+      get.mockResolvedValue(
+        settings({
+          rescan_schedule_interval: 'weekly',
+          rescan_schedule_hour: 3,
+          rescan_schedule_weekday: 0,
+        }) as never
+      )
+      patch.mockImplementation((body) => Promise.resolve(settings(body as never) as never))
+      const { dirty } = renderWithDirty()
+      expect(
+        await screen.findByRole('button', { name: 'maintenance.scheduledRescan.weekdays.sun' })
+      ).toHaveAttribute('aria-pressed', 'true')
+      expect(screen.getByLabelText('maintenance.scheduledRescan.at')).toHaveValue('19:00')
+      // Loaded in a shifted zone, the form still matches what is saved.
+      expect(dirty()).toBeFalsy()
+
+      fireEvent.click(screen.getByRole('button', { name: /saveSchedule/ }))
+      await waitFor(() => expect(patch).toHaveBeenCalled())
+      // Saved unchanged, it is the same UTC schedule.
+      expect(patch.mock.calls[0][0]).toMatchObject({
+        rescan_schedule_hour: 3,
+        rescan_schedule_minute: 0,
+        rescan_schedule_weekday: 0,
+      })
+    } finally {
+      if (tz === undefined) delete process.env.TZ
+      else process.env.TZ = tz
+      vi.useRealTimers()
+    }
   })
 
   it('turns the schedule off', async () => {

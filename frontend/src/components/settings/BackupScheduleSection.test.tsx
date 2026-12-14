@@ -72,6 +72,40 @@ describe('BackupScheduleSection', () => {
     expect(screen.getByRole('button', { name: /weekdays\.mon/ })).toBeInTheDocument()
   })
 
+  it('shows and saves a weekly schedule on the local day when UTC is on another', async () => {
+    const tz = process.env.TZ
+    process.env.TZ = 'Australia/Brisbane' // UTC+10: Sunday 22:00 UTC is Monday 08:00
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-01-14T12:00:00Z'))
+    try {
+      vi.mocked(backups.getSettings).mockResolvedValue({
+        ...SETTINGS,
+        backup_schedule: 'weekly',
+        backup_schedule_hour: 22,
+        backup_schedule_weekday: 6,
+      })
+      render(<BackupScheduleSection />)
+      const monday = await screen.findByRole('button', { name: /weekdays\.mon/ })
+      expect(monday).toHaveAttribute('aria-pressed', 'true')
+      expect(screen.getByLabelText(/scheduledRescan\.at/)).toHaveValue('08:00')
+
+      fireEvent.click(screen.getByRole('button', { name: /weekdays\.tue/ }))
+      fireEvent.click(saveButton())
+      await waitFor(() => expect(backups.saveSettings).toHaveBeenCalled())
+      const patch = vi.mocked(backups.saveSettings).mock.calls[0][0]
+      // Tuesday 08:00 in Brisbane is Monday 22:00 in UTC.
+      expect(patch).toMatchObject({
+        backup_schedule_hour: 22,
+        backup_schedule_minute: 0,
+        backup_schedule_weekday: 0,
+      })
+    } finally {
+      if (tz === undefined) delete process.env.TZ
+      else process.env.TZ = tz
+      vi.useRealTimers()
+    }
+  })
+
   it('hides the time picker for an hourly schedule', async () => {
     render(<BackupScheduleSection />)
     await screen.findByText('backups.schedule.title')

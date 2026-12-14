@@ -47,6 +47,17 @@ class TestSecondsUntilNext:
             secs = scheduler._seconds_until_next(9, 0, 2)
         assert secs == (timedelta(days=7) - timedelta(hours=1)).total_seconds()
 
+    def test_weekly_fires_on_the_local_day_its_utc_weekday_stands_for(self):
+        """The settings page stores the UTC day: Monday 08:00 in UTC+10 is Sunday 22:00."""
+        from zoneinfo import ZoneInfo
+
+        now = datetime(2026, 7, 22, 8, 0, 0)  # a Wednesday, in UTC
+        with patch("backend.scheduler.utcnow_naive", return_value=now):
+            secs = scheduler._seconds_until_next(22, 0, 6)
+        fires = (now + timedelta(seconds=secs)).replace(tzinfo=ZoneInfo("UTC"))
+        local = fires.astimezone(ZoneInfo("Australia/Brisbane"))
+        assert (local.weekday(), local.hour, local.minute) == (0, 8, 0)
+
     def test_floor_of_one_second(self):
         # Target is exactly now → clamped to a minimum of 1 second.
         now = datetime(2026, 7, 22, 9, 0, 0)

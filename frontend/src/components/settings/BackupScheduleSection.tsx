@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { LuCircleCheck, LuLock, LuSave } from 'react-icons/lu'
 import { backups as backupsApi, type Schema } from '../../api'
 import Spinner from '../Spinner'
-import { utcToLocalTime, localTimeToUtc } from './rescanTime'
+import { utcScheduleToLocal, localScheduleToUtc } from './rescanTime'
 import { useUnsavedChanges } from './settingsDirty'
 
 type BackupSettings = Schema<'BackupSettingsResponse'>
@@ -14,8 +14,13 @@ interface BackupScheduleSectionProps {
   onSaved?: (data: BackupSettings) => void
 }
 
-const savedTime = (config: BackupSettings): string =>
-  utcToLocalTime(config.backup_schedule_hour ?? 3, config.backup_schedule_minute ?? 0)
+/** The saved schedule's local time and weekday. */
+const savedLocal = (config: BackupSettings) =>
+  utcScheduleToLocal(
+    config.backup_schedule_hour ?? 3,
+    config.backup_schedule_minute ?? 0,
+    config.backup_schedule_weekday ?? 0
+  )
 
 const inputStyle: CSSProperties = {
   fontSize: 14,
@@ -61,8 +66,9 @@ export default function BackupScheduleSection({ onSaved }: BackupScheduleSection
   const hydrate = (data: BackupSettings) => {
     setConfig(data)
     setSchedule(data.backup_schedule)
-    setLocalTime(savedTime(data))
-    setWeekday(data.backup_schedule_weekday ?? 0)
+    const local = savedLocal(data)
+    setLocalTime(local.time)
+    setWeekday(local.weekday)
     setCount(data.backup_retention_count ?? 0)
     setGb(data.backup_retention_gb ?? 0)
     setDir(data.dir_env_locked ? data.backup_dir : '')
@@ -74,8 +80,8 @@ export default function BackupScheduleSection({ onSaved }: BackupScheduleSection
   const dirty =
     !!config &&
     ((!config.schedule_env_locked && schedule !== config.backup_schedule) ||
-      localTime !== savedTime(config) ||
-      weekday !== (config.backup_schedule_weekday ?? 0) ||
+      localTime !== savedLocal(config).time ||
+      weekday !== savedLocal(config).weekday ||
       (!config.retention_count_env_locked &&
         (Number(count) || 0) !== (config.backup_retention_count ?? 0)) ||
       (!config.retention_gb_env_locked &&
@@ -99,11 +105,12 @@ export default function BackupScheduleSection({ onSaved }: BackupScheduleSection
     setSaved(false)
     setError(null)
     try {
-      const { hour, minute } = localTimeToUtc(localTime)
+      // The weekday moves with the time when converting crosses midnight.
+      const utc = localScheduleToUtc(localTime, weekday)
       const payload: BackupSettingsPatch = {
-        backup_schedule_hour: hour,
-        backup_schedule_minute: minute,
-        backup_schedule_weekday: weekday,
+        backup_schedule_hour: utc.hour,
+        backup_schedule_minute: utc.minute,
+        backup_schedule_weekday: utc.weekday,
       }
       // Env-locked fields are never sent: the API rejects writes to them, so
       // including one would fail the whole save over a field the user can't edit.
