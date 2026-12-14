@@ -2182,7 +2182,7 @@ than appearing and failing.
 | `rescan_schedule_interval` | string | `hourly`, `daily`, or `weekly` |
 | `rescan_schedule_hour` | int | UTC hour (0–23) for daily/weekly rescans |
 | `rescan_schedule_minute` | int | UTC minute (0–59) |
-| `rescan_schedule_weekday` | int | Weekday (0–6) for weekly rescans |
+| `rescan_schedule_weekday` | int | UTC weekday (0 = Monday … 6 = Sunday) for weekly rescans: the day `rescan_schedule_hour` falls on in UTC, which can be a day either side of the local day the settings page shows |
 | `hide_library` | bool | Hide the Library (role-playing books) in the sidebar; `/` then opens on the Armory, or the first section still listed |
 | `hide_armory` | bool | Hide the Armory (wargame books) in the sidebar |
 | `hide_maps` | bool | Hide the maps section in the UI |
@@ -3797,7 +3797,8 @@ and is done by hand with the server stopped. See
 [`restore-from-backup.md`](../restore-from-backup.md).
 
 Backup settings are `backup_schedule` (`off` | `hourly` | `daily` | `weekly`),
-`backup_schedule_hour` / `_minute` / `_weekday` (UTC), `backup_retention_count`,
+`backup_schedule_hour` / `_minute` / `_weekday` (all three in UTC, so the weekday can
+differ from the local day the settings page shows), `backup_retention_count`,
 `backup_retention_gb`, and `backup_dir`. Retention limits apply independently -
 oldest-first pruning runs once *either* is exceeded, always leaving at least one
 backup - and pruning happens after a new archive is written, so the ceiling can be

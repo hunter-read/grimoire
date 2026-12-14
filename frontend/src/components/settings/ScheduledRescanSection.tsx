@@ -5,7 +5,7 @@ import { settings as settingsApi, type Schema } from '../../api'
 import Spinner from '../Spinner'
 import SettingsLoadError from './SettingsLoadError'
 import { failureMessage } from './useInstantSettings'
-import { utcToLocalTime, localTimeToUtc } from './rescanTime'
+import { utcScheduleToLocal, localScheduleToUtc } from './rescanTime'
 import { useUnsavedChanges } from './settingsDirty'
 
 type Settings = Schema<'SettingsResponse'>
@@ -18,12 +18,19 @@ interface Schedule {
 }
 
 /** The form's values for what the server has saved. */
-const fromSettings = (data: Settings): Schedule => ({
-  schedule: data.rescan_schedule_enabled ? data.rescan_schedule_interval : 'off',
-  localTime: utcToLocalTime(data.rescan_schedule_hour ?? 2, data.rescan_schedule_minute ?? 0),
-  weekday: data.rescan_schedule_weekday ?? 0,
-  cleanupOnRescan: data.cleanup_on_rescan ?? false,
-})
+const fromSettings = (data: Settings): Schedule => {
+  const local = utcScheduleToLocal(
+    data.rescan_schedule_hour ?? 2,
+    data.rescan_schedule_minute ?? 0,
+    data.rescan_schedule_weekday ?? 0
+  )
+  return {
+    schedule: data.rescan_schedule_enabled ? data.rescan_schedule_interval : 'off',
+    localTime: local.time,
+    weekday: local.weekday,
+    cleanupOnRescan: data.cleanup_on_rescan ?? false,
+  }
+}
 
 export default function ScheduledRescanSection() {
   const { t } = useTranslation()
@@ -92,14 +99,15 @@ export default function ScheduledRescanSection() {
     setJustSaved(false)
     setSaveError('')
     try {
-      const { hour, minute } = localTimeToUtc(localTime)
+      // The weekday moves with the time when converting crosses midnight.
+      const utc = localScheduleToUtc(localTime, weekday)
       apply(
         await settingsApi.patch({
           rescan_schedule_enabled: schedule !== 'off',
           rescan_schedule_interval: schedule === 'off' ? 'daily' : schedule,
-          rescan_schedule_hour: hour,
-          rescan_schedule_minute: minute,
-          rescan_schedule_weekday: weekday,
+          rescan_schedule_hour: utc.hour,
+          rescan_schedule_minute: utc.minute,
+          rescan_schedule_weekday: utc.weekday,
           cleanup_on_rescan: cleanupOnRescan,
         })
       )
