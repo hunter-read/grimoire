@@ -16,16 +16,19 @@ Release candidates are omitted; their contents are rolled into the stable releas
 - Unsaved notes are offered back after a lost connection or a closed tab, and Ctrl+S saves without closing the editor
 - AI assistants connected over MCP can read character sheets, yours and your party's
 - Content packs can format long text with Markdown, such as a monster's attacks as a list or table
+- **Campaign notes keep their history.** Open **History** on a note to see who changed it, compare a version with the note now, and restore it
+- **Deleted notes go to the trash** for 30 days, where whoever deleted them can restore them
 
 ### Changed
 
 - Pages that AI assistants view are cached like the reader's, and count toward the render queue limit
 - The app stays lighter while audio plays, since the playback position no longer redraws the whole page
 - Character sheets can be four times larger: up to 2 MB, 4000 fields, 6000 computed values and 1 MB for each layout
+- The sheet-updates notice marks the sheets installed for everyone
 
 ### Fixed
 
-- Selecting text on a book page now highlights the words themselves, instead of boxes beside and above them, and no longer shows a second copy of the text in Chromium browsers
+- Selecting text on a book page now highlights the words themselves instead of boxes beside them
 - An admin's **Update** on the Characters page's sheet-updates notice now updates a sheet installed for everyone, instead of installing a personal copy and leaving the notice showing
 - Sorting the library by book or page count now ranks a collection of systems by the books inside it, instead of treating it as empty
 - Deleting a duplicate whose file can't be removed no longer deletes its custom cover and thumbnail

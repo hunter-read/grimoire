@@ -71,13 +71,16 @@ export default function SheetUpdatesNotice({ updates, onUpdated, onError }: Prop
         </div>
         <div style={{ color: 'var(--text-muted)', marginTop: 2 }}>
           {updates
-            .map((update) =>
-              t('characters.sheetUpdateLine', {
+            .map((update) => {
+              const line = t('characters.sheetUpdateLine', {
                 name: update.name,
                 from: update.installed_version,
                 to: update.version,
               })
-            )
+              // An admin may have both their own copy of a sheet and the one
+              // installed for everyone; this tells the two lines apart.
+              return update.server_wide ? `${line} (${t('characters.forEveryone')})` : line
+            })
             .join(' · ')}
         </div>
       </div>

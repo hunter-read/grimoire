@@ -186,8 +186,17 @@ TTRPG_GUEST_REACHABLE = {
     "/api/campaigns/{campaign_id}/wiki/templates/{template_id}/export": "GET",
     "/api/campaigns/{campaign_id}/wiki/templates/{template_id}/use": "POST",
     "/api/campaigns/{campaign_id}/wiki/titles": "GET",
+    # The wiki's trash (issue #1091): each page by the rules it had - read by
+    # whoever could read it, restored or purged by whoever could delete it.
+    "/api/campaigns/{campaign_id}/wiki/trash": "GET",
+    "/api/campaigns/{campaign_id}/wiki/trash/{page_id}": "DELETE",
+    "/api/campaigns/{campaign_id}/wiki/trash/{page_id}/restore": "POST",
     "/api/campaigns/{campaign_id}/wiki/{page_id}": "DELETE GET PATCH",
     "/api/campaigns/{campaign_id}/wiki/{page_id}/hide": "DELETE POST",
+    # A page's history (issue #1090): read as the page is, restored as it is saved.
+    "/api/campaigns/{campaign_id}/wiki/{page_id}/history": "GET",
+    "/api/campaigns/{campaign_id}/wiki/{page_id}/history/{revision_id}": "GET",
+    "/api/campaigns/{campaign_id}/wiki/{page_id}/history/{revision_id}/restore": "POST",
     # Pins on a map page (issue #578): the page's own edit rule, as for its text.
     "/api/campaigns/{campaign_id}/wiki/{page_id}/pins": "POST",
     "/api/campaigns/{campaign_id}/wiki/{page_id}/pins/{pin_id}": "DELETE PATCH",

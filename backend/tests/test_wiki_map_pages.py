@@ -563,6 +563,9 @@ class TestDeletingAPinsTarget:
         assert sorted(_pin_rows(page["id"])) == [("T", None, "page"), ("V", None, "gm")]
         pins = _get(client, player_headers, campaign_id, page["id"])["pins"]
         assert [p["label"] for p in pins] == ["T"]
+        # The pages went to the trash, as a page deleted on its own does.
+        trash = client.get(f"/api/campaigns/{campaign_id}/wiki/trash", headers=gm_headers).json()
+        assert {t["id"] for t in trash} == {secret["id"], town["id"]}
 
     def test_deleting_a_pages_author_takes_its_pin_with_it(
         self, client, admin_headers, gm_headers, player_headers, campaign_id

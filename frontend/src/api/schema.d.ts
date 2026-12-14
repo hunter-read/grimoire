@@ -2173,8 +2173,8 @@ export interface paths {
          * Delete a category (mode: uncategorize | delete_items)
          * @description Delete a category. mode: 'uncategorize' (default) or 'delete_items'.
          *
-         *     delete_items removes the contained items: wiki pages are deleted (with their
-         *     link rows), resources are unlinked from the campaign (library content is
+         *     delete_items removes the contained items: wiki pages go to the trash (and
+         *     their link rows go), resources are unlinked from the campaign (library content is
          *     untouched).
          */
         delete: operations["delete_category_api_campaigns__campaign_id__categories__category_id__delete"];
@@ -3395,6 +3395,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/campaigns/{campaign_id}/wiki/trash": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the wiki's trashed pages
+         * @description The campaign's trashed pages this user could read, newest delete first.
+         */
+        get: operations["list_trash_api_campaigns__campaign_id__wiki_trash_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/campaigns/{campaign_id}/wiki/trash/{page_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a trashed wiki page for good
+         * @description Delete a trashed page for good, with its history.
+         */
+        delete: operations["purge_trashed_page_api_campaigns__campaign_id__wiki_trash__page_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/campaigns/{campaign_id}/wiki/trash/{page_id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore a trashed wiki page
+         * @description Put a trashed page back, under its old parent if it is still there.
+         */
+        post: operations["restore_trashed_page_api_campaigns__campaign_id__wiki_trash__page_id__restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/campaigns/{campaign_id}/wiki/{page_id}": {
         parameters: {
             query?: never;
@@ -3457,6 +3517,71 @@ export interface paths {
          *     the UI or API able to bring it back. Clearing state is always safe.
          */
         delete: operations["unhide_page_api_campaigns__campaign_id__wiki__page_id__hide_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/campaigns/{campaign_id}/wiki/{page_id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List a wiki page's earlier versions
+         * @description A page's versions this user may read, newest first.
+         */
+        get: operations["list_history_api_campaigns__campaign_id__wiki__page_id__history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/campaigns/{campaign_id}/wiki/{page_id}/history/{revision_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get one version of a wiki page
+         * @description One version of a page, its text read as the page's own is.
+         */
+        get: operations["get_revision_api_campaigns__campaign_id__wiki__page_id__history__revision_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/campaigns/{campaign_id}/wiki/{page_id}/history/{revision_id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore a wiki page to one of its versions
+         * @description Save a page's title and text back to one of its versions.
+         *
+         *     A save like any other, made with the version's text as this user reads it:
+         *     the GM restores the version exactly, and anyone else restores the text they
+         *     can see, with the GM's current secrets woven back in as on their own saves,
+         *     so a player's restore cannot drop or bring back a secret they never saw.
+         */
+        post: operations["restore_revision_api_campaigns__campaign_id__wiki__page_id__history__revision_id__restore_post"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -20091,6 +20216,18 @@ export interface components {
             /** Text */
             text: string;
         };
+        /**
+         * WikiHistoryOut
+         * @description ``list_history`` - a page's versions, newest first.
+         */
+        WikiHistoryOut: {
+            /** Can Restore */
+            can_restore: boolean;
+            /** Page Id */
+            page_id: string;
+            /** Revisions */
+            revisions: components["schemas"]["WikiRevisionSummaryOut"][];
+        };
         /** WikiImportOut */
         WikiImportOut: {
             /** Format */
@@ -20468,6 +20605,48 @@ export interface components {
             /** Ordered Ids */
             ordered_ids: string[];
         };
+        /**
+         * WikiRevisionOut
+         * @description ``get_revision`` - one version of a page with its text.
+         */
+        WikiRevisionOut: {
+            /** Body */
+            body: string;
+            /** Created At */
+            created_at?: string | null;
+            /** Edited By Id */
+            edited_by_id?: string | null;
+            /** Edited By Name */
+            edited_by_name?: string | null;
+            /** Id */
+            id: string;
+            /** Page Id */
+            page_id: string;
+            /** Title */
+            title: string;
+            /** Updated At */
+            updated_at?: string | null;
+        };
+        /**
+         * WikiRevisionSummaryOut
+         * @description One version in a page's history, without its text.
+         */
+        WikiRevisionSummaryOut: {
+            /** Created At */
+            created_at?: string | null;
+            /** Edited By Id */
+            edited_by_id?: string | null;
+            /** Edited By Name */
+            edited_by_name?: string | null;
+            /** Id */
+            id: string;
+            /** Is Current */
+            is_current: boolean;
+            /** Title */
+            title: string;
+            /** Updated At */
+            updated_at?: string | null;
+        };
         /** WikiSearchOut */
         WikiSearchOut: {
             /** Query */
@@ -20651,6 +20830,36 @@ export interface components {
             pages: components["schemas"]["WikiPageSummaryOut"][];
             /** Template Id */
             template_id: string;
+        };
+        /**
+         * WikiTrashItemOut
+         * @description One page in the wiki's trash.
+         */
+        WikiTrashItemOut: {
+            /** Can Purge */
+            can_purge: boolean;
+            /** Can Restore */
+            can_restore: boolean;
+            /** Created By Name */
+            created_by_name?: string | null;
+            /** Deleted At */
+            deleted_at?: string | null;
+            /** Deleted By Name */
+            deleted_by_name?: string | null;
+            /** Expires At */
+            expires_at?: string | null;
+            /** Icon */
+            icon?: string | null;
+            /** Icon Color */
+            icon_color?: string | null;
+            /** Id */
+            id: string;
+            /** Page Type */
+            page_type?: string | null;
+            /** Title */
+            title: string;
+            /** Visibility */
+            visibility?: string | null;
         };
         /** StatusResponse */
         backend__routers__addons___schemas__StatusResponse: {
@@ -28881,6 +29090,114 @@ export interface operations {
             };
         };
     };
+    list_trash_api_campaigns__campaign_id__wiki_trash_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description An API key, for external integrations (instead of a session). */
+                "X-API-Key"?: string | null;
+            };
+            path: {
+                campaign_id: string;
+            };
+            cookie?: {
+                grimoire_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WikiTrashItemOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    purge_trashed_page_api_campaigns__campaign_id__wiki_trash__page_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description An API key, for external integrations (instead of a session). */
+                "X-API-Key"?: string | null;
+            };
+            path: {
+                campaign_id: string;
+                page_id: string;
+            };
+            cookie?: {
+                grimoire_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restore_trashed_page_api_campaigns__campaign_id__wiki_trash__page_id__restore_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description An API key, for external integrations (instead of a session). */
+                "X-API-Key"?: string | null;
+            };
+            path: {
+                campaign_id: string;
+                page_id: string;
+            };
+            cookie?: {
+                grimoire_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WikiPageSummaryOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_page_api_campaigns__campaign_id__wiki__page_id__get: {
         parameters: {
             query?: never;
@@ -29055,6 +29372,119 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WikiPageHiddenOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_history_api_campaigns__campaign_id__wiki__page_id__history_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description An API key, for external integrations (instead of a session). */
+                "X-API-Key"?: string | null;
+            };
+            path: {
+                campaign_id: string;
+                page_id: string;
+            };
+            cookie?: {
+                grimoire_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WikiHistoryOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_revision_api_campaigns__campaign_id__wiki__page_id__history__revision_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description An API key, for external integrations (instead of a session). */
+                "X-API-Key"?: string | null;
+            };
+            path: {
+                campaign_id: string;
+                page_id: string;
+                revision_id: string;
+            };
+            cookie?: {
+                grimoire_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WikiRevisionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restore_revision_api_campaigns__campaign_id__wiki__page_id__history__revision_id__restore_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description An API key, for external integrations (instead of a session). */
+                "X-API-Key"?: string | null;
+            };
+            path: {
+                campaign_id: string;
+                page_id: string;
+                revision_id: string;
+            };
+            cookie?: {
+                grimoire_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WikiPageSummaryOut"];
                 };
             };
             /** @description Validation Error */

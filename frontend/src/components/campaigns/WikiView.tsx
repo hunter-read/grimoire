@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LuArrowLeft } from 'react-icons/lu'
-import type { Schema } from '../../api'
+import { campaigns, type Schema } from '../../api'
 import { useAudioPlayer } from '../../context/AudioPlayerContext'
 import { useAuth } from '../../context/AuthContext'
 import useIsMobile from '../../hooks/useIsMobile'
@@ -27,6 +27,8 @@ import WikiPageTree from './wiki/WikiPageTree'
 import WikiSidebarFooter from './wiki/WikiSidebarFooter'
 import WikiPageHeader from './wiki/WikiPageHeader'
 import WikiPageContent from './wiki/WikiPageContent'
+import WikiHistoryModal from './wiki/WikiHistoryModal'
+import WikiTrashModal from './wiki/WikiTrashModal'
 import { mobileBackBtn } from './wiki/wikiViewStyles'
 
 type Campaign = Schema<'CampaignOut'>
@@ -58,6 +60,9 @@ export default function WikiView({ campaign, isOwner, onViewingNoteChange }: Wik
   } = useWikiPageList(campaign.id, isMobile, setSelectedId)
   const [query, setQuery] = useState('')
   const [importing, setImporting] = useState(false)
+  // The open page's history, and the wiki's trash (issues #1090, #1091).
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const [trashOpen, setTrashOpen] = useState(false)
   // Ids of parent pages whose children are collapsed in the sidebar tree,
   // persisted per campaign (per browser) so the choice survives navigation.
   // Until the user toggles one, a long wiki starts with every parent collapsed
@@ -155,6 +160,19 @@ export default function WikiView({ campaign, isOwner, onViewingNoteChange }: Wik
   // All of it is hidden outright — a control that can only ever do nothing is
   // worse than absent.
   const isSharedCampaign = !!campaign.is_gm_campaign
+
+  // A restored version changes the open page's title and text, so it is read
+  // again, and the list with it (the title shows there too).
+  const reloadOpenPage = async () => {
+    if (!page) return
+    const id = page.id
+    try {
+      setPage(await campaigns.getWikiPage(campaign.id, id))
+    } catch {
+      setPage(null)
+    }
+    loadList(id)
+  }
 
   const toggleCollapse = (id: string) =>
     setCollapsed((prev) => {
@@ -274,6 +292,7 @@ export default function WikiView({ campaign, isOwner, onViewingNoteChange }: Wik
           multiSelecting={bulk.multiSelecting}
           onImport={() => setImporting(true)}
           onBrowseTemplates={() => editor.setBrowsingTemplates(true)}
+          onOpenTrash={() => setTrashOpen(true)}
           onBulkAction={() => bulk.setBulkOpen(true)}
         />
       </div>
@@ -376,6 +395,7 @@ export default function WikiView({ campaign, isOwner, onViewingNoteChange }: Wik
               playQueue={playQueue}
               onBack={editor.backToList}
               onEdit={() => setEditing(true)}
+              onHistory={() => setHistoryOpen(true)}
               toggleHidden={actions.toggleHidden}
               handleDelete={actions.handleDelete}
               changeIcon={actions.changeIcon}
@@ -416,6 +436,25 @@ export default function WikiView({ campaign, isOwner, onViewingNoteChange }: Wik
           campaignId={campaign.id}
           onClose={() => setImporting(false)}
           onImported={() => loadList()}
+        />
+      )}
+
+      {historyOpen && page && (
+        <WikiHistoryModal
+          campaignId={campaign.id}
+          page={page}
+          onRestored={() => void reloadOpenPage()}
+          onClose={() => setHistoryOpen(false)}
+        />
+      )}
+
+      {trashOpen && (
+        <WikiTrashModal
+          campaignId={campaign.id}
+          canWrite={!campaign.locked}
+          // Back in the list, and opened.
+          onRestored={(id) => loadList(id)}
+          onClose={() => setTrashOpen(false)}
         />
       )}
 

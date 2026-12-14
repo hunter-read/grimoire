@@ -41,6 +41,7 @@ function setup(over: Partial<Parameters<typeof WikiPageHeader>[0]> = {}) {
     playQueue: vi.fn(),
     onBack: vi.fn(),
     onEdit: vi.fn(),
+    onHistory: vi.fn(),
     toggleHidden: vi.fn(),
     handleDelete: vi.fn(),
     changeIcon: vi.fn(),
@@ -84,6 +85,12 @@ describe('WikiPageHeader', () => {
   it('shows only a badge to someone who may not classify the page', () => {
     setup({ isSharedCampaign: true })
     expect(screen.queryByRole('button', { name: 'Change visibility' })).toBeNull()
+  })
+
+  it("opens the note's history", () => {
+    const { onHistory } = setup()
+    fireEvent.click(screen.getByRole('button', { name: 'History' }))
+    expect(onHistory).toHaveBeenCalled()
   })
 
   it('puts the back button beside the actions on mobile', () => {

@@ -124,7 +124,7 @@ export default function WikiBulkActionDialog({
 
         {deleteCount > 0 && (
           <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '0 0 18px' }}>
-            {t('wiki.bulkIrreversible')}
+            {t('wiki.bulkTrashNote')}
           </p>
         )}
 

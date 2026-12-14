@@ -8,6 +8,7 @@ import {
   LuEyeOff,
   LuEye,
   LuMap,
+  LuHistory,
 } from 'react-icons/lu'
 import type { Schema } from '../../../api'
 import type { AudioPlayerContextValue } from '../../../context/AudioPlayerContext'
@@ -33,6 +34,8 @@ interface WikiPageHeaderProps {
   playQueue: AudioPlayerContextValue['playQueue']
   onBack: () => void
   onEdit: () => void
+  /** Open the page's history of earlier versions. */
+  onHistory: () => void
   toggleHidden: (p: Pick<WikiPage, 'id' | 'is_hidden'>) => Promise<void>
   handleDelete: () => Promise<void>
   changeIcon: (pageId: string, icon: string | null) => void
@@ -56,6 +59,7 @@ export default function WikiPageHeader({
   playQueue,
   onBack,
   onEdit,
+  onHistory,
   toggleHidden,
   handleDelete,
   changeIcon,
@@ -70,13 +74,12 @@ export default function WikiPageHeader({
   // pair: hide, then delete. They sit together because they answer
   // the same question and differ only in scope — hiding affects
   // only you and is offered on every page, while deleting is
-  // author-only and permanent. Hide comes first so the reversible,
-  // always-available action is the one nearest the cursor.
+  // author-only and sends the page to the trash. Hide comes first so
+  // the always-available action is the one nearest the cursor.
   //
-  // In a personal campaign hide is gone and the group can be empty
-  // again, so it renders only when it holds something.
-  const hasActions = isSharedCampaign || page.can_delete || audioIds.length > 0
-  const actionButtons = hasActions && (
+  // History sits before them: anyone who can read the page can read
+  // its earlier versions, so the group always holds something.
+  const actionButtons = (
     <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
       {audioIds.length > 0 && (
         <button
@@ -87,6 +90,14 @@ export default function WikiPageHeader({
           <LuListMusic size={13} /> {t('audio.playAll')}
         </button>
       )}
+      <button
+        onClick={onHistory}
+        aria-label={t('wiki.history.open')}
+        title={t('wiki.history.open')}
+        style={ghostBtn}
+      >
+        <LuHistory size={13} />
+      </button>
       {/* Hiding is per-user, so it is offered on every page — but
           only where there are other people's notes to hide. */}
       {isSharedCampaign && (

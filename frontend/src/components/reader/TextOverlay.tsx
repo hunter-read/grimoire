@@ -25,8 +25,9 @@ let measureCtx: OffscreenCanvasRenderingContext2D | null | undefined
 
 function measurer(): OffscreenCanvasRenderingContext2D | null {
   if (measureCtx === undefined) {
-    // OffscreenCanvas, not a <canvas>: jsdom has none, and an absent one just
-    // means the defaults below, where jsdom's <canvas> logs an error instead.
+    // OffscreenCanvas measures without putting an element in the page. Where
+    // there is none, the defaults below stand in: the text is sized by a
+    // typical font height and left unstretched.
     measureCtx =
       typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(1, 1).getContext('2d') : null
     if (measureCtx) measureCtx.font = `${MEASURE_PX}px ${FONT_FAMILY}`
