@@ -624,6 +624,7 @@ class TestEnvLocks:
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("schedules_here")
 class TestBackupScheduler:
     """Exercises the scheduler thread directly, without waiting on real clocks."""
 

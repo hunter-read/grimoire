@@ -24,6 +24,11 @@ _thread: Optional[threading.Thread] = None
 # beside the next start()'s.
 _stop: Optional[threading.Event] = None
 
+# The schedule the running thread follows, as ``apply`` read it, or None. The
+# owner re-reads the settings every few seconds (see ``schedule_owner``), and
+# restarting an unchanged hourly schedule each time would keep it from firing.
+_running: Optional[tuple] = None
+
 # How long stop() waits for the thread before returning. A scan can take far
 # longer; the thread then exits on its own when the scan finishes.
 JOIN_TIMEOUT = 5.0
@@ -122,7 +127,7 @@ def stop() -> None:
     Waits up to ``JOIN_TIMEOUT`` for it. A thread still in a scan after that is
     left to finish it and exit; its stop flag stays set, so it cannot carry on.
     """
-    global _thread, _stop
+    global _thread, _stop, _running
     if _stop is not None:
         _stop.set()
     if _thread and _thread.is_alive():
@@ -131,17 +136,24 @@ def stop() -> None:
             logger.info("Scheduled rescan still running; it will stop when it finishes")
     _thread = None
     _stop = None
+    _running = None
 
 
 def apply(db: Session) -> None:
     """Read schedule settings from the DB and start/stop the scheduler.
 
-    Called on app startup and after settings are updated.
+    Called by the worker that runs the schedulers (see ``schedule_owner``) every
+    few seconds, and after settings are updated. Does nothing in any other
+    worker, and nothing when the schedule is the one already running.
     """
+    global _running
+    from . import schedule_owner
     from .models import AppSetting
     from .services.library_scan.runner import run_rescan_sync
     from .services.library_cleanup import run_cleanup_sync
 
+    if not schedule_owner.owns():
+        return
     rows = {r.key: r.value for r in db.query(AppSetting).all() if r.value is not None}
     enabled = rows.get("rescan_schedule_enabled", "false") == "true"
     interval = rows.get("rescan_schedule_interval", "daily")
@@ -150,8 +162,12 @@ def apply(db: Session) -> None:
     weekday = int(rows.get("rescan_schedule_weekday", "0"))
     cleanup_on_rescan = rows.get("cleanup_on_rescan", "false") == "true"
 
+    wanted = (interval, hour, minute, weekday, cleanup_on_rescan) if enabled else None
+    if wanted == _running and (wanted is None or _thread is not None):
+        return
     if enabled:
         cleanup_fn = run_cleanup_sync if cleanup_on_rescan else None
         start(interval, hour, minute, weekday, run_rescan_sync, cleanup_fn)
     else:
         stop()
+    _running = wanted

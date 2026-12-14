@@ -284,6 +284,23 @@ def wait_for_startup_scan() -> None:
         fcntl.flock(lock, fcntl.LOCK_UN)
 
 
+@pytest.fixture
+def schedules_here(monkeypatch):
+    """Make this process the one that runs the schedulers (see schedule_owner).
+
+    Nothing claims the role under test, so ``scheduler.apply`` and
+    ``backup_scheduler.apply`` would change nothing without this.
+    """
+    from backend import backup_scheduler, schedule_owner, scheduler
+
+    monkeypatch.setattr(schedule_owner, "_lock", object())
+    scheduler.stop()
+    backup_scheduler.stop()
+    yield
+    scheduler.stop()
+    backup_scheduler.stop()
+
+
 @pytest.fixture(autouse=True)
 def _reset_client_cookies(client):
     """The session-scoped client shares a cookie jar across tests. Auth flows

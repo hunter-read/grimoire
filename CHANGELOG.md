@@ -38,6 +38,7 @@ Release candidates are omitted; their contents are rolled into the stable releas
 - Only one library scan runs at a time, even with several workers and no Valkey
 - **Watch for Changes** now picks up changes in the `armory/` folder
 - Quick search no longer drops a book whose title matches exactly when many books match
+- With several workers, changing or turning off the rescan or backup schedule now takes effect in the one worker that runs it, and two backups can no longer run at once
 - The audio player no longer covers the **Save** button in campaign notes
 - Saving something while signed in to an account that was just deleted now signs you out, instead of failing with a server error
 - Opening something in a system's compendium no longer jumps to the top of the page

@@ -23,6 +23,9 @@ _thread: Optional[threading.Thread] = None
 # (issue #786).
 _stop: Optional[threading.Event] = None
 
+# The schedule the running thread follows, or None - see scheduler._running.
+_running: Optional[tuple] = None
+
 # How long stop() waits for the thread; a backup in progress may take longer.
 JOIN_TIMEOUT = 5.0
 
@@ -83,7 +86,7 @@ def stop() -> None:
     A thread still writing a backup after ``JOIN_TIMEOUT`` finishes it and
     exits; its stop flag stays set, so it cannot carry on.
     """
-    global _thread, _stop
+    global _thread, _stop, _running
     if _stop is not None:
         _stop.set()
     if _thread and _thread.is_alive():
@@ -92,15 +95,27 @@ def stop() -> None:
             logger.info("Scheduled backup still running; it will stop when it finishes")
     _thread = None
     _stop = None
+    _running = None
 
 
 def apply(db: Session) -> None:
     """Read backup settings from the DB and start/stop the scheduler.
 
-    Called on app startup and after backup settings are updated.
+    Called by the worker that runs the schedulers (see ``schedule_owner``) every
+    few seconds, and after backup settings are updated. Does nothing in any
+    other worker, and nothing when the schedule is the one already running.
     """
+    global _running
+    from . import schedule_owner
+
+    if not schedule_owner.owns():
+        return
     config = backup_service_module.backup_settings(db)
     if config.schedule == "off":
         stop()
         return
-    start(config.schedule, config.hour, config.minute, config.weekday)
+    wanted = (config.schedule, config.hour, config.minute, config.weekday)
+    if wanted == _running and _thread is not None:
+        return
+    start(*wanted)
+    _running = wanted
