@@ -17,6 +17,7 @@ import CharacterDetailHeader from '../components/characters/CharacterDetailHeade
 import PendingPromptsNotice from '../components/characters/PendingPromptsNotice'
 import UnsavedDraftNotice from '../components/characters/UnsavedDraftNotice'
 import useCharacterData from '../components/characters/useCharacterData'
+import useKeepAwake from '../hooks/useKeepAwake'
 import useSheetPicks from '../components/characters/useSheetPicks'
 import usePromptQueue, { usePromptQueueState } from '../components/characters/usePromptQueue'
 
@@ -32,6 +33,8 @@ import usePromptQueue, { usePromptQueueState } from '../components/characters/us
  * `useSheetPicks`, and the prompts and choices in `usePromptQueue`.
  */
 export default function CharacterDetailView() {
+  // A sheet in play stays on screen between turns (issue #1092).
+  useKeepAwake()
   const { characterId = '' } = useParams()
   const { t } = useTranslation()
 

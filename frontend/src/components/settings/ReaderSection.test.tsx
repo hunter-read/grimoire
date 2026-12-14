@@ -93,4 +93,28 @@ describe('ReaderSection', () => {
       screen.getByRole('radiogroup', { name: 'userSettings.reader.scrollWheel' })
     ).toBeInTheDocument()
   })
+
+  describe('keep the screen awake', () => {
+    afterEach(() => {
+      delete (navigator as unknown as Record<string, unknown>).wakeLock
+      vi.unstubAllGlobals()
+    })
+
+    it('saves the choice where the browser can keep the screen on', async () => {
+      Object.defineProperty(navigator, 'wakeLock', { value: {}, configurable: true })
+      vi.stubGlobal('isSecureContext', true)
+      render(<ReaderSection />)
+      const box = screen.getByRole('checkbox', { name: 'userSettings.reader.keepAwake' })
+      expect(box).toBeEnabled()
+      expect(screen.getByText('userSettings.reader.keepAwakeHint')).toBeInTheDocument()
+      await userEvent.click(box)
+      expect(saveUserPref).toHaveBeenCalledWith('keepAwake', true)
+    })
+
+    it('is greyed out, with the reason, where it cannot', () => {
+      render(<ReaderSection />)
+      expect(screen.getByRole('checkbox', { name: 'userSettings.reader.keepAwake' })).toBeDisabled()
+      expect(screen.getByText('userSettings.reader.keepAwakeUnsupported')).toBeInTheDocument()
+    })
+  })
 })

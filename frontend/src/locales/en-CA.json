@@ -296,6 +296,7 @@
     "bookmarks": "Bookmarks",
     "addToFavorites": "Add to favourites",
     "removeFromFavorites": "Remove from favourites",
+    "keepAwake": "Keep screen awake",
     "bookmarkPage": "Bookmark this page",
     "downloadFile": "Download",
     "keyboardShortcuts": "Keyboard Shortcuts",
@@ -1509,7 +1510,10 @@
       "scrollWheelHint": "What the scroll wheel does over a page. Ctrl/Cmd + scroll always zooms, whichever you pick.",
       "wheelPage": "Turn pages",
       "wheelZoom": "Zoom",
-      "wheelNone": "Nothing"
+      "wheelNone": "Nothing",
+      "keepAwake": "Keep the screen awake",
+      "keepAwakeHint": "While a book, a character sheet or campaign notes are open, the screen won't dim or lock. Saved in this browser.",
+      "keepAwakeUnsupported": "This browser can't keep the screen awake here. It needs Grimoire on an HTTPS address, or on localhost."
     },
     "library": {
       "title": "Library Browsing",

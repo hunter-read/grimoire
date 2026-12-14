@@ -65,6 +65,32 @@ describe('ReaderMoreMenu', () => {
     expect(screen.queryByText('share-dialog:book-1')).not.toBeInTheDocument()
   })
 
+  // Issue #1092: the Preferences setting, in reach while reading.
+  it('toggles keeping the screen awake, leaving the menu open', async () => {
+    Object.defineProperty(navigator, 'wakeLock', { value: {}, configurable: true })
+    vi.stubGlobal('isSecureContext', true)
+    try {
+      renderMenu()
+      await openMenu()
+      const item = screen.getByRole('menuitemcheckbox', { name: 'Keep screen awake' })
+      expect(item).toHaveAttribute('aria-checked', 'false')
+      await userEvent.click(item)
+      expect(screen.getByRole('menuitemcheckbox', { name: 'Keep screen awake' })).toHaveAttribute(
+        'aria-checked',
+        'true'
+      )
+    } finally {
+      delete (navigator as unknown as Record<string, unknown>).wakeLock
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('offers no keep-awake item where the browser cannot', async () => {
+    renderMenu()
+    await openMenu()
+    expect(screen.queryByRole('menuitemcheckbox', { name: 'Keep screen awake' })).toBeNull()
+  })
+
   it('keeps the menu closed until the trigger is clicked', async () => {
     renderMenu()
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()

@@ -19,6 +19,7 @@ import {
   LuScissors,
   LuScroll,
   LuShare2,
+  LuSun,
   LuTrash2,
 } from 'react-icons/lu'
 import { mediaUrl } from '../../api'
@@ -29,6 +30,7 @@ import { useUISettings } from '../../context/UISettingsContext'
 import useFileActions from '../../hooks/useFileActions'
 import useAnchoredMenu from '../../hooks/useAnchoredMenu'
 import useMenuKeyboard from '../../hooks/useMenuKeyboard'
+import { useKeepAwakePref, wakeLockSupported } from '../../hooks/useKeepAwake'
 import AddToCampaignModal from '../AddToCampaignModal'
 import ShareLinkDialog from '../share/ShareLinkDialog'
 import useCanShare from '../share/useCanShare'
@@ -119,6 +121,7 @@ export default function ReaderMoreMenu({
   const [open, setOpen] = useState(false)
   const [addToCampaign, setAddToCampaign] = useState(false)
   const [sharing, setSharing] = useState(false)
+  const [keepAwake, setKeepAwake] = useKeepAwakePref()
   const canShare = useCanShare()
   const fileActions = useFileActions({ onChanged: onFileChanged })
   const knowsFile = Boolean(book?.relative_path)
@@ -265,6 +268,25 @@ export default function ReaderMoreMenu({
               />
               {isFavorite ? t('reader.removeFromFavorites') : t('reader.addToFavorites')}
             </button>
+
+            {/* Keep the screen on (issue #1092), the setting from Preferences
+                in reach while reading. Leaves the menu open, as a checkbox
+                you flip and see. Only where the browser can do it. */}
+            {wakeLockSupported() && (
+              <button
+                role="menuitemcheckbox"
+                aria-checked={keepAwake}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  setKeepAwake(!keepAwake)
+                }}
+                style={{ ...itemStyle, color: keepAwake ? 'var(--gold)' : 'var(--text)' }}
+              >
+                <LuSun size={15} aria-hidden="true" />
+                <span style={{ flex: 1 }}>{t('reader.keepAwake')}</span>
+                {keepAwake && <LuCheck size={14} aria-hidden="true" />}
+              </button>
+            )}
 
             {/* Mode switch — only the modes on offer, and none at all when
                 there is just the one to pick. */}

@@ -296,6 +296,7 @@
     "bookmarks": "Bladwijzers",
     "addToFavorites": "Aan favorieten toevoegen",
     "removeFromFavorites": "Uit favorieten verwijderen",
+    "keepAwake": "Scherm aan houden",
     "bookmarkPage": "Deze pagina als bladwijzer",
     "downloadFile": "Downloaden",
     "keyboardShortcuts": "Sneltoetsen",
@@ -1509,7 +1510,10 @@
       "scrollWheelHint": "Wat het scrollwiel doet boven een pagina. Ctrl/Cmd + scrollen zoomt altijd, wat je ook kiest.",
       "wheelPage": "Pagina's omslaan",
       "wheelZoom": "Zoomen",
-      "wheelNone": "Niets"
+      "wheelNone": "Niets",
+      "keepAwake": "Scherm aan houden",
+      "keepAwakeHint": "Zolang een boek, een personageblad of campagnenotities open zijn, wordt het scherm niet gedimd of vergrendeld. Opgeslagen in deze browser.",
+      "keepAwakeUnsupported": "Deze browser kan het scherm hier niet aan houden. Grimoire moet daarvoor op een HTTPS-adres of op localhost draaien."
     },
     "library": {
       "title": "Bibliotheek doorbladeren",

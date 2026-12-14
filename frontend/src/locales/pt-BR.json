@@ -296,6 +296,7 @@
     "bookmarks": "Marcadores",
     "addToFavorites": "Adicionar aos favoritos",
     "removeFromFavorites": "Remover dos favoritos",
+    "keepAwake": "Manter a tela ligada",
     "bookmarkPage": "Marcar esta página",
     "downloadFile": "Baixar",
     "keyboardShortcuts": "Atalhos de teclado",
@@ -1509,7 +1510,10 @@
       "scrollWheelHint": "O que a roda do mouse faz sobre uma página. Ctrl/Cmd + roda sempre amplia, independentemente da escolha.",
       "wheelPage": "Virar páginas",
       "wheelZoom": "Zoom",
-      "wheelNone": "Nada"
+      "wheelNone": "Nada",
+      "keepAwake": "Manter a tela ligada",
+      "keepAwakeHint": "Enquanto um livro, uma ficha de personagem ou notas de campanha estiverem abertos, a tela não escurece nem bloqueia. Salvo neste navegador.",
+      "keepAwakeUnsupported": "Este navegador não consegue manter a tela ligada aqui. É preciso acessar o Grimoire por um endereço HTTPS ou por localhost."
     },
     "library": {
       "title": "Navegação na biblioteca",

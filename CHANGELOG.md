@@ -18,6 +18,7 @@ Release candidates are omitted; their contents are rolled into the stable releas
 - Content packs can format long text with Markdown, such as a monster's attacks as a list or table
 - **Campaign notes keep their history.** Open **History** on a note to see who changed it, compare a version with the note now, and restore it
 - **Deleted notes go to the trash** for 30 days, where whoever deleted them can restore them
+- An option to keep a phone or tablet screen awake while a book, character sheet or campaign note is open
 
 ### Changed
 

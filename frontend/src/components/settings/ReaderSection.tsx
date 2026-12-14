@@ -6,6 +6,8 @@ import type { WheelAction } from '../../hooks/useUserPrefs'
 import SegmentedControl from './SegmentedControl'
 import type { SegmentedOption } from './SegmentedControl'
 import SavedAnnouncement from './SavedAnnouncement'
+import InstantToggle from './InstantToggle'
+import { useKeepAwakePref, wakeLockSupported } from '../../hooks/useKeepAwake'
 
 export default function ReaderSection() {
   const { t } = useTranslation()
@@ -14,6 +16,8 @@ export default function ReaderSection() {
   // Reads the legacy wheelNav boolean too, so an existing "off" setting still
   // means "don't page on scroll" (issue #249).
   const [wheelAction, setWheelAction] = useState<WheelAction>(() => getWheelAction(prefs))
+  const [keepAwake, setKeepAwake] = useKeepAwakePref()
+  const canKeepAwake = wakeLockSupported()
   const [saved, setSaved] = useState(false)
 
   const READER_MODE_OPTIONS: SegmentedOption[] = [
@@ -41,6 +45,10 @@ export default function ReaderSection() {
   const handleWheel = (v: WheelAction) => {
     setWheelAction(v)
     saveUserPref('wheelAction', v)
+    flash()
+  }
+  const handleKeepAwake = () => {
+    setKeepAwake(!keepAwake)
     flash()
   }
 
@@ -100,6 +108,22 @@ export default function ReaderSection() {
             {t('userSettings.reader.scrollWheelHint')}
           </div>
         </div>
+
+        {/* Issue #1092. Offered greyed out, with the reason, where the
+            browser can't: a plain-HTTP address has no wake lock. */}
+        <InstantToggle
+          id="reader-keep-awake"
+          label={t('userSettings.reader.keepAwake')}
+          checked={canKeepAwake && keepAwake}
+          disabled={!canKeepAwake}
+          onChange={handleKeepAwake}
+        >
+          <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 6, lineHeight: 1.5 }}>
+            {canKeepAwake
+              ? t('userSettings.reader.keepAwakeHint')
+              : t('userSettings.reader.keepAwakeUnsupported')}
+          </div>
+        </InstantToggle>
       </div>
     </div>
   )
