@@ -437,6 +437,10 @@ describe('CharactersView', () => {
       })
       mockInstallSheet.mockResolvedValue({})
       renderView()
+      // Labelled, so an admin with their own copy too can tell the lines apart.
+      expect(
+        await screen.findByText(/D&D 5e v1\.0\.0 → v1\.1\.0 \(for everyone\)/)
+      ).toBeInTheDocument()
       await userEvent.click(await screen.findByRole('button', { name: 'Update all' }))
       await waitFor(() => expect(mockInstallSheet).toHaveBeenCalledTimes(2))
       expect(mockInstallSheet).toHaveBeenCalledWith('dnd-5e-abc', true)

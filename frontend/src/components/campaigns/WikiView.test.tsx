@@ -35,6 +35,12 @@ vi.mock('../../api', () => ({
     deleteWikiPage: vi.fn(),
     hideWikiPage: vi.fn(),
     unhideWikiPage: vi.fn(),
+    wikiHistory: vi.fn(),
+    wikiRevision: vi.fn(),
+    restoreWikiRevision: vi.fn(),
+    wikiTrash: vi.fn(),
+    restoreWikiTrash: vi.fn(),
+    purgeWikiTrash: vi.fn(),
     exportWiki: vi.fn(),
     wikiTemplates: vi.fn(),
     useWikiTemplate: vi.fn(),
@@ -1695,5 +1701,75 @@ describe('WikiView unsaved notes', () => {
     expect(campaigns.createWikiPage).toHaveBeenCalledTimes(1)
     expect(screen.getByText('The library')).toBeInTheDocument()
     setAccessToken(null)
+  })
+})
+
+describe('WikiView history and trash', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    campaignsMock.listWikiPages.mockResolvedValue([page])
+    campaignsMock.getWikiPage.mockResolvedValue(page)
+  })
+
+  it("restores a version from the note's history and reloads the note", async () => {
+    campaignsMock.wikiHistory.mockResolvedValue({
+      page_id: 'p1',
+      can_restore: true,
+      revisions: [
+        {
+          id: 'r1',
+          title: 'Dragons',
+          edited_by_name: 'gm',
+          updated_at: '2026-11-01T09:00:00',
+          is_current: false,
+        },
+      ],
+    })
+    campaignsMock.wikiRevision.mockResolvedValue({
+      id: 'r1',
+      page_id: 'p1',
+      title: 'Dragons',
+      body: 'Here be wyverns',
+    })
+    campaignsMock.restoreWikiRevision.mockResolvedValue(page)
+    renderView()
+    await screen.findByText('Here be dragons')
+    fireEvent.click(screen.getByRole('button', { name: 'History' }))
+    expect(await screen.findByRole('dialog', { name: 'History of "Dragons"' })).toBeTruthy()
+    campaignsMock.getWikiPage.mockResolvedValue({ ...page, body: 'Here be wyverns' })
+    fireEvent.click(await screen.findByRole('button', { name: /Restore this version/ }))
+    expect(await screen.findByText('Here be wyverns')).toBeTruthy()
+    expect(campaigns.restoreWikiRevision).toHaveBeenCalledWith('c1', 'p1', 'r1')
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('restores a page from the trash and opens it', async () => {
+    campaignsMock.wikiTrash.mockResolvedValue([
+      {
+        id: 'p9',
+        title: 'Lost notes',
+        page_type: 'note',
+        deleted_by_name: 'gm',
+        deleted_at: '2026-12-01T10:00:00',
+        expires_at: '2026-12-31T10:00:00',
+        can_restore: true,
+        can_purge: true,
+      },
+    ])
+    campaignsMock.restoreWikiTrash.mockResolvedValue({})
+    renderView()
+    await screen.findByText('Here be dragons')
+    const restored = { ...page, id: 'p9', title: 'Lost notes', body: 'Found again' }
+    campaignsMock.listWikiPages.mockResolvedValue([page, restored])
+    campaignsMock.getWikiPage.mockImplementation((_c: string, id: string) =>
+      Promise.resolve(id === 'p9' ? restored : page)
+    )
+    fireEvent.click(screen.getByRole('button', { name: /Trash/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Restore: Lost notes' }))
+    // Back in the wiki, and open.
+    expect(await screen.findByText('Found again')).toBeTruthy()
+    expect(campaigns.restoreWikiTrash).toHaveBeenCalledWith('c1', 'p9')
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 })

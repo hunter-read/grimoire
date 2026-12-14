@@ -55,7 +55,9 @@ describe('WikiBulkActionDialog', () => {
     setup({ hideCount: 3 })
     expect(screen.getByRole('button', { name: 'Hide' })).toBeTruthy()
     // Nothing is destroyed, so the irreversibility warning stays away.
-    expect(screen.queryByText('Deleting cannot be undone.')).toBeNull()
+    expect(
+      screen.queryByText('Deleted notes go to the trash, where they can be restored for 30 days.')
+    ).toBeNull()
   })
 
   it('labels the action for a mixed selection', () => {
@@ -65,7 +67,9 @@ describe('WikiBulkActionDialog', () => {
 
   it('warns that deleting is irreversible only when deleting', () => {
     setup({ deleteCount: 1 })
-    expect(screen.getByText('Deleting cannot be undone.')).toBeTruthy()
+    expect(
+      screen.getByText('Deleted notes go to the trash, where they can be restored for 30 days.')
+    ).toBeTruthy()
   })
 
   it('confirms and cancels', () => {

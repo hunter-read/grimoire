@@ -5,6 +5,9 @@ and others may have written in it - so deleting an account only clears the
 page's author. A page nobody else can read is different: once its author is
 gone it is in no one's list, and no one can open, move or delete it. Those are
 deleted with the account instead.
+
+So are their history, the versions of their pages saved while only they could
+read them, and their pages in the trash that nobody else could read.
 """
 
 from typing import Optional
@@ -12,8 +15,16 @@ from typing import Optional
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
-from ...models import WikiPage, WikiPageHidden, WikiPageLink, WikiPageShare
+from ...models import (
+    WikiPage,
+    WikiPageHidden,
+    WikiPageLink,
+    WikiPageRevision,
+    WikiPageShare,
+    WikiTrashedPage,
+)
 from ...models.wiki_maps import WikiMapPin
+from .wiki_history import delete_revisions, purge
 
 
 def delete_unreadable_pages(db: Session, user_id: str) -> None:
@@ -22,8 +33,11 @@ def delete_unreadable_pages(db: Session, user_id: str) -> None:
     That is an author-only (``gm``) page, and a ``members`` page shared with
     nobody. Their subpages move up to the nearest ancestor that stays, as a
     deleted page's do. Pins to them go with them: they were shown only to
-    whoever could read the page. Does not commit.
+    whoever could read the page. So do their history and the versions of the
+    user's other pages saved while only they could read them, and the user's
+    trashed pages nobody else could read. Does not commit.
     """
+    _forget_private_history(db, user_id)
     shared = select(WikiPageShare.page_id).where(WikiPageShare.user_id != user_id)
     rows = (
         db.query(WikiPage.id, WikiPage.parent_id)
@@ -73,4 +87,63 @@ def delete_unreadable_pages(db: Session, user_id: str) -> None:
     db.query(WikiPageShare).filter(WikiPageShare.page_id.in_(ids)).delete(
         synchronize_session=False
     )
+    delete_revisions(db, ids)
     db.query(WikiPage).filter(WikiPage.id.in_(ids)).delete(synchronize_session=False)
+
+
+def _forget_private_history(db: Session, user_id: str) -> None:
+    """Delete what of `user_id`'s wiki history only they could read.
+
+    Their trashed pages nobody else could read, and the versions of their
+    pages saved while author-only - which only the page's author can read, and
+    with the author gone, nobody could.
+    """
+    private_trash = [
+        row
+        for row in db.query(WikiTrashedPage).filter_by(created_by_id=user_id)
+        if row.visibility == "gm"
+        or (
+            row.visibility == "members"
+            and not any(share.get("user_id") != user_id for share in row.shares or [])
+        )
+    ]
+    purge(db, private_trash)
+    for authored in (
+        select(WikiPage.id).where(WikiPage.created_by_id == user_id),
+        select(WikiTrashedPage.id).where(WikiTrashedPage.created_by_id == user_id),
+    ):
+        db.query(WikiPageRevision).filter(
+            WikiPageRevision.visibility == "gm", WikiPageRevision.page_id.in_(authored)
+        ).delete(synchronize_session=False)
+
+
+def reassign_trashed_pages(db: Session, source_id: str, target_id: str) -> None:
+    """Move `source_id`'s places in trashed pages to `target_id`, as a merge does.
+
+    Their shares and pins are kept as JSON, which the merge's column updates
+    don't reach: without this the target would lose the share the source held
+    once the page was restored. A share both held keeps the wider grant. Does
+    not commit.
+    """
+    for row in db.query(WikiTrashedPage).all():
+        shares: dict[str, bool] = {}
+        for share in row.shares or []:
+            uid = target_id if share.get("user_id") == source_id else share.get("user_id")
+            if uid:
+                shares[uid] = shares.get(uid, False) or bool(share.get("can_write"))
+        new_shares = [{"user_id": uid, "can_write": w} for uid, w in shares.items()]
+        if new_shares != (row.shares or []):
+            row.shares = new_shares
+        for column in ("pins", "inbound_pins"):
+            pins = getattr(row, column) or []
+            if any(pin.get("created_by_id") == source_id for pin in pins):
+                setattr(
+                    row,
+                    column,
+                    [
+                        {**pin, "created_by_id": target_id}
+                        if pin.get("created_by_id") == source_id
+                        else pin
+                        for pin in pins
+                    ],
+                )

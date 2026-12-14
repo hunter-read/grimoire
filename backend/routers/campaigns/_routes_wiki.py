@@ -16,6 +16,8 @@ from .wiki import (
     reorder_pages,
 )
 from .wiki_export import export_wiki
+from .wiki_history import get_revision, list_history, restore_revision
+from .wiki_trash import list_trash, purge_trashed_page, restore_trashed_page
 from .wiki_io import import_wiki
 from .wiki_pins import create_pin, delete_pin, update_pin
 from .wiki_templates import (
@@ -29,6 +31,11 @@ from .wiki_templates import (
     update_wiki_template,
     upload_wiki_template,
     use_wiki_template,
+)
+from ._wiki_history_schemas import (
+    WikiHistoryOut,
+    WikiRevisionOut,
+    WikiTrashItemOut,
 )
 from ._response_schemas import (
     OkResponse,
@@ -85,6 +92,27 @@ def register(router: APIRouter) -> None:
         methods=["PUT"],
         summary="Reorder wiki pages (drag-and-drop)",
         response_model=OkResponse,
+    )
+    router.add_api_route(
+        "/{campaign_id}/wiki/trash",
+        list_trash,
+        methods=["GET"],
+        summary="List the wiki's trashed pages",
+        response_model=list[WikiTrashItemOut],
+    )
+    router.add_api_route(
+        "/{campaign_id}/wiki/trash/{page_id}/restore",
+        restore_trashed_page,
+        methods=["POST"],
+        summary="Restore a trashed wiki page",
+        response_model=WikiPageSummaryOut,
+    )
+    router.add_api_route(
+        "/{campaign_id}/wiki/trash/{page_id}",
+        purge_trashed_page,
+        methods=["DELETE"],
+        summary="Delete a trashed wiki page for good",
+        status_code=204,
     )
     # Export returns a raw Response — a zip, a markdown file, or a JSON attachment —
     # so it must not be filtered through a response_model.
@@ -197,6 +225,27 @@ def register(router: APIRouter) -> None:
         methods=["DELETE"],
         summary="Delete a wiki page",
         status_code=204,
+    )
+    router.add_api_route(
+        "/{campaign_id}/wiki/{page_id}/history",
+        list_history,
+        methods=["GET"],
+        summary="List a wiki page's earlier versions",
+        response_model=WikiHistoryOut,
+    )
+    router.add_api_route(
+        "/{campaign_id}/wiki/{page_id}/history/{revision_id}",
+        get_revision,
+        methods=["GET"],
+        summary="Get one version of a wiki page",
+        response_model=WikiRevisionOut,
+    )
+    router.add_api_route(
+        "/{campaign_id}/wiki/{page_id}/history/{revision_id}/restore",
+        restore_revision,
+        methods=["POST"],
+        summary="Restore a wiki page to one of its versions",
+        response_model=WikiPageSummaryOut,
     )
     router.add_api_route(
         "/{campaign_id}/wiki/{page_id}/pins",

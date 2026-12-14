@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import { LuTrash2, LuUpload, LuLayoutTemplate } from 'react-icons/lu'
+import { LuTrash2, LuUpload, LuLayoutTemplate, LuArchiveRestore } from 'react-icons/lu'
 import { campaigns } from '../../../api'
 import WikiExportMenu from '../WikiExportMenu'
 import { reportError } from './wikiViewHelpers'
@@ -14,12 +14,13 @@ interface WikiSidebarFooterProps {
   multiSelecting: boolean
   onImport: () => void
   onBrowseTemplates: () => void
+  onOpenTrash: () => void
   onBulkAction: () => void
 }
 
 /**
- * The bottom of the page list: Export, Import, Templates, and the bulk action
- * on a multiselection.
+ * The bottom of the page list: Export, Import, Templates, the trash, and the
+ * bulk action on a multiselection.
  */
 export default function WikiSidebarFooter({
   campaignId,
@@ -27,6 +28,7 @@ export default function WikiSidebarFooter({
   multiSelecting,
   onImport,
   onBrowseTemplates,
+  onOpenTrash,
   onBulkAction,
 }: WikiSidebarFooterProps) {
   const { t } = useTranslation()
@@ -76,13 +78,28 @@ export default function WikiSidebarFooter({
           </button>
         )}
       </div>
-      {/* Templates creates a page from an installed community note
-          template, so it carries the same write gating as Import. */}
-      {canImport && (
-        <button onClick={onBrowseTemplates} title={t('wiki.templatesTitle')} style={sidebarBtn}>
-          <LuLayoutTemplate size={13} /> {t('wiki.templates')}
+      <div style={{ display: 'flex', gap: 8 }}>
+        {/* Templates creates a page from an installed community note
+            template, so it carries the same write gating as Import. */}
+        {canImport && (
+          <button
+            onClick={onBrowseTemplates}
+            title={t('wiki.templatesTitle')}
+            style={{ ...sidebarBtn, flex: 1 }}
+          >
+            <LuLayoutTemplate size={13} /> {t('wiki.templates')}
+          </button>
+        )}
+        {/* Every member may have deleted a page of their own, so the trash
+            is open to all; what each can do there is the server's to say. */}
+        <button
+          onClick={onOpenTrash}
+          title={t('wiki.trash.title')}
+          style={{ ...sidebarBtn, flex: 1 }}
+        >
+          <LuArchiveRestore size={13} /> {t('wiki.trash.open')}
         </button>
-      )}
+      </div>
       {/* Bulk action on the selection. Animates in below Templates rather
           than appearing instantly, so a destructive button never lands under
           a cursor that was aiming at something else. */}

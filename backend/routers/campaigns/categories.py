@@ -22,7 +22,8 @@ from ._schemas import (
     CategoryUpdate,
     ResourceGroupOrder,
 )
-from ._wiki_maps import release_pins_to
+from .wiki_trash import trash_page
+from ...services.campaigns.wiki_history import purge_expired_trash
 
 _KINDS = ("note", "resource")
 _TYPE_GROUP_KEYS = ("type:book", "type:map", "type:token", "type:audio", "type:file")
@@ -193,8 +194,8 @@ def delete_category(
 ):
     """Delete a category. mode: 'uncategorize' (default) or 'delete_items'.
 
-    delete_items removes the contained items: wiki pages are deleted (with their
-    link rows), resources are unlinked from the campaign (library content is
+    delete_items removes the contained items: wiki pages go to the trash (and
+    their link rows go), resources are unlinked from the campaign (library content is
     untouched).
     """
     c = get_campaign_or_404(db, campaign_id)
@@ -218,8 +219,10 @@ def delete_category(
                     (WikiPageLink.source_page_id.in_(page_ids))
                     | (WikiPageLink.target_page_id.in_(page_ids))
                 ).delete(synchronize_session=False)
+            # To the trash, as a page deleted on its own goes.
+            purge_expired_trash(db, campaign_id)
             for p in pages:
-                release_pins_to(db, c, p, current_user)
+                trash_page(db, c, p, current_user)
                 db.delete(p)
         else:
             for p in pages:

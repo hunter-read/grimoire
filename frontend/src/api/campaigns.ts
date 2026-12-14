@@ -403,6 +403,29 @@ export const campaigns = {
     client.delete('/campaigns/{campaign_id}/wiki/{page_id}', {
       path: { campaign_id: id, page_id: pageId },
     }),
+  // A page's earlier versions (issue #1090).
+  wikiHistory: (id: Id, pageId: Id) =>
+    client.get('/campaigns/{campaign_id}/wiki/{page_id}/history', {
+      path: { campaign_id: id, page_id: pageId },
+    }),
+  wikiRevision: (id: Id, pageId: Id, revisionId: Id) =>
+    client.get('/campaigns/{campaign_id}/wiki/{page_id}/history/{revision_id}', {
+      path: { campaign_id: id, page_id: pageId, revision_id: revisionId },
+    }),
+  restoreWikiRevision: (id: Id, pageId: Id, revisionId: Id) =>
+    client.post('/campaigns/{campaign_id}/wiki/{page_id}/history/{revision_id}/restore', {
+      path: { campaign_id: id, page_id: pageId, revision_id: revisionId },
+    }),
+  // Deleted pages, kept for a while so they can be restored (issue #1091).
+  wikiTrash: (id: Id) => client.get('/campaigns/{campaign_id}/wiki/trash', { path: campaign(id) }),
+  restoreWikiTrash: (id: Id, pageId: Id) =>
+    client.post('/campaigns/{campaign_id}/wiki/trash/{page_id}/restore', {
+      path: { campaign_id: id, page_id: pageId },
+    }),
+  purgeWikiTrash: (id: Id, pageId: Id) =>
+    client.delete('/campaigns/{campaign_id}/wiki/trash/{page_id}', {
+      path: { campaign_id: id, page_id: pageId },
+    }),
   hideWikiPage: (id: Id, pageId: Id) =>
     client.post('/campaigns/{campaign_id}/wiki/{page_id}/hide', {
       path: { campaign_id: id, page_id: pageId },

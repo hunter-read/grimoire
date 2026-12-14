@@ -112,6 +112,8 @@ erDiagram
     wiki_pages ||--o{ wiki_page_links : "target of"
     wiki_pages ||--o{ wiki_map_pins : "pins on"
     wiki_pages |o--o{ wiki_map_pins : "pinned by"
+    campaigns ||--o{ wiki_page_revisions : "page history"
+    campaigns ||--o{ wiki_trashed_pages : "wiki trash"
 
     tags ||--o{ resource_tags : "applied via"
 
@@ -225,6 +227,11 @@ its migration in the same change (and the reverse).
 | `wiki_map_pins.page_id` | `wiki_pages.id` | `ON DELETE CASCADE`: a map page takes its pins |
 | `wiki_map_pins.target_page_id` | `wiki_pages.id` | nullable; `ON DELETE SET NULL`. The app settles these pins before it deletes a page: a pin to a public page is left unlinked, one to a restricted page is made GM-only or deleted, so it is never shown to someone who could not see the page |
 | `wiki_map_pins.created_by_id` | `users.id` | nullable; attribution, cleared when the user is deleted |
+| `wiki_page_revisions.campaign_id` | `campaigns.id` | `ON DELETE CASCADE`: a deleted campaign takes its wiki's history |
+| `wiki_page_revisions.edited_by_id` | `users.id` | nullable; attribution, cleared when the user is deleted |
+| `wiki_trashed_pages.campaign_id` | `campaigns.id` | `ON DELETE CASCADE`: a deleted campaign takes its wiki's trash |
+| `wiki_trashed_pages.created_by_id` | `users.id` | nullable; attribution, cleared when the user is deleted |
+| `wiki_trashed_pages.deleted_by_id` | `users.id` | nullable; attribution, cleared when the user is deleted |
 | `resource_tags.tag_id` | `tags.id` | `ON DELETE CASCADE`; `resource_id` is a polymorphic soft link (not a FK) |
 | `armies.user_id` | `users.id` | the army's owner; deleted with them, with its roster file (`purge_user_data`), and moved by a guest merge |
 | `armies.game_system_id` | `game_systems.id` | the wargame system it is matched to; **ON DELETE SET NULL** |
@@ -377,6 +384,8 @@ path-keyed feature.
 | `wiki_page_hidden` | A wiki page one user has hidden from their own view. | FKs `page_id`, `user_id`. **Unique** `(page_id, user_id)`. Per-user decluttering, not a permission: available on any page the user can see, and invisible to everyone else. Hiding a parent hides its subtree, derived at read time from `parent_id` rather than stored per descendant. |
 | `wiki_page_links` | Resolved `[[wiki link]]` for backlinks. | FKs `campaign_id`, `source_page_id`, `target_page_id`. **Unique** `(source_page_id, target_page_id)`. Rebuilt on every page save, and on a map page whenever its pins change: a non-GM pin's target counts as a link. |
 | `wiki_map_pins` | A pin on a map page. | FKs `page_id` (cascades), `target_page_id` (nullable; cleared when a public target is deleted, while a pin to a restricted page is made GM-only or deleted with it), `created_by_id`. `x`/`y` are fractions of the map (0-1). `visibility` ∈ `page` (whoever can see the map page and the target) / `gm` (the campaign GM only). |
+| `wiki_page_revisions` | One version of a wiki page: its `title` and `body` as one save, or a run of saves by one person within ten minutes, left it (model in [`backend/models/wiki_history.py`](../backend/models/wiki_history.py)). | FKs `campaign_id` (cascades), `edited_by_id` (nullable; null for a page's text from before history was kept). `page_id` is **not** a foreign key, so a trashed page keeps its history. `visibility` is the page's when saved: an author-only version stays its author's. `created_at` / `updated_at` are the first and last save folded in. At most 200 a page. |
+| `wiki_trashed_pages` | A deleted wiki page, kept for 30 days so it can be restored. | `id` is the page's own id. FKs `campaign_id` (cascades), `created_by_id`, `deleted_by_id` (both nullable). Holds the page's columns (`parent_id` not a foreign key) plus JSON `shares` (`[{user_id, can_write}]`), `pins` (a map page's own pins) and `inbound_pins` (pins elsewhere that linked it, each with the `outcome` of the delete - `unlinked` or `removed`). |
 | `wiki_templates` | A reusable starting point for a wiki page, owned by one campaign. | FKs `campaign_id`, `created_by_id`. `body` holds the markdown (with frontmatter). `source_id`/`source_url`/`source_version` record a downloaded template's provenance and are null for authored/uploaded ones. Deliberately **not** unique on anything - a GM may keep several copies of the same community template. |
 | `gm_screen_panels` | One tool on a campaign's GM screen (issue #764; model in [`backend/models/gm_screen.py`](../backend/models/gm_screen.py)) - one row per panel, so ticking a countdown on one device does not overwrite a panel moved on another. Only the campaign's owner reads or writes them. | FK `campaign_id` (cascades, migration 0068; index `ix_gm_screen_panels_campaign_id`). `kind` ∈ `note`/`party`/`counter`/`clocks`/`pools`/`scratch`/`initiative`/`reference`/`table`. `x`/`y`/`w`/`h` place it on a twelve-column grid. `config` (the tool's setup, copied with the board) and `state` (what is on it now, reset when copied) are JSON whose shape depends on `kind`, rebuilt by [`backend/services/gm_screen/panels.py`](../backend/services/gm_screen/panels.py) on every write. |
 

@@ -39,7 +39,6 @@ from ._wiki_maps import (
     apply_map_choice,
     pinned_source_ids,
     pins_for,
-    release_pins_to,
     resolve_page_map,
 )
 from ._wiki_helpers import (
@@ -62,7 +61,9 @@ from ._wiki_helpers import (
     rebuild_links,
     rewrite_inbound_titles,
 )
+from .wiki_trash import trash_page
 from ...text.wikilinks import extract_headings, slugify
+from ...services.campaigns.wiki_history import purge_expired_trash, record_revision
 from ...services.sql_like import contains, ilike
 
 # The page types a client may create or switch a page to.
@@ -77,6 +78,7 @@ __all__ = [
     "get_page",
     "create_page",
     "update_page",
+    "apply_page_update",
     "delete_page",
     "hide_page",
     "unhide_page",
@@ -381,6 +383,8 @@ def create_page(
         _rebuild_link_rows(db, campaign_id, page)
     else:
         rebuild_links(db, c, page, current_user)
+    # The page's first revision, so its first edit can be undone.
+    record_revision(db, page, current_user.id)
     db.commit()
     db.refresh(page)
     return _page_summary(page)
@@ -404,6 +408,21 @@ def update_page(
     current_user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    return apply_page_update(campaign_id, page_id, data, current_user, db)
+
+
+def apply_page_update(
+    campaign_id: str,
+    page_id: str,
+    data: WikiPageUpdate,
+    current_user: CurrentUser,
+    db: Session,
+    *,
+    coalesce: bool = True,
+):
+    """Save a page as `update_page` does. A change to its title or text is
+    recorded in its history, folded into the editor's last revision with
+    `coalesce` (see `record_revision`); restoring a version passes False."""
     c = get_campaign_or_404(db, campaign_id)
     page = db.query(WikiPage).filter_by(id=page_id, campaign_id=campaign_id).first()
     if not page:
@@ -441,6 +460,12 @@ def update_page(
         if not unchanged:
             raise HTTPException(412, "This page was changed somewhere else")
 
+    before = {
+        "title": page.title,
+        "body": page.body or "",
+        "visibility": page.visibility,
+        "saved_at": page.updated_at,
+    }
     renamed_from = None
     if data.title is not None:
         new_title = data.title.strip() or "Untitled"
@@ -562,6 +587,8 @@ def update_page(
         _rebuild_link_rows(db, campaign_id, page)
     else:
         rebuild_links(db, c, page, current_user)
+    if page.title != before["title"] or (page.body or "") != before["body"]:
+        record_revision(db, page, current_user.id, before=before, coalesce=coalesce)
     db.commit()
     db.refresh(page)
     return _page_summary(page)
@@ -606,10 +633,13 @@ def delete_page(
         for row in db.query(WikiPageLink).filter_by(target_page_id=page_id).all()
         if row.source_page_id != page_id
     ]
-    # Pins pointing here are unlinked, made GM-only or removed, so that none
-    # hidden with this page shows up once it is gone. Their map pages' link
-    # rows to this page go with the rest just below.
-    release_pins_to(db, c, page, current_user)
+    # The page goes to the trash, whole, before anything about it changes.
+    # Pins pointing here are unlinked, made GM-only or removed on the way, so
+    # that none hidden with this page shows up once it is gone; the trash notes
+    # which, to put them back on a restore. Their map pages' link rows to this
+    # page go with the rest just below.
+    purge_expired_trash(db, campaign_id)
+    trash_page(db, c, page, current_user)
     # Drop link rows referencing this page from either side.
     db.query(WikiPageLink).filter(
         (WikiPageLink.source_page_id == page_id)
