@@ -12,8 +12,8 @@ The exceptions, each because it runs where this module must not be imported or
 because the variable is not a Grimoire setting:
 
 * ``container_entrypoint.py`` runs as root before the app exists, to apply
-  ``PUID``/``PGID`` and drop privileges. ``WORKERS`` is also read by uvicorn's
-  own command line in the image, which is what sets the number of workers.
+  ``PUID``/``PGID`` and drop privileges; ``WORKERS`` is read by uvicorn's own
+  command line in the image.
 * ``addon_worker.scrub_environment`` and ``pdf_worker`` edit the environment a
   child process inherits rather than read a setting.
 * ``scripts/`` are developer tooling (coverage gate, schema export).
@@ -767,12 +767,6 @@ def _positive_int_env(name: str, default: int, minimum: int = 1) -> int:
 # short. Configurable because self-hosters on a trusted LAN may prefer fewer
 # refreshes over a tighter revocation window.
 ACCESS_TOKEN_EXPIRE_MINUTES = _positive_int_env("ACCESS_TOKEN_EXPIRE_MINUTES", 30)
-
-# How many uvicorn workers the image starts (its command line reads WORKERS
-# too). With one, the worker running the schedules hears of every change to
-# them directly and need not poll for changes saved by another
-# (see schedule_owner).
-WORKERS = _positive_int_env("WORKERS", 1)
 
 # How long a session can live without any activity before the refresh token
 # expires and the user must log in again. Matches the old JWT lifetime, so a

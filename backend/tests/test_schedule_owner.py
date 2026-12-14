@@ -253,26 +253,31 @@ class TestTheFollower:
         schedule_owner.start(data_dir, SessionLocal)
         assert again.wait(5)
 
-    @pytest.mark.parametrize("workers, polls", [(1, False), (2, True)])
-    def test_one_worker_does_not_poll_once_it_owns(self, monkeypatch, data_dir, workers, polls):
-        from backend import config
-
+    @pytest.mark.parametrize(
+        "child, owner, failed, polls",
+        [
+            (False, True, False, False),  # the only worker: told of every change
+            (True, True, False, True),  # one of several, started by uvicorn
+            (False, False, False, True),  # still waiting for the lock
+            (False, True, True, True),  # its last look failed: try again
+        ],
+    )
+    def test_polls_unless_the_only_worker_has_applied(
+        self, monkeypatch, data_dir, child, owner, failed, polls
+    ):
         waits = []
-        looked = threading.Event()
-        monkeypatch.setattr(config, "WORKERS", workers)
-        monkeypatch.setattr(schedule_owner, "_lock", object())
+        stop = threading.Event()
+        monkeypatch.setattr(
+            schedule_owner.multiprocessing, "parent_process", lambda: object() if child else None
+        )
+        if owner:
+            monkeypatch.setattr(schedule_owner, "_lock", object())
+        monkeypatch.setattr(schedule_owner, "_errors", {"rescan": "down"} if failed else {})
         monkeypatch.setattr(
             schedule_owner._poke, "wait", lambda timeout=None: waits.append(timeout) or True
         )
-        stop = threading.Event()
-
-        def once(path, factory):
-            looked.set()
-            stop.set()
-
-        monkeypatch.setattr(schedule_owner, "sync", once)
+        monkeypatch.setattr(schedule_owner, "sync", lambda path, factory: stop.set())
         schedule_owner._follow(data_dir, SessionLocal, stop)
-        assert looked.is_set()
         assert waits == [schedule_owner.POLL_SECONDS if polls else None]
 
     def test_an_unusable_lock_file_claims_nothing(self, monkeypatch, data_dir):

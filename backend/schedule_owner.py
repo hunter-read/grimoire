@@ -15,15 +15,15 @@ worker that died. ``scheduler.apply`` and ``backup_scheduler.apply`` change
 nothing outside the owner, so a settings change served by another worker takes
 effect at the owner's next look, a few seconds later. With one worker every
 change is saved in the owner, which applies it at once, so once the role is
-claimed the follower sleeps until shutdown.
+claimed, and both schedules applied, the follower sleeps until shutdown.
 """
+import multiprocessing
 import os
 import threading
 from typing import Callable, Optional
 
 from sqlalchemy.orm import Session
 
-from . import config
 from .config import logger
 from .file_locks import FileLock
 
@@ -92,9 +92,19 @@ def _follow(data_path: str, session_factory: Callable[[], Session], stop: thread
             sync(data_path, session_factory)
         except Exception as e:  # noqa: BLE001 - a bad read must not end the thread
             logger.error("Scheduler settings error: %s", e)
-        # One worker is told of every change directly: nothing to poll for.
-        _poke.wait(POLL_SECONDS if config.WORKERS > 1 or not owns() else None)
+        _poke.wait(None if _alone() else POLL_SECONDS)
         _poke.clear()
+
+
+def _alone() -> bool:
+    """Whether this owner can stop looking: every change reaches it directly.
+
+    uvicorn runs a single worker in its own process and starts several as
+    child processes, so a process with no parent is the only worker whatever
+    ``WORKERS`` says. It keeps looking until it owns the role and its last
+    look worked, so a startup it could not read is tried again.
+    """
+    return owns() and not _errors and multiprocessing.parent_process() is None
 
 
 def start(data_path: str, session_factory: Callable[[], Session]) -> None:

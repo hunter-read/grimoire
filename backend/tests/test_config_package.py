@@ -124,8 +124,9 @@ class TestEnvironment:
         for line in section.splitlines():
             if line.startswith("| `"):
                 documented |= set(re.findall(r"`([A-Z][A-Z0-9_]+)`", line.split("|")[1]))
-        # Read by the container entrypoint, which runs before the app.
-        assert documented - env.NAMES == {"PUID", "PGID"}
+        # Read by the container entrypoint and the image's uvicorn command, which
+        # run before (or outside) the app.
+        assert documented - env.NAMES == {"PUID", "PGID", "WORKERS"}
 
     @pytest.mark.parametrize(
         "raw, expected, warns",
