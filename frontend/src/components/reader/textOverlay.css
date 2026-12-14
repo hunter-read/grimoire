@@ -5,5 +5,8 @@
 .text-overlay-word ::selection,
 .text-overlay-word::selection {
   color: transparent;
+  /* The system's own selection colour, thinned so the page shows through.
+     The first line stands in where color-mix or Highlight is unknown. */
   background: rgb(0 100 255 / 0.3);
+  background: color-mix(in srgb, Highlight 35%, transparent);
 }

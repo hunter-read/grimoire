@@ -28,7 +28,7 @@ Release candidates are omitted; their contents are rolled into the stable releas
 
 ### Fixed
 
-- Selecting text on a book page now highlights the words themselves, instead of boxes beside and above them, and no longer shows a second copy of the text in Chromium browsers
+- Selecting text on a book page now highlights the words themselves instead of boxes beside them
 - An admin's **Update** on the Characters page's sheet-updates notice now updates a sheet installed for everyone, instead of installing a personal copy and leaving the notice showing
 - Sorting the library by book or page count now ranks a collection of systems by the books inside it, instead of treating it as empty
 - Deleting a duplicate whose file can't be removed no longer deletes its custom cover and thumbnail
