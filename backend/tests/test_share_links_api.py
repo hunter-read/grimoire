@@ -412,3 +412,39 @@ class TestWithAnApiKey:
             f"/api/share-links/{other['id']}", json={"label": "Tavern"}, headers=with_maps
         )
         assert resp.status_code == 200, resp.text
+
+    def test_a_key_changing_someone_elses_link_gets_no_urls(
+        self, client, admin_headers, gm_headers, shared_map
+    ):
+        link = create(client, gm_headers, "map", shared_map.id).json()
+        key = _key(client, admin_headers, {"share-links": "write", "maps": "read"})
+        path = f"/api/share-links/{link['id']}"
+
+        changed = client.patch(path, json={"label": "Tavern"}, headers=key)
+        assert changed.status_code == 200, changed.text
+        assert changed.json()["label"] == "Tavern"
+        assert changed.json()["url"] is None
+        assert changed.json()["file_url"] is None
+        revoked = client.post(f"{path}/revoke", headers=key).json()
+        assert revoked["url"] is None and revoked["file_url"] is None
+
+    def test_a_key_changing_its_owners_link_keeps_the_urls(
+        self, client, admin_headers, shared_map
+    ):
+        link = create(client, admin_headers, "map", shared_map.id).json()
+        key = _key(client, admin_headers, {"share-links": "write", "maps": "read"})
+        changed = client.patch(
+            f"/api/share-links/{link['id']}", json={"label": "Mine"}, headers=key
+        ).json()
+        assert changed["url"] == link["url"]
+        assert changed["file_url"] == link["file_url"]
+
+    def test_a_signed_in_admin_still_sees_the_urls(
+        self, client, admin_headers, gm_headers, shared_map
+    ):
+        link = create(client, gm_headers, "map", shared_map.id).json()
+        changed = client.patch(
+            f"/api/share-links/{link['id']}", json={"label": "Tavern"}, headers=admin_headers
+        ).json()
+        assert changed["url"] == link["url"]
+        assert changed["file_url"] == link["file_url"]

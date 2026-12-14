@@ -601,6 +601,104 @@ class TestDeleteRecord:
             db.close()
 
 
+def _book_with_artifacts(tmp_path):
+    """A book with its file, a thumbnail and a custom cover all on disk."""
+    import os
+
+    from backend.config import BOOK_COVER_DIR
+    from backend.services.library_fs.deletes import _thumbnails_of
+
+    target = tmp_path / "kept.pdf"
+    target.write_bytes(b"%PDF-1.4 stub")
+    system = make_game_system()
+    book = make_book(system_id=system.id, filepath=str(target), has_thumbnail=True)
+    thumbs = _thumbnails_of(Book, book)
+    assert thumbs
+    for thumb in thumbs:
+        thumb.parent.mkdir(parents=True, exist_ok=True)
+        thumb.write_bytes(b"RIFF thumb")
+    os.makedirs(BOOK_COVER_DIR, exist_ok=True)
+    cover = Path(BOOK_COVER_DIR) / f"{book.id}_custom.webp"
+    cover.write_bytes(b"RIFF cover")
+    return book, target, thumbs, cover
+
+
+class TestDeleteRecordOrder:
+    """Nothing under DATA_PATH goes until the library file has."""
+
+    @pytest.mark.parametrize("errno, code", [(30, "read_only"), (13, "io_error")])
+    def test_failed_unlink_keeps_row_cover_and_thumbnails(
+        self, tmp_path, monkeypatch, errno, code
+    ):
+        from backend.services.library_fs.constants import LibraryFSError
+
+        book, target, thumbs, cover = _book_with_artifacts(tmp_path)
+        real_unlink = Path.unlink
+
+        def _refuse_the_library_file(self, *a, **kw):
+            if self == target:
+                raise OSError(errno, "refused")
+            return real_unlink(self, *a, **kw)
+
+        monkeypatch.setattr(Path, "unlink", _refuse_the_library_file)
+
+        db = SessionLocal()
+        try:
+            row = db.query(Book).filter_by(id=book.id).first()
+            with pytest.raises(LibraryFSError) as exc:
+                delete_record(db, Book, row)
+            assert exc.value.code == code
+        finally:
+            db.close()
+
+        db = SessionLocal()
+        try:
+            assert db.query(Book).filter_by(id=book.id).first() is not None
+        finally:
+            db.close()
+        assert target.exists()
+        assert cover.exists()
+        assert all(thumb.exists() for thumb in thumbs)
+
+    def test_success_removes_file_cover_and_thumbnails(self, tmp_path):
+        book, target, thumbs, cover = _book_with_artifacts(tmp_path)
+        sidecar = tmp_path / "kept.opf"
+        sidecar.write_text("<package/>")
+
+        db = SessionLocal()
+        try:
+            row = db.query(Book).filter_by(id=book.id).first()
+            result = delete_record(db, Book, row)
+            assert result == {"id": book.id, "path": str(target), "file_deleted": True}
+            assert db.query(Book).filter_by(id=book.id).first() is None
+        finally:
+            db.close()
+        assert not target.exists()
+        assert not sidecar.exists()
+        assert not cover.exists()
+        assert not any(thumb.exists() for thumb in thumbs)
+
+    def test_failed_commit_keeps_cover_and_thumbnails(self, tmp_path, monkeypatch):
+        """Derived files go only once the row's deletion is committed."""
+        book, target, thumbs, cover = _book_with_artifacts(tmp_path)
+
+        db = SessionLocal()
+        try:
+            row = db.query(Book).filter_by(id=book.id).first()
+
+            def _busy():
+                raise RuntimeError("database is locked")
+
+            monkeypatch.setattr(db, "commit", _busy)
+            with pytest.raises(RuntimeError):
+                delete_record(db, Book, row)
+            db.rollback()
+        finally:
+            db.close()
+        assert cover.exists()
+        assert all(thumb.exists() for thumb in thumbs)
+
+
 class TestBatchedReferenceCounts:
     """``reference_counts_for`` must agree with ``reference_counts``, per record.
 
