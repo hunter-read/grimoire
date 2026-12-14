@@ -48,8 +48,15 @@ def file_url(link: ShareLink, token: str) -> str:
     return f"{BASE_URL.rstrip('/')}/api/share/{token}/{name}"
 
 
-def serialize(db: Session, link: ShareLink, *, with_owner: bool = False) -> dict:
-    """A link as the management API returns it."""
+def serialize(
+    db: Session, link: ShareLink, *, with_owner: bool = False, with_url: bool = True
+) -> dict:
+    """A link as the management API returns it.
+
+    ``with_url=False`` leaves ``url`` and ``file_url`` empty, for an API key
+    changing someone else's link: the URLs are only listed to the owner and to a
+    signed-in admin.
+    """
     state, creator, record = evaluate(db, link)
     # The link's own token, decrypted for its owner to copy (issue #583). None
     # means it was sealed under a different SECRET_KEY: requests can no longer
@@ -59,8 +66,8 @@ def serialize(db: Session, link: ShareLink, *, with_owner: bool = False) -> dict
         state = "lost"
     out = {
         "id": link.id,
-        "url": page_url(token) if token else None,
-        "file_url": file_url(link, token) if token else None,
+        "url": page_url(token) if token and with_url else None,
+        "file_url": file_url(link, token) if token and with_url else None,
         "resource_type": link.resource_type,
         "resource_id": link.resource_id,
         "resource_name": _content.display_name(link.resource_type, record),

@@ -2358,8 +2358,8 @@ an admin can list and revoke anyone's.
 | `/api/share-links/permission` | GET | any | `{enabled, allowed, source, override, role_allows}` for you. |
 | `/api/share-links/all` | GET | admin | Every user's links, with `user_id` and `username`. Signed-in session only: `403` with an API key. |
 | `/api/share-links/users/:user_id` | GET | admin | One user's links, with `user_id` and `username`. Signed-in session only: `403` with an API key. |
-| `/api/share-links/:id` | PATCH | owner or admin | Change `label`, `expires_in_days` (null = never) or `password` (null or `""` removes it). Only the fields sent change. `400` for a revoked link. |
-| `/api/share-links/:id/revoke` | POST | owner or admin | Stop the link working for good. It stays listed as `revoked`. |
+| `/api/share-links/:id` | PATCH | owner or admin | Change `label`, `expires_in_days` (null = never) or `password` (null or `""` removes it). Only the fields sent change. `400` for a revoked link. With an API key, someone else's link comes back with `url` and `file_url` null. |
+| `/api/share-links/:id/revoke` | POST | owner or admin | Stop the link working for good. It stays listed as `revoked`. Returns the link as `PATCH` does. |
 | `/api/share-links/:id` | DELETE | owner or admin | Remove the link entirely. `{status: "deleted"}`. |
 
 Someone else's link is `404` to anyone but an admin.

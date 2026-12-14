@@ -152,20 +152,28 @@ def delete_record(db: Session, model: Any, record: Any, *, delete_file: bool = T
 
     ``delete_file=False`` drops the row and keeps the file, for "this is indexed
     twice, forget one" rather than "delete this download".
+
+    The order is what keeps a failure harmless. The rows go first, inside the
+    transaction, so a file that will not delete rolls them back. Nothing under
+    DATA_PATH is touched until the file is gone and the commit holds: a custom
+    cover is user-authored, and a thumbnail or rendered page dropped for a book
+    that survives would leave it blank until a rescan.
     """
     filepath = record.filepath
+    record_id = record.id
     target = Path(filepath)
     if delete_file:
         assert_not_linked(target)
     companions = sidecars_for(target) if delete_file else []
 
-    purge_references(db, model, record.id)
-    _purge_derived(db, model, record)
-    db.delete(record)
-    for twin_model, twin in _shelf_twins(db, model, record) if delete_file else []:
-        purge_references(db, twin_model, twin.id)
-        _purge_derived(db, twin_model, twin)
-        db.delete(twin)
+    doomed = [(model, record)] + (_shelf_twins(db, model, record) if delete_file else [])
+    # Read now: once the rows are deleted and committed, they cannot be.
+    thumbnails = [thumb for row_model, row in doomed for thumb in _thumbnails_of(row_model, row)]
+    for row_model, row in doomed:
+        purge_references(db, row_model, row.id)
+        db.delete(row)
+    # Sent now, so a delete the database refuses fails before the file goes.
+    db.flush()
 
     removed_file = False
     if delete_file:
@@ -175,7 +183,8 @@ def delete_record(db: Session, model: Any, record: Any, *, delete_file: bool = T
         except OSError as e:
             errno = getattr(e, "errno", None)
             if errno == 30:  # EROFS
-                # Nothing is committed yet, so the row survives with the file.
+                # Nothing is committed or purged yet, so the row survives with
+                # its file, cover and thumbnails.
                 db.rollback()
                 raise LibraryFSError(
                     "The library is mounted read-only, so it cannot be modified.",
@@ -192,8 +201,30 @@ def delete_record(db: Session, model: Any, record: Any, *, delete_file: bool = T
                 logger.warning("Could not delete sidecar %s: %s", sidecar, e)
 
     db.commit()
-    logger.info("Deleted record %s (%s), file removed: %s", record.id, filepath, removed_file)
-    return {"id": record.id, "path": filepath, "file_deleted": removed_file}
+    _purge_derived_files(model, record_id, filepath, thumbnails)
+    logger.info("Deleted record %s (%s), file removed: %s", record_id, filepath, removed_file)
+    return {"id": record_id, "path": filepath, "file_deleted": removed_file}
+
+
+def _purge_derived_files(model: Any, record_id: str, filepath: str, thumbnails: list[Path]) -> None:
+    """Drop the derived artifacts of a row whose deletion has committed.
+
+    Search rows went with the references inside the transaction, which is why
+    the content cache is invalidated here without a session. Never raises: the
+    delete has already happened, and a leftover file is not worth reporting it
+    as failed.
+    """
+    from ..books.covers import remove_cover_files
+    from ..content_cache import invalidate_book_content
+
+    try:
+        _unlink_thumbnails(thumbnails)
+        if model is Book:
+            invalidate_book_content(record_id, filepath)
+            # A custom cover is user-authored, but it belongs to this row alone.
+            remove_cover_files(record_id)
+    except Exception as e:  # noqa: BLE001 - see the docstring
+        logger.warning("Could not drop the derived files of %s: %s", filepath, e)
 
 
 def assert_records_deletable(records: list[Any]) -> None:
@@ -273,13 +304,8 @@ def finish_deletes(staged: list[StagedDelete]) -> list[dict]:
     """Delete the files, sidecars and derived artifacts of committed row deletes.
 
     Never raises: the rows are already gone, so a file that will not delete (a
-    permissions change mid-merge) is reported in its result instead. Search rows
-    went with the references inside the transaction, which is why the content
-    cache is invalidated here without a session.
+    permissions change mid-merge) is reported in its result instead.
     """
-    from ..books.covers import remove_cover_files
-    from ..content_cache import invalidate_book_content
-
     results: list[dict] = []
     for item in staged:
         removed, error = False, None
@@ -298,10 +324,7 @@ def finish_deletes(staged: list[StagedDelete]) -> list[dict]:
                     sidecar.unlink()
                 except OSError as e:
                     logger.warning("Could not delete sidecar %s: %s", sidecar, e)
-        _unlink_thumbnails(item.thumbnails)
-        if item.model is Book:
-            invalidate_book_content(item.id, item.filepath)
-            remove_cover_files(item.id)
+        _purge_derived_files(item.model, item.id, item.filepath, item.thumbnails)
         results.append(
             {"id": item.id, "path": item.filepath, "file_deleted": removed, "error": error}
         )

@@ -37,6 +37,18 @@ def _owned(db: Session, link_id: str, current_user: CurrentUser) -> ShareLink:
     return link
 
 
+def _serialize_managed(db: Session, link: ShareLink, current_user: CurrentUser) -> dict:
+    """A link as returned to whoever just changed it.
+
+    Someone else's link carries its owner, and for an API key no URLs, as with
+    the every-user listings a key cannot read.
+    """
+    others = link.user_id != current_user.id
+    return _links.serialize(
+        db, link, with_owner=others, with_url=not (others and current_user.is_api_key)
+    )
+
+
 def _key_reaches(current_user: CurrentUser, resource_type: str) -> bool:
     """Whether the request may handle links to ``resource_type``: always for a
     session, and for a key only with Read on the item's own area."""
@@ -193,7 +205,7 @@ def update_share_link(
         link.password_hash = hash_password(data.password) if data.password else None
     db.commit()
     db.refresh(link)
-    return _links.serialize(db, link, with_owner=link.user_id != current_user.id)
+    return _serialize_managed(db, link, current_user)
 
 
 def revoke_share_link(
@@ -208,7 +220,7 @@ def revoke_share_link(
         link.revoked_by_id = current_user.id
         db.commit()
         db.refresh(link)
-    return _links.serialize(db, link, with_owner=link.user_id != current_user.id)
+    return _serialize_managed(db, link, current_user)
 
 
 def delete_share_link(
