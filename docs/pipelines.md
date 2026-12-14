@@ -1,6 +1,6 @@
 # CI/CD Pipelines
 
-Grimoire uses four GitHub Actions workflows (in [`.github/workflows/`](../.github/workflows/)),
+Grimoire uses five GitHub Actions workflows (in [`.github/workflows/`](../.github/workflows/)),
 plus Dependabot for dependency updates.
 Docker images are published to Docker Hub at `hunterreadca/grimoire` and mirrored, with the
 same tags, to the GitHub Container Registry at `ghcr.io/hunter-read/grimoire`. Docker Hub

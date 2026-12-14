@@ -10,7 +10,7 @@ update the matching section here.
 
 ## Stack
 
-- **Frontend** - React 18 + Vite 6 SPA, React Router v6, React Context (no Redux/Zustand),
+- **Frontend** - React 19 + Vite 8 SPA in TypeScript, React Router v7, React Context (no Redux/Zustand),
   i18next (see [`frontend/src/locales/`](../frontend/src/locales) for available locales;
   only `en-US` is bundled, the rest load on demand),
   Vitest + React Testing Library.
@@ -108,10 +108,13 @@ sequenceDiagram
 
 Key points:
 
-- **Frontend** - [`api/client.ts`](../frontend/src/api/client.ts) reads the JWT from `localStorage`
-  (`grimoire_token`) and sends it as an `Authorization: Bearer` header. On any `401` it
-  dispatches a `grimoire:unauthorized` window event; `AuthContext` listens and clears the
-  stored token, bouncing the user to login.
+- **Frontend** - [`api/client.ts`](../frontend/src/api/client.ts) sends the access token as
+  an `Authorization: Bearer` header. The token is held in memory only
+  ([`api/accessToken.ts`](../frontend/src/api/accessToken.ts)), never in `localStorage`; after
+  a reload `AuthContext` gets a new one from the refresh cookie. On a `401` the client asks
+  `/api/auth/refresh` for a new token once and replays the request. If that fails too it
+  dispatches a `grimoire:unauthorized` window event, and `AuthContext` signs the user out
+  and sends them to the login page.
 - **Auth boundary** - the authenticated API is a single parent router built with
   `APIRouter(prefix="/api", dependencies=[Depends(get_current_user)])` in
   [`main.py`](../backend/main.py). Every sub-router mounted under it inherits the JWT
@@ -246,9 +249,13 @@ Two things fall out of storing the hash:
 
 ### JWT and roles
 
-- Tokens are HS256 JWTs signed with `SECRET_KEY`, carrying `sub` (user id), `username`,
-  `role`, and a 30-day `exp` - see `create_token` / `decode_token` in
-  [`auth.py`](../backend/auth.py).
+- Access tokens are short-lived HS256 JWTs signed with `SECRET_KEY`, carrying `typ`
+  (`access`), `sub` (user id), `username`, `role`, `iat`, `jti`, `sid` (the `auth_sessions`
+  row they were issued under) and an `exp` of `ACCESS_TOKEN_EXPIRE_MINUTES` (30 by default) -
+  see `create_token` / `decode_token` in [`auth.py`](../backend/auth.py). Logging in also
+  sets a refresh token in an `HttpOnly` cookie, good for `REFRESH_TOKEN_EXPIRE_DAYS` (30 by
+  default). It is single-use and rotates on every refresh; only its hash is stored (see
+  [`sessions.py`](../backend/sessions.py) and [Security](security.md)).
 - **Roles**: `admin` (full access incl. user management), `gm` (edit metadata, rescan,
   manage content), `player` (read-only), plus `guest` - a campaign-scoped, code-only
   account with no library access.
