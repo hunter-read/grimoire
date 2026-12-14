@@ -289,6 +289,7 @@ def _run(resource_types: Optional[Sequence[str]], accuracy: str) -> dict:
     cancelled = False
     try:
         dismissals.sweep_stale(db)
+        results.drop_unfinished(db)
         db.commit()
 
         for resource_type in wanted:

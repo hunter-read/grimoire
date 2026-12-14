@@ -105,7 +105,7 @@ def list_groups(
     # Only the last complete scan's: a scan in flight, or one that stopped
     # early, has rows in the table too.
     scan_id = duplicates.complete_scan_id(db)
-    query = duplicates.current_groups(db)
+    query = duplicates.current_groups(db, scan_id)
     if resource_type:
         query = query.filter_by(resource_type=resource_type)
     if min_confidence:

@@ -163,7 +163,6 @@ class TestRunGuards:
         assert status["error"] is None
 
 
-
 class TestTheListDuringARun:
     """The list shows the last complete scan, never the one in flight."""
 
@@ -253,6 +252,8 @@ class TestTheListDuringARun:
         from backend.services.duplicates.results import COMPLETE_SCAN_KEY
 
         db = SessionLocal()
+        kept = db.query(AppSetting).filter_by(key=COMPLETE_SCAN_KEY).first()
+        kept_value = kept.value if kept is not None else None
         try:
             db.query(AppSetting).filter_by(key=COMPLETE_SCAN_KEY).delete()
             db.add(
@@ -264,8 +265,25 @@ class TestTheListDuringARun:
             assert self._listed(client, admin_headers) == (None, set())
         finally:
             db.query(DuplicateGroup).filter_by(scan_id="in-flight").delete()
+            if kept_value is not None:
+                db.add(AppSetting(key=COMPLETE_SCAN_KEY, value=kept_value))
             db.commit()
             db.close()
+
+    def test_a_killed_runs_rows_go_at_the_next_start(self, monkeypatch, complete_scan):
+        db = SessionLocal()
+        try:
+            db.add(
+                DuplicateGroup(scan_id="killed", resource_type="book", group_key="k", member_ids=[])
+            )
+            db.commit()
+        finally:
+            db.close()
+        # The next run is cancelled straight away: only its start-up tidy runs.
+        monkeypatch.setattr(job, "is_stop_requested", lambda: True)
+        job.run_detection_sync(["book"])
+        assert self._rows("killed") == set()
+        assert self._rows(complete_scan)
 
     def test_a_failed_discard_is_logged_not_raised(self, monkeypatch):
         db = MagicMock()

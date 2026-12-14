@@ -67,12 +67,18 @@ def test_names_the_oldest_stored_scan():
     _run(path, command.upgrade, _REVISION)
     assert _marker(path) == "complete"
 
-    # A retried run keeps what is there.
-    _sql(path, "UPDATE app_settings SET value = 'later' WHERE key = :k", {"k": _KEY})
     _run(path, command.downgrade, _BEFORE)
     assert _marker(path) is None
     _run(path, command.upgrade, _REVISION)
     assert _marker(path) == "complete"
+
+
+def test_keeps_a_setting_already_there():
+    path = _db()
+    _group(path, "complete", "2026-12-01 10:00:00")
+    _sql(path, "INSERT INTO app_settings (key, value) VALUES (:k, 'later')", {"k": _KEY})
+    _run(path, command.upgrade, _REVISION)
+    assert _marker(path) == "later"
 
 
 def test_no_groups_no_setting():

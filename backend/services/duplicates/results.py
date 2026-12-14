@@ -24,6 +24,20 @@ def complete_scan_id(db: Session) -> Optional[str]:
     return (row.value or None) if row is not None else None
 
 
+def drop_unfinished(db: Session) -> None:
+    """Delete rows left by a run that never finished. Committed by the caller.
+
+    A failed or cancelled run deletes its own; one whose process was killed
+    cannot, and its rows would sit unlisted until a scan next completes.
+    Called only while holding the scan's lock, so no live run owns them.
+    """
+    query = db.query(DuplicateGroup)
+    scan_id = complete_scan_id(db)
+    if scan_id is not None:
+        query = query.filter(DuplicateGroup.scan_id != scan_id)
+    query.delete(synchronize_session=False)
+
+
 def mark_complete(db: Session, scan_id: str) -> None:
     """Make ``scan_id`` the scan the list shows. Committed by the caller."""
     row = db.query(AppSetting).filter_by(key=COMPLETE_SCAN_KEY).first()
@@ -33,9 +47,12 @@ def mark_complete(db: Session, scan_id: str) -> None:
         row.value = scan_id
 
 
-def current_groups(db: Session) -> Query:
-    """The groups of the last complete scan; none before the first."""
-    scan_id = complete_scan_id(db)
+def current_groups(db: Session, scan_id: Optional[str]) -> Query:
+    """The groups of ``scan_id``, the caller's read of :func:`complete_scan_id`.
+
+    Passed in rather than read again, so a response names the scan its groups
+    came from even when a scan completes between the two. None lists nothing.
+    """
     query = db.query(DuplicateGroup)
     if scan_id is None:
         return query.filter(false())

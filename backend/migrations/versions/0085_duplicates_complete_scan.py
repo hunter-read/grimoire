@@ -5,7 +5,9 @@ The list now reads only the last scan that ran to the end, named by the
 failed part-way no longer shows beside it. This names the scan whose groups
 are already stored. A completed scan deletes every other scan's rows, so there
 is normally just one; when a scan was cut off leaving its rows behind, the
-oldest rows are the complete scan's.
+oldest rows are the complete scan's. The guess is wrong only where the list
+already showed a partial scan - the first scan ever was cut off, or the last
+complete one found nothing - and the next complete scan corrects it.
 
 A second run finds the setting already there and changes nothing.
 
