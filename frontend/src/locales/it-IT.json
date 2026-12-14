@@ -296,6 +296,7 @@
     "bookmarks": "Segnalibri",
     "addToFavorites": "Aggiungi ai preferiti",
     "removeFromFavorites": "Rimuovi dai preferiti",
+    "keepAwake": "Mantieni lo schermo acceso",
     "bookmarkPage": "Aggiungi un segnalibro a questa pagina",
     "downloadFile": "Scarica",
     "keyboardShortcuts": "Scorciatoie da tastiera",
@@ -1509,7 +1510,10 @@
       "scrollWheelHint": "Cosa fa la rotella del mouse su una pagina. Ctrl/Cmd + scroll ingrandisce sempre, qualunque opzione tu scelga.",
       "wheelPage": "Cambia pagina",
       "wheelZoom": "Zoom",
-      "wheelNone": "Niente"
+      "wheelNone": "Niente",
+      "keepAwake": "Mantieni lo schermo acceso",
+      "keepAwakeHint": "Finché un libro, una scheda del personaggio o le note della campagna sono aperti, lo schermo non si oscura né si blocca. Salvato in questo browser.",
+      "keepAwakeUnsupported": "Questo browser non può mantenere lo schermo acceso qui. Serve Grimoire su un indirizzo HTTPS o su localhost."
     },
     "library": {
       "title": "Sfogliare la libreria",

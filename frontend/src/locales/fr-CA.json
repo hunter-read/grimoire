@@ -296,6 +296,7 @@
     "bookmarks": "Signets",
     "addToFavorites": "Ajouter aux favoris",
     "removeFromFavorites": "Retirer des favoris",
+    "keepAwake": "Garder l’écran allumé",
     "bookmarkPage": "Mettre cette page en signet",
     "downloadFile": "Télécharger",
     "keyboardShortcuts": "Raccourcis clavier",
@@ -1509,7 +1510,10 @@
       "scrollWheelHint": "Ce que fait la molette sur une page. Ctrl/Cmd + molette zoome toujours, quel que soit le choix.",
       "wheelPage": "Tourner les pages",
       "wheelZoom": "Zoomer",
-      "wheelNone": "Rien"
+      "wheelNone": "Rien",
+      "keepAwake": "Garder l’écran allumé",
+      "keepAwakeHint": "Tant qu’un livre, une fiche de personnage ou des notes de campagne sont ouverts, l’écran ne s’assombrit pas et ne se verrouille pas. Enregistré dans ce navigateur.",
+      "keepAwakeUnsupported": "Ce navigateur ne peut pas garder l’écran allumé ici. Il faut que Grimoire soit sur une adresse HTTPS, ou sur localhost."
     },
     "library": {
       "title": "Navigation dans la bibliothèque",

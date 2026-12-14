@@ -296,6 +296,7 @@
     "bookmarks": "Bokmärken",
     "addToFavorites": "Lägg till i favoriter",
     "removeFromFavorites": "Ta bort från favoriter",
+    "keepAwake": "Håll skärmen vaken",
     "bookmarkPage": "Bokmärk den här sidan",
     "downloadFile": "Ladda ner",
     "keyboardShortcuts": "Tangentbordsgenvägar",
@@ -1509,7 +1510,10 @@
       "scrollWheelHint": "Vad scrollhjulet gör över en sida. Ctrl/Cmd + scroll zoomar alltid, oavsett vad du väljer.",
       "wheelPage": "Bläddra sidor",
       "wheelZoom": "Zooma",
-      "wheelNone": "Ingenting"
+      "wheelNone": "Ingenting",
+      "keepAwake": "Håll skärmen vaken",
+      "keepAwakeHint": "Medan en bok, ett rollformulär eller kampanjanteckningar är öppna dämpas eller låses inte skärmen. Sparas i den här webbläsaren.",
+      "keepAwakeUnsupported": "Den här webbläsaren kan inte hålla skärmen vaken här. Grimoire behöver nås via en HTTPS-adress eller localhost."
     },
     "library": {
       "title": "Biblioteksinställningar",

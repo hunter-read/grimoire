@@ -296,6 +296,7 @@
     "bookmarks": "Lesezeichen",
     "addToFavorites": "Zu Favoriten hinzufügen",
     "removeFromFavorites": "Aus Favoriten entfernen",
+    "keepAwake": "Bildschirm wach halten",
     "bookmarkPage": "Seite als Lesezeichen speichern",
     "downloadFile": "Herunterladen",
     "keyboardShortcuts": "Tastaturkürzel",
@@ -1509,7 +1510,10 @@
       "scrollWheelHint": "Was das Mausrad über einer Seite bewirkt. Strg/Cmd + Scrollen zoomt immer, unabhängig von der Auswahl.",
       "wheelPage": "Seiten blättern",
       "wheelZoom": "Zoomen",
-      "wheelNone": "Nichts"
+      "wheelNone": "Nichts",
+      "keepAwake": "Bildschirm wach halten",
+      "keepAwakeHint": "Solange ein Buch, ein Charakterbogen oder Kampagnennotizen offen sind, wird der Bildschirm nicht gedimmt oder gesperrt. In diesem Browser gespeichert.",
+      "keepAwakeUnsupported": "Dieser Browser kann den Bildschirm hier nicht wach halten. Dafür muss Grimoire über HTTPS oder localhost erreichbar sein."
     },
     "library": {
       "title": "Bibliotheksansicht",

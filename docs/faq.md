@@ -342,6 +342,14 @@ Whichever you pick, **Ctrl + scroll** (**Cmd + scroll** on macOS) always zooms, 
 
 ---
 
+## How do I stop my phone locking while I read at the table?
+
+Turn on **Settings → Preferences → Reader → Keep the screen awake** (or **Keep screen awake** in the reader's **⋮** menu). The screen then stays on while a book, a character sheet or a campaign note is open, and is free to lock again once you leave it. The choice is saved per browser.
+
+It needs Grimoire on an HTTPS address, or on `localhost`: browsers don't allow it on a plain `http://` one, and the setting is greyed out there. A phone in battery saver may still refuse.
+
+---
+
 ## How do I configure OIDC with Authentik?
 
 Below is a complete setup for Authentik that maps groups to Grimoire roles and controls NSFW access via a separate group.

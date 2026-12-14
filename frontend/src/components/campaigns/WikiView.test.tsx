@@ -52,6 +52,9 @@ vi.mock('../../api', () => ({
 }))
 
 const playQueue = vi.fn()
+// Records whether the view asks for the screen to be kept on (issue #1092).
+const keepAwake = vi.hoisted(() => vi.fn())
+vi.mock('../../hooks/useKeepAwake', () => ({ default: keepAwake }))
 vi.mock('../../context/AudioPlayerContext', () => ({
   useAudioPlayer: () => ({
     playQueue,
@@ -1771,5 +1774,27 @@ describe('WikiView history and trash', () => {
     expect(await screen.findByText('Found again')).toBeTruthy()
     expect(campaigns.restoreWikiTrash).toHaveBeenCalledWith('c1', 'p9')
     expect(screen.queryByRole('dialog')).toBeNull()
+  })
+})
+
+describe('WikiView keeping the screen awake', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('holds the screen on while a note is open', async () => {
+    campaignsMock.listWikiPages.mockResolvedValue([page])
+    campaignsMock.getWikiPage.mockResolvedValue(page)
+    renderView()
+    await screen.findByText('Here be dragons')
+    expect(keepAwake).toHaveBeenLastCalledWith(true)
+  })
+
+  it('lets it sleep on the page list alone', async () => {
+    campaignsMock.listWikiPages.mockResolvedValue([])
+    renderView()
+    expect(await screen.findByText(/Select a page/i)).toBeTruthy()
+    expect(keepAwake).toHaveBeenLastCalledWith(false)
+    expect(keepAwake).not.toHaveBeenCalledWith(true)
   })
 })

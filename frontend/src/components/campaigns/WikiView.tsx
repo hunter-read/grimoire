@@ -5,6 +5,7 @@ import { campaigns, type Schema } from '../../api'
 import { useAudioPlayer } from '../../context/AudioPlayerContext'
 import { useAuth } from '../../context/AuthContext'
 import useIsMobile from '../../hooks/useIsMobile'
+import useKeepAwake from '../../hooks/useKeepAwake'
 import useCollapsedSet from '../../hooks/useCollapsedSet'
 import Spinner from '../Spinner'
 import LoadError from '../LoadError'
@@ -114,6 +115,9 @@ export default function WikiView({ campaign, isOwner, onViewingNoteChange }: Wik
     loadList,
   })
   const { creating } = editor
+  // Notes open at the table stay on screen (issue #1092); the page list alone
+  // is a place to pick one from.
+  useKeepAwake(creating || editing || !!page)
 
   // Tell the parent when the note pane is shown full-screen on mobile, so it can
   // hide its own header (campaign title / back-to-overview) and give the note the

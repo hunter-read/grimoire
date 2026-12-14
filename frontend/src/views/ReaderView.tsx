@@ -32,6 +32,7 @@ import TextBookViewer from '../components/reader/TextBookViewer'
 import CutoutStage from '../components/reader/export/CutoutStage'
 import ExportSidebar from '../components/reader/export/ExportSidebar'
 import usePageExport from '../components/reader/export/usePageExport'
+import useKeepAwake from '../hooks/useKeepAwake'
 import { browserEmbedsPdf } from '../utils/pdfEmbed'
 import {
   PAGE_WIDTH,
@@ -55,6 +56,8 @@ const isReaderMode = (value: unknown): value is ReaderMode => READER_MODES.inclu
 
 export default function ReaderView() {
   const { t } = useTranslation()
+  // A book left open at the table shouldn't lock the screen (issue #1092).
+  useKeepAwake()
   const { bookId = '' } = useParams()
   const navigate = useNavigate()
   const location = useLocation()
