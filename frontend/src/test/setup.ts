@@ -62,6 +62,18 @@ Object.defineProperty(globalThis, 'matchMedia', {
   }),
 })
 
+// jsdom 31.2+ implements pointer capture, but only for pointers it saw go down
+// through its own input handling: a test's fireEvent.pointerDown doesn't count,
+// so capturing it throws NotFoundError. Capture only routes later events to the
+// element, which a test dispatches to the right element itself, so it is a
+// no-op here - as it was before jsdom had it (callers use `?.`). The scripts'
+// tests run in plain Node, without an Element.
+if (typeof Element !== 'undefined') {
+  Element.prototype.setPointerCapture = () => {}
+  Element.prototype.releasePointerCapture = () => {}
+  Element.prototype.hasPointerCapture = () => false
+}
+
 // Clear storage before each test so state never leaks between tests.
 beforeEach(() => {
   localStorageMock.clear()
