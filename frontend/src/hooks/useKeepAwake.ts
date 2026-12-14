@@ -19,22 +19,27 @@ export function getKeepAwake(): boolean {
   return getUserPrefs()[PREF] === true
 }
 
-/** Set the preference, and tell the views already open. */
+/**
+ * Set the preference, and tell the views already open. The choice travels
+ * with the event, so it holds for this visit even where the browser refuses
+ * to store it (storage blocked, or full).
+ */
 export function setKeepAwake(on: boolean): void {
   saveUserPref(PREF, on)
-  window.dispatchEvent(new Event(CHANGED))
+  window.dispatchEvent(new CustomEvent<boolean>(CHANGED, { detail: on }))
 }
 
 /** The preference, kept current when it changes in another view or tab. */
 export function useKeepAwakePref(): [boolean, (on: boolean) => void] {
   const [enabled, setEnabled] = useState(getKeepAwake)
   useEffect(() => {
-    const sync = () => setEnabled(getKeepAwake())
-    window.addEventListener(CHANGED, sync)
-    window.addEventListener('storage', sync)
+    const onChange = (e: Event) => setEnabled((e as CustomEvent<boolean>).detail)
+    const onStorage = () => setEnabled(getKeepAwake())
+    window.addEventListener(CHANGED, onChange)
+    window.addEventListener('storage', onStorage)
     return () => {
-      window.removeEventListener(CHANGED, sync)
-      window.removeEventListener('storage', sync)
+      window.removeEventListener(CHANGED, onChange)
+      window.removeEventListener('storage', onStorage)
     }
   }, [])
   return [enabled, setKeepAwake]
@@ -45,10 +50,11 @@ export function useKeepAwakePref(): [boolean, (on: boolean) => void] {
  * chosen to (issue #1092): a book, a character sheet or campaign notes left
  * open at the table, untouched for a long while.
  *
- * The browser drops the lock whenever the tab is hidden, so it is taken again
- * each time the page comes back into view, and released when the view closes.
- * A refusal - a phone in battery saver, say - is not an error: the screen just
- * locks as it always did.
+ * The browser drops the lock whenever the tab is hidden, and may drop it on
+ * its own while the page shows, so it is taken again each time the page comes
+ * back into view or loses it, and released when the view closes. A refusal -
+ * a phone in battery saver, say - is not an error: the screen just locks as it
+ * always did, until the page next comes back into view.
  */
 export default function useKeepAwake(active = true): void {
   const [enabled] = useKeepAwakePref()
@@ -56,21 +62,35 @@ export default function useKeepAwake(active = true): void {
     if (!active || !enabled || !wakeLockSupported()) return
     let lock: WakeLockSentinel | null = null
     let requesting = false
+    // The page came back into view while a request was out: if that one
+    // fails - it may have run while the page was hidden - ask once more.
+    let askAgain = false
     let closed = false
 
     const acquire = async () => {
-      if (requesting || document.visibilityState !== 'visible') return
+      if (closed || document.visibilityState !== 'visible') return
       if (lock && !lock.released) return
+      if (requesting) {
+        askAgain = true
+        return
+      }
       requesting = true
+      askAgain = false
       try {
         const taken = await navigator.wakeLock.request('screen')
-        if (closed) void taken.release()
-        else lock = taken
+        if (closed) {
+          void taken.release()
+        } else {
+          lock = taken
+          // Dropped by the browser while still on screen: take it back.
+          taken.addEventListener('release', onVisibility)
+        }
       } catch {
         // Refused; the screen locks as usual.
       } finally {
         requesting = false
       }
+      if (askAgain && !(lock && !lock.released)) void acquire()
     }
     const onVisibility = () => void acquire()
 
@@ -79,6 +99,7 @@ export default function useKeepAwake(active = true): void {
     return () => {
       closed = true
       document.removeEventListener('visibilitychange', onVisibility)
+      lock?.removeEventListener('release', onVisibility)
       if (lock && !lock.released) void lock.release().catch(() => {})
       lock = null
     }

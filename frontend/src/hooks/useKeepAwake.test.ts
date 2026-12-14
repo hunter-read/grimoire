@@ -6,17 +6,33 @@ import useKeepAwake, {
   wakeLockSupported,
 } from './useKeepAwake'
 
-// A stand-in for the Screen Wake Lock API: each request hands back a sentinel
-// that can be released, by the page or - as on a hidden tab - by the browser.
+interface FakeSentinel extends EventTarget {
+  released: boolean
+  release: ReturnType<typeof vi.fn>
+}
+
+// A sentinel that can be released by the page, or - as on a hidden tab, or a
+// phone saving power - by the browser, which then fires `release`.
+function makeSentinel(): FakeSentinel {
+  const sentinel = Object.assign(new EventTarget(), {
+    released: false,
+    release: vi.fn(async () => {
+      sentinel.released = true
+    }),
+  })
+  return sentinel
+}
+
+function dropByBrowser(sentinel: FakeSentinel) {
+  sentinel.released = true
+  sentinel.dispatchEvent(new Event('release'))
+}
+
+// A stand-in for the Screen Wake Lock API.
 function installWakeLock() {
-  const sentinels: { released: boolean; release: ReturnType<typeof vi.fn> }[] = []
-  const request = vi.fn(async () => {
-    const sentinel = {
-      released: false,
-      release: vi.fn(async () => {
-        sentinel.released = true
-      }),
-    }
+  const sentinels: FakeSentinel[] = []
+  const request = vi.fn(async (): Promise<FakeSentinel> => {
+    const sentinel = makeSentinel()
     sentinels.push(sentinel)
     return sentinel
   })
@@ -74,11 +90,38 @@ describe('useKeepAwake', () => {
     expect(request).not.toHaveBeenCalled()
   })
 
-  it('does nothing where the browser cannot', async () => {
+  it('asks nothing of a browser that cannot', async () => {
+    const { request } = installWakeLock()
+    vi.stubGlobal('isSecureContext', false)
     setKeepAwake(true)
     renderHook(() => useKeepAwake())
     await settle()
-    expect(getKeepAwake()).toBe(true)
+    expect(request).not.toHaveBeenCalled()
+  })
+
+  it('takes the lock back when the browser drops it on screen', async () => {
+    const { request, sentinels } = installWakeLock()
+    setKeepAwake(true)
+    renderHook(() => useKeepAwake())
+    await settle()
+    dropByBrowser(sentinels[0])
+    await settle()
+    expect(request).toHaveBeenCalledTimes(2)
+  })
+
+  it('asks again when the page returned while a refused request was out', async () => {
+    const { request } = installWakeLock()
+    let refuse!: () => void
+    request.mockImplementationOnce(
+      () => new Promise<FakeSentinel>((_, reject) => (refuse = () => reject(new Error('hidden'))))
+    )
+    setKeepAwake(true)
+    renderHook(() => useKeepAwake())
+    setVisibility('hidden')
+    setVisibility('visible')
+    refuse()
+    await settle()
+    expect(request).toHaveBeenCalledTimes(2)
   })
 
   it('holds the lock while open and releases it on leaving', async () => {
@@ -136,8 +179,8 @@ describe('useKeepAwake', () => {
     let grant!: () => void
     request.mockImplementationOnce(
       () =>
-        new Promise((resolve) => {
-          const sentinel = { released: false, release: vi.fn(async () => {}) }
+        new Promise<FakeSentinel>((resolve) => {
+          const sentinel = makeSentinel()
           sentinels.push(sentinel)
           grant = () => resolve(sentinel)
         })
@@ -152,8 +195,29 @@ describe('useKeepAwake', () => {
 
   it('shares the preference between views', () => {
     const { result } = renderHook(() => useKeepAwakePref())
+    const other = renderHook(() => useKeepAwakePref())
     expect(result.current[0]).toBe(false)
     act(() => result.current[1](true))
+    expect(result.current[0]).toBe(true)
+    expect(other.result.current[0]).toBe(true)
+  })
+
+  it('holds the choice where it cannot be stored', () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('quota')
+    })
+    const { result } = renderHook(() => useKeepAwakePref())
+    act(() => result.current[1](true))
+    expect(result.current[0]).toBe(true)
+    vi.restoreAllMocks()
+  })
+
+  it('follows a change made in another tab', () => {
+    const { result } = renderHook(() => useKeepAwakePref())
+    localStorage.setItem('grimoire:user-prefs', JSON.stringify({ keepAwake: true }))
+    act(() => {
+      window.dispatchEvent(new Event('storage'))
+    })
     expect(result.current[0]).toBe(true)
   })
 })
