@@ -163,6 +163,117 @@ class TestRunGuards:
         assert status["error"] is None
 
 
+
+class TestTheListDuringARun:
+    """The list shows the last complete scan, never the one in flight."""
+
+    @staticmethod
+    def _listed(client, admin_headers) -> tuple:
+        """The listed scan id and group ids. Other tests' books share the table,
+        and the list drops groups it cannot show, so callers compare as subsets."""
+        resp = client.get(
+            "/api/duplicates/groups",
+            params={"resource_type": "book", "limit": 200},
+            headers=admin_headers,
+        )
+        assert resp.status_code == 200, resp.text
+        data = resp.json()
+        return data["scan_id"], {g["id"] for g in data["groups"]}
+
+    @staticmethod
+    def _rows(scan_id: str) -> set:
+        db = SessionLocal()
+        try:
+            return {g.id for g in db.query(DuplicateGroup).filter_by(scan_id=scan_id)}
+        finally:
+            db.close()
+
+    @pytest.fixture
+    def complete_scan(self):
+        system = make_game_system()
+        make_book(system_id=system.id, title="Twice Told", content_hash="twice920")
+        make_book(system_id=system.id, title="Twice Told", content_hash="twice920")
+        first = job.run_detection_sync(["book"])
+        assert first["error"] is None
+        assert self._rows(first["scan_id"])
+        return first["scan_id"]
+
+    def test_a_read_mid_scan_sees_only_the_previous_scan(
+        self, client, admin_headers, monkeypatch, complete_scan
+    ):
+        real = job._candidates
+        seen: dict = {}
+        previous = self._rows(complete_scan)
+
+        def candidates(db, model):
+            # The books are written and committed by now; the maps are next.
+            if model is not Book:
+                seen["listed"] = self._listed(client, admin_headers)
+                seen["scan_id"] = job.get_status()["scan_id"]
+                seen["in_flight"] = self._rows(seen["scan_id"])
+            return real(db, model)
+
+        monkeypatch.setattr(job, "_candidates", candidates)
+        second = job.run_detection_sync(["book", "map"])
+
+        assert seen["scan_id"] == second["scan_id"]
+        assert seen["in_flight"], "the run had written its books"
+        listed_scan, listed = seen["listed"]
+        assert listed_scan == complete_scan
+        assert listed and listed <= previous
+        # Once it completes, the list moves to it.
+        listed_scan, listed = self._listed(client, admin_headers)
+        assert listed_scan == second["scan_id"]
+        assert listed and listed <= self._rows(second["scan_id"])
+
+    def test_a_failed_scan_leaves_the_previous_one_listed(
+        self, client, admin_headers, monkeypatch, complete_scan
+    ):
+        real = job._candidates
+        before = self._listed(client, admin_headers)
+
+        def candidates(db, model):
+            if model is not Book:
+                raise RuntimeError("disk on fire")
+            return real(db, model)
+
+        monkeypatch.setattr(job, "_candidates", candidates)
+        failed = job.run_detection_sync(["book", "map"])
+
+        assert "disk on fire" in failed["error"]
+        assert self._rows(failed["scan_id"]) == set()
+        assert before[0] == complete_scan
+        assert before[1] and before[1] <= self._rows(complete_scan)
+        assert self._listed(client, admin_headers) == before
+
+    def test_nothing_is_listed_before_the_first_complete_scan(
+        self, client, admin_headers, monkeypatch
+    ):
+        from backend.models import AppSetting
+        from backend.services.duplicates.results import COMPLETE_SCAN_KEY
+
+        db = SessionLocal()
+        try:
+            db.query(AppSetting).filter_by(key=COMPLETE_SCAN_KEY).delete()
+            db.add(
+                DuplicateGroup(
+                    scan_id="in-flight", resource_type="book", group_key="k", member_ids=[]
+                )
+            )
+            db.commit()
+            assert self._listed(client, admin_headers) == (None, set())
+        finally:
+            db.query(DuplicateGroup).filter_by(scan_id="in-flight").delete()
+            db.commit()
+            db.close()
+
+    def test_a_failed_discard_is_logged_not_raised(self, monkeypatch):
+        db = MagicMock()
+        db.query.side_effect = RuntimeError("locked")
+        job._discard(db, "gone")
+        db.rollback.assert_called_once()
+
+
 def _hold_run_lock():
     """Take the job's lock on a file of its own, as a scan on another worker does."""
     lock = open(job.JOB.lock_path(), "a")

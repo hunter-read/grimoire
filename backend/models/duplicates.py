@@ -22,6 +22,8 @@ class DuplicateGroup(Base):
     Rows are keyed by ``scan_id`` and replaced wholesale: a new run writes its
     groups and only then deletes the previous run's, so the UI keeps showing the
     last complete result while a rescan is in flight rather than blanking out.
+    Reads go through ``services.duplicates.results``, which filters on the last
+    complete run, since the run in flight has rows here too.
     """
 
     __tablename__ = "duplicate_groups"
