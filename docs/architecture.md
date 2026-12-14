@@ -10,8 +10,8 @@ update the matching section here.
 
 ## Stack
 
-- **Frontend** - React 18 + Vite 6 SPA, React Router v6, React Context (no Redux/Zustand),
-  i18next (see [`frontend/src/locales/`](../frontend/src/locales) for available locales;
+- **Frontend** - React 19 + Vite 8 SPA in TypeScript, React Router v7, React Context
+  (no Redux/Zustand), i18next (see [`frontend/src/locales/`](../frontend/src/locales) for available locales;
   only `en-US` is bundled, the rest load on demand),
   Vitest + React Testing Library.
 - **Backend** - FastAPI (async) + SQLAlchemy 2.0, SQLite with FTS5 full-text search
@@ -31,7 +31,7 @@ backend on port 9481.
 | --- | --- |
 | [`backend/main.py`](../backend/main.py) | FastAPI app construction, router registration, the `lifespan` startup hook (library scan, user seeding, wiki migrations, scheduler), and the SPA catch-all `serve_frontend`. |
 | [`backend/config/`](../backend/config/__init__.py) | Configuration, split by concern: `env.py` reads every environment variable the backend uses, typed, with its default (the one place `os.environ` is read); `paths.py` the data dirs under `DATA_PATH`; `defaults.py` fixed settings such as cache headers; `logs.py` logging setup (incl. the in-memory ring buffer for `/api/logs`); `db.py` the `engine`, `SessionLocal` and the `get_db` dependency; `valkey.py` the optional Valkey client (`valkey_client()`). `backend.config` is a facade over them - `config.X` reads, and assigning it writes, the module that defines `X` - and holds `startup()`, which creates the data dirs, opens and migrates the database and connects Valkey. Importing it does no file, database or network I/O - see [Startup and migrations](#startup-and-migrations). |
-| [`backend/models/`](../backend/models/) | ORM models split by domain (`library.py`, `media.py`, `users.py`, `campaigns.py`, `settings.py`); `db.py` holds `init_db`, runtime migrations, and FTS5 setup. See [`docs/data-model.md`](data-model.md). |
+| [`backend/models/`](../backend/models/) | ORM models split by domain (`library.py`, `media.py`, `users.py`, `campaigns.py`, `settings.py`, among others); `db.py` holds `init_db`, which applies the Alembic migrations. See [`docs/data-model.md`](data-model.md). |
 | [`backend/auth.py`](../backend/auth.py) | JWT creation/validation, the `get_current_user` dependency, and the role-guard dependencies (`require_admin`, `require_gm_or_admin`, `require_not_guest`). |
 | [`backend/password_hash.py`](../backend/password_hash.py) | Password hashing and verification in passlib's `bcrypt_sha256` format, on `bcrypt` directly; `backend/auth.py` re-exports `hash_password`/`verify_password`. |
 | [`backend/api_keys.py`](../backend/api_keys.py) | Personal API keys: the tag → permission table, the read-only / excluded route markers, the role-derived levels each user is offered, key hashing, and the per-request check `get_current_user` runs when an `X-API-Key` is presented. See [API keys](api.md#api-keys). |
@@ -40,7 +40,7 @@ backend on port 9481.
 | [`backend/addons/`](../backend/addons/) | Community add-ons: installable metadata scrapers. Manifest validation, on-disk discovery and install state, integrity-verified installation, HTTP fetching with a response cache, the declarative interpreter (records → ranked search → mapped fields), the isolated script runner, and the fetched-vs-current diff. See [`docs/addons.md`](addons.md). |
 | [`backend/mcp_server/`](../backend/mcp_server/) | The MCP server for AI assistants, behind `MCP_ENABLED`. `server.py` (the official `mcp` SDK server: it owns JSON-RPC, version negotiation and the transport, and calls Grimoire's tools, resources and prompts), `tools/` (the tools, grouped by area, each calling the REST handler for the same job), `resources.py` (`grimoire://` URIs), `prompts.py` (prompts and argument completion). The HTTP transport is `routers/mcp`. See [`docs/mcp.md`](mcp.md). |
 | [`backend/render/`](../backend/render/) | Page rendering: `pool.py` (the API the page, tile, map and MCP routes call, and the pool of render worker processes behind it), `worker.py` (a worker's entry point), `ops.py` (the MuPDF work itself, shared with the in-process path), `documents.py` (`open_document` and the EPUB layout, re-exported by `indexer.formats`), `outline.py` (the table-of-contents reader, re-exported by `indexer.outline`) and `memory.py` (the store-shrink + `malloc_trim` reclaim). See [Page rendering](#page-rendering) below. |
-| [`backend/addon_worker.py`](../backend/addon_worker.py) | Standalone entry point for the spawned add-on script process. Like `pdf_worker`, imports nothing from `backend` - a child running third-party code must not reach the DB or our internals. |
+| [`backend/addon_worker.py`](../backend/addon_worker.py) | Standalone entry point for the spawned add-on script process. Unlike `pdf_worker`, imports nothing from `backend`, not even `config` - a child running third-party code must not reach the DB or our internals. |
 | [`backend/routers/`](../backend/routers/) | One package per feature area (see the router shape below). |
 | [`backend/services/`](../backend/services/) | Domain logic shared by more than one router, or used outside the HTTP layer: access control, app settings, book documents and access, campaign data, the library scan and cleanup, media access, share links, search, and more. Routers, the render pool, the scheduler, the library watcher and the MCP server all call into it. |
 | [`backend/library_watch/`](../backend/library_watch/) | Watching the library for changes: `changes.py` decides which filesystem events matter and whether a scoped or full scan covers them, `settings.py` resolves the env pins and detects network shares, `watcher.py` runs the `watchdog` observer, the quiet-period queue, and the supervisor that follows the settings. Started from `lifespan` in the worker that holds the scan lock. |
@@ -76,7 +76,7 @@ server, whose tools call the REST handlers.
 | --- | --- |
 | [`frontend/src/App.tsx`](../frontend/src/App.tsx) | Router setup, protected routes, and the context-provider tree. |
 | [`frontend/src/api.ts`](../frontend/src/api.ts) | The API client everything imports from. [`api/client.ts`](../frontend/src/api/client.ts) is the transport - attaches the JWT, refreshes a stale token once, turns error bodies into `ApiError`s - plus the `client` typed from the OpenAPI schema and the `mediaUrl(...)` helper for image/download URLs; the per-feature namespaces (`campaigns`, `auth`, `settings`, …) live beside it in `api/`. [`api/schema.d.ts`](../frontend/src/api/schema.d.ts) is generated from the backend - see [TypeScript](typescript.md). |
-| [`frontend/src/context/`](../frontend/src/context/) | `AuthContext` (token + current user), `UISettingsContext`, `FavoritesContext`. |
+| [`frontend/src/context/`](../frontend/src/context/) | `AuthContext` (sign-in status + current user), `UISettingsContext`, `FavoritesContext`, among others. |
 | [`frontend/src/views/`](../frontend/src/views/) | Page-level components - one per route. |
 | [`frontend/src/components/`](../frontend/src/components/) | Shared UI components (one component per file - enforced by ESLint). |
 | [`frontend/src/hooks/`](../frontend/src/hooks/), [`frontend/src/utils.ts`](../frontend/src/utils.ts) | Reusable hooks and helpers. |
@@ -99,26 +99,30 @@ sequenceDiagram
     FA->>Dep: resolve dependency
     Dep-->>FA: CurrentUser (or 401)
     FA->>H: call handler(user, ...)
-    H->>DB: SessionLocal() query
+    H->>DB: query (get_db session)
     DB-->>H: rows
     H-->>FA: dict / Pydantic model
     FA-->>API: JSON response
-    API-->>UI: parsed body (or dispatch grimoire:unauthorized on 401)
+    API-->>UI: parsed body (on 401: refresh once and retry, else dispatch grimoire:unauthorized)
 ```
 
 Key points:
 
-- **Frontend** - [`api/client.ts`](../frontend/src/api/client.ts) reads the JWT from `localStorage`
-  (`grimoire_token`) and sends it as an `Authorization: Bearer` header. On any `401` it
-  dispatches a `grimoire:unauthorized` window event; `AuthContext` listens and clears the
-  stored token, bouncing the user to login.
+- **Frontend** - [`api/client.ts`](../frontend/src/api/client.ts) sends the access token as
+  an `Authorization: Bearer` header. The token is held in memory only
+  ([`api/accessToken.ts`](../frontend/src/api/accessToken.ts)), never in `localStorage`; after
+  a reload `AuthContext` gets a new one from the refresh cookie. On a `401` the client asks
+  `/api/auth/refresh` for a new token once and replays the request. If that fails too it
+  dispatches a `grimoire:unauthorized` window event; `AuthContext` signs the user out and the
+  app shows the login screen.
 - **Auth boundary** - the authenticated API is a single parent router built with
   `APIRouter(prefix="/api", dependencies=[Depends(get_current_user)])` in
   [`main.py`](../backend/main.py). Every sub-router mounted under it inherits the JWT
   requirement. Truly public endpoints (`/api/auth/status|setup|login`, OIDC, health, the
   calendar feeds) are registered as separate `public_router`s mounted directly on the app.
-- **Handler → DB** - handlers open a session via `SessionLocal()` (or the `get_db`
-  dependency) and return dicts/Pydantic models that FastAPI serializes to JSON.
+- **Handler → DB** - handlers take their session from the `get_db` dependency and return
+  dicts/Pydantic models that FastAPI serializes to JSON. Only code outside a request (the
+  scanner, the OCR queue, background workers) opens `SessionLocal()` itself.
 - **Static assets** - the Vite build's hashed assets are mounted at `/assets` via
   `StaticFiles`. Any path no route takes falls through to `serve_frontend`, which returns
   the requested file if it exists (with a path-traversal guard) or `index.html` with
@@ -251,9 +255,13 @@ Two things fall out of storing the hash:
 
 ### JWT and roles
 
-- Tokens are HS256 JWTs signed with `SECRET_KEY`, carrying `sub` (user id), `username`,
-  `role`, and a 30-day `exp` - see `create_token` / `decode_token` in
-  [`auth.py`](../backend/auth.py).
+- Access tokens are short-lived HS256 JWTs signed with `SECRET_KEY`, carrying `typ`
+  (`access`), `sub` (user id), `username`, `role`, `iat`, `jti`, `sid` (the `auth_sessions`
+  row they were issued under) and an `exp` of `ACCESS_TOKEN_EXPIRE_MINUTES` (30 by default) -
+  see `create_token` / `decode_token` in [`auth.py`](../backend/auth.py). Logging in also
+  sets a refresh token in an `HttpOnly` cookie, good for `REFRESH_TOKEN_EXPIRE_DAYS` (30 by
+  default). It is single-use and rotates on every refresh; only its hash is stored (see
+  [`sessions.py`](../backend/sessions.py) and [Security](security.md)).
 - **Roles**: `admin` (full access incl. user management), `gm` (edit metadata, rescan,
   manage content), `player` (read-only), plus `guest` - a campaign-scoped, code-only
   account with no library access.

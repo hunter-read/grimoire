@@ -53,7 +53,7 @@ Join the [Discord server](https://discord.gg/9Sd4CGZC63) to chat, share feedback
    cd frontend && npm test && npm run typecheck
    ```
 
-   New frontend code is TypeScript, and so is any JavaScript file you modify - see
+   The frontend is TypeScript throughout - see
    [TypeScript in the frontend](../docs/typescript.md). If you change a backend route or
    model, run `npm run api:types` in `frontend/` and commit the regenerated API types.
 
@@ -64,15 +64,16 @@ Join the [Discord server](https://discord.gg/9Sd4CGZC63) to chat, share feedback
 ```
 grimoire/
 ├── backend/        # FastAPI application (Python)
-│   ├── routers/    # API route handlers
-│   └── models.py   # SQLAlchemy ORM models
-├── frontend/       # React 19 SPA (TypeScript)
-│   ├── src/
-│   │   ├── components/
-│   │   ├── views/
-│   │   ├── hooks/
-│   │   └── context/
-└── tests/          # Backend pytest test suite
+│   ├── routers/    # API route handlers, one package per feature area
+│   ├── models/     # SQLAlchemy ORM models, one module per domain
+│   ├── services/   # Logic shared between routers
+│   └── tests/      # Backend pytest test suite
+└── frontend/       # React 19 SPA (TypeScript)
+    └── src/        # Tests sit beside the code as *.test.ts(x)
+        ├── components/
+        ├── views/
+        ├── hooks/
+        └── context/
 ```
 
 ## Development setup
