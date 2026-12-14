@@ -158,7 +158,8 @@ def scan_library(
         "new_models": 0,
         "updated_books": 0,
         # Media rows given a thumbnail after the fact — a format that became
-        # thumbnailable after the row was first registered (Universal VTT maps).
+        # thumbnailable after the row was first registered (Universal VTT maps) —
+        # or read again because their file changed on disk.
         "updated_maps": 0,
         "updated_tokens": 0,
         "updated_models": 0,

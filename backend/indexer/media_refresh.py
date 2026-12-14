@@ -44,6 +44,7 @@ def refresh_media_file(
     record: Any,
     thumb_dir: str,
     should_stop: Optional[Callable[[], bool]] = None,
+    hashed: Optional[tuple[str, float, int]] = None,
 ) -> None:
     """Re-read what a media record knows about its file. Commits nothing itself.
 
@@ -51,10 +52,15 @@ def refresh_media_file(
     ``audio``) and ``thumb_dir`` the thumbnails root. A model whose mesh is too
     heavy to render here is left with ``thumbnail_pending`` set, for the
     deferred preview queue to pick up, exactly as the scan leaves it.
+    ``hashed`` is ``hash_file_signature``'s answer for a caller that already
+    has it, so the file is not read twice.
     """
     if section not in MEDIA_SECTIONS:
         raise ValueError(f"Not a media collection: {section}")
-    _refresh_signature(record, should_stop)
+    if hashed is not None:
+        apply_signature(record, hashed[1], hashed[2], hashed[0])
+    else:
+        _refresh_signature(record, should_stop)
     if section == "audio":
         _refresh_audio(record)
         return

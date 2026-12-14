@@ -233,7 +233,12 @@ Two things fall out of storing the hash:
 - **Replaced in place** (same path, new bytes) - `_handle_replaced_book` calls
   `invalidate_book_content` to drop the page caches, open PyMuPDF handle, FTS rows, and
   thumbnail, then clears the completeness flags so the normal thumbnail/page-count/indexing
-  phases rebuild the book.
+  phases rebuild the book. A map, token or 3D model whose stat moved is hashed in the walk
+  (`_refresh_replaced` in [`indexer/media.py`](../backend/indexer/media.py)): an unchanged
+  digest only records the new mtime, and a new one runs `refresh_media_file`, the same
+  refresh an in-app replace does - new hash, size and thumbnail, a model's triangle count,
+  and a map's cached renders dropped. A media row stored before `file_mtime` existed gets
+  its stat recorded instead, without a hash, so later changes to it are caught.
 - **Moved** (new path, same bytes) - `_detect_moves` runs inside `_reconcile_missing`, which
   already knows exactly which rows just went missing. A match re-points the existing row
   instead of leaving it missing and inserting a duplicate, so tags, favorites, bookmarks, and
