@@ -135,10 +135,24 @@ describe('Sidebar on a short window', () => {
   // scrolling inside itself rather than scrolling the page (issue #963).
   it('scrolls its own content instead of growing past the shell', () => {
     renderSidebar()
-    const sidebar = screen.getByRole('navigation').parentElement!
+    const scroller = screen.getByTestId('sidebar-scroll')
+    expect(scroller).toContainElement(screen.getByRole('navigation'))
+    expect(scroller.style.overflowY).toBe('auto')
+    expect(scroller.style.overflowX).toBe('hidden')
+    // It takes the room left below the logo, and no more.
+    expect(scroller.style.minHeight).toBe('0px')
+    const sidebar = scroller.parentElement!
     expect(sidebar.style.height).toBe('100%')
-    expect(sidebar.style.overflowY).toBe('auto')
-    expect(sidebar.style.overflowX).toBe('hidden')
+    expect(sidebar.style.overflow).toBe('hidden')
+  })
+
+  // A scrollbar beside the logo took the app name's last few pixels, and the
+  // app-wide word breaking split it as "GRIMOIR / E" (issue #1111).
+  it('keeps the app name out of the scrolling part, on one line', () => {
+    renderSidebar()
+    const name = screen.getByText('GRIMOIRE')
+    expect(screen.getByTestId('sidebar-scroll')).not.toContainElement(name)
+    expect(name.style.whiteSpace).toBe('nowrap')
   })
 })
 
