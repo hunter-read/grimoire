@@ -8,8 +8,8 @@ const chip = (active: boolean) => ({
   padding: '3px 9px',
   fontSize: 12,
   borderRadius: 999,
-  border: `1px solid ${active ? 'var(--accent)' : 'var(--border)'}`,
-  background: active ? 'var(--accent)' : 'transparent',
+  border: `1px solid ${active ? 'var(--gold)' : 'var(--border)'}`,
+  background: active ? 'var(--gold)' : 'transparent',
   color: active ? 'var(--on-accent)' : 'inherit',
   cursor: 'pointer',
 })
@@ -37,7 +37,9 @@ export default function ReferencePanel({ panel }: PanelBodyProps) {
     sections[index].title || t('gmScreen.reference.untitled', { number: index + 1 })
 
   return (
-    <div style={{ display: 'grid', gap: 8 }}>
+    // minmax(0, 1fr): a table wider than the panel scrolls inside its own
+    // wrapper instead of stretching the track and dragging the chips along.
+    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 8 }}>
       {sections.length > 1 && (
         <div
           role="group"

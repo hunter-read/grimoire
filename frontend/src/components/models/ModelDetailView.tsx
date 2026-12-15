@@ -354,7 +354,7 @@ export default function ModelDetailView() {
                     border: 'none',
                     padding: 0,
                     font: 'inherit',
-                    color: 'var(--accent)',
+                    color: 'var(--gold)',
                     cursor: 'pointer',
                     textDecoration: 'underline dotted',
                   }}

@@ -43,6 +43,8 @@ Release candidates are omitted; their contents are rolled into the stable releas
 - A character sheet edit turned away because your session ran out is now kept in your browser and offered back, instead of being lost
 - Only one library scan runs at a time, even with several workers and no Valkey
 - While a duplicate scan runs, or after one fails, the duplicates list keeps showing the last complete scan instead of mixing in partial results
+- Tables in GM screen rules, character sheets and campaign notes no longer break short words across lines to fit a long column
+- The open section in a GM screen rules panel is highlighted again, instead of showing dark text on a dark button
 - **Watch for Changes** now picks up changes in the `armory/` folder
 - A map, token or 3D model overwritten outside Grimoire now gets its new picture and size on the next rescan
 - Quick search no longer drops a book whose title matches exactly when many books match

@@ -142,7 +142,7 @@ export default function ModelViewerPane({ model, height = 420 }: Props) {
                 alignItems: 'center',
                 gap: 6,
                 fontSize: 13,
-                color: 'var(--accent)',
+                color: 'var(--gold)',
               }}
             >
               <LuDownload size={14} /> {t('models.download')}
@@ -171,7 +171,7 @@ export default function ModelViewerPane({ model, height = 420 }: Props) {
               gap: 6,
               marginTop: 10,
               fontSize: 13,
-              color: 'var(--accent)',
+              color: 'var(--gold)',
             }}
           >
             <LuDownload size={14} /> {t('models.download')}
@@ -255,7 +255,7 @@ function viewerButtonStyle(active: boolean): CSSProperties {
     borderRadius: 6,
     cursor: 'pointer',
     color: active ? 'var(--on-accent)' : 'var(--text-dim)',
-    background: active ? 'var(--accent)' : 'var(--overlay)',
+    background: active ? 'var(--gold)' : 'var(--overlay)',
     border: '1px solid var(--border)',
   }
 }

@@ -43,7 +43,17 @@ describe('ReferencePanel', () => {
     )
 
     fireEvent.click(within(group).getByRole('button', { name: 'Cover' }))
+    // The open section's chip is filled with the theme's accent, which is
+    // `--gold`: an undefined `--accent` left it dark text on a dark panel.
+    const cover = within(group).getByRole('button', { name: 'Cover' })
+    expect(cover.style.background).toBe('var(--gold)')
+    expect(cover.style.color).toBe('var(--on-accent)')
+    expect(within(group).getByRole('button', { name: 'Blinded' }).style.background).not.toBe(
+      'var(--gold)'
+    )
     expect(screen.getByRole('columnheader', { name: 'AC' })).toBeInTheDocument()
+    // Columns keep whole words rather than breaking "Cover" into "Co / ver".
+    expect(screen.getByRole('table').style.wordBreak).toBe('normal')
     expect(screen.getByRole('cell', { name: '+2' })).toBeInTheDocument()
     // An image is its description, never fetched; a link opens without a referrer.
     expect(screen.queryByRole('img')).not.toBeInTheDocument()
@@ -99,6 +109,7 @@ describe('TablePanel', () => {
     expect(onState).toHaveBeenCalledWith({ rolls: [2] })
 
     rerender(<TablePanel panel={panel('table', weather, { rolls: [2] })} onState={onState} />)
+    expect(screen.getByRole('table').style.wordBreak).toBe('normal')
     expect(screen.getByTestId('table-result')).toHaveTextContent('Fog (2)')
     expect(screen.getByRole('cell', { name: 'Fog' })).toHaveAttribute('aria-current', 'true')
     fireEvent.click(screen.getByRole('button', { name: 'Clear' }))
