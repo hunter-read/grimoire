@@ -14,6 +14,7 @@ import { CODE_BLOCK_STYLE, maskFences } from './wikiFences'
 import MermaidDiagram from './MermaidDiagram'
 import type { Element } from 'hast'
 import { safeDecodeURIComponent } from '../../utils/safeDecode'
+import { TABLE_WHOLE_WORDS } from '../../utils/tableWords'
 
 // We avoid a custom remark tokenizer by rewriting [[...]] tokens into ordinary
 // markdown links with a private href scheme, then interpreting that scheme in a
@@ -354,7 +355,14 @@ export default function WikiMarkdown({
       table({ children }) {
         return (
           <div style={{ overflowX: 'auto' }}>
-            <table style={{ borderCollapse: 'collapse', width: '100%', margin: '8px 0' }}>
+            <table
+              style={{
+                ...TABLE_WHOLE_WORDS,
+                borderCollapse: 'collapse',
+                width: '100%',
+                margin: '8px 0',
+              }}
+            >
               {children}
             </table>
           </div>

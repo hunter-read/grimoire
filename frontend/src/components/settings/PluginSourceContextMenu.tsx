@@ -132,8 +132,8 @@ export default function PluginSourceContextMenu({
               cursor: 'pointer',
               fontSize: 13,
             }}
-            onMouseOver={(e) => ((e.target as HTMLElement).style.background = 'var(--bg-hover)')}
-            onMouseOut={(e) => ((e.target as HTMLElement).style.background = 'none')}
+            onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--bg-card-hover)')}
+            onMouseLeave={(e) => (e.currentTarget.style.background = 'none')}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <PluginSourcePill

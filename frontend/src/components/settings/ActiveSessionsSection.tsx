@@ -163,7 +163,7 @@ export default function ActiveSessionsSection() {
                   padding: '12px 14px',
                   borderRadius: 8,
                   border: '1px solid var(--border)',
-                  background: session.current ? 'var(--bg-raised)' : 'transparent',
+                  background: session.current ? 'var(--bg-card-hover)' : 'transparent',
                 }}
               >
                 <LuLaptop size={18} style={{ flexShrink: 0, color: 'var(--text-dim)' }} />

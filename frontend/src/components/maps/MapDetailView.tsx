@@ -498,7 +498,7 @@ export default function MapDetailView() {
                       border: 'none',
                       padding: 0,
                       fontSize: 12,
-                      color: 'var(--accent, var(--text-dim))',
+                      color: 'var(--gold)',
                       cursor: 'pointer',
                     }}
                   >

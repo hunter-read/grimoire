@@ -2,6 +2,7 @@ import type { CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LuDices } from 'react-icons/lu'
 import { ghostBtn, goldBtn } from '../../characters/characterStyles'
+import { TABLE_WHOLE_WORDS } from '../../../utils/tableWords'
 import { tableConfig, tableRolls, type TableColumn } from '../types'
 import type { PanelBodyProps } from './panelProps'
 
@@ -91,7 +92,9 @@ export default function TablePanel({ panel, onState }: PanelBodyProps) {
             </dl>
           ))}
       </div>
-      <table style={{ borderCollapse: 'collapse', fontSize: 12.5, width: '100%' }}>
+      <table
+        style={{ ...TABLE_WHOLE_WORDS, borderCollapse: 'collapse', fontSize: 12.5, width: '100%' }}
+      >
         <thead>
           <tr style={{ color: 'var(--text-muted)' }}>
             <th scope="col" style={cell}>

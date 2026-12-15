@@ -431,7 +431,7 @@ export default function AddonsSection() {
                 minWidth: 240,
                 padding: '8px 12px',
                 borderRadius: 6,
-                background: 'var(--bg)',
+                background: 'var(--bg-input)',
                 color: 'var(--text)',
                 border: '1px solid var(--border-control)',
                 fontSize: 13,

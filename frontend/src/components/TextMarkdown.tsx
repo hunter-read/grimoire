@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { TABLE_WHOLE_WORDS } from '../utils/tableWords'
 
 const cell: CSSProperties = {
   border: '1px solid var(--border)',
@@ -22,7 +23,9 @@ const COMPONENTS: Components = {
   ),
   table: ({ children }) => (
     <div style={{ overflowX: 'auto' }}>
-      <table style={{ borderCollapse: 'collapse', width: '100%', margin: '6px 0' }}>
+      <table
+        style={{ ...TABLE_WHOLE_WORDS, borderCollapse: 'collapse', width: '100%', margin: '6px 0' }}
+      >
         {children}
       </table>
     </div>
