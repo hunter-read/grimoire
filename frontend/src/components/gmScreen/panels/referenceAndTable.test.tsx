@@ -54,6 +54,7 @@ describe('ReferencePanel', () => {
     expect(screen.getByRole('columnheader', { name: 'AC' })).toBeInTheDocument()
     // Columns keep whole words rather than breaking "Cover" into "Co / ver".
     expect(screen.getByRole('table').style.wordBreak).toBe('normal')
+    expect(screen.getByRole('table').style.overflowWrap).toBe('break-word')
     expect(screen.getByRole('cell', { name: '+2' })).toBeInTheDocument()
     // An image is its description, never fetched; a link opens without a referrer.
     expect(screen.queryByRole('img')).not.toBeInTheDocument()
@@ -110,6 +111,7 @@ describe('TablePanel', () => {
 
     rerender(<TablePanel panel={panel('table', weather, { rolls: [2] })} onState={onState} />)
     expect(screen.getByRole('table').style.wordBreak).toBe('normal')
+    expect(screen.getByRole('table').style.overflowWrap).toBe('break-word')
     expect(screen.getByTestId('table-result')).toHaveTextContent('Fog (2)')
     expect(screen.getByRole('cell', { name: 'Fog' })).toHaveAttribute('aria-current', 'true')
     fireEvent.click(screen.getByRole('button', { name: 'Clear' }))

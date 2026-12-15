@@ -64,7 +64,7 @@ export default function PluginCard({
               fontWeight: 400,
               fontSize: 11,
               color: 'var(--text-muted)',
-              background: 'var(--bg-deep)',
+              background: 'var(--bg-card)',
               padding: '1px 6px',
               borderRadius: 4,
               border: '1px solid var(--border)',

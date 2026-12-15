@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, it, expect } from 'vitest'
 
 /**
@@ -14,7 +14,7 @@ import { describe, it, expect } from 'vitest'
  */
 // Stylesheets are read from disk: Vitest hands a `?raw` CSS import over empty.
 const styles = Object.keys(import.meta.glob('./**/*.css')).map(
-  (path) => [path, readFileSync(resolve(process.cwd(), 'src', path), 'utf8')] as const
+  (path) => [path, readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8')] as const
 )
 const code = Object.entries(
   import.meta.glob<string>(['./**/*.{ts,tsx}', '!./**/*.test.{ts,tsx}', '!./test/**'], {
@@ -24,14 +24,19 @@ const code = Object.entries(
   })
 )
 
-// `--name:` in a stylesheet, or `'--name'` set from code (an inline style or
-// `style.setProperty`).
+// A declaration in a stylesheet: `--name:` opening a line or following `{` or
+// `;`, so a BEM selector such as `.row--open:hover` is not mistaken for one.
+const CSS_DEFINITION = /(?:^|[{;])\s*(--[\w-]+)\s*:/gm
+// From code: `style.setProperty('--name', ...)`, or `'--name':` as a key of an
+// inline style. A name merely mentioned, as in a comment, does not count.
+const CODE_DEFINITION = /setProperty\(\s*['"`](--[\w-]+)['"`]|['"](--[\w-]+)['"]\s*:/g
+
 const defined = new Set<string>()
 for (const [, source] of styles) {
-  for (const match of source.matchAll(/(--[\w-]+)\s*:/g)) defined.add(match[1])
+  for (const match of source.matchAll(CSS_DEFINITION)) defined.add(match[1])
 }
 for (const [, source] of code) {
-  for (const match of source.matchAll(/['"`](--[\w-]+)['"`]/g)) defined.add(match[1])
+  for (const match of source.matchAll(CODE_DEFINITION)) defined.add(match[1] ?? match[2])
 }
 
 // `var(--name)` with nothing after the name but the closing bracket.

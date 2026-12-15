@@ -27,6 +27,8 @@ describe('WikiMarkdown', () => {
     expect(screen.getByText('A')).toBeTruthy()
     // Columns size to whole words, not a letter or two a line.
     expect(screen.getByRole('table').style.wordBreak).toBe('normal')
+    // The note's own `overflow-wrap: anywhere` would shrink the columns too.
+    expect(screen.getByRole('table').style.overflowWrap).toBe('break-word')
   })
 
   // Without campaignId, a resolved link is still a button (no URL to link to).
