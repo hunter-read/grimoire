@@ -443,7 +443,13 @@ def _scan_container(
         # Each loose file is a system of its own, so this belongs in the
         # registration pass as much as the child folders do.
         return _scan_one_page_loose_files(
-            ctx, container, container_folder, loose_files, siblings, register_only=register_only
+            ctx,
+            container,
+            container_folder,
+            loose_files,
+            category_inference_off,
+            siblings,
+            register_only=register_only,
         )
     if register_only:
         # Loose files here are ordinary books on the container's own row; no
@@ -520,6 +526,7 @@ def _scan_one_page_loose_files(
     container: GameSystem,
     container_folder: _SystemFolder,
     loose_files: list[Path],
+    category_inference_off: bool,
     siblings: Optional[Siblings] = None,
     register_only: bool = False,
 ) -> bool:
@@ -563,7 +570,9 @@ def _scan_one_page_loose_files(
             ctx,
             child,
             child_folder.name,
-            False,
+            # Global only: the file is a system with no folder of its own to
+            # hold a marker, the same as the container's other loose files.
+            category_inference_off,
             False,
             path.parent,
             recurse=False,

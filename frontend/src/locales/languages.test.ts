@@ -26,9 +26,9 @@ const subtitles = Object.entries(files).map(([path, data]) => [path, data.app.su
 describe('app.subtitle', () => {
   // The sidebar gives the subtitle about 127px of spaced capitals. A longer
   // unbroken word ("SPELLENBIBLIOTHEEK") outgrows it in a fallback font and
-  // splits at a letter, so a long compound carries a soft hyphen (­)
+  // splits at a letter, so a long compound carries a soft hyphen (\u00ad)
   // where it may break: "SPELLEN- / BIBLIOTHEEK".
   it.each(subtitles)('%s breaks into pieces of 12 letters or fewer', (_, text) => {
-    for (const piece of text.split(/[\s­]+/)) expect(piece.length).toBeLessThanOrEqual(12)
+    for (const piece of text.split(/[\s\u00ad]+/)) expect(piece.length).toBeLessThanOrEqual(12)
   })
 })

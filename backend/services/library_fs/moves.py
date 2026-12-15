@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session
 from ... import library_links
 from ...config import THUMB_DIR, logger
 from ...services import library_fs  # package namespace, for patch-sensitive calls
-from ...indexer.categories import slugify
+from ...indexer.categories import UNCATEGORIZED, slugify
 from ...indexer.factions import link_folder_factions
 from ...models.game_types import GAME_TYPE_WARGAME
 from ...models.library import Book
@@ -434,13 +434,21 @@ def _relink(db: Session, model: Any, record: Any, dest: Path) -> None:
         # folder no rescan has registered yet stays a role-playing book on its
         # old shelf until the rescan re-homes it.
         was_wargame = record.game_type == GAME_TYPE_WARGAME
+        old_system, old_type = record.game_system_id, record.game_type
         if placement.system is not None:
             record.game_system_id = placement.system.id
             record.game_type = placement.system.game_type or placement.game_type
-        # With folder-name inference off at the destination, the folders say
-        # nothing about the book, as the scanner reads them: the category and
-        # factions it already has are the only ones it has (issue #1112).
-        if not folder_categories_off(db, dest):
+        if folder_categories_off(db, dest):
+            # With folder-name inference off at the destination the folders say
+            # nothing about the book, as the scanner reads them, so it keeps the
+            # category it has (issue #1112). Not across game types, though: an
+            # army book's category means nothing to a role-playing book. And
+            # its factions belong to the system it left.
+            if record.game_type != old_type:
+                record.category = UNCATEGORIZED
+            if record.game_system_id != old_system:
+                record.factions = []
+        else:
             record.category = placement.category
             if was_wargame or placement.game_type == GAME_TYPE_WARGAME:
                 _relink_factions(db, record, placement)

@@ -329,11 +329,16 @@ def _apply_move(ctx: _ScanContext, model: Any, old: Any, new: Any) -> None:
         # left this way was renamed or emptied, not just unvisited (issue #670).
         if old.game_system_id and new_system and old.game_system_id != new_system:
             ctx.vacated_systems.setdefault(old.game_system_id, set()).add(new_system)
+        changed_system = old.game_system_id != new_system
+        changed_type = bool(new_game_type) and old.game_type != new_game_type
         old.game_system_id = new_system
         if new_game_type:
             old.game_type = new_game_type
-        if not keeps_category:
+        # A category belongs to a game type, and factions to a system: across
+        # either, what the book had no longer applies, inference or not.
+        if not keeps_category or changed_type:
             old.category = new_category
+        if not keeps_category or changed_system:
             # Replaced, not added to: the old folders' factions no longer
             # apply, the same as when the file manager moves a book.
             old.factions = new_factions

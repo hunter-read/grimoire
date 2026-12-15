@@ -1062,8 +1062,10 @@ the factions.
 book's system through a `.no-auto-category` marker - the category is metadata
 only: no rescan reads it from the folders, so it is recorded and the file stays
 where it is (`moved_to` is `null`, `moved` empty). Moving such a book, in the file
-manager or outside Grimoire, keeps the category (and a wargame book's factions)
-it already has rather than reading new ones from its new folders.
+manager or outside Grimoire, keeps the category it has rather than reading one
+from its new folders - unless it changes game type, between `books/` and the
+armory, when it becomes `uncategorized`. A wargame book keeps its factions while it
+stays in its system.
 
 Best-effort by design, and **never an error**: on a read-only library the
 category is recorded and nothing moves, because the user asked to change a
@@ -3842,7 +3844,8 @@ rather than failing with a server error.
 Moves and renames relink the existing DB record in place: the record `id` never
 changes, so tags, favorites, reading progress, bookmarks, campaign links, and FTS
 entries all survive. A book's `game_system_id` and `category` are re-derived from
-the destination path, and path-keyed caches (thumbnails, rendered pages, FTS
+the destination path (the category only while folder-name category inference is
+on there), and path-keyed caches (thumbnails, rendered pages, FTS
 rows) are re-homed or invalidated so no item silently loses its cover.
 
 | Endpoint | Method | Description |
@@ -3952,6 +3955,11 @@ named. Books move freely between `books/` and the armory: one moved into
 `books/` loses its factions and takes a role-playing system and category. A
 destination folder with no registered system leaves the book on its current
 system (and game type) until a rescan registers the folder.
+
+With folder-name category inference off at the destination, the folders say
+nothing about a book, so it keeps the category it has. Only what belongs to what
+it left is dropped: its factions when it changes system, and its category (to
+`uncategorized`) when it changes game type.
 
 **`POST /api/files/rename`** - `{path, new_name}`. `new_name` is a bare name, not
 a path. This renames the file on disk, distinct from editing an item's display

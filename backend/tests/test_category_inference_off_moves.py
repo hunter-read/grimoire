@@ -19,7 +19,9 @@ import pytest
 from backend import config
 from backend.config import LIBRARY_PATH, SessionLocal
 from backend.indexer import NO_AUTO_CATEGORY_MARKER, UNCATEGORIZED, scan_library
-from backend.models import Book
+from backend.indexer.constants import ONE_PAGE_MARKER, SYSTEM_FAMILY_MARKER
+from backend.models import Book, Faction
+from backend.models.game_types import GAME_TYPE_TTRPG, GAME_TYPE_WARGAME
 from backend.services import library_fs as fs
 
 from .conftest import make_book, make_game_system
@@ -167,6 +169,141 @@ class TestFileManagerMoveKeepsTheCategory:
         assert _row(book_id).category == "map"
 
 
+def _factions(book_id: str) -> list[str]:
+    db = SessionLocal()
+    try:
+        return sorted(f.slug for f in db.get(Book, book_id).factions)
+    finally:
+        db.close()
+
+
+def _give_faction(book_id: str, slug: str) -> None:
+    db = SessionLocal()
+    try:
+        book = db.get(Book, book_id)
+        book.factions.append(Faction(game_system_id=book.game_system_id, name=slug, slug=slug))
+        db.commit()
+    finally:
+        db.close()
+
+
+@pytest.fixture
+def armory():
+    """Two wargame systems in ``armory/`` and a role-playing one in ``books/``.
+
+    Yields ``(stamp, wargame, other wargame, role-playing system)``.
+    """
+    stamp = str(uuid.uuid4())[:8]
+    dirs = [
+        os.path.join(LIB, "armory", f"War-{stamp}", "Factions", "Necrons"),
+        os.path.join(LIB, "armory", f"War-{stamp}", "Missions"),
+        os.path.join(LIB, "armory", f"War2-{stamp}", "Missions"),
+        os.path.join(LIB, "books", f"Rpg-{stamp}", "Adventures"),
+    ]
+    for d in dirs:
+        os.makedirs(d)
+    war = make_game_system(name=f"War-{stamp}", slug=f"war-{stamp}", game_type=GAME_TYPE_WARGAME)
+    war2 = make_game_system(name=f"War2-{stamp}", slug=f"war2-{stamp}", game_type=GAME_TYPE_WARGAME)
+    rpg = make_game_system(name=f"Rpg-{stamp}", slug=f"rpg-{stamp}")
+    yield stamp, war, war2, rpg
+    for name in (f"armory/War-{stamp}", f"armory/War2-{stamp}", f"books/Rpg-{stamp}"):
+        shutil.rmtree(os.path.join(LIB, name), ignore_errors=True)
+    try:
+        os.rmdir(os.path.join(LIB, "armory"))
+    except OSError:
+        pass
+
+
+def _codex(stamp: str, war) -> str:
+    rel = f"armory/War-{stamp}/Factions/Necrons/Codex.pdf"
+    book_id = make_book(
+        war.id,
+        filename="Codex.pdf",
+        filepath=_write(rel),
+        relative_path=rel,
+        category="army-book",
+        game_type=GAME_TYPE_WARGAME,
+    ).id
+    _give_faction(book_id, "necrons")
+    return book_id
+
+
+class TestFileManagerMoveOfAWargameBook:
+    """A category belongs to a game type, and factions to a system."""
+
+    def _move(self, stamp: str, dest: str) -> None:
+        db = SessionLocal()
+        try:
+            result = fs.move_paths(db, [f"armory/War-{stamp}/Factions/Necrons/Codex.pdf"], dest)
+        finally:
+            db.close()
+        assert result.count == 1, result.skipped
+
+    def test_within_its_system_it_keeps_both(self, armory, inference_off):
+        stamp, war, _war2, _rpg = armory
+        book_id = _codex(stamp, war)
+
+        self._move(stamp, f"armory/War-{stamp}/Missions")
+
+        assert _row(book_id).category == "army-book"
+        assert _factions(book_id) == ["necrons"]
+
+    def test_into_another_wargame_it_leaves_its_factions(self, armory, inference_off):
+        stamp, war, war2, _rpg = armory
+        book_id = _codex(stamp, war)
+
+        self._move(stamp, f"armory/War2-{stamp}/Missions")
+
+        row = _row(book_id)
+        assert row.game_system_id == war2.id
+        assert row.category == "army-book"
+        assert _factions(book_id) == []
+
+    def test_into_books_it_leaves_its_wargame_category(self, armory, inference_off):
+        stamp, war, _war2, rpg = armory
+        book_id = _codex(stamp, war)
+
+        self._move(stamp, f"books/Rpg-{stamp}/Adventures")
+
+        row = _row(book_id)
+        assert row.game_system_id == rpg.id
+        assert row.game_type == GAME_TYPE_TTRPG
+        assert row.category == UNCATEGORIZED
+        assert _factions(book_id) == []
+
+
+class TestSharedShelf:
+    """A container's ``shared-library/`` answers to a marker on the container too."""
+
+    @pytest.fixture
+    def family(self):
+        name = f"Fam-{str(uuid.uuid4())[:8]}"
+        root = Path(LIB, "books", name)
+        (root / "shared-library" / "Adventures").mkdir(parents=True)
+        (root / SYSTEM_FAMILY_MARKER).write_text("")
+        make_game_system(name=name)
+        yield root
+        shutil.rmtree(root, ignore_errors=True)
+
+    def _off(self, path: Path) -> bool:
+        db = SessionLocal()
+        try:
+            return fs.folder_categories_off(db, path)
+        finally:
+            db.close()
+
+    def test_a_marker_on_the_container(self, family, inference_on):
+        (family / NO_AUTO_CATEGORY_MARKER).write_text("")
+        assert self._off(family / "shared-library" / "Adventures" / "a.pdf") is True
+
+    def test_a_marker_on_the_shelf(self, family, inference_on):
+        (family / "shared-library" / NO_AUTO_CATEGORY_MARKER).write_text("")
+        assert self._off(family / "shared-library" / "Adventures" / "a.pdf") is True
+
+    def test_no_marker(self, family, inference_on):
+        assert self._off(family / "shared-library" / "Adventures" / "a.pdf") is False
+
+
 def test_a_book_outside_any_system_reads_inference_on(inference_on):
     db = SessionLocal()
     try:
@@ -258,8 +395,90 @@ class TestScanKeepsTheCategory:
             (lib / "books" / "Fam Off" / ".system-family-container").write_text("")
             _scan(lib, tmp)
 
+            assert _row(book_id).category == "adventure"
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_a_move_found_on_rescan_into_a_marked_system(self, inference_on):
+        tmp, lib = _scratch_library()
+        try:
+            src = _pdf(lib / "books" / "Plain From" / "Adventures", "tome.pdf", uuid.uuid4().bytes)
+            marked = lib / "books" / "Marked To"
+            (marked / "Maps").mkdir(parents=True)
+            (marked / NO_AUTO_CATEGORY_MARKER).write_text("")
+            _scan(lib, tmp)
+            book_id = _set_category(src, "core")
+
+            src.rename(marked / "Maps" / "tome.pdf")
+            _scan(lib, tmp)
+
+            assert _row(book_id).category == "core"
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def _armory_scan(self, dest_parts: tuple[str, ...]) -> tuple[str, Path]:
+        """Scan a codex, give it a faction, move it to ``dest_parts``; rescan."""
+        # Folder names are made unique: the systems outlive the scratch library.
+        stamp = str(uuid.uuid4())[:8]
+        tmp, lib = _scratch_library()
+        src = _pdf(lib / "armory" / f"War A {stamp}" / "Missions", "codex.pdf", uuid.uuid4().bytes)
+        dest_dir = lib.joinpath(*(part.format(stamp=stamp) for part in dest_parts))
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        (lib / "armory" / f"War B {stamp}" / "Missions").mkdir(parents=True, exist_ok=True)
+        _scan(lib, tmp)
+        book_id = _set_category(src, "army-book")
+        _give_faction(book_id, "orks")
+        src.rename(dest_dir / "codex.pdf")
+        _scan(lib, tmp)
+        return book_id, Path(tmp)
+
+    def test_a_wargame_book_moved_within_its_system(self, inference_off):
+        book_id, tmp = self._armory_scan(("armory", "War A {stamp}", "Rules"))
+        try:
+            assert _row(book_id).category == "army-book"
+            assert _factions(book_id) == ["orks"]
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_a_wargame_book_moved_to_another_wargame(self, inference_off):
+        book_id, tmp = self._armory_scan(("armory", "War B {stamp}", "Missions"))
+        try:
+            assert _row(book_id).category == "army-book"
+            assert _factions(book_id) == []
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_a_wargame_book_moved_into_books(self, inference_off):
+        book_id, tmp = self._armory_scan(("books", "Some Rpg {stamp}", "Adventures"))
+        try:
             row = _row(book_id)
-            assert row.category == "adventure"
-            assert row.category != UNCATEGORIZED
+            assert row.game_type == GAME_TYPE_TTRPG
+            assert row.category == UNCATEGORIZED
+            assert _factions(book_id) == []
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_a_one_page_loose_file(self, inference_off):
+        # Each loose file in a one-page collection is a system of its own; with
+        # inference off it is uncategorized like any other book, and keeps a
+        # category set by hand when renamed.
+        tmp, lib = _scratch_library()
+        try:
+            root = lib / "books" / "One Pagers"
+            root.mkdir()
+            (root / ONE_PAGE_MARKER).write_text("")
+            src = _pdf(root, "honey-heist.pdf", uuid.uuid4().bytes)
+            _scan(lib, tmp)
+            db = SessionLocal()
+            try:
+                assert db.query(Book).filter_by(filepath=str(src)).one().category == UNCATEGORIZED
+            finally:
+                db.close()
+            book_id = _set_category(src, "adventure")
+
+            src.rename(root / "honey-heist-2e.pdf")
+            _scan(lib, tmp)
+
+            assert _row(book_id).category == "adventure"
         finally:
             shutil.rmtree(tmp, ignore_errors=True)

@@ -309,7 +309,15 @@ def folder_categories_off(db: Session, book_path: Path) -> bool:
     if folder_category_inference_disabled(db):
         return True
     root = system_root_for(db, book_path)
-    return root is not None and (root / NO_AUTO_CATEGORY_MARKER).exists()
+    if root is None:
+        return False
+    if (root / NO_AUTO_CATEGORY_MARKER).exists():
+        return True
+    # A container's ``shared-library/`` holds the container's own books, and the
+    # scanner honours a marker on the container as well as on the shelf.
+    parts = to_relative(book_path).split("/")
+    depth = _system_depth_for(db, parts)
+    return _is_shared_shelf(parts, depth) and (root.parent / NO_AUTO_CATEGORY_MARKER).exists()
 
 
 # The longest file name most filesystems allow (ext4, APFS, NTFS), in bytes.
