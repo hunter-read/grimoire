@@ -143,9 +143,7 @@ class TestBeginWrite:
     def test_twice_is_harmless(self):
         assert self._delete_in_savepoint(lambda db: (begin_write(db), begin_write(db))) is True
 
-    @pytest.mark.skipif(
-        bool(os.environ.get("TEST_DATABASE_URL", "").strip()), reason="SQLite's own behaviour"
-    )
+    @pytest.mark.sqlite_only
     def test_without_it_sqlite_commits_the_savepoint(self):
         # Why the helper exists: pins the SQLite behaviour it works around.
         assert self._delete_in_savepoint(lambda db: None) is False

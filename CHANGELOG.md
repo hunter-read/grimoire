@@ -48,7 +48,7 @@ Release candidates are omitted; their contents are rolled into the stable releas
 - The app name in the sidebar no longer wraps onto two lines when the sidebar scrolls in a short window
 - The sidebar subtitle in Dutch, German and Swedish now breaks between its two halves instead of at a random letter when space is short
 - With folder-name category inference off, setting a book's category no longer moves its file, and moving a book keeps its category
-- When removing systems whose folders are gone fails partway through a scan, no system is left half-removed with its books' search text behind
+- A scan that fails partway through removing systems whose folders are gone no longer leaves a removed system's search text behind
 - **Watch for Changes** now picks up changes in the `armory/` folder
 - A map, token or 3D model overwritten outside Grimoire now gets its new picture and size on the next rescan
 - Quick search no longer drops a book whose title matches exactly when many books match
