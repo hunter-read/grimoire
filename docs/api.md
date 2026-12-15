@@ -728,7 +728,7 @@ does not support pasting, and a request with neither `identity` nor `paste`.
 |----------|--------|------|-------------|
 | `/api/books/:id` | GET | any | Book detail with game system. Carries `game_type` (`ttrpg` or `wargame`) and `factions` (`[{id, name, parent_id}]`, the innermost faction folders a wargame book sits in; empty for a role-playing book) - so do the book rows of `GET /api/systems/:id` and `/api/systems/:id/books`. `game_system` is `{id, name, slug, game_type, is_system_agnostic, is_one_page}` (null for a book in no system, and for one in a system the caller cannot see - an open book inside a GM-only system); the two flags let the reader's breadcrumb prettify a special collection's folder name. For such a hidden system, `relative_path`, and the `relative_path` of each entry in `variants`, also leave out the system's folder and any container folders above it (`books/Secret Shelf/core/book.pdf` becomes `books/core/book.pdf`). For a visible system inside a container the caller cannot see, only the container's folder is left out (`books/Sealed/Open Game/core/book.pdf` becomes `books/Open Game/core/book.pdf`) |
 | `/api/books` | GET | any | Paginated book list. Query: `system_id`, `category`, `limit` (1-500, default 100), `offset` (max 1,000,000,000), `sort` (`title` - the default - or `added_at`), `order` (`asc`/`desc`; defaults to A-Z for `title` and newest first for `added_at`), `added_since` (ISO-8601; see below) |
-| `/api/books/:id` | PATCH | gm/admin | Update: `title`, `category`, `description`, `authors`, `artists`, `genres`, `publisher`, `publisher_url` (legacy), `urls`, `isbn`, `product_code`, `version`, `language`, `license`, `year` (0–9999), `month` (1–12), `day` (1–31), `tags`, `is_explicit`, `codex_id`, `access_level` (**admin only**). `license` overrides the system license for this book (blank inherits it). `language` is one of a fixed list (`backend/models/languages.py`), stored and returned lowercase (`english`): any case, an ISO 639 code (`en`, `pt-BR`) or the language's own name (`Deutsch`) is stored as the language it names, and anything else - a misspelling, or a language not on the list such as `Bulgarian` - as `""` (not set) rather than refused. A `language` longer than 200 characters is a `422`, here and in `POST /api/books/bulk`. Changing `category` also **moves the file** - see below. Returns `{status, moved_to}`: `moved_to` is the file's new library-relative path, as `GET /api/books/:id` shows it to you, or `null` when it did not move. A move that fails leaves the file where it was, and the rest of the edit is still saved. `file_size`/`page_count`/`mime_type` are read-only. Sending `access_level` as a non-admin returns 403 - see [Access levels](#access-levels-issue-258). |
+| `/api/books/:id` | PATCH | gm/admin | Update: `title`, `category`, `description`, `authors`, `artists`, `genres`, `publisher`, `publisher_url` (legacy), `urls`, `isbn`, `product_code`, `version`, `language`, `license`, `year` (0–9999), `month` (1–12), `day` (1–31), `tags`, `is_explicit`, `codex_id`, `access_level` (**admin only**). `license` overrides the system license for this book (blank inherits it). `language` is one of a fixed list (`backend/models/languages.py`), stored and returned lowercase (`english`): any case, an ISO 639 code (`en`, `pt-BR`) or the language's own name (`Deutsch`) is stored as the language it names, and anything else - a misspelling, or a language not on the list such as `Bulgarian` - as `""` (not set) rather than refused. A `language` longer than 200 characters is a `422`, here and in `POST /api/books/bulk`. Changing `category` also **moves the file**, unless folder-name category inference is off - see below. Returns `{status, moved_to}`: `moved_to` is the file's new library-relative path, as `GET /api/books/:id` shows it to you, or `null` when it did not move. A move that fails leaves the file where it was, and the rest of the edit is still saved. `file_size`/`page_count`/`mime_type` are read-only. Sending `access_level` as a non-admin returns 403 - see [Access levels](#access-levels-issue-258). |
 | `/api/books/:id/systems` | GET | any (not guest) | The other systems this book is [linked onto](#books-on-more-than-one-shelf), besides the one its folder gives it: `[{id, name, game_type, is_one_page}]`, by name. Only systems the caller can see are listed; 404 for an explicit book when the caller has explicit content off. `GET /api/books/:id` carries the same list as `linked_systems` |
 | `/api/books/:id/systems` | POST | gm/admin | Show the book on another system's shelf too. Body: `{system_id}`. Linking twice is a no-op. 400 for the book's own system, for a version of a book (link its main entry), and across the library/armory divide; 404 for a book or system the caller cannot see. Returns the book's links |
 | `/api/books/:id/systems/:system_id` | DELETE | gm/admin | Take the book off that system's shelf; its own shelf is unaffected. 404 when it was not linked there, or for a book or system the caller cannot see. Returns the book's links |
@@ -1057,6 +1057,15 @@ category's folder under its system. A new folder for a custom category gets a
 `.category` marker. Every destination is read back with the scanner's own walk
 first, and the file stays put when no folder would keep both the category and
 the factions.
+
+**With folder-name category inference off** - for the whole library, or for the
+book's system through a `.no-auto-category` marker - the category is metadata
+only: no rescan reads it from the folders, so it is recorded and the file stays
+where it is (`moved_to` is `null`, `moved` empty). Moving such a book, in the file
+manager or outside Grimoire, keeps the category it has rather than reading one
+from its new folders - unless it changes game type, between `books/` and the
+armory, when it becomes `uncategorized`. A wargame book keeps its factions while it
+stays in its system.
 
 Best-effort by design, and **never an error**: on a read-only library the
 category is recorded and nothing moves, because the user asked to change a
@@ -3835,7 +3844,8 @@ rather than failing with a server error.
 Moves and renames relink the existing DB record in place: the record `id` never
 changes, so tags, favorites, reading progress, bookmarks, campaign links, and FTS
 entries all survive. A book's `game_system_id` and `category` are re-derived from
-the destination path, and path-keyed caches (thumbnails, rendered pages, FTS
+the destination path (the category only while folder-name category inference is
+on there), and path-keyed caches (thumbnails, rendered pages, FTS
 rows) are re-homed or invalidated so no item silently loses its cover.
 
 | Endpoint | Method | Description |
@@ -3945,6 +3955,11 @@ named. Books move freely between `books/` and the armory: one moved into
 `books/` loses its factions and takes a role-playing system and category. A
 destination folder with no registered system leaves the book on its current
 system (and game type) until a rescan registers the folder.
+
+With folder-name category inference off at the destination, the folders say
+nothing about a book, so it keeps the category it has. Only what belongs to what
+it left is dropped: its factions when it changes system, and its category (to
+`uncategorized`) when it changes game type.
 
 **`POST /api/files/rename`** - `{path, new_name}`. `new_name` is a bare name, not
 a path. This renames the file on disk, distinct from editing an item's display

@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session
 from ... import library_links
 from ...config import THUMB_DIR, logger
 from ...services import library_fs  # package namespace, for patch-sensitive calls
-from ...indexer.categories import slugify
+from ...indexer.categories import UNCATEGORIZED, slugify
 from ...indexer.factions import link_folder_factions
 from ...models.game_types import GAME_TYPE_WARGAME
 from ...models.library import Book
@@ -48,7 +48,12 @@ from .paths import (
     sidecars_for,
     to_relative,
 )
-from .placement import BookPlacement, category_folder_for, read_book_placement
+from .placement import (
+    BookPlacement,
+    category_folder_for,
+    folder_categories_off,
+    read_book_placement,
+)
 from .wargame_placement import wargame_category_folder_for
 
 # Gallery rows, and their folder-tag tables, that can be read from a book
@@ -73,6 +78,11 @@ def _relocation_target(db: Session, src: Path, category: str) -> Optional[Path]:
     # behaviour, not a failure to report. A book in a linked folder is in the
     # same position (issue #978): Grimoire reads through links, never writes.
     if not os.access(src.parent, os.W_OK | os.X_OK) or _under_link(src):
+        return None
+    # With folder-name inference off, no rescan reads the category from the
+    # folders, so there is nothing to make it stick against: it stays metadata,
+    # and the file stays where its owner put it (issue #1112).
+    if folder_categories_off(db, src):
         return None
     # A wargame book's folders name its factions too, so it moves within its
     # innermost faction rather than to the system's folder for the category.
@@ -424,12 +434,24 @@ def _relink(db: Session, model: Any, record: Any, dest: Path) -> None:
         # folder no rescan has registered yet stays a role-playing book on its
         # old shelf until the rescan re-homes it.
         was_wargame = record.game_type == GAME_TYPE_WARGAME
+        old_system, old_type = record.game_system_id, record.game_type
         if placement.system is not None:
             record.game_system_id = placement.system.id
             record.game_type = placement.system.game_type or placement.game_type
-        record.category = placement.category
-        if was_wargame or placement.game_type == GAME_TYPE_WARGAME:
-            _relink_factions(db, record, placement)
+        if folder_categories_off(db, dest):
+            # With folder-name inference off at the destination the folders say
+            # nothing about the book, as the scanner reads them, so it keeps the
+            # category it has (issue #1112). Not across game types, though: an
+            # army book's category means nothing to a role-playing book. And
+            # its factions belong to the system it left.
+            if record.game_type != old_type:
+                record.category = UNCATEGORIZED
+            if record.game_system_id != old_system:
+                record.factions = []
+        else:
+            record.category = placement.category
+            if was_wargame or placement.game_type == GAME_TYPE_WARGAME:
+                _relink_factions(db, record, placement)
     elif model in _SHELF_GALLERY_MODELS:
         _relink_source(db, record, dest)
 

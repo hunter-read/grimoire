@@ -291,6 +291,10 @@ def _apply_move(ctx: _ScanContext, model: Any, old: Any, new: Any) -> None:
     new_filepath, new_filename = new.filepath, new.filename
     new_relative, new_system = new.relative_path, getattr(new, "game_system_id", None)
     new_category = getattr(new, "category", None)
+    # Moved into a system with folder-name inference off, the walk read no
+    # category for the file: the book keeps its own, and its factions with it
+    # (issue #1112).
+    keeps_category = model is Book and new.filepath in ctx.uninferred_paths
     # The walk already rendered a cover for the file at its new path, onto
     # the row about to be discarded. Thumbnail filenames are path-derived, so
     # that render is the *live* one and the old row's was the stale file just
@@ -325,13 +329,19 @@ def _apply_move(ctx: _ScanContext, model: Any, old: Any, new: Any) -> None:
         # left this way was renamed or emptied, not just unvisited (issue #670).
         if old.game_system_id and new_system and old.game_system_id != new_system:
             ctx.vacated_systems.setdefault(old.game_system_id, set()).add(new_system)
+        changed_system = old.game_system_id != new_system
+        changed_type = bool(new_game_type) and old.game_type != new_game_type
         old.game_system_id = new_system
-        old.category = new_category
         if new_game_type:
             old.game_type = new_game_type
-        # Replaced, not added to: the old folders' factions no longer apply,
-        # the same as when the file manager moves a book.
-        old.factions = new_factions
+        # A category belongs to a game type, and factions to a system: across
+        # either, what the book had no longer applies, inference or not.
+        if not keeps_category or changed_type:
+            old.category = new_category
+        if not keeps_category or changed_system:
+            # Replaced, not added to: the old folders' factions no longer
+            # apply, the same as when the file manager moves a book.
+            old.factions = new_factions
         old.has_thumbnail = bool(new_has_thumbnail)
         # The cover was written as ``slugify(<new row's title>)_<hash>.webp``.
         # A survivor whose title was customised in the UI keeps that title, so

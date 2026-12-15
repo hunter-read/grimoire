@@ -77,6 +77,7 @@ from .placement import (  # noqa: F401
     _system_folder_name,
     system_root_for,
     category_folder_for,
+    folder_categories_off,
     is_category_name,
     read_book_placement,
     resolve_book_placement,

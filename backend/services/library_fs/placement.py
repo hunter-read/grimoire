@@ -19,6 +19,7 @@ from ...indexer.categories import (
     UNCATEGORIZED,
     agnostic_category,
     detect_container_kind,
+    folder_category_inference_disabled,
     guess_category,
     is_shared_library_folder,
     is_special_collection_folder,
@@ -26,7 +27,7 @@ from ...indexer.categories import (
     strip_container_suffix,
 )
 from ...indexer.system_slugs import SlugPair, find_system, folder_system_name, slug_pair
-from ...indexer.constants import CONTAINER_AGNOSTIC
+from ...indexer.constants import CONTAINER_AGNOSTIC, NO_AUTO_CATEGORY_MARKER
 from ...indexer.factions import place_wargame_book
 from ...models.game_types import GAME_TYPE_WARGAME, game_type_for_path
 from ...models.library import GameSystem
@@ -294,6 +295,29 @@ def system_root_for(db: Session, book_path: Path) -> Optional[Path]:
     if len(parts) <= depth:
         return None
     return library_root().joinpath(*parts[:depth])
+
+
+def folder_categories_off(db: Session, book_path: Path) -> bool:
+    """Whether a book at ``book_path`` keeps a category set by hand (issue #1112).
+
+    True when folder-name category inference is off, for the whole library or
+    for this book's system through a ``.no-auto-category`` marker in its folder:
+    the same test the scanner makes. Then the category is metadata only. No
+    rescan reads it back from the folders, so a category edit leaves the file
+    where it is, and a move leaves the category as it was.
+    """
+    if folder_category_inference_disabled(db):
+        return True
+    root = system_root_for(db, book_path)
+    if root is None:
+        return False
+    if (root / NO_AUTO_CATEGORY_MARKER).exists():
+        return True
+    # A container's ``shared-library/`` holds the container's own books, and the
+    # scanner honours a marker on the container as well as on the shelf.
+    parts = to_relative(book_path).split("/")
+    depth = _system_depth_for(db, parts)
+    return _is_shared_shelf(parts, depth) and (root.parent / NO_AUTO_CATEGORY_MARKER).exists()
 
 
 # The longest file name most filesystems allow (ext4, APFS, NTFS), in bytes.
