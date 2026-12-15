@@ -982,10 +982,12 @@ class TestLargePrune:
         stats = _scan(lib, tmp)
 
         # Only the committed batch is reported. The failure stops the prune, and
-        # the next scan picks up whatever it left.
+        # the next scan picks up whatever it left. Which systems go first is the
+        # database's row order (PostgreSQL's is not insertion order), so this
+        # counts rather than naming one.
         assert stats["removed_systems"] == 1
-        assert _system(name=names[0]) is None
-        assert _system(name=names[2]) is not None
+        left = [name for name in names if _system(name=name) is not None]
+        assert 1 <= len(left) < len(names)
 
         monkeypatch.setattr(system_prune, "_db_call", real)
         _scan(lib, tmp)
