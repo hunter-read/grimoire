@@ -151,7 +151,12 @@ describe('Sidebar on a short window', () => {
   it('keeps the app name out of the scrolling part, on one line', () => {
     renderSidebar()
     const name = screen.getByText('GRIMOIRE')
-    expect(screen.getByTestId('sidebar-scroll')).not.toContainElement(name)
+    const scroller = screen.getByTestId('sidebar-scroll')
+    expect(scroller).not.toContainElement(name)
+    // The whole header sits above it, logo included.
+    const logo = document.querySelector('img[src="/grimoire-logo.svg"]') as HTMLElement
+    expect(logo).not.toBeNull()
+    expect(scroller).not.toContainElement(logo)
     expect(name.style.whiteSpace).toBe('nowrap')
   })
 })
