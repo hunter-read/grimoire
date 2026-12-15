@@ -232,16 +232,20 @@ def _register_book(
             )
             existing.game_system_id = system.id
             existing.game_type = system.game_type or GAME_TYPE_TTRPG
-            existing.category, chain = _place_book(
-                ctx,
-                system,
-                system_category_off,
-                is_special_collection,
-                relative_path,
-                system_depth,
-            )
-            if chain:
-                link_folder_factions(session, existing, system, chain)
+            # With folder-name inference off the folders name no category, so
+            # the one the book has stands rather than turning Uncategorized
+            # (issue #1112).
+            if not system_category_off:
+                existing.category, chain = _place_book(
+                    ctx,
+                    system,
+                    system_category_off,
+                    is_special_collection,
+                    relative_path,
+                    system_depth,
+                )
+                if chain:
+                    link_folder_factions(session, existing, system, chain)
             try:
                 _db_call(session.commit, f"commit re-home '{filepath}'", session)
                 stats["updated_books"] += 1

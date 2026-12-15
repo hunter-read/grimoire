@@ -48,7 +48,7 @@ Folder name matching is **case-insensitive**, and hyphens, underscores, and spac
 >
 > Any subfolder name that doesn't match the recognized keywords becomes its own category, slugified from the folder name. For example, a folder named `Bestiary` becomes the `bestiary` category.
 >
-> **Prefer to organize categories yourself?** Turn folder-name inference off in **Settings → Library → Files & folders → Folder Category Inference** (or pin it with the `DISABLE_FOLDER_CATEGORY_INFERENCE` env var); books then fall back to the `uncategorized` category. To disable inference for a single system only, drop an empty `.no-auto-category` file at that system's folder root.
+> **Prefer to organize categories yourself?** Turn folder-name inference off in **Settings → Library → Files & folders → Folder Category Inference** (or pin it with the `DISABLE_FOLDER_CATEGORY_INFERENCE` env var); books then fall back to the `uncategorized` category. To disable inference for a single system only, drop an empty `.no-auto-category` file at that system's folder root. A category you set in Grimoire is then metadata only: it stays put when you move the book, and setting it doesn't move the file into a category folder.
 >
 > After adding new files, use **Rescan** in the sidebar (or Settings → Library) to pick up the changes. For large libraries you can also rescan a single corner: every system, category, subfolder, and map/token group has its own rescan button that re-scans just that folder.
 

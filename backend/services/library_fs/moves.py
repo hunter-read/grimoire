@@ -48,7 +48,12 @@ from .paths import (
     sidecars_for,
     to_relative,
 )
-from .placement import BookPlacement, category_folder_for, read_book_placement
+from .placement import (
+    BookPlacement,
+    category_folder_for,
+    folder_categories_off,
+    read_book_placement,
+)
 from .wargame_placement import wargame_category_folder_for
 
 # Gallery rows, and their folder-tag tables, that can be read from a book
@@ -73,6 +78,11 @@ def _relocation_target(db: Session, src: Path, category: str) -> Optional[Path]:
     # behaviour, not a failure to report. A book in a linked folder is in the
     # same position (issue #978): Grimoire reads through links, never writes.
     if not os.access(src.parent, os.W_OK | os.X_OK) or _under_link(src):
+        return None
+    # With folder-name inference off, no rescan reads the category from the
+    # folders, so there is nothing to make it stick against: it stays metadata,
+    # and the file stays where its owner put it (issue #1112).
+    if folder_categories_off(db, src):
         return None
     # A wargame book's folders name its factions too, so it moves within its
     # innermost faction rather than to the system's folder for the category.
@@ -427,9 +437,13 @@ def _relink(db: Session, model: Any, record: Any, dest: Path) -> None:
         if placement.system is not None:
             record.game_system_id = placement.system.id
             record.game_type = placement.system.game_type or placement.game_type
-        record.category = placement.category
-        if was_wargame or placement.game_type == GAME_TYPE_WARGAME:
-            _relink_factions(db, record, placement)
+        # With folder-name inference off at the destination, the folders say
+        # nothing about the book, as the scanner reads them: the category and
+        # factions it already has are the only ones it has (issue #1112).
+        if not folder_categories_off(db, dest):
+            record.category = placement.category
+            if was_wargame or placement.game_type == GAME_TYPE_WARGAME:
+                _relink_factions(db, record, placement)
     elif model in _SHELF_GALLERY_MODELS:
         _relink_source(db, record, dest)
 

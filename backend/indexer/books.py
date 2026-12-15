@@ -695,6 +695,8 @@ def _scan_books_in_system(
         for filename, filepath, ext, arc_ext in candidates:
             ctx.scanned["books"] += 1
             ctx.saw("books", filepath)
+            if system_category_off:
+                ctx.uninferred_paths.add(filepath)
             ctx.emit_progress()
             if ctx.stop_requested():
                 logger.debug("scan_library: stop requested during books scan.")

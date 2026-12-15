@@ -193,6 +193,10 @@ class _ScanContext:
     # as a destination — a pre-existing row is a file that did not move, even when
     # its contents match something deleted elsewhere.
     inserted_ids: set = field(default_factory=set)
+    # Every book file this scan walked under a system with folder-name category
+    # inference off. The walk read no category for these, so a book found to
+    # have moved onto one keeps the category it has (issue #1112).
+    uninferred_paths: set = field(default_factory=set)
     # Ids of every GameSystem this scan walked to (registered or re-registered).
     # A row absent from this set has no folder behind it any more — see
     # ``_prune_vanished_systems``.
