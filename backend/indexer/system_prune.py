@@ -26,7 +26,7 @@ from typing import Any, Optional
 from sqlalchemy.exc import SQLAlchemyError
 
 from ._context import _ScanContext
-from ._db import DatabaseBusyError, _db_call, end_read
+from ._db import DatabaseBusyError, _db_call, begin_write, end_read
 from ..models import Book, GameSystem
 from ..models.campaigns import Campaign
 
@@ -384,6 +384,10 @@ def _remove_systems(ctx: _ScanContext, candidates: list, keep: set) -> int:
             )
             continue
         name = system.name
+        # A savepoint opened after nothing but reads would commit this system on
+        # its own, so a batch that then failed to commit kept it - deleted, its
+        # search text left behind, and missing from the count (SQLite only).
+        begin_write(session)
         try:
             with session.begin_nested():
                 book_ids = references.purge_system_references(

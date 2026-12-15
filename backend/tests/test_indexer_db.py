@@ -21,8 +21,8 @@ from sqlalchemy.orm import Session
 
 from backend.config import SessionLocal
 from backend.indexer import _commit, scan_library
-from backend.indexer._db import DatabaseBusyError, _db_call, is_busy
-from backend.models import AppSetting, Book
+from backend.indexer._db import DatabaseBusyError, _db_call, begin_write, is_busy
+from backend.models import AppSetting, Book, GameSystem
 
 
 def _locked(message: str = "database is locked") -> OperationalError:
@@ -112,6 +112,43 @@ class TestDbCall:
         assert not is_busy(_locked("no such table: books"))
         assert not is_busy(IntegrityError("INSERT", {}, Exception("database is locked")))
         assert not is_busy(RuntimeError("database is locked"))
+
+
+class TestBeginWrite:
+    """A savepoint after nothing but reads stays inside the session's transaction."""
+
+    def _delete_in_savepoint(self, prepare) -> bool:
+        """Delete a system in a savepoint, roll the session back: is it still there?"""
+        from .conftest import make_game_system
+
+        system_id = make_game_system(name=f"Savepoint {uuid.uuid4().hex[:8]}").id
+        db = SessionLocal()
+        try:
+            db.query(GameSystem).count()  # only a read so far
+            prepare(db)
+            with db.begin_nested():
+                db.delete(db.get(GameSystem, system_id))
+            db.rollback()
+        finally:
+            db.close()
+        check = SessionLocal()
+        try:
+            return check.get(GameSystem, system_id) is not None
+        finally:
+            check.close()
+
+    def test_a_rollback_undoes_the_savepoint(self):
+        assert self._delete_in_savepoint(begin_write) is True
+
+    def test_twice_is_harmless(self):
+        assert self._delete_in_savepoint(lambda db: (begin_write(db), begin_write(db))) is True
+
+    @pytest.mark.skipif(
+        bool(os.environ.get("TEST_DATABASE_URL", "").strip()), reason="SQLite's own behaviour"
+    )
+    def test_without_it_sqlite_commits_the_savepoint(self):
+        # Why the helper exists: pins the SQLite behaviour it works around.
+        assert self._delete_in_savepoint(lambda db: None) is False
 
 
 class TestLockedDatabase:

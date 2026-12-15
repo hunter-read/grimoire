@@ -967,7 +967,7 @@ class TestLargePrune:
     def test_a_failed_later_batch_keeps_the_earlier_ones(self, monkeypatch):
         from backend.indexer import system_prune
 
-        tmp, lib, names, _ids = self._deleted_systems(monkeypatch, count=3, batch=1)
+        tmp, lib, names, book_ids = self._deleted_systems(monkeypatch, count=3, batch=1)
         real = system_prune._db_call
         calls = {"n": 0}
 
@@ -981,13 +981,23 @@ class TestLargePrune:
         monkeypatch.setattr(system_prune, "_db_call", flaky)
         stats = _scan(lib, tmp)
 
-        # Only the committed batch is reported. The failure stops the prune, and
-        # the next scan picks up whatever it left. Which systems go first is the
-        # database's row order (PostgreSQL's is not insertion order), so this
-        # counts rather than naming one.
+        # Only the committed batch is gone, and only it is reported. The failed
+        # one is rolled back whole - on SQLite its system used to be saved on its
+        # own, uncounted, with its books' search text left behind. The failure
+        # stops the prune, and the next scan picks up whatever it left. Which
+        # system goes first is the database's row order, so this counts.
         assert stats["removed_systems"] == 1
         left = [name for name in names if _system(name=name) is not None]
-        assert 1 <= len(left) < len(names)
+        assert len(left) == len(names) - 1
+        db = SessionLocal()
+        try:
+            searchable = {
+                row[0] for row in db.execute(text("SELECT book_id FROM book_pages")).fetchall()
+            }
+            existing = {b.id for b in db.query(Book).filter(Book.id.in_(book_ids)).all()}
+        finally:
+            db.close()
+        assert searchable & set(book_ids) == existing
 
         monkeypatch.setattr(system_prune, "_db_call", real)
         _scan(lib, tmp)
