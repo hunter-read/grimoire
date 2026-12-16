@@ -11,7 +11,7 @@ at sign-in instead: the first OIDC sign-in after this upgrade records its
 issuer on every link still without one. Downgrading drops the column.
 
 Revision ID: 5b8e1d3f7a24
-Revises: 8d4f2a6c1e93
+Revises: 01c5f5c6d1c0
 Create Date: 2026-12-16 00:00:00.000000+00:00
 
 """
@@ -23,7 +23,7 @@ from sqlalchemy import inspect
 
 
 revision: str = "5b8e1d3f7a24"
-down_revision: Union[str, None] = "8d4f2a6c1e93"
+down_revision: Union[str, None] = "01c5f5c6d1c0"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

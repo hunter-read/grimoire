@@ -10,7 +10,7 @@ from backend.models.db import _alembic_config
 
 pytestmark = pytest.mark.sqlite_only
 
-_BEFORE = "8d4f2a6c1e93"  # 0086
+_BEFORE = "01c5f5c6d1c0"  # 0089
 _REVISION = "5b8e1d3f7a24"  # 0090
 
 
