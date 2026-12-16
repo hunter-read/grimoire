@@ -41,9 +41,9 @@ Such a sign-in then goes through **Match Existing Users By**. If the email or us
 Under **Settings → Sign-in → Behaviour**, an admin picks one of two actions. Both act on the issuer configured now - the **Token Issuer** if set, otherwise the one the provider's discovery document gives - and fail with an error when it can't be found:
 
 - **Keep sign-in links** - the same provider at a new issuer URL. Save the new URL (and Token Issuer, if you set one) first, then press it before people sign in: every linked account is recorded as linked through the new issuer and signs in as before. Pressed before the new settings are saved, it records the old issuer again and changes nothing.
-- **Forget links from other providers** - a genuinely different provider. Clears the link of every account linked through any other issuer, so those accounts are matched by email or username, or registered, afresh, and a subject the new provider reuses can't reach someone else's account. Don't use **Keep** here: a subject at the new provider may belong to a different person.
+- **Forget links from other providers** - a genuinely different provider. Clears the link of every account linked through any other issuer, so those accounts are matched by email or username, or registered, afresh, and a subject the new provider reuses can't reach someone else's account. Turn on **Match Existing Users By** first if people should keep their accounts; otherwise they get new ones, or none without **Auto-register**. Don't use **Keep** here: a subject at the new provider may belong to a different person.
 
-**Upgrading:** links made before this release have no issuer recorded. The first OIDC sign-in after the upgrade records its issuer on all of them, so they count as the current provider's.
+**Upgrading:** links made before this release have no issuer recorded. The first OIDC sign-in after the upgrade records its issuer on all of them, so they count as the current provider's. Let someone sign in once after upgrading, before you change provider.
 
 ## Style the sign-in button
 

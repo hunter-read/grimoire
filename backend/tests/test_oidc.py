@@ -1745,7 +1745,7 @@ class TestLinkActions:
                 lambda raw: {"oidc_token_issuer": token_issuer, "oidc_issuer_url": issuer_url},
             )
             doc = {"issuer": discovered} if discovered else {}
-            monkeypatch.setattr(_helpers, "_discovery_doc", lambda url: doc)
+            monkeypatch.setattr(_helpers, "_discovery_doc", lambda url, fresh=False: doc)
 
         return use
 
@@ -1782,6 +1782,27 @@ class TestLinkActions:
         resp = client.post(url, headers=admin_headers)
         assert resp.status_code == 502
         assert "issuer" in resp.json()["detail"]
+
+    def test_the_issuer_is_read_from_a_fresh_discovery_document(self, monkeypatch):
+        # A cached document an hour old may name the provider's previous issuer.
+        import time
+
+        from backend.routers.oidc import _helpers
+
+        url = "https://cached.example.com"
+        key = f"{url}/.well-known/openid-configuration"
+        monkeypatch.setitem(
+            _helpers._discovery_cache, key, (time.monotonic(), {"issuer": self.OLD})
+        )
+        response = MagicMock(status_code=200)
+        response.json.return_value = {"issuer": self.NEW}
+        response.headers = {"content-type": "application/json"}
+        with patch.object(_helpers.httpx, "get", return_value=response) as get:
+            found = _helpers.current_issuer({"oidc_token_issuer": "", "oidc_issuer_url": url})
+        assert get.called
+        assert found == self.NEW
+        # The refreshed copy replaces the stale one for sign-ins too.
+        assert _helpers._discovery_doc(url) == {"issuer": self.NEW}
 
     def test_keep_records_the_current_issuer_now(self, client, admin_headers, configured):
         from backend.config import SessionLocal

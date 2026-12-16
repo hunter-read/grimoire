@@ -121,8 +121,12 @@ _DISCOVERY_TTL = 3600  # seconds
 _discovery_cache: dict[str, tuple[float, dict]] = {}
 
 
-def _discovery_doc(issuer: str) -> dict:
-    """Fetch and return the OpenID Connect discovery document, or {} on failure."""
+def _discovery_doc(issuer: str, *, fresh: bool = False) -> dict:
+    """Fetch and return the OpenID Connect discovery document, or {} on failure.
+
+    ``fresh`` skips the cached copy (and replaces it), for an admin action that
+    must see the document as the provider serves it now.
+    """
     if not issuer:
         return {}
     issuer = issuer.strip()
@@ -130,7 +134,7 @@ def _discovery_doc(issuer: str) -> dict:
         url = issuer
     else:
         url = f"{issuer.rstrip('/')}/.well-known/openid-configuration"
-    cached = _discovery_cache.get(url)
+    cached = None if fresh else _discovery_cache.get(url)
     if cached and time.monotonic() - cached[0] < _DISCOVERY_TTL:
         return cached[1]
     try:
@@ -437,12 +441,14 @@ def current_issuer(eff: dict) -> str:
     """The issuer the configured provider's ID tokens carry, or "" if unknown.
 
     The Token Issuer setting when set, else the discovery document's
-    ``issuer`` - never the Issuer URL as typed, which may differ from it.
+    ``issuer`` - never the Issuer URL as typed, which may differ from it. The
+    document is fetched afresh: the link actions that ask must not act on an
+    issuer the provider has since changed.
     """
     pinned = (eff.get("oidc_token_issuer") or "").strip()
     if pinned:
         return pinned
-    found = _discovery_doc(eff.get("oidc_issuer_url") or "").get("issuer")
+    found = _discovery_doc(eff.get("oidc_issuer_url") or "", fresh=True).get("issuer")
     return found.strip() if isinstance(found, str) else ""
 
 
