@@ -40,15 +40,14 @@ def _revision_visible(revision: WikiPageRevision, page: WikiPage, campaign, user
     """Whether ``user``, who can read ``page``, may read this version of it.
 
     A version saved while the page was author-only is its author's alone. One
-    saved while it was shared with named members is theirs and the author's -
-    not the campaign owner's standing in for an author who is gone, since it
-    was never shared with them. One from before those names were kept is the
-    author's alone.
+    saved while it was shared with named members is theirs and the author's;
+    one from before those names were kept is the author's alone. Whoever acts
+    as the author (``acts_as_author``) counts as the author.
     """
     if revision.visibility == "gm":
         return acts_as_author(page, campaign, user)
     if revision.visibility == "members":
-        return page.created_by_id == user.id or user.id in (revision.shared_with or [])
+        return acts_as_author(page, campaign, user) or user.id in (revision.shared_with or [])
     return True
 
 

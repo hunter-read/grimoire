@@ -37,7 +37,7 @@ def _columns() -> set:
 def upgrade() -> None:
     if _TABLE not in inspect(op.get_bind()).get_table_names() or _COLUMN in _columns():
         return
-    op.add_column(_TABLE, sa.Column(_COLUMN, sa.JSON(), nullable=True))
+    op.add_column(_TABLE, sa.Column(_COLUMN, sa.JSON(none_as_null=True), nullable=True))
 
 
 def downgrade() -> None:

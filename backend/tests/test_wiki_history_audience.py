@@ -9,6 +9,7 @@ the author, even after the page is opened up or shared with others.
 import uuid
 
 import pytest
+from sqlalchemy import text
 
 from backend.config import SessionLocal
 from backend.models import WikiPage, WikiPageRevision
@@ -152,12 +153,12 @@ def test_a_members_version_from_before_audiences_were_kept_is_the_authors(
     assert _version(client, gm_headers, cid, page["id"], rid).status_code == 200
 
 
-def test_the_author_gone_leaves_a_members_version_to_its_members(
-    client, gm_headers, gm_id, table
+def test_whoever_stands_in_for_a_gone_author_reads_a_members_version(
+    client, gm_headers, table
 ):
-    # With the author's account gone the GM stands in for them on the page, but
-    # a version shared with named members is not the GM's to read.
-    cid, (p1, h1), (p2, h2) = table
+    # As with an author-only version: once the author's account is gone, the
+    # campaign owner acts as the author.
+    cid, (_p1, h1), (p2, h2) = table
     page = _create(client, h1, cid, body="between us", visibility="members", shared_user_ids=[p2])
     rid = _first_revision(page["id"])
     db = SessionLocal()
@@ -170,21 +171,116 @@ def test_the_author_gone_leaves_a_members_version_to_its_members(
     finally:
         db.close()
     assert _version(client, h2, cid, page["id"], rid).status_code == 200
-    assert _version(client, gm_headers, cid, page["id"], rid).status_code == 404
+    assert _version(client, gm_headers, cid, page["id"], rid).status_code == 200
 
 
-def test_a_merge_moves_its_place_among_whom_versions_were_shared_with(client, gm_headers, table):
-    from backend.services.campaigns.wiki_pages import reassign_revision_audiences
+def test_a_save_shared_with_the_same_people_still_folds(client, gm_headers, table):
+    cid, (p1, h1), _ = table
+    page = _create(client, gm_headers, cid, body="a", visibility="members", shared_user_ids=[p1])
+    _save(client, gm_headers, cid, page["id"], body="ab", shared_user_ids=[p1])
+    revisions = _history(client, h1, cid, page["id"])
+    assert len(revisions) == 1
+    assert _version(client, h1, cid, page["id"], revisions[0]["id"]).json()["body"] == "ab"
+
+
+def test_text_kept_from_before_a_save_keeps_whom_it_was_shared_with(client, gm_headers, table):
+    cid, (p1, h1), (p2, h2) = table
+    page = _create(client, gm_headers, cid, body="one", visibility="members", shared_user_ids=[p1])
+    db = SessionLocal()
+    try:
+        # Text no version holds, as a rename rewriting links leaves it.
+        db.get(WikiPage, page["id"]).body = "two"
+        db.commit()
+    finally:
+        db.close()
+    _save(client, gm_headers, cid, page["id"], body="three", shared_user_ids=[p1, p2])
+    mine = [
+        _version(client, gm_headers, cid, page["id"], r["id"]).json()["body"]
+        for r in _history(client, gm_headers, cid, page["id"])
+    ]
+    assert mine == ["three", "two", "one"]
+    theirs = [
+        _version(client, h2, cid, page["id"], r["id"]).json()["body"]
+        for r in _history(client, h2, cid, page["id"])
+    ]
+    assert theirs == ["three"]
+    assert len(_history(client, h1, cid, page["id"])) == 3
+
+
+def test_a_trashed_and_restored_page_keeps_whom_its_versions_were_for(
+    client, gm_headers, table
+):
+    cid, (p1, h1), (_p2, h2) = table
+    page = _create(
+        client, gm_headers, cid, body="for p1", visibility="members", shared_user_ids=[p1]
+    )
+    rid = _first_revision(page["id"])
+    deleted = client.delete(f"/api/campaigns/{cid}/wiki/{page['id']}", headers=gm_headers)
+    assert deleted.status_code in (200, 204), deleted.text
+    restored = client.post(
+        f"/api/campaigns/{cid}/wiki/trash/{page['id']}/restore", headers=gm_headers
+    )
+    assert restored.status_code == 200, restored.text
+    _save(client, gm_headers, cid, page["id"], visibility="group")
+    assert _version(client, h1, cid, page["id"], rid).status_code == 200
+    assert _version(client, h2, cid, page["id"], rid).status_code == 404
+
+
+def test_deleting_the_author_forgets_versions_shared_with_nobody_else(
+    client, admin_headers, gm_headers, table
+):
+    cid, _, (p2, h2) = table
+    author, author_headers = _player(client, admin_headers)
+    client.post(f"/api/campaigns/{cid}/invite", json={"user_id": author}, headers=gm_headers)
+    client.patch(
+        f"/api/campaigns/{cid}/members/{author}",
+        json={"status": "accepted"},
+        headers=author_headers,
+    )
+    page = _create(client, author_headers, cid, body="alone", visibility="members")
+    _save(client, author_headers, cid, page["id"], body="for p2 too", shared_user_ids=[p2])
+    db = SessionLocal()
+    try:
+        audiences = [
+            r.shared_with for r in db.query(WikiPageRevision).filter_by(page_id=page["id"])
+        ]
+        assert sorted(audiences) == [[], [p2]]
+    finally:
+        db.close()
+    assert client.delete(f"/api/users/{author}", headers=admin_headers).status_code == 204
+    db = SessionLocal()
+    try:
+        left = db.query(WikiPageRevision).filter_by(page_id=page["id"]).all()
+        assert [(r.body, r.shared_with) for r in left] == [("for p2 too", [p2])]
+    finally:
+        db.close()
+    assert len(_history(client, h2, cid, page["id"])) == 1
+
+
+def test_a_merge_moves_its_place_among_whom_versions_were_shared_with(
+    client, admin_headers, gm_headers, table
+):
+    from backend.services.campaigns.user_data import reassign_user_data
 
     cid, (p1, _h1), (p2, _h2) = table
+    target, _ = _player(client, admin_headers)
     page = _create(
         client, gm_headers, cid, body="x", visibility="members", shared_user_ids=[p1, p2],
     )
+    other = _create(client, gm_headers, cid, body="y", visibility="group")
     db = SessionLocal()
     try:
-        reassign_revision_audiences(db, p1, p2)
+        reassign_user_data(db, p1, target)
         db.commit()
         rows = db.query(WikiPageRevision).filter_by(page_id=page["id"]).all()
-        assert [r.shared_with for r in rows] == [[p2]]
+        assert [r.shared_with for r in rows] == [sorted([p2, target])]
+        others = db.query(WikiPageRevision).filter_by(page_id=other["id"]).all()
+        assert [r.shared_with for r in others] == [None]
+        # Stored as SQL NULL, not a JSON null.
+        is_null = db.execute(
+            text("SELECT shared_with IS NULL FROM wiki_page_revisions WHERE page_id = :p"),
+            {"p": other["id"]},
+        ).scalar_one()
+        assert is_null
     finally:
         db.close()

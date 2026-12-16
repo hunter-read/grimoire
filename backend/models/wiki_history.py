@@ -49,7 +49,9 @@ class WikiPageRevision(Base):
     # them and the page's author once the page is opened up or shared with
     # others. A `members` version saved before this was kept has none, and is
     # the author's alone.
-    shared_with: Mapped[Optional[list[Any]]] = mapped_column(JSON, nullable=True)
+    shared_with: Mapped[Optional[list[Any]]] = mapped_column(
+        JSON(none_as_null=True), nullable=True
+    )
     # Who saved it. Null for a page's text from before its history was kept,
     # and once the person's account is gone.
     edited_by_id: Mapped[Optional[str]] = mapped_column(

@@ -95,8 +95,8 @@ def _forget_private_history(db: Session, user_id: str) -> None:
     """Delete what of `user_id`'s wiki history only they could read.
 
     Their trashed pages nobody else could read, and the versions of their
-    pages saved while author-only - which only the page's author can read, and
-    with the author gone, nobody could.
+    pages saved while author-only or shared with nobody else - which only the
+    page's author can read, and with the author gone, nobody could.
     """
     private_trash = [
         row
@@ -115,16 +115,36 @@ def _forget_private_history(db: Session, user_id: str) -> None:
         db.query(WikiPageRevision).filter(
             WikiPageRevision.visibility == "gm", WikiPageRevision.page_id.in_(authored)
         ).delete(synchronize_session=False)
+        unshared = [
+            revision_id
+            for revision_id, audience in db.query(
+                WikiPageRevision.id, WikiPageRevision.shared_with
+            ).filter(
+                WikiPageRevision.visibility == "members", WikiPageRevision.page_id.in_(authored)
+            )
+            if not set(audience or []) - {user_id}
+        ]
+        if unshared:
+            db.query(WikiPageRevision).filter(WikiPageRevision.id.in_(unshared)).delete(
+                synchronize_session=False
+            )
 
 
 def reassign_revision_audiences(db: Session, source_id: str, target_id: str) -> None:
     """Put `target_id` in place of `source_id` among whom page versions were
     shared with, as a merge does: the list is JSON, out of reach of the merge's
     column updates. Does not commit."""
-    for row in db.query(WikiPageRevision).filter(WikiPageRevision.shared_with.isnot(None)):
-        audience = row.shared_with or []
-        if source_id in audience:
-            row.shared_with = sorted({target_id if uid == source_id else uid for uid in audience})
+    moved = [
+        (revision_id, sorted({target_id if uid == source_id else uid for uid in audience}))
+        for revision_id, audience in db.query(
+            WikiPageRevision.id, WikiPageRevision.shared_with
+        ).filter(WikiPageRevision.visibility == "members", WikiPageRevision.shared_with.isnot(None))
+        if source_id in (audience or [])
+    ]
+    for revision_id, audience in moved:
+        db.query(WikiPageRevision).filter_by(id=revision_id).update(
+            {WikiPageRevision.shared_with: audience}, synchronize_session=False
+        )
 
 
 def reassign_trashed_pages(db: Session, source_id: str, target_id: str) -> None:
