@@ -126,6 +126,11 @@ def safe_join(relative: str, *, must_exist: bool = False) -> Path:
     return lexical
 
 
+def os_reason(exc: OSError) -> str:
+    """What went wrong, without the absolute paths ``str(exc)`` carries."""
+    return exc.strerror or type(exc).__name__
+
+
 def to_relative(path: Path) -> str:
     """Express an absolute library path as a forward-slashed relative path.
 

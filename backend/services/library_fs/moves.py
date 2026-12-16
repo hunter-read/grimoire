@@ -44,6 +44,7 @@ from .paths import (
     is_armory,
     library_root,
     not_writable,
+    os_reason,
     safe_join,
     sidecars_for,
     to_relative,
@@ -615,7 +616,7 @@ def move_paths(
             result.skipped.append({"path": raw, "reason": e.message, "code": e.code})
         except OSError as e:
             logger.warning("Move failed for %s: %s", raw, e)
-            result.skipped.append({"path": raw, "reason": str(e), "code": "io_error"})
+            result.skipped.append({"path": raw, "reason": os_reason(e), "code": "io_error"})
 
     if result.moved:
         db.commit()
@@ -847,6 +848,7 @@ def rename_path(db: Session, target: str, new_name: str) -> dict:
     if "/" in clean or "\\" in clean or "\x00" in clean:
         raise LibraryFSError("Name cannot contain a path separator", code="invalid")
 
+    _check_name_length(clean)
     assert_not_linked(src)
     assert_holds_no_link(src)
     assert_writable(src.parent)
@@ -872,7 +874,7 @@ def rename_path(db: Session, target: str, new_name: str) -> dict:
     except OSError as e:
         if getattr(e, "errno", None) in _CANNOT_WRITE:
             raise not_writable(src.parent) from e
-        raise LibraryFSError(f"Could not rename: {e}", code="io_error") from e
+        raise LibraryFSError(f"Could not rename: {os_reason(e)}", code="io_error") from e
 
     # Re-stem the sidecars onto the new name, or the pair breaks: the scanner
     # looks for ``<new stem>.opf`` and the old one would no longer match.

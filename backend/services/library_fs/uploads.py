@@ -33,6 +33,7 @@ from .paths import (
     assert_writable,
     collection_of,
     in_book_section,
+    os_reason,
     safe_join,
     to_relative,
 )
@@ -234,7 +235,9 @@ def _upload_dir(destination: str, relative_dir: str, *, create: bool) -> Path:
         try:
             dest_dir.mkdir(parents=True, exist_ok=True)
         except OSError as e:
-            raise LibraryFSError(f"Could not create {relative_dir}: {e}", code="io_error") from e
+            raise LibraryFSError(
+                f"Could not create {relative_dir}: {os_reason(e)}", code="io_error"
+            ) from e
     return dest_dir
 
 
@@ -276,7 +279,7 @@ def _stream_into(target: Path, stream: Any, max_bytes: Optional[int]) -> int:
             ) from e
         if getattr(e, "errno", None) == 28:
             raise LibraryFSError("The disk is full", code="io_error") from e
-        raise LibraryFSError(f"Could not save the file: {e}", code="io_error") from e
+        raise LibraryFSError(f"Could not save the file: {os_reason(e)}", code="io_error") from e
     return written
 
 

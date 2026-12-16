@@ -41,6 +41,7 @@ from .paths import (
     in_book_section,
     is_sidecar,
     library_root,
+    os_reason,
     safe_join,
     sidecars_for,
     to_relative,
@@ -192,7 +193,7 @@ def delete_record(db: Session, model: Any, record: Any, *, delete_file: bool = T
                 ) from e
             if errno != 2:  # ENOENT - the row outlived its file, which is fine
                 db.rollback()
-                raise LibraryFSError(f"Could not delete: {e}", code="io_error") from e
+                raise LibraryFSError(f"Could not delete: {os_reason(e)}", code="io_error") from e
 
         for sidecar in companions:
             try:
@@ -317,7 +318,7 @@ def finish_deletes(staged: list[StagedDelete]) -> list[dict]:
                 removed = True
             except OSError as e:
                 if getattr(e, "errno", None) != 2:  # ENOENT - already gone
-                    error = f"Could not delete: {e}"
+                    error = f"Could not delete: {os_reason(e)}"
                     logger.warning("Could not delete %s: %s", target, e)
             for sidecar in companions:
                 try:
@@ -391,7 +392,7 @@ def _delete_file(db: Session, target: Path) -> dict:
                 "The library is mounted read-only, so it cannot be modified.",
                 code="read_only",
             ) from e
-        raise LibraryFSError(f"Could not delete: {e}", code="io_error") from e
+        raise LibraryFSError(f"Could not delete: {os_reason(e)}", code="io_error") from e
 
     # Sidecars only describe the file that just went, so they follow it. Failures
     # are logged rather than raised: the content is already gone, and aborting
@@ -471,7 +472,7 @@ def _delete_folder_tree(db: Session, target: Path) -> dict:
                 "The library is mounted read-only, so it cannot be modified.",
                 code="read_only",
             ) from e
-        raise LibraryFSError(f"Could not delete folder: {e}", code="io_error") from e
+        raise LibraryFSError(f"Could not delete folder: {os_reason(e)}", code="io_error") from e
 
     for model, record in purgeable:
         _purge_derived(db, model, record)
@@ -556,7 +557,7 @@ def delete_empty_folder(path: str) -> dict:
     try:
         shutil.rmtree(target)
     except OSError as e:
-        raise LibraryFSError(f"Could not delete folder: {e}", code="io_error") from e
+        raise LibraryFSError(f"Could not delete folder: {os_reason(e)}", code="io_error") from e
     return {"path": to_relative(target)}
 
 

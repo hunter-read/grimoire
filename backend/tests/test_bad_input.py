@@ -409,6 +409,62 @@ def test_a_folder_whose_whole_path_is_too_long_is_a_400(client, admin_headers, l
     assert "too long" in resp.json()["detail"]
 
 
+@pytest.mark.parametrize(
+    "name,status", [("é" * 200, 400), ("é" * 127, 200)], ids=["400-bytes", "254-bytes"]
+)
+def test_a_rename_past_255_bytes_is_a_400(client, admin_headers, library_dir, name, status):
+    """Within the 255 characters the request allows, but 400 bytes as UTF-8."""
+    resp = client.post(
+        "/api/files/rename", json={"path": library_dir, "new_name": name}, headers=admin_headers
+    )
+    assert resp.status_code == status, resp.text
+    if status == 400:
+        assert "bytes" in resp.json()["detail"]
+
+
+def test_a_folder_under_a_parent_with_trailing_space_is_made_in_that_parent(
+    client, admin_headers, library_dir
+):
+    """The parent is read trimmed, so the folder goes where the guard looked."""
+    import os
+
+    from backend.config import LIBRARY_PATH
+
+    resp = client.post(
+        "/api/files/folder",
+        json={"parent": library_dir + " ", "name": "x"},
+        headers=admin_headers,
+    )
+    assert resp.status_code == 200, resp.text
+    assert os.path.isdir(os.path.join(LIBRARY_PATH, library_dir, "x"))
+
+
+def test_a_failed_rename_names_no_absolute_path(client, admin_headers, library_dir, monkeypatch):
+    from backend.config import LIBRARY_PATH
+    from backend.services.library_fs import moves
+
+    def fail(src, dest):
+        raise OSError(5, "Input/output error", str(src), None, str(dest))
+
+    monkeypatch.setattr(moves.os, "replace", fail)
+    resp = client.post(
+        "/api/files/rename", json={"path": library_dir, "new_name": "renamed"}, headers=admin_headers
+    )
+    assert resp.status_code == 500, resp.text
+    detail = resp.json()["detail"]
+    assert detail == "Could not rename: Input/output error"
+    assert LIBRARY_PATH not in detail
+
+
+def test_os_reason_falls_back_to_the_error_type():
+    from backend.services.library_fs.paths import os_reason
+
+    assert os_reason(OSError(2, "No such file or directory", "/abs/x")) == (
+        "No such file or directory"
+    )
+    assert os_reason(OSError("/abs/x")) == "OSError"
+
+
 def test_an_upload_name_at_the_limit_is_kept(client, admin_headers, library_dir):
     name = "x" * 251 + ".pdf"  # 255 bytes: no room for the temporary ".part" name
     resp = client.post(
