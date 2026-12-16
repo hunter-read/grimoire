@@ -131,6 +131,16 @@ class TestHasLoneSurrogate:
         utf16 = '{"a": "'.encode("utf-16-le") + b"\x00\xd8" + '"}'.encode("utf-16-le")
         assert has_lone_surrogate(utf16)
 
+    def test_finds_a_pair_written_as_two_raw_halves(self):
+        # CESU-8: each half of an emoji's surrogate pair encoded on its own.
+        # json.loads keeps them as two lone surrogates, which still can't be
+        # written as UTF-8.
+        assert has_lone_surrogate(b'{"a": "\xed\xa0\xbd\xed\xb8\x80"}')
+
+    def test_reads_past_a_byte_order_mark(self):
+        assert not has_lone_surrogate(b'\xef\xbb\xbf{"a": "\xc3\xa9"}')
+        assert has_lone_surrogate(b'\xef\xbb\xbf{"a": "\xed\xa0\xbd"}')
+
     def test_passes_other_bytes_past_ascii(self):
         assert not has_lone_surrogate('{"a": "é 😀"}'.encode())
         assert not has_lone_surrogate('{"a": "é 😀"}'.encode("utf-16"))

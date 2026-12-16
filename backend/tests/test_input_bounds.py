@@ -90,6 +90,15 @@ class TestDocuments:
         resp = client.post("/api/characters/schemas", json={"text": text}, headers=player_headers)
         assert resp.status_code == 400, resp.text
 
+    @pytest.mark.parametrize(
+        "text",
+        ["id: x\nname: 0x" + "f" * 4000, "id: x\nname: S\nweight: .inf\n"],
+        ids=["long-hex-number", "infinite-number"],
+    )
+    def test_a_number_that_cannot_be_stored_is_refused(self, client, player_headers, text):
+        resp = client.post("/api/characters/schemas", json={"text": text}, headers=player_headers)
+        assert resp.status_code == 400, resp.text
+
 
     def test_a_sheet_carried_by_an_imported_character_is_held_to_them(
         self, client, player_headers

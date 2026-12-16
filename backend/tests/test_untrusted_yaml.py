@@ -103,6 +103,19 @@ class TestSafeLoad:
         with pytest.raises(yaml.YAMLError, match="too long"):
             untrusted_yaml.safe_load(text)
 
+    @pytest.mark.parametrize(
+        "text", ["n: .inf", "n: -.Inf", "n: .NaN", "n: 1.0e+999", "n: !!float .inf", "[1.5, .nan]"],
+        ids=["inf", "minus-inf", "nan", "overflow", "tagged", "in-a-list"],
+    )
+    def test_a_number_that_is_not_finite_is_refused(self, text):
+        with pytest.raises(yaml.YAMLError, match="finite"):
+            untrusted_yaml.safe_load(text)
+
+    def test_finite_floats_are_read(self):
+        assert untrusted_yaml.safe_load("a: 1.5\nb: -2.0e+3\nc: 1.0e+308\n") == {
+            "a": 1.5, "b": -2000.0, "c": 1e308,
+        }
+
     def test_long_numbers_under_the_cap_are_read(self):
         assert untrusted_yaml.safe_load("n: 0x" + "f" * 1000) == {"n": 16 ** 1000 - 1}
         assert untrusted_yaml.safe_load("n: " + "9" * 300) == {"n": int("9" * 300)}
