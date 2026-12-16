@@ -21,6 +21,7 @@ from backend.config import LIBRARY_PATH, SessionLocal
 from backend.indexer import scan_library
 from backend.indexer._db import DatabaseBusyError
 from sqlalchemy import text
+from sqlalchemy.exc import OperationalError
 
 from backend.models import Book, GameSystem
 from backend.models.campaigns import Campaign
@@ -964,10 +965,51 @@ class TestLargePrune:
         reconciling = [p for p in phases if p[0] == "reconciling"]
         assert reconciling[0][1] == 0 and reconciling[-1][1] == reconciling[-1][2]
 
+    def _failing_first_removal(self, monkeypatch, errorcode: int) -> list:
+        """Make the first system's removal fail once with SQLite ``errorcode``."""
+        from backend.services.library_fs import references
+
+        real = references.purge_system_references
+        calls: list = []
+
+        class _SqliteError(Exception):
+            sqlite_errorcode = errorcode
+
+        def failing_once(session, system_id, **kw):
+            calls.append(system_id)
+            if len(calls) == 1:
+                raise OperationalError("DELETE ...", {}, _SqliteError("refused"))
+            return real(session, system_id, **kw)
+
+        monkeypatch.setattr(references, "purge_system_references", failing_once)
+        return calls
+
+    def test_a_stale_read_view_is_retried_afresh(self, monkeypatch):
+        # SQLITE_BUSY_SNAPSHOT: another connection committed while the batch had
+        # only read. Left open, that read view would refuse every later system.
+        tmp, lib, names, _ids = self._deleted_systems(monkeypatch, count=3, batch=2)
+        calls = self._failing_first_removal(monkeypatch, errorcode=517)
+
+        stats = _scan(lib, tmp)
+
+        assert stats["removed_systems"] == 3
+        assert calls[0] == calls[1]  # the same system, tried twice
+        assert all(_system(name=name) is None for name in names)
+
+    def test_any_other_failure_skips_only_that_system(self, monkeypatch):
+        tmp, lib, names, _ids = self._deleted_systems(monkeypatch, count=3, batch=2)
+        calls = self._failing_first_removal(monkeypatch, errorcode=1)
+
+        stats = _scan(lib, tmp)
+
+        assert stats["removed_systems"] == 2
+        assert len(set(calls)) == len(calls)  # nothing retried
+        assert len([name for name in names if _system(name=name) is not None]) == 1
+
     def test_a_failed_later_batch_keeps_the_earlier_ones(self, monkeypatch):
         from backend.indexer import system_prune
 
-        tmp, lib, names, _ids = self._deleted_systems(monkeypatch, count=3, batch=1)
+        tmp, lib, names, book_ids = self._deleted_systems(monkeypatch, count=3, batch=1)
         real = system_prune._db_call
         calls = {"n": 0}
 
@@ -981,13 +1023,23 @@ class TestLargePrune:
         monkeypatch.setattr(system_prune, "_db_call", flaky)
         stats = _scan(lib, tmp)
 
-        # Only the committed batch is reported. The failure stops the prune, and
-        # the next scan picks up whatever it left. Which systems go first is the
-        # database's row order (PostgreSQL's is not insertion order), so this
-        # counts rather than naming one.
+        # Only the committed batch is gone, and only it is reported. The failed
+        # one is rolled back whole - on SQLite its system used to be saved on its
+        # own, uncounted, with its books' search text left behind. The failure
+        # stops the prune, and the next scan picks up whatever it left. Which
+        # system goes first is the database's row order, so this counts.
         assert stats["removed_systems"] == 1
         left = [name for name in names if _system(name=name) is not None]
-        assert 1 <= len(left) < len(names)
+        assert len(left) == len(names) - 1
+        db = SessionLocal()
+        try:
+            searchable = {
+                row[0] for row in db.execute(text("SELECT book_id FROM book_pages")).fetchall()
+            }
+            existing = {b.id for b in db.query(Book).filter(Book.id.in_(book_ids)).all()}
+        finally:
+            db.close()
+        assert searchable & set(book_ids) == existing
 
         monkeypatch.setattr(system_prune, "_db_call", real)
         _scan(lib, tmp)

@@ -26,7 +26,7 @@ from typing import Any, Optional
 from sqlalchemy.exc import SQLAlchemyError
 
 from ._context import _ScanContext
-from ._db import DatabaseBusyError, _db_call, end_read
+from ._db import DatabaseBusyError, _db_call, begin_write, end_read, is_stale_snapshot
 from ..models import Book, GameSystem
 from ..models.campaigns import Campaign
 
@@ -152,6 +152,10 @@ def _adopt_renamed_systems(ctx: _ScanContext) -> int:
             old_parent, new_parent = old.parent_id, new.parent_id
             tried += 1
             try:
+                # On SQLite this savepoint, opened after nothing but reads,
+                # commits each adoption on its own. That is fine: ``_adopt_rename``
+                # has already updated the scan's context to match, so a later
+                # failure must not undo the rows behind it.
                 with session.begin_nested():
                     _adopt_rename(ctx, old, new)
             except Exception as e:  # noqa: BLE001 - one bad pair must not stop the rest
@@ -384,14 +388,32 @@ def _remove_systems(ctx: _ScanContext, candidates: list, keep: set) -> int:
             )
             continue
         name = system.name
-        try:
-            with session.begin_nested():
-                book_ids = references.purge_system_references(
-                    session, system.id, search=False
-                )
-                session.delete(system)
-        except Exception as e:  # noqa: BLE001 - one row must not keep the rest
-            logger.error(f"Could not remove system '{name}': {e}")
+        error: Exception | None = None
+        for attempt in (1, 2):
+            # A savepoint opened after nothing but reads would commit this
+            # system on its own, so a batch that then failed to commit kept it -
+            # deleted, its search text left behind, and missing from the count
+            # (SQLite only).
+            begin_write(session)
+            try:
+                with session.begin_nested():
+                    book_ids = references.purge_system_references(
+                        session, system.id, search=False
+                    )
+                    session.delete(system)
+            except Exception as e:  # noqa: BLE001 - one row must not keep the rest
+                stale = is_stale_snapshot(e) or getattr(e, "stale_snapshot", False)
+                if attempt == 1 and stale and not batch_systems:
+                    # Another connection committed while this batch had only
+                    # read, so SQLite refuses its first write. Left open, that
+                    # read view would refuse every system after it too. Nothing
+                    # of the batch is written yet: end it and try again afresh.
+                    end_read(session)
+                    continue
+                error = e
+            break
+        if error is not None:
+            logger.error(f"Could not remove system '{name}': {error}")
             continue
         logger.info(f"Removing system '{name}': its folder is gone or now ignored")
         batch_systems += 1
