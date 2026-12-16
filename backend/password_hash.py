@@ -102,7 +102,10 @@ def _matches(plain: str, hashed: str) -> Optional[bool]:
         return None
     version, ident, rounds, salt, checksum = parsed
     secret = plain.encode("utf-8")
-    digest = _v2_digest(secret, salt) if version == "2" else hashlib.sha256(secret).digest()
+    if version == "2":
+        digest = _v2_digest(secret, salt)
+    else:
+        digest = hashlib.sha256(secret).digest()
     expected = _checksum(digest, ident, rounds, salt)
     return hmac.compare_digest(expected, checksum)
 
