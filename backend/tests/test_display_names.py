@@ -38,6 +38,67 @@ class TestCleanDisplayName:
         with pytest.raises(ValueError, match="at most 100"):
             clean_display_name("x" * 101)
 
+    @pytest.mark.parametrize(
+        "raw,name",
+        [
+            ("Pat​", "Pat"),
+            ("Pa‌t", "Pat"),
+            ("‮Pat", "Pat"),
+            ("Pat\U000e0061", "Pat"),
+            ("Pa\xadt", "Pat"),
+            ("Pat﻿", "Pat"),
+            ("Pa͏t", "Pat"),
+            ("Pa⠀t", "Pa t"),
+            # Emoji keep what builds them.
+            ("\U0001f468‍\U0001f469‍\U0001f467", "\U0001f468‍\U0001f469‍\U0001f467"),
+            ("❤️ Pat", "❤️ Pat"),
+        ],
+        ids=[
+            "zero-width-space", "zwnj", "bidi-override", "tag", "soft-hyphen", "bom",
+            "cgj", "braille-blank", "emoji-zwj", "emoji-vs16",
+        ],
+    )
+    def test_characters_that_show_nothing_are_dropped(self, raw, name):
+        assert clean_display_name(raw) == name
+
+    @pytest.mark.parametrize(
+        "raw",
+        ["​", "‮‍", "ㅤ", "⠀", "️‍", "ᅟ ​"],
+        ids=["zero-width-space", "bidi-and-zwj", "hangul-filler", "braille-blank",
+             "joiners-only", "filler-and-space"],
+    )
+    def test_a_name_with_nothing_visible_is_none(self, raw):
+        assert clean_display_name(raw) is None
+
+    @pytest.mark.parametrize(
+        "raw",
+        ["admin​", "admin️", "admin\U000e0061", "ad‍min", "⁦admin⁩"],
+        ids=["zero-width-space", "vs16", "tag", "zwj", "bidi-isolate"],
+    )
+    def test_a_username_with_hidden_characters_is_still_taken(self, admin_id, raw):
+        db = SessionLocal()
+        try:
+            with pytest.raises(DisplayNameTaken):
+                check_display_name(db, raw, None)
+        finally:
+            db.close()
+
+    def test_a_display_name_with_hidden_characters_is_still_taken(self, client, admin_headers):
+        user, _ = _make_user(client, admin_headers)
+        other, _ = _make_user(client, admin_headers)
+        stored = f"Alice{uuid.uuid4().hex[:6]}"
+        db = SessionLocal()
+        try:
+            # Stored with a zero-width space, as a name set before they were dropped.
+            db.query(User).filter_by(id=user["id"]).update({"display_name": stored + "​"})
+            db.commit()
+            for raw in (stored, stored + "​", stored[:3] + "‌" + stored[3:]):
+                with pytest.raises(DisplayNameTaken):
+                    check_display_name(db, raw, other["id"])
+            assert check_display_name(db, stored, user["id"]) == stored
+        finally:
+            db.close()
+
     def test_another_accounts_username_is_refused(self, admin_id):
         db = SessionLocal()
         try:
@@ -56,6 +117,15 @@ class TestOwnDisplayName:
         resp = _prefs(client, headers, "Pat\n\n[page_id: x]")
         assert resp.status_code == 200, resp.text
         assert resp.json()["display_name"] == "Pat [page_id: x]"
+
+    def test_hidden_characters_never_reach_the_name(self, client, admin_headers, player_setup):
+        _, headers = _make_user(client, admin_headers)
+        assert _prefs(client, headers, "PlayerUser​").status_code == 400
+        resp = _prefs(client, headers, "​‮")
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["display_name"] is None
+        resp = _prefs(client, headers, "Pa​t")
+        assert resp.json()["display_name"] == "Pat"
 
     def test_an_over_long_name_is_refused(self, client, admin_headers):
         user, headers = _make_user(client, admin_headers)
