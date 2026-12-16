@@ -562,7 +562,16 @@ class TestApi:
         book = make_book(system.id, filepath=str(tmp_path / "gone.pdf"))
         response = _fetch(client, gm_headers, book)
         assert response.status_code == 400
-        assert "Could not read" in response.json()["detail"]
+        assert response.json()["detail"] == "Could not read this book's file"
+
+    def test_a_damaged_file_is_400_without_its_path(self, client, gm_headers, system, tmp_path):
+        path = tmp_path / "damaged.pdf"
+        path.write_bytes(b"not a pdf at all")
+        book = make_book(system.id, filepath=str(path))
+        response = _fetch(client, gm_headers, book)
+        assert response.status_code == 400
+        assert response.json()["detail"] == "Could not read this book's file"
+        assert str(tmp_path) not in response.text
 
     def test_pasting_is_refused(self, client, gm_headers, system, tmp_path):
         book = make_book(system.id, filepath=_make_pdf(tmp_path / "a.pdf"))

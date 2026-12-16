@@ -97,6 +97,25 @@ def release_connection(db: "Session") -> None:
         db.expire_on_commit = expire
 
 
+def begin_write(session: "Session") -> None:
+    """Make sure ``session`` is in a real transaction before a savepoint opens.
+
+    Python's sqlite3 starts SQLite's transaction lazily, at the first write, so
+    after nothing but reads none is open. A ``SAVEPOINT`` there starts one of
+    its own, and its ``RELEASE`` commits it: the work inside is saved at once,
+    and a later rollback of the session cannot undo it. Opening the transaction
+    first keeps the savepoint nested, so the caller's commit or rollback decides.
+    PostgreSQL always has one open, so this does nothing there. Call it before
+    any ``begin_nested()`` that may come after nothing but reads.
+    """
+    connection = session.connection()
+    if connection.dialect.name != "sqlite":
+        return
+    raw = connection.connection.dbapi_connection
+    if raw is not None and not raw.in_transaction:
+        connection.exec_driver_sql("BEGIN")
+
+
 def __getattr__(name: str) -> Any:
     """``SessionLocal``, created on first use so importing config doesn't load SQLAlchemy."""
     if name == "SessionLocal":

@@ -95,6 +95,28 @@ class TestGetOrCreate:
         db = _session()
         assert tag_service.get_or_create_tag(db, "   ") is None
 
+    def test_a_rollback_takes_a_new_tag_back(self):
+        # A session that has only read: on SQLite a savepoint opened there
+        # would commit on its own when released.
+        import uuid
+
+        from backend.config import SessionLocal
+        from backend.models import Tag
+
+        name = f"ghost {uuid.uuid4().hex[:8]}"
+        db = SessionLocal()
+        try:
+            db.query(Tag).count()
+            assert tag_service.get_or_create_tag(db, name) is not None
+            db.rollback()
+        finally:
+            db.close()
+        check = SessionLocal()
+        try:
+            assert check.query(Tag).filter(Tag.internal == name).first() is None
+        finally:
+            check.close()
+
 
 class TestSetAndReadResourceTags:
     def test_set_then_read_roundtrip(self):

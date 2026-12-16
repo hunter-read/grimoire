@@ -21,7 +21,8 @@ from sqlalchemy.orm import Session
 
 from backend.config import SessionLocal
 from backend.indexer import _commit, scan_library
-from backend.indexer._db import DatabaseBusyError, _db_call, begin_write, is_busy
+from backend.config import begin_write
+from backend.indexer._db import DatabaseBusyError, _db_call, is_busy
 from backend.models import AppSetting, Book, GameSystem
 
 

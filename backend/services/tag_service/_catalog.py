@@ -11,6 +11,7 @@ from typing import Iterable, Optional
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from ...config import begin_write
 from ...models import SHARED_CATEGORY, Tag
 
 
@@ -136,6 +137,9 @@ def get_or_create_tag(
             display=(display or default_display(raw)) or internal,
             category=category,
         )
+        # Nested in the caller's transaction, so a request that fails later
+        # takes the new tag back with it rather than leaving it unlinked.
+        begin_write(db)
         try:
             with db.begin_nested():  # SAVEPOINT: rolled back on conflict
                 db.add(new_tag)

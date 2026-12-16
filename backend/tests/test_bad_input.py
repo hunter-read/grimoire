@@ -409,6 +409,216 @@ def test_a_folder_whose_whole_path_is_too_long_is_a_400(client, admin_headers, l
     assert "too long" in resp.json()["detail"]
 
 
+@pytest.mark.parametrize(
+    "name,status", [("é" * 200, 400), ("é" * 127, 200)], ids=["400-bytes", "254-bytes"]
+)
+def test_a_rename_past_255_bytes_is_a_400(client, admin_headers, library_dir, name, status):
+    """Within the 255 characters the request allows, but 400 bytes as UTF-8."""
+    resp = client.post(
+        "/api/files/rename", json={"path": library_dir, "new_name": name}, headers=admin_headers
+    )
+    assert resp.status_code == status, resp.text
+    if status == 400:
+        assert "bytes" in resp.json()["detail"]
+
+
+def test_a_folder_under_a_parent_with_trailing_space_is_made_in_that_parent(
+    client, admin_headers, library_dir
+):
+    """The parent is read trimmed, so the folder goes where the guard looked."""
+    import os
+
+    from backend.config import LIBRARY_PATH
+
+    resp = client.post(
+        "/api/files/folder",
+        json={"parent": library_dir + " ", "name": "x"},
+        headers=admin_headers,
+    )
+    assert resp.status_code == 200, resp.text
+    assert os.path.isdir(os.path.join(LIBRARY_PATH, library_dir, "x"))
+
+
+def _write(rel, data=b"%PDF-1.4"):
+    import os
+
+    from backend.config import LIBRARY_PATH
+
+    path = os.path.join(LIBRARY_PATH, rel)
+    with open(path, "wb") as f:
+        f.write(data)
+    return path
+
+
+def test_a_rename_whose_sidecar_name_is_too_long_is_a_400(client, admin_headers, library_dir):
+    """The book's new name fits in 255 bytes; its cover's would not."""
+    import os
+
+    book = _write(f"{library_dir}/a.pdf")
+    cover = _write(f"{library_dir}/a.cover.jpg", b"jpeg")
+    resp = client.post(
+        "/api/files/rename",
+        json={"path": f"{library_dir}/a.pdf", "new_name": "x" * 251 + ".pdf"},
+        headers=admin_headers,
+    )
+    assert resp.status_code == 400, resp.text
+    assert "bytes" in resp.json()["detail"]
+    # Nothing moved.
+    assert os.path.exists(book) and os.path.exists(cover)
+
+
+def test_a_move_whose_suffixed_sidecar_name_is_too_long_is_skipped(
+    client, admin_headers, library_dir
+):
+    """A clash gives the book "<name> (2).pdf", which fits; its cover's would not."""
+    import os
+
+    name = "y" * 245  # its cover is 255 bytes, "<name> (2).pdf" 253 and its cover 259
+    os.makedirs(os.path.join(os.path.dirname(_write(f"{library_dir}/keep")), "dest"))
+    book = _write(f"{library_dir}/{name}.pdf")
+    cover = _write(f"{library_dir}/{name}.cover.jpg", b"jpeg")
+    _write(f"{library_dir}/dest/{name}.pdf")
+    resp = client.post(
+        "/api/files/move",
+        json={
+            "sources": [f"{library_dir}/{name}.pdf"],
+            "destination": f"{library_dir}/dest",
+            "on_conflict": "rename",
+        },
+        headers=admin_headers,
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["moved"] == []
+    assert "bytes" in body["skipped"][0]["reason"]
+    assert os.path.exists(book) and os.path.exists(cover)
+
+
+def test_carrying_a_sidecar_to_a_name_too_long_leaves_it_in_place(tmp_path):
+    from backend.services.library_fs.moves import _carry_sidecars
+
+    src = tmp_path / "a.pdf"
+    cover = tmp_path / "a.cover.jpg"
+    cover.write_bytes(b"jpeg")
+    # As after the book's own move: only the sidecar is left at the old name.
+    assert _carry_sidecars(src, tmp_path / ("z" * 251 + ".pdf"), is_dir=False) == []
+    assert cover.exists()
+
+
+def _deep_folder(library_dir, room):
+    """A folder nested until only ``room`` bytes of path are left below it."""
+    import os
+
+    from backend.config import LIBRARY_PATH
+
+    try:
+        path_max = os.pathconf(LIBRARY_PATH, "PC_PATH_MAX")
+    except (OSError, ValueError):
+        path_max = 4096
+    parent = library_dir
+    segment = "n" * 200
+    while len(os.fsencode(os.path.join(LIBRARY_PATH, parent, segment))) < path_max - room:
+        parent = f"{parent}/{segment}"
+        os.mkdir(os.path.join(LIBRARY_PATH, parent))
+    return parent, path_max
+
+
+def test_a_rename_whose_whole_path_is_too_long_is_a_400(client, admin_headers, library_dir):
+    import os
+
+    from backend.config import LIBRARY_PATH
+
+    parent, path_max = _deep_folder(library_dir, 60)
+    _write(f"{parent}/a.pdf")
+    room = path_max - len(os.fsencode(os.path.join(LIBRARY_PATH, parent))) - 1
+    resp = client.post(
+        "/api/files/rename",
+        json={"path": f"{parent}/a.pdf", "new_name": "w" * (room + 10) + ".pdf"},
+        headers=admin_headers,
+    )
+    assert resp.status_code == 400, resp.text
+    assert "too long" in resp.json()["detail"]
+
+
+@pytest.mark.parametrize("on_conflict", ["skip", "rename", "replace"])
+def test_an_upload_whose_whole_path_is_too_long_is_a_400(
+    client, admin_headers, library_dir, on_conflict
+):
+    """The name fits in 255 bytes; the path to it does not."""
+    import os
+
+    from backend.config import LIBRARY_PATH
+
+    parent, path_max = _deep_folder(library_dir, 60)
+    room = path_max - len(os.fsencode(os.path.join(LIBRARY_PATH, parent))) - 1
+    resp = client.post(
+        "/api/files/upload",
+        headers=admin_headers,
+        data={"destination": parent, "on_conflict": on_conflict},
+        files={"file": ("u" * (room + 10) + ".pdf", b"%PDF-1.4", "application/pdf")},
+    )
+    assert resp.status_code == 400, resp.text
+    assert "too long" in resp.json()["detail"]
+
+
+def test_a_rename_onto_a_link_to_itself_is_a_conflict(client, admin_headers, library_dir):
+    """The guard can't follow the link, but its name is taken all the same."""
+    import os
+
+    from backend.config import LIBRARY_PATH
+
+    _write(f"{library_dir}/a.pdf")
+    loop = os.path.join(LIBRARY_PATH, library_dir, "loop.pdf")
+    os.symlink(loop, loop)
+    resp = client.post(
+        "/api/files/rename",
+        json={"path": f"{library_dir}/a.pdf", "new_name": "loop.pdf"},
+        headers=admin_headers,
+    )
+    assert resp.status_code == 409, resp.text
+    assert "already exists" in resp.json()["detail"]
+
+
+def test_a_parent_with_backslashes_and_a_trailing_space(client, admin_headers, library_dir):
+    import os
+
+    from backend.config import LIBRARY_PATH
+
+    resp = client.post(
+        "/api/files/folder",
+        json={"parent": library_dir.replace("/", "\\") + " ", "name": "x"},
+        headers=admin_headers,
+    )
+    assert resp.status_code == 200, resp.text
+    assert os.path.isdir(os.path.join(LIBRARY_PATH, library_dir, "x"))
+
+
+def test_a_failed_rename_names_no_absolute_path(client, admin_headers, library_dir, monkeypatch):
+    from backend.config import LIBRARY_PATH
+    from backend.services.library_fs import moves
+
+    def fail(src, dest):
+        raise OSError(5, "Input/output error", str(src), None, str(dest))
+
+    monkeypatch.setattr(moves.os, "replace", fail)
+    resp = client.post(
+        "/api/files/rename", json={"path": library_dir, "new_name": "renamed"}, headers=admin_headers
+    )
+    assert resp.status_code == 500, resp.text
+    detail = resp.json()["detail"]
+    assert detail == "Could not rename: Input/output error"
+    assert LIBRARY_PATH not in detail
+
+
+def test_os_reason_falls_back_to_the_error_type():
+    from backend.services.library_fs.paths import os_reason
+
+    assert os_reason(OSError(2, "No such file or directory", "/abs/x")) == (
+        "No such file or directory"
+    )
+    assert os_reason(OSError("/abs/x")) == "OSError"
+
+
 def test_an_upload_name_at_the_limit_is_kept(client, admin_headers, library_dir):
     name = "x" * 251 + ".pdf"  # 255 bytes: no room for the temporary ".part" name
     resp = client.post(

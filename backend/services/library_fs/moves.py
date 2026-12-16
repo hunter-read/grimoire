@@ -16,7 +16,7 @@ import os
 import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
@@ -44,6 +44,7 @@ from .paths import (
     is_armory,
     library_root,
     not_writable,
+    os_reason,
     safe_join,
     sidecars_for,
     to_relative,
@@ -109,6 +110,18 @@ def _relocation_target(db: Session, src: Path, category: str) -> Optional[Path]:
 def relocate_book_for_category(db: Session, book: Any, category: str) -> Optional[str]:
     """Move a book into the folder matching its new category, best-effort.
 
+    The new library-relative path when the file moved, else None. See
+    :func:`relocate_book_undoable`, which this wraps.
+    """
+    moved = relocate_book_undoable(db, book, category)
+    return moved[0] if moved else None
+
+
+def relocate_book_undoable(
+    db: Session, book: Any, category: str
+) -> Optional[tuple[str, Callable[[], None]]]:
+    """Move a book into the folder matching its new category, best-effort.
+
     Changing a book's category in the metadata editor previously changed only the
     row, which the next rescan would then overwrite from the unchanged folder —
     the edit silently reverted. Moving the file makes the folder the source of
@@ -127,7 +140,9 @@ def relocate_book_for_category(db: Session, book: Any, category: str) -> Optiona
     A book whose folders already read as ``category`` stays put, however deep it
     sits below the category folder.
 
-    Returns the new library-relative path when the file moved, else None.
+    Returns the new library-relative path when the file moved, with a callable
+    that puts the file and the sidecars carried with it back, for a caller whose
+    COMMIT then fails. None when the file stayed put.
     """
     filepath = getattr(book, "filepath", "") or ""
     if not filepath or not category:
@@ -171,7 +186,7 @@ def relocate_book_for_category(db: Session, book: Any, category: str) -> Optiona
             logger.warning("Could not relocate %s for category %s: %s", src, category, e)
             return None
 
-    carried = None
+    carried: list[tuple[Path, Path]] = []
     try:
         carried = _carry_sidecars(src, dest, is_dir=False)
         library_fs._relink(db, Book, book, dest)
@@ -189,15 +204,19 @@ def relocate_book_for_category(db: Session, book: Any, category: str) -> Optiona
         # can still be put back; only the caller's COMMIT is left after this.
         db.flush()
     except Exception:
-        if carried is not None:
-            _restore_sidecars(carried)
-        try:
-            os.replace(dest, src)
-        except OSError:
-            logger.error("Could not roll back relocation %s -> %s", src, dest)
+        _undo_relocation(src, dest, carried)
         raise
     logger.info("Recategorised %s -> %s (%s)", to_relative(src), to_relative(dest), category)
-    return to_relative(dest)
+    return to_relative(dest), lambda: _undo_relocation(src, dest, carried)
+
+
+def _undo_relocation(src: Path, dest: Path, carried: list[tuple[Path, Path]]) -> None:
+    """Put a relocated book and the sidecars carried with it back where they were."""
+    _restore_sidecars(carried)
+    try:
+        os.replace(dest, src)
+    except OSError:
+        logger.error("Could not roll back relocation %s -> %s", src, dest)
 
 
 # ---------------------------------------------------------------------------
@@ -516,11 +535,11 @@ def _carry_sidecars(src: Path, dest: Path, *, is_dir: bool) -> list[tuple[Path, 
         return []
 
     moved: list[tuple[Path, Path]] = []
-    dest_stem = dest.name[: -len(dest.suffix)] if dest.suffix else dest.name
-    for sidecar in sidecars_for(src):
-        suffix = sidecar.name[len(src.name) - len(src.suffix) :]
-        target = dest.parent / f"{dest_stem}{suffix}"
-        if target.exists():
+    for sidecar, name in _sidecar_names(src, dest.name):
+        target = dest.parent / name
+        # ``lexists`` answers False rather than raising for a path the system
+        # can't look up; the move below then fails, and is logged.
+        if os.path.lexists(target):
             logger.warning("Not moving sidecar %s: %s already exists", sidecar, target)
             continue
         try:
@@ -537,6 +556,26 @@ def _carry_sidecars(src: Path, dest: Path, *, is_dir: bool) -> list[tuple[Path, 
                 continue
         moved.append((sidecar, target))
     return moved
+
+
+def _sidecar_names(src: Path, dest_name: str) -> list[tuple[Path, str]]:
+    """Each of ``src``'s sidecars with the name it takes beside ``dest_name``."""
+    dest_stem = Path(dest_name).stem if Path(dest_name).suffix else dest_name
+    return [
+        (sidecar, f"{dest_stem}{sidecar.name[len(src.name) - len(src.suffix):]}")
+        for sidecar in sidecars_for(src)
+    ]
+
+
+def _check_sidecar_names(src: Path, dest_name: str) -> None:
+    """Refuse a new name whose sidecars' names no filesystem holds.
+
+    Checked before anything moves: a book's name may fit while its
+    ``.cover.jpg`` beside it does not, and finding out half-way would leave the
+    book moved and its sidecar behind.
+    """
+    for _, name in _sidecar_names(src, dest_name):
+        _check_name_length(name)
 
 
 def _restore_sidecars(moved: list[tuple[Path, Path]]) -> None:
@@ -615,7 +654,7 @@ def move_paths(
             result.skipped.append({"path": raw, "reason": e.message, "code": e.code})
         except OSError as e:
             logger.warning("Move failed for %s: %s", raw, e)
-            result.skipped.append({"path": raw, "reason": str(e), "code": "io_error"})
+            result.skipped.append({"path": raw, "reason": os_reason(e), "code": "io_error"})
 
     if result.moved:
         db.commit()
@@ -639,6 +678,10 @@ def _move_one(
     assert_holds_no_link(src)
     assert_writable(src.parent)
     dest = _dest_for(dest_dir, src.name, on_conflict=on_conflict)
+    if not src.is_dir():
+        # A suffixed name ("Book (2).pdf") can fit while a sidecar's does not;
+        # refused here, as a skip, before anything moves.
+        _check_sidecar_names(src, dest.name)
 
     # Collect affected rows *before* the move, while their stored paths still
     # match what is on disk. Capture the directory-ness now too: after the
@@ -847,10 +890,21 @@ def rename_path(db: Session, target: str, new_name: str) -> dict:
     if "/" in clean or "\\" in clean or "\x00" in clean:
         raise LibraryFSError("Name cannot contain a path separator", code="invalid")
 
+    _check_name_length(clean)
+    if not src.is_dir():
+        _check_sidecar_names(src, clean)
     assert_not_linked(src)
     assert_holds_no_link(src)
     assert_writable(src.parent)
-    dest = src.parent / clean
+    # Through the guard, which also refuses a path too long as a whole.
+    try:
+        dest = safe_join(f"{to_relative(src.parent)}/{clean}")
+    except LibraryFSError as e:
+        # A link leading back to itself is "not found" to the guard, but its
+        # name is taken all the same.
+        if e.code == "not_found" and (src.parent / clean).is_symlink():
+            raise LibraryFSError(f"'{clean}' already exists", code="conflict") from e
+        raise
     if dest == src:
         return {"from": to_relative(src), "to": to_relative(src), "records": 0}
     # A case-only rename (``crystallica.pdf`` → ``Crystallica.pdf``) on a
@@ -872,7 +926,9 @@ def rename_path(db: Session, target: str, new_name: str) -> dict:
     except OSError as e:
         if getattr(e, "errno", None) in _CANNOT_WRITE:
             raise not_writable(src.parent) from e
-        raise LibraryFSError(f"Could not rename: {e}", code="io_error") from e
+        if getattr(e, "errno", None) == errno.ENAMETOOLONG:
+            raise LibraryFSError("The new name or path is too long", code="invalid") from e
+        raise LibraryFSError(f"Could not rename: {os_reason(e)}", code="io_error") from e
 
     # Re-stem the sidecars onto the new name, or the pair breaks: the scanner
     # looks for ``<new stem>.opf`` and the old one would no longer match.

@@ -104,6 +104,7 @@ from .moves import (  # noqa: F401
     _thumb_key,
     move_paths,
     relocate_book_for_category,
+    relocate_book_undoable,
     rename_path,
 )
 from .folders import (  # noqa: F401
