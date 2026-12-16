@@ -44,6 +44,14 @@ class WikiPageRevision(Base):
     # The page's visibility when this was saved. A version saved while the page
     # was its author's alone stays theirs once the page is shared.
     visibility: Mapped[Optional[str]] = mapped_column(String(20), default="gm")
+    # Whom the page was shared with when this was saved, as user ids, for a
+    # page at `members` visibility; null otherwise. Such a version stays with
+    # them and the page's author once the page is opened up or shared with
+    # others. A `members` version saved before this was kept has none, and is
+    # the author's alone.
+    shared_with: Mapped[Optional[list[Any]]] = mapped_column(
+        JSON(none_as_null=True), nullable=True
+    )
     # Who saved it. Null for a page's text from before its history was kept,
     # and once the person's account is gone.
     edited_by_id: Mapped[Optional[str]] = mapped_column(

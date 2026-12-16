@@ -63,7 +63,11 @@ from ._wiki_helpers import (
 )
 from .wiki_trash import trash_page
 from ...text.wikilinks import extract_headings, slugify
-from ...services.campaigns.wiki_history import purge_expired_trash, record_revision
+from ...services.campaigns.wiki_history import (
+    page_audience,
+    purge_expired_trash,
+    record_revision,
+)
 from ...services.sql_like import contains, ilike
 
 # The page types a client may create or switch a page to.
@@ -464,6 +468,7 @@ def apply_page_update(
         "title": page.title,
         "body": page.body or "",
         "visibility": page.visibility,
+        "shared_with": page_audience(db, page),
         "saved_at": page.updated_at,
     }
     renamed_from = None
