@@ -95,7 +95,15 @@ def check_document(parsed: dict[str, Any], *, what: str = "document") -> dict[st
     if holds_lone_surrogate(parsed):
         raise DocumentError(f"That {what} holds text that is not valid Unicode")
     # What gets stored is the parsed document, so bound that as well as the text.
-    if len(json.dumps(parsed, ensure_ascii=False, default=str)) > MAX_PARSED_BYTES:
+    # Python's JSON reads NaN, Infinity and 1e999, which strict JSON - and so
+    # PostgreSQL's JSON columns and the API's responses - can't hold.
+    try:
+        stored = json.dumps(parsed, ensure_ascii=False, default=str, allow_nan=False)
+    except ValueError:
+        raise DocumentError(
+            f"That {what} holds a number that can't be stored, such as an infinite one"
+        ) from None
+    if len(stored) > MAX_PARSED_BYTES:
         raise DocumentError(f"That {what} is too large")
     return parsed
 

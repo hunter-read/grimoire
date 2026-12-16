@@ -99,6 +99,31 @@ class TestDocuments:
         resp = client.post("/api/characters/schemas", json={"text": text}, headers=player_headers)
         assert resp.status_code == 400, resp.text
 
+    @pytest.mark.parametrize("number", ["NaN", "Infinity", "-Infinity", "1e999"])
+    def test_a_pasted_json_number_that_is_not_finite_is_refused(
+        self, client, player_headers, number
+    ):
+        text = '{"id": "x", "name": "S", "fields": {}, "weight": ' + number + "}"
+        resp = client.post("/api/characters/schemas", json={"text": text}, headers=player_headers)
+        assert resp.status_code == 400, resp.text
+        assert "can't be stored" in resp.json()["detail"]
+
+    def test_a_document_body_with_a_number_that_is_not_finite_is_refused(
+        self, client, admin_headers
+    ):
+        body = '{"document": {"id": "nf", "name": "S", "fields": {}, "weight": Infinity}}'
+        resp = client.post(
+            "/api/characters/schemas",
+            content=body,
+            headers={**admin_headers, "Content-Type": "application/json"},
+        )
+        assert resp.status_code == 400, resp.text
+
+    def test_check_document_refuses_a_number_that_is_not_finite(self):
+        for value in (float("inf"), float("-inf"), float("nan")):
+            with pytest.raises(svc.DocumentError, match="can't be stored"):
+                svc.check_document({"a": [value]})
+
 
     def test_a_sheet_carried_by_an_imported_character_is_held_to_them(
         self, client, player_headers
