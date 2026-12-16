@@ -9,7 +9,13 @@ from backend.config import SessionLocal
 from backend.models import User
 from backend.auth import verify_password, hash_password
 from backend.password_hash import is_hash
-from backend.seed_users import PUBLISHED_HASHES, seed_users, _is_hashed, _password_problem
+from backend.seed_users import (
+    PUBLISHED_HASHES,
+    _is_hashed,
+    _password_problem,
+    seed_users,
+    warn_published_hashes,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -408,8 +414,12 @@ def test_example_hashed_entry_is_skipped_once_the_rest_are_filled_in():
 
 @pytest.mark.parametrize(
     "password",
-    [*sorted(PUBLISHED_HASHES), "$bcrypt-sha256$v=2,t=2b,r=12$..."],
-    ids=lambda p: "incomplete" if p.endswith("...") else "published",
+    [
+        *sorted(PUBLISHED_HASHES),
+        next(iter(PUBLISHED_HASHES)) + "\n",
+        "$bcrypt-sha256$v=2,t=2b,r=12$...",
+    ],
+    ids=["published", "published-with-newline", "incomplete"],
 )
 def test_a_published_or_incomplete_hash_is_refused(password):
     admin, gm = _unique("seed_pub_admin"), _unique("seed_pub_gm")
@@ -421,3 +431,35 @@ def test_a_published_or_incomplete_hash_is_refused(password):
     )
     assert _get_user(admin) is not None
     assert _get_user(gm) is None
+
+
+def _user_with_hash(username: str, hashed: str) -> None:
+    import uuid
+
+    db = SessionLocal()
+    try:
+        db.add(User(id=str(uuid.uuid4()), username=username, hashed_password=hashed, role="gm"))
+        db.commit()
+    finally:
+        db.close()
+
+
+def test_an_account_seeded_with_a_published_hash_cannot_sign_in(client):
+    uname = _unique("seed_pub_login")
+    _user_with_hash(uname, next(iter(PUBLISHED_HASHES)))
+    resp = client.post("/api/auth/login", json={"username": uname, "password": "password"})
+    assert resp.status_code == 401
+
+
+def test_startup_names_accounts_with_a_published_hash(caplog):
+    flagged, fine = _unique("seed_pub_warn"), _unique("seed_pub_fine")
+    _user_with_hash(flagged, next(iter(PUBLISHED_HASHES)))
+    _user_with_hash(fine, hash_password("a-long-passphrase"))
+    db = SessionLocal()
+    try:
+        with caplog.at_level("WARNING", logger="grimoire.seed"):
+            warn_published_hashes(db)
+    finally:
+        db.close()
+    assert any(flagged in r.getMessage() and "new one" in r.getMessage() for r in caplog.records)
+    assert not any(fine in r.getMessage() for r in caplog.records)

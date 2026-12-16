@@ -29,13 +29,22 @@ PREFIX = "$bcrypt-sha256$"
 # when this module is imported, so the test suite can lower it (conftest.py).
 DEFAULT_ROUNDS = 12
 
+# Matched with fullmatch, so nothing - not even a trailing newline - may follow.
 _V2_RE = re.compile(
-    r"^\$bcrypt-sha256\$v=2,t=2b,r=(?P<rounds>\d{1,2})"
-    r"\$(?P<salt>[./A-Za-z0-9]{22})\$(?P<checksum>[./A-Za-z0-9]{31})$"
+    r"\$bcrypt-sha256\$v=2,t=2b,r=(?P<rounds>[0-9]{1,2})"
+    r"\$(?P<salt>[./A-Za-z0-9]{22})\$(?P<checksum>[./A-Za-z0-9]{31})"
 )
 _V1_RE = re.compile(
-    r"^\$bcrypt-sha256\$(?P<ident>2[ab]),(?P<rounds>\d{1,2})"
-    r"\$(?P<salt>[./A-Za-z0-9]{22})\$(?P<checksum>[./A-Za-z0-9]{31})$"
+    r"\$bcrypt-sha256\$(?P<ident>2[ab]),(?P<rounds>[0-9]{1,2})"
+    r"\$(?P<salt>[./A-Za-z0-9]{22})\$(?P<checksum>[./A-Za-z0-9]{31})"
+)
+
+#: Hashes that have appeared in the repository's example files. One stored for
+#: an account never signs it in, and the user seed refuses one.
+PUBLISHED_HASHES = frozenset(
+    {
+        "$bcrypt-sha256$v=2,t=2b,r=12$QFs8U/QOmIfwGmZkse1aF.$JMGeayMXkCYVKsMmr8q0kaF6ISy2yRS",
+    }
 )
 
 # Lazily built hash that a ``None`` (or unreadable) hash is checked against, so
@@ -67,10 +76,10 @@ def hash_password(password: str, rounds: Optional[int] = None) -> str:
 
 def _parse(hashed: str) -> Optional[tuple[str, str, int, str, str]]:
     """``(version, ident, rounds, salt, checksum)`` of a hash we can read, or None."""
-    m = _V2_RE.match(hashed)
+    m = _V2_RE.fullmatch(hashed)
     version, ident = ("2", "2b") if m else ("1", "")
     if not m:
-        m = _V1_RE.match(hashed)
+        m = _V1_RE.fullmatch(hashed)
         if not m:
             return None
         ident = m["ident"]
@@ -101,15 +110,16 @@ def _matches(plain: str, hashed: str) -> Optional[bool]:
 def verify_password(plain: str, hashed: Optional[str]) -> bool:
     """Whether ``plain`` matches ``hashed``.
 
-    False for a user with no password (OIDC-only, guest) and for a hash in a
-    format this module can't read. Both still pay for a full hash, so neither
-    can be told apart from a wrong password by timing.
+    False for a user with no password (OIDC-only, guest), for a hash in a
+    format this module can't read, and for one of ``PUBLISHED_HASHES``. All
+    still pay for a full hash, so none can be told apart from a wrong password
+    by timing.
     """
     global _dummy_hash
     if hashed:
         result = _matches(plain, hashed)
         if result is not None:
-            return result
+            return result and hashed not in PUBLISHED_HASHES
     if _dummy_hash is None:
         _dummy_hash = hash_password("")
     _matches(plain, _dummy_hash)

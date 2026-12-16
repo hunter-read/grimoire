@@ -139,3 +139,24 @@ def test_missing_hash_still_pays_for_a_hash(monkeypatch):
     calls.clear()
     assert verify_password("anything", "garbage") is False
     assert len(calls) == 1
+
+
+EXAMPLE_HASH = next(iter(password_hash.PUBLISHED_HASHES))
+
+
+def test_a_published_hash_never_verifies():
+    # It is a real hash of "password", so only the published check refuses it.
+    assert password_hash._matches("password", EXAMPLE_HASH) is True
+    assert verify_password("password", EXAMPLE_HASH) is False
+
+
+@pytest.mark.parametrize("suffix", ["\n", " ", "\r\n"], ids=["newline", "space", "crlf"])
+def test_nothing_may_follow_a_hash(suffix):
+    assert not password_hash.is_hash(EXAMPLE_HASH + suffix)
+    assert verify_password("password", EXAMPLE_HASH + suffix) is False
+
+
+def test_rounds_are_ascii_digits():
+    # Arabic-Indic digits for 12: int() reads them, the format does not allow them.
+    hashed = EXAMPLE_HASH.replace("r=12", "r=" + chr(0x0661) + chr(0x0662))
+    assert not password_hash.is_hash(hashed)

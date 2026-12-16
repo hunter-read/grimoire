@@ -17,21 +17,12 @@ from sqlalchemy.orm import Session
 from . import passwords
 from .models import User
 from .auth import hash_password
-from .password_hash import is_hash
+from .password_hash import PUBLISHED_HASHES, is_hash
 from .usernames import username_taken
 
 log = logging.getLogger("grimoire.seed")
 
 VALID_ROLES = {"admin", "gm", "player"}
-
-# Hashes that have appeared in users.json.example. Anyone can read them and
-# what they were made from, so an entry still holding one is refused like a
-# common password.
-PUBLISHED_HASHES = frozenset(
-    {
-        "$bcrypt-sha256$v=2,t=2b,r=12$QFs8U/QOmIfwGmZkse1aF.$JMGeayMXkCYVKsMmr8q0kaF6ISy2yRS",
-    }
-)
 
 
 def _is_hashed(password: str) -> bool:
@@ -142,7 +133,7 @@ def _password_problem(password: str) -> str | None:
         if not is_hash(password):
             return "the password is not a complete $bcrypt-sha256$ hash"
         if password in PUBLISHED_HASHES:
-            return "the password hash is one from the example file - generate your own"
+            return "the password hash is one from an example file - generate your own"
         return None
     return passwords.problem(password, minimum=passwords.PASSWORD_MIN_LENGTH)
 
@@ -167,3 +158,17 @@ def _write_imported(dest: Path, entries: list) -> None:
     partial.write_text(json.dumps(out, indent=2) + "\n", encoding="utf-8")
     os.chmod(partial, 0o600)
     os.replace(partial, dest)
+
+
+def warn_published_hashes(db: Session) -> None:
+    """Log each account whose stored password hash is one of ``PUBLISHED_HASHES``.
+
+    Such an account can't sign in with a password (``verify_password`` refuses
+    the hash) until an admin sets it a new one.
+    """
+    rows = db.query(User.username).filter(User.hashed_password.in_(PUBLISHED_HASHES))
+    for (username,) in rows:
+        log.warning(
+            f"User '{username}' has the password hash from an example file, so it can't "
+            "sign in with a password until an admin sets a new one"
+        )

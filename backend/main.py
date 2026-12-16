@@ -99,7 +99,7 @@ from .indexer import isolation as scan_isolation, quarantine
 from .services.library_scan import startup_guard
 from .services.library_scan.runner import SCAN_JOB, run_rescan_sync
 from .render import pool as render_pool
-from .seed_users import seed_users
+from .seed_users import seed_users, warn_published_hashes
 
 _DESCRIPTION = """
 **Grimoire** is a self-hosted TTRPG library manager. All endpoints except
@@ -322,6 +322,7 @@ async def lifespan(app: FastAPI):
     db = SessionLocal()
     try:
         seed_users(db, DATA_PATH)
+        warn_published_hashes(db)
     finally:
         db.close()
 
