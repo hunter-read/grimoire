@@ -24,6 +24,7 @@ from ...auth import (
     set_auth_cookie,
     set_refresh_cookie,
 )
+from ... import api_keys
 from ...security import limiter
 from ...sessions import create_session
 from ...services.user_activity import note_sign_in
@@ -49,6 +50,9 @@ from ._helpers import (
     _state_store,
     _try_endpoint,
     _validate_id_token,
+    current_issuer,
+    forget_links_from_other_issuers,
+    keep_links_for_issuer,
     logger,
 )
 from ._schemas import DiscoverRequest
@@ -98,6 +102,56 @@ def _same_browser(request: Request, saved: dict) -> bool:
     if not isinstance(expected, str) or not expected or not presented:
         return False
     return hmac.compare_digest(expected.encode(), presented.encode())
+
+
+def _issuer_now(db: Session) -> str:
+    """The configured provider's issuer, for the link actions; 502 if unknown."""
+    eff = oidc_effective(get_raw(db))
+    # Looking it up may wait on the provider; don't hold a connection meanwhile.
+    release_connection(db)
+    issuer = current_issuer(eff)
+    if not issuer:
+        raise HTTPException(
+            502,
+            "Could not find the provider's issuer. Set the Token Issuer, or check "
+            "that the Issuer URL answers with a discovery document.",
+        )
+    return issuer
+
+
+def keep_links(
+    current_user: CurrentUser = Depends(require_admin), db: Session = Depends(get_db)
+):
+    """Treat every account's OIDC link as made through the provider configured now.
+
+    For a provider whose issuer changed while it stayed the same provider (a
+    new address, say): its linked accounts sign in on their subjects again.
+    """
+    api_keys.assert_session(current_user, "Sign-in settings need a signed-in session")
+    issuer = _issuer_now(db)
+    links = keep_links_for_issuer(db, issuer)
+    logger.info(
+        "OIDC: %s kept %d sign-in links for issuer %r", current_user.username, links, issuer
+    )
+    return {"links": links}
+
+
+def forget_links(
+    current_user: CurrentUser = Depends(require_admin), db: Session = Depends(get_db)
+):
+    """Clear the OIDC links made through any provider but the one configured now.
+
+    For a switch to a different provider: those accounts can be matched by
+    email or username, or registered, afresh.
+    """
+    api_keys.assert_session(current_user, "Sign-in settings need a signed-in session")
+    issuer = _issuer_now(db)
+    links = forget_links_from_other_issuers(db, issuer)
+    logger.info(
+        "OIDC: %s forgot %d sign-in links not made through issuer %r",
+        current_user.username, links, issuer,
+    )
+    return {"links": links}
 
 
 def discover(data: DiscoverRequest, _: CurrentUser = Depends(require_admin)):

@@ -86,6 +86,9 @@ class User(Base):
     calendar_token_hash: Mapped[Optional[str]] = mapped_column(String(64), nullable=True, unique=True, index=True)
     calendar_token_sealed: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     oidc_subject: Mapped[Optional[str]] = mapped_column(String(255), nullable=True, unique=True, index=True)
+    # The ``iss`` of the provider the account was linked through: sign-in
+    # matches the subject only together with it (migration 0090).
+    oidc_issuer: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     # Appearance for the default app mode (Grimoire). `theme_mode` is
     # light/dark/system; `theme_id` names an installed UserTheme, or is null for
     # the built-in palette. Stored per user so the choice follows them between
