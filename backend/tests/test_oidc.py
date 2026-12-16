@@ -15,6 +15,9 @@ from backend.routers.oidc import (
 )
 from backend.routers.oidc._helpers import _safe_return_to
 
+# The issuer the resolution tests' claims come from.
+ISS = "https://idp.example.com"
+
 
 @pytest.fixture(autouse=True)
 def _fresh_discovery_cache():
@@ -799,7 +802,7 @@ class TestOIDCCallback:
                 patch.object(
                     oidc_core,
                     "_validate_id_token",
-                    return_value={"sub": "oidc-sub-1", "email": "oidc@example.com"},
+                    return_value={"iss": ISS, "sub": "oidc-sub-1", "email": "oidc@example.com"},
                 ),
                 patch.object(oidc_core, "_fetch_userinfo", return_value={}),
             ):
@@ -880,7 +883,7 @@ class TestOIDCCallback:
                 patch.object(
                     oidc_core,
                     "_validate_id_token",
-                    return_value={"sub": "oidc-sub-evil", "email": "evil@example.com"},
+                    return_value={"iss": ISS, "sub": "oidc-sub-evil", "email": "evil@example.com"},
                 ),
                 patch.object(oidc_core, "_fetch_userinfo", return_value={}),
             ):
@@ -1151,7 +1154,7 @@ class TestResolveUser:
             with pytest.raises(_OIDCError, match="auto-register"):
                 _resolve_user(
                     db,
-                    {"sub": "new-sub", "email": "new@example.com", "preferred_username": "newone"},
+                    {"iss": ISS, "sub": "new-sub", "email": "new@example.com", "preferred_username": "newone"},
                     self._eff(),
                 )
         finally:
@@ -1163,7 +1166,7 @@ class TestResolveUser:
         try:
             user = _resolve_user(
                 db,
-                {"sub": "auto-register-sub", "email": "Auto@Example.com", "preferred_username": "autoreg"},
+                {"iss": ISS, "sub": "auto-register-sub", "email": "Auto@Example.com", "preferred_username": "autoreg"},
                 self._eff(oidc_auto_register=True),
             )
             assert user.username == "autoreg"
@@ -1193,7 +1196,7 @@ class TestResolveUser:
         try:
             user = _resolve_user(
                 db,
-                {"sub": "linked-sub-1", "email": "match@example.com", "preferred_username": "ignored"},
+                {"iss": ISS, "sub": "linked-sub-1", "email": "match@example.com", "preferred_username": "ignored"},
                 self._eff(oidc_match_by="email"),
             )
             assert user.id == a["id"]
@@ -1201,7 +1204,7 @@ class TestResolveUser:
             # Subsequent login by sub finds the same user
             user2 = _resolve_user(
                 db,
-                {"sub": "linked-sub-1", "email": "match@example.com"},
+                {"iss": ISS, "sub": "linked-sub-1", "email": "match@example.com"},
                 self._eff(),
             )
             assert user2.id == a["id"]
@@ -1216,7 +1219,7 @@ class TestResolveUser:
             with pytest.raises(_OIDCError, match="no matching group"):
                 _resolve_user(
                     db,
-                    {"sub": "no-group-sub", "groups": ["random-group"]},
+                    {"iss": ISS, "sub": "no-group-sub", "groups": ["random-group"]},
                     self._eff(oidc_groups_claim="groups", oidc_auto_register=True),
                 )
         finally:
@@ -1229,6 +1232,7 @@ class TestResolveUser:
             user = _resolve_user(
                 db,
                 {
+                    "iss": ISS,
                     "sub": "gm-from-groups-sub",
                     "preferred_username": "gm_from_groups",
                     "groups": ["gm"],
@@ -1250,7 +1254,7 @@ class TestResolveUser:
             with pytest.raises(_OIDCError, match="no matching group"):
                 _resolve_user(
                     db,
-                    {"sub": "lookalike-sub", "groups": ["jellyfin-admin", "/media/admin"]},
+                    {"iss": ISS, "sub": "lookalike-sub", "groups": ["jellyfin-admin", "/media/admin"]},
                     self._eff(oidc_groups_claim="groups", oidc_auto_register=True),
                 )
         finally:
@@ -1262,7 +1266,7 @@ class TestResolveUser:
         try:
             user = _resolve_user(
                 db,
-                {"sub": "named-group-sub", "preferred_username": "named_group",
+                {"iss": ISS, "sub": "named-group-sub", "preferred_username": "named_group",
                  "groups": ["grimoire-gm", "gm"]},
                 self._eff(oidc_groups_claim="groups", oidc_auto_register=True,
                           oidc_gm_group="grimoire-gm", oidc_player_group="gm"),
@@ -1281,7 +1285,7 @@ class TestResolveUser:
             with pytest.raises(_OIDCError, match="permissions claim missing"):
                 _resolve_user(
                     db,
-                    {"sub": "perm-missing-sub", "preferred_username": "perm_missing"},
+                    {"iss": ISS, "sub": "perm-missing-sub", "preferred_username": "perm_missing"},
                     self._eff(oidc_permissions_claim="perms", oidc_auto_register=True),
                 )
         finally:
@@ -1294,6 +1298,7 @@ class TestResolveUser:
             user = _resolve_user(
                 db,
                 {
+                    "iss": ISS,
                     "sub": "perm-applied-sub",
                     "preferred_username": "perm_applied",
                     "perms": {"viewNSFW": False},
@@ -1314,6 +1319,7 @@ class TestResolveUser:
             user = _resolve_user(
                 db,
                 {
+                    "iss": ISS,
                     "sub": "perm-no-nsfw-sub",
                     "preferred_username": "perm_no_nsfw",
                     "perms": {"apiKeys": True},
@@ -1326,6 +1332,7 @@ class TestResolveUser:
             user = _resolve_user(
                 db,
                 {
+                    "iss": ISS,
                     "sub": "perm-no-nsfw-sub",
                     "preferred_username": "perm_no_nsfw",
                     "perms": {"viewNSFW": True},
@@ -1338,6 +1345,7 @@ class TestResolveUser:
             user = _resolve_user(
                 db,
                 {
+                    "iss": ISS,
                     "sub": "perm-no-nsfw-sub",
                     "preferred_username": "perm_no_nsfw",
                     "perms": {},
@@ -1357,7 +1365,7 @@ class TestResolveUser:
         try:
             user = _resolve_user(
                 db,
-                {"sub": "perm-unset-sub", "preferred_username": "perm_unset"},
+                {"iss": ISS, "sub": "perm-unset-sub", "preferred_username": "perm_unset"},
                 self._eff(oidc_auto_register=True),
             )
             assert user.allow_explicit is True
@@ -1374,6 +1382,7 @@ class TestResolveUser:
             user = _resolve_user(
                 db,
                 {
+                    "iss": ISS,
                     "sub": "perm-campaign-sub",
                     "preferred_username": "perm_campaign",
                     "perms": {"campaignAccess": False},
@@ -1385,6 +1394,7 @@ class TestResolveUser:
             user = _resolve_user(
                 db,
                 {
+                    "iss": ISS,
                     "sub": "perm-campaign-sub",
                     "preferred_username": "perm_campaign",
                     "perms": {"campaignAccess": True},
@@ -1405,6 +1415,7 @@ class TestResolveUser:
             user = _resolve_user(
                 db,
                 {
+                    "iss": ISS,
                     "sub": "perm-keys-sub",
                     "preferred_username": "perm_keys",
                     "perms": {"viewNSFW": True},
@@ -1415,6 +1426,7 @@ class TestResolveUser:
             user = _resolve_user(
                 db,
                 {
+                    "iss": ISS,
                     "sub": "perm-keys-sub",
                     "preferred_username": "perm_keys",
                     "perms": {"apiKeys": True},
@@ -1425,6 +1437,7 @@ class TestResolveUser:
             user = _resolve_user(
                 db,
                 {
+                    "iss": ISS,
                     "sub": "perm-keys-sub",
                     "preferred_username": "perm_keys",
                     "perms": {"apiKeys": False},
@@ -1447,6 +1460,7 @@ class TestResolveUser:
             user = _resolve_user(
                 db,
                 {
+                    "iss": ISS,
                     "sub": "perm-no-campaign-sub",
                     "preferred_username": "perm_no_campaign",
                     "perms": {"viewNSFW": True},
@@ -1467,6 +1481,7 @@ class TestResolveUser:
             u1 = _resolve_user(
                 db,
                 {
+                    "iss": ISS,
                     "sub": "resync-sub",
                     "preferred_username": "resync_user",
                     "groups": ["gm"],
@@ -1478,7 +1493,7 @@ class TestResolveUser:
             # Second login: claim now says player
             u2 = _resolve_user(
                 db,
-                {"sub": "resync-sub", "groups": ["player"]},
+                {"iss": ISS, "sub": "resync-sub", "groups": ["player"]},
                 self._eff(oidc_groups_claim="groups"),
             )
             assert u2.id == u1.id
@@ -1503,10 +1518,29 @@ class TestResolveUserIssuer:
 
         return f"iss-{uuid.uuid4().hex[:10]}"
 
+    def _make(self, db, *, issuer=None, **fields):
+        from backend.models import User
+
+        user = User(hashed_password="x", role="player", oidc_issuer=issuer, **fields)
+        db.add(user)
+        db.commit()
+        return user
+
     def _drop(self, db, *users):
         for user in users:
             db.delete(user)
         db.commit()
+
+    def test_missing_iss_is_refused(self, client, admin_setup):
+        from backend.config import SessionLocal
+
+        db = SessionLocal()
+        try:
+            for claims in ({"sub": self._sub()}, {"sub": self._sub(), "iss": "  "}):
+                with pytest.raises(_OIDCError, match="missing iss"):
+                    _resolve_user(db, claims, self._eff())
+        finally:
+            db.close()
 
     def test_a_new_account_records_its_issuer(self, client, admin_setup):
         from backend.config import SessionLocal
@@ -1521,94 +1555,187 @@ class TestResolveUserIssuer:
         finally:
             db.close()
 
-    def test_the_same_subject_from_another_issuer_is_not_that_account(
-        self, client, admin_setup
-    ):
-        from backend.config import SessionLocal
-
-        db = SessionLocal()
-        try:
-            sub = self._sub()
-            old = _resolve_user(db, {"sub": sub, "iss": self.A}, self._eff())
-            new = _resolve_user(db, {"sub": sub, "iss": self.B}, self._eff())
-            assert new.id != old.id
-            assert (new.oidc_subject, new.oidc_issuer) == (sub, self.B)
-            # The old link could never sign in again; it is cleared.
-            db.refresh(old)
-            assert (old.oidc_subject, old.oidc_issuer) == (None, None)
-            self._drop(db, old, new)
-        finally:
-            db.close()
-
-    def test_without_auto_register_another_issuer_is_refused(self, client, admin_setup):
-        from backend.config import SessionLocal
-
-        db = SessionLocal()
-        try:
-            sub = self._sub()
-            old = _resolve_user(db, {"sub": sub, "iss": self.A}, self._eff())
-            with pytest.raises(_OIDCError, match="auto-register"):
-                _resolve_user(
-                    db, {"sub": sub, "iss": self.B}, self._eff(oidc_auto_register=False)
-                )
-            db.rollback()
-            db.refresh(old)
-            assert (old.oidc_subject, old.oidc_issuer) == (sub, self.A)
-            self._drop(db, old)
-        finally:
-            db.close()
-
-    def test_an_unlinked_account_can_be_matched_again_by_email(
-        self, client, admin_headers
-    ):
-        from backend.config import SessionLocal
-
-        sub = self._sub()
-        made = client.post(
-            "/api/users",
-            headers=admin_headers,
-            json={
-                "username": sub,
-                "password": "password123-long",
-                "email": f"{sub}@example.com",
-            },
-        )
-        assert made.status_code in (200, 201), made.text
-        made = made.json()
-        claims = {"email": f"{sub}@example.com", "email_verified": True}
-        db = SessionLocal()
-        try:
-            eff = self._eff(oidc_match_by="email", oidc_auto_register=False)
-            first = _resolve_user(db, {"sub": sub, "iss": self.A, **claims}, eff)
-            assert first.id == made["id"]
-            # The new provider gives the person another subject.
-            moved = _resolve_user(db, {"sub": sub + "-b", "iss": self.B, **claims}, eff)
-            assert moved.id == made["id"]
-            assert (moved.oidc_subject, moved.oidc_issuer) == (sub + "-b", self.B)
-        finally:
-            db.close()
-            client.delete(f"/api/users/{made['id']}", headers=admin_headers)
-
-    def test_a_link_made_before_issuers_were_recorded_takes_the_first_one_seen(
-        self, client, admin_setup
+    @pytest.mark.parametrize("auto_register", [True, False])
+    def test_the_same_subject_from_another_issuer_is_refused(
+        self, client, admin_setup, auto_register
     ):
         from backend.config import SessionLocal
         from backend.models import User
 
         db = SessionLocal()
         try:
+            sub = self._sub()
+            old = self._make(db, username=sub, oidc_subject=sub, issuer=self.A)
+            before = db.query(User).count()
+            with pytest.raises(_OIDCError, match="administrator needs to confirm"):
+                _resolve_user(
+                    db,
+                    {"sub": sub, "iss": self.B, "preferred_username": f"{sub}-new"},
+                    self._eff(oidc_auto_register=auto_register),
+                )
+            db.rollback()
+            # Neither signed in, nor given a new account, and the link stands.
+            assert db.query(User).count() == before
+            db.refresh(old)
+            assert (old.oidc_subject, old.oidc_issuer) == (sub, self.A)
+            self._drop(db, old)
+        finally:
+            db.close()
+
+    def test_another_issuer_relinks_the_same_account_by_email(self, client, admin_setup):
+        from backend.config import SessionLocal
+
+        db = SessionLocal()
+        try:
+            sub = self._sub()
+            old = self._make(
+                db, username=sub, email=f"{sub}@example.com", oidc_subject=sub, issuer=self.A
+            )
+            user = _resolve_user(
+                db,
+                {"sub": sub, "iss": self.B, "email": f"{sub}@example.com"},
+                self._eff(oidc_match_by="email", oidc_auto_register=False),
+            )
+            assert user.id == old.id
+            assert (user.oidc_subject, user.oidc_issuer) == (sub, self.B)
+            self._drop(db, user)
+        finally:
+            db.close()
+
+    def test_another_issuer_relinks_by_username_but_never_an_admin(
+        self, client, admin_setup
+    ):
+        from backend.config import SessionLocal
+
+        db = SessionLocal()
+        try:
+            sub, boss = self._sub(), self._sub()
+            old = self._make(db, username=sub, oidc_subject=sub, issuer=self.A)
+            admin = self._make(db, username=boss, oidc_subject=boss, issuer=self.A)
+            admin.role = "admin"
+            db.commit()
+            eff = self._eff(oidc_match_by="username", oidc_auto_register=True)
+
+            user = _resolve_user(
+                db, {"sub": sub, "iss": self.B, "preferred_username": sub}, eff
+            )
+            assert (user.id, user.oidc_issuer) == (old.id, self.B)
+
+            with pytest.raises(_OIDCError, match="administrator needs to confirm"):
+                _resolve_user(db, {"sub": boss, "iss": self.B, "preferred_username": boss}, eff)
+            db.rollback()
+            db.refresh(admin)
+            assert (admin.oidc_subject, admin.oidc_issuer) == (boss, self.A)
+            self._drop(db, user, admin)
+        finally:
+            db.close()
+
+    def test_a_subject_on_one_account_and_an_email_on_another(self, client, admin_setup):
+        # The subject is linked to X through the old issuer, but the email names
+        # Y: Y is linked, and X's link, which can't sign in any more, is cleared.
+        from backend.config import SessionLocal
+
+        db = SessionLocal()
+        try:
+            sub = self._sub()
+            x = self._make(db, username=f"{sub}-x", oidc_subject=sub, issuer=self.A)
+            y = self._make(db, username=f"{sub}-y", email=f"{sub}@example.com")
+            user = _resolve_user(
+                db,
+                {"sub": sub, "iss": self.B, "email": f"{sub}@example.com"},
+                self._eff(oidc_match_by="email"),
+            )
+            assert user.id == y.id
+            assert (user.oidc_subject, user.oidc_issuer) == (sub, self.B)
+            db.refresh(x)
+            assert (x.oidc_subject, x.oidc_issuer) == (None, None)
+            self._drop(db, x, y)
+        finally:
+            db.close()
+
+    def test_a_new_subject_from_another_issuer_relinks_by_email(self, client, admin_setup):
+        # A real provider switch: the new provider knows the person by another subject.
+        from backend.config import SessionLocal
+
+        db = SessionLocal()
+        try:
+            sub = self._sub()
+            old = self._make(
+                db, username=sub, email=f"{sub}@example.com", oidc_subject=sub, issuer=self.A
+            )
+            user = _resolve_user(
+                db,
+                {"sub": f"{sub}-b", "iss": self.B, "email": f"{sub}@example.com"},
+                self._eff(oidc_match_by="email", oidc_auto_register=False),
+            )
+            assert user.id == old.id
+            assert (user.oidc_subject, user.oidc_issuer) == (f"{sub}-b", self.B)
+            self._drop(db, user)
+        finally:
+            db.close()
+
+    def test_links_without_an_issuer_take_the_first_one_seen(self, client, admin_setup):
+        from backend.config import SessionLocal
+        from backend.models import User
+        from backend.routers.oidc._helpers import stamp_legacy_links
+
+        db = SessionLocal()
+        try:
             sub, other = self._sub(), self._sub()
-            legacy = _resolve_user(db, {"sub": sub}, self._eff())
-            bystander = _resolve_user(db, {"sub": other}, self._eff())
-            assert legacy.oidc_issuer is None
-            # Any sign-in that carries an issuer stamps every link without one.
+            legacy = self._make(db, username=sub, oidc_subject=sub)
+            bystander = self._make(db, username=other, oidc_subject=other)
+            # Any sign-in stamps every link without an issuer.
             user = _resolve_user(db, {"sub": sub, "iss": self.A}, self._eff())
-            assert user.id == legacy.id
+            assert (user.id, user.oidc_issuer) == (legacy.id, self.A)
+            assert db.get(User, bystander.id).oidc_issuer == self.A
+            # Once none are left there is nothing to update.
+            stamp_legacy_links(db, self.B)
             assert db.get(User, bystander.id).oidc_issuer == self.A
             self._drop(db, legacy, bystander)
         finally:
             db.close()
 
+
+class TestKeepLinks:
+    URL = "/api/auth/openid/keep-links"
+
+    def test_only_an_admin_may(self, client, gm_headers):
+        assert client.post(self.URL, headers=gm_headers).status_code == 403
+
+    def test_links_take_the_next_sign_ins_issuer(self, client, admin_headers):
+        import uuid
+
+        from backend.config import SessionLocal
+        from backend.models import User
+
+        sub = f"keep-{uuid.uuid4().hex[:10]}"
+        db = SessionLocal()
+        try:
+            user = User(
+                username=sub, hashed_password="x", role="player",
+                oidc_subject=sub, oidc_issuer="https://old.example.com",
+            )
+            db.add(user)
+            db.commit()
+            linked = db.query(User).filter(User.oidc_subject.is_not(None)).count()
+
+            resp = client.post(self.URL, headers=admin_headers)
+            assert resp.status_code == 200, resp.text
+            assert resp.json() == {"links": linked}
+            db.expire_all()
+            assert db.get(User, user.id).oidc_issuer is None
+
+            # The same subject now signs in through the provider's new address.
+            again = _resolve_user(
+                db,
+                {"sub": sub, "iss": "https://new.example.com"},
+                TestResolveUser._eff(None),
+            )
+            assert (again.id, again.oidc_issuer) == (user.id, "https://new.example.com")
+            db.delete(again)
+            db.commit()
+        finally:
+            db.close()
 
 # ---------------------------------------------------------------------------
 # ID token validation
@@ -1822,7 +1949,7 @@ class TestResolveUserEdges:
         db = SessionLocal()
         try:
             with pytest.raises(_OIDCError, match="sub claim"):
-                _resolve_user(db, {"sub": "  "}, self._eff())
+                _resolve_user(db, {"iss": ISS, "sub": "  "}, self._eff())
         finally:
             db.close()
 
@@ -1838,7 +1965,7 @@ class TestResolveUserEdges:
 
             user = _resolve_user(
                 db,
-                {"sub": "byname-sub", "preferred_username": "byname"},
+                {"iss": ISS, "sub": "byname-sub", "preferred_username": "byname"},
                 self._eff(oidc_match_by="username"),
             )
             assert user.id == existing.id
@@ -1868,7 +1995,7 @@ class TestResolveUserEdges:
             with pytest.raises(_OIDCError, match="auto-register"):
                 _resolve_user(
                     db,
-                    {"sub": "second-sub", "email": "linked@example.com"},
+                    {"iss": ISS, "sub": "second-sub", "email": "linked@example.com"},
                     self._eff(oidc_match_by="email"),
                 )
             db.refresh(linked)
@@ -1888,12 +2015,12 @@ class TestResolveUserEdges:
                 with pytest.raises(_OIDCError, match="auto-register"):
                     _resolve_user(
                         db,
-                        {"sub": "u-sub", "email": "unconfirmed@example.com", "email_verified": flag},
+                        {"iss": ISS, "sub": "u-sub", "email": "unconfirmed@example.com", "email_verified": flag},
                         self._eff(oidc_match_by="email"),
                     )
             user = _resolve_user(
                 db,
-                {"sub": "u-sub", "email": "unconfirmed@example.com", "email_verified": True},
+                {"iss": ISS, "sub": "u-sub", "email": "unconfirmed@example.com", "email_verified": True},
                 self._eff(oidc_match_by="email"),
             )
             assert user.id == owner.id
@@ -1912,14 +2039,14 @@ class TestResolveUserEdges:
             linked = self._make(db, username="email-sync", email="old@example.com", oidc_subject="sync-sub")
             _resolve_user(
                 db,
-                {"sub": "sync-sub", "email": "new@example.com", "email_verified": False},
+                {"iss": ISS, "sub": "sync-sub", "email": "new@example.com", "email_verified": False},
                 self._eff(),
             )
             db.refresh(linked)
             assert linked.email == "old@example.com"
             _resolve_user(
                 db,
-                {"sub": "sync-sub", "email": "new@example.com", "email_verified": True},
+                {"iss": ISS, "sub": "sync-sub", "email": "new@example.com", "email_verified": True},
                 self._eff(),
             )
             db.refresh(linked)
@@ -1940,7 +2067,7 @@ class TestResolveUserEdges:
             with pytest.raises(_OIDCError, match="auto-register"):
                 _resolve_user(
                     db,
-                    {"sub": "g-sub", "email": "guest@example.com"},
+                    {"iss": ISS, "sub": "g-sub", "email": "guest@example.com"},
                     self._eff(oidc_match_by="email"),
                 )
             db.delete(guest)
@@ -1962,13 +2089,13 @@ class TestResolveUserEdges:
                 with pytest.raises(_OIDCError, match="auto-register"):
                     _resolve_user(
                         db,
-                        {"sub": f"boss-{name}", "preferred_username": name},
+                        {"iss": ISS, "sub": f"boss-{name}", "preferred_username": name},
                         self._eff(oidc_match_by="username"),
                     )
             # With auto-register on, the person gets a new account of their own.
             other = _resolve_user(
                 db,
-                {"sub": "boss-sub", "preferred_username": "localboss"},
+                {"iss": ISS, "sub": "boss-sub", "preferred_username": "localboss"},
                 self._eff(oidc_match_by="username", oidc_auto_register=True),
             )
             db.refresh(admin)
@@ -1988,9 +2115,9 @@ class TestResolveUserEdges:
         try:
             local = self._make(db, username="localname")
             for claims in (
-                {"sub": "n-sub", "name": "localname"},
-                {"sub": "n-sub", "nickname": "localname"},
-                {"sub": "n-sub", "email": "localname@example.com"},
+                {"iss": ISS, "sub": "n-sub", "name": "localname"},
+                {"iss": ISS, "sub": "n-sub", "nickname": "localname"},
+                {"iss": ISS, "sub": "n-sub", "email": "localname@example.com"},
             ):
                 with pytest.raises(_OIDCError, match="auto-register"):
                     _resolve_user(db, claims, self._eff(oidc_match_by="username"))
@@ -2013,7 +2140,7 @@ class TestResolveUserEdges:
 
             user = _resolve_user(
                 db,
-                {"sub": "collide-sub", "preferred_username": "dupe"},
+                {"iss": ISS, "sub": "collide-sub", "preferred_username": "dupe"},
                 self._eff(oidc_auto_register=True),
             )
             assert user.id != taken.id
@@ -2040,6 +2167,7 @@ class TestResolveUserEdges:
             user = _resolve_user(
                 db,
                 {
+                    "iss": ISS,
                     "sub": "mail-collide-sub",
                     "email": "shared@example.com",
                     "preferred_username": "mailnew",
@@ -2073,7 +2201,7 @@ class TestResolveUserEdges:
             db.commit()
 
             user = _resolve_user(
-                db, {"sub": "linked-sub", "email": "owned@example.com"}, self._eff()
+                db, {"iss": ISS, "sub": "linked-sub", "email": "owned@example.com"}, self._eff()
             )
             assert user.id == linked.id
             assert user.email is None  # left alone — the address belongs to `owner`
@@ -2100,7 +2228,7 @@ class TestResolveUserEdges:
 
             user = _resolve_user(
                 db,
-                {"sub": "admin-sub", "groups": ["player"]},
+                {"iss": ISS, "sub": "admin-sub", "groups": ["player"]},
                 self._eff(oidc_groups_claim="groups"),
             )
             if admin_count > 1:

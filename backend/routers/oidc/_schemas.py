@@ -24,3 +24,9 @@ class DiscoverResponse(BaseModel):
     jwks_uri: Optional[str] = None
     end_session_endpoint: Optional[str] = None
     id_token_signing_alg_values_supported: Optional[list[str]] = None
+
+
+class KeepLinksResponse(BaseModel):
+    """How many OIDC links will take the current provider's issuer."""
+
+    links: int

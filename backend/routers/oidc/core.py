@@ -24,6 +24,7 @@ from ...auth import (
     set_auth_cookie,
     set_refresh_cookie,
 )
+from ... import api_keys
 from ...security import limiter
 from ...sessions import create_session
 from ...services.user_activity import note_sign_in
@@ -49,6 +50,7 @@ from ._helpers import (
     _state_store,
     _try_endpoint,
     _validate_id_token,
+    keep_links_for_current_issuer,
     logger,
 )
 from ._schemas import DiscoverRequest
@@ -98,6 +100,24 @@ def _same_browser(request: Request, saved: dict) -> bool:
     if not isinstance(expected, str) or not expected or not presented:
         return False
     return hmac.compare_digest(expected.encode(), presented.encode())
+
+
+def keep_links(
+    current_user: CurrentUser = Depends(require_admin), db: Session = Depends(get_db)
+):
+    """Treat every account's OIDC link as made through the provider now configured.
+
+    For a provider whose issuer changed while it stayed the same provider (a new
+    address, say): until then its sign-ins are refused for linked accounts that
+    match nothing else. The issuer is forgotten here and recorded again by the
+    next sign-in.
+    """
+    api_keys.assert_session(current_user, "Sign-in settings need a signed-in session")
+    links = keep_links_for_current_issuer(db)
+    logger.info(
+        "OIDC: %s kept %d sign-in links for the current provider", current_user.username, links
+    )
+    return {"links": links}
 
 
 def discover(data: DiscoverRequest, _: CurrentUser = Depends(require_admin)):

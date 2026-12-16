@@ -2,7 +2,8 @@
 
 Adds ``oidc_issuer`` to users, the ``iss`` of the ID token that linked the
 account. Sign-in matches an account by subject and issuer together, so a link
-made with one provider does not carry over to another one configured later.
+made with one provider does not carry over to another one configured later on
+the subject alone.
 
 Existing links have no issuer recorded. Nothing here can learn the configured
 provider's issuer (it comes from its discovery document), so they are stamped

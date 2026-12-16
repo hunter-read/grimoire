@@ -9,9 +9,9 @@ from ._helpers import (
     _resolve_user,
     _role_from_groups,
 )
-from ._schemas import DiscoverResponse
+from ._schemas import DiscoverResponse, KeepLinksResponse
 from .button_icon import serve_oidc_button_icon
-from .core import discover, oidc_callback, oidc_login
+from .core import discover, keep_links, oidc_callback, oidc_login
 
 router = APIRouter(prefix="/auth/openid", tags=["auth"])
 router.add_api_route(
@@ -25,6 +25,20 @@ router.add_api_route(
         "URL and returns the relevant endpoint URLs so the admin UI can "
         "autofill the form. The server makes the request so the browser does "
         "not hit a CORS wall."
+    ),
+)
+router.add_api_route(
+    "/keep-links",
+    keep_links,
+    methods=["POST"],
+    summary="Keep sign-in links for the current provider",
+    response_model=KeepLinksResponse,
+    description=(
+        "Admin-only, from a signed-in session. Every account linked to an OIDC "
+        "provider is treated as linked through the provider now configured: the "
+        "next sign-in records its issuer on them. For a provider whose issuer "
+        "changed (a new address) while it stayed the same provider. Returns how "
+        "many links there are."
     ),
 )
 

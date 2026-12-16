@@ -12,7 +12,8 @@ from joserfc import jwt
 from joserfc.errors import JoseError
 from joserfc.jwk import KeySet, KeySetSerialization
 from joserfc.jws import JWSRegistry
-from sqlalchemy import ColumnElement, or_
+from sqlalchemy import or_
+from sqlalchemy.orm import Session
 
 from ...models import User
 from ...usernames import USERNAME_MAX_LENGTH, clean_username, match_username, username_taken
@@ -424,6 +425,41 @@ def _new_username(candidates: list[Optional[str]], sub: str) -> str:
         return f"oidc-{hashlib.sha256(sub.encode('utf-8', 'surrogatepass')).hexdigest()[:8]}"
 
 
+# Shown on the login page when a sign-in's subject is linked through another
+# issuer and nothing else matches.
+PROVIDER_CHANGED = (
+    "this account was linked through a different sign-in provider - "
+    "an administrator needs to confirm the change before you can sign in"
+)
+
+
+def stamp_legacy_links(db: Session, issuer: str) -> None:
+    """Record ``issuer`` on every OIDC link that has none.
+
+    Links made before issuers were recorded have none, and so do those an admin
+    kept for the current provider (:func:`keep_links_for_current_issuer`). The
+    first sign-in to see them is through the provider now configured.
+    """
+    legacy = (User.oidc_subject.is_not(None), User.oidc_issuer.is_(None))
+    if db.query(User.id).filter(*legacy).first() is not None:
+        db.query(User).filter(*legacy).update({User.oidc_issuer: issuer})
+
+
+def keep_links_for_current_issuer(db: Session) -> int:
+    """Forget the issuer of every OIDC link, so the next sign-in records its own.
+
+    For a provider that changed address rather than identity. Returns how many
+    links there are.
+    """
+    count = (
+        db.query(User)
+        .filter(User.oidc_subject.is_not(None))
+        .update({User.oidc_issuer: None})
+    )
+    db.commit()
+    return count
+
+
 def _resolve_user(db, claims: dict, eff: dict) -> User:
     """Find or create the local user from the validated OIDC claims.
 
@@ -432,6 +468,9 @@ def _resolve_user(db, claims: dict, eff: dict) -> User:
     sub = str(claims.get("sub") or "").strip()
     if not sub:
         raise _OIDCError("id_token missing sub claim")
+    issuer = _claim_text(claims, "iss")
+    if not issuer:
+        raise _OIDCError("id_token missing iss claim")
 
     # A claim that is not text (a list, a number, an object) is ignored.
     email = (_claim_text(claims, "email") or "").lower() or None
@@ -450,38 +489,26 @@ def _resolve_user(db, claims: dict, eff: dict) -> User:
         email.split("@")[0] if email else None,
     ]
 
-    # The provider that vouched for ``sub``: a subject is only unique within
-    # its issuer, so a link is to the pair. A link made before the issuer was
-    # recorded takes that of the first sign-in to read it, which is the
-    # provider it was made with unless that changed in the same upgrade.
-    issuer = _claim_text(claims, "iss")
-    if issuer:
-        db.query(User).filter(
-            User.oidc_subject.is_not(None), User.oidc_issuer.is_(None)
-        ).update({User.oidc_issuer: issuer})
-
-    # 1. Identity match: subject is the most stable identifier.
+    # 1. Identity match: the subject together with the provider that vouched
+    # for it, as a subject is only unique within its issuer.
+    stamp_legacy_links(db, issuer)
     user = db.query(User).filter_by(oidc_subject=sub).first()
-    if user is not None and user.oidc_issuer != issuer:
-        # Linked through a provider no longer configured, which can never sign
-        # it in again. Unlinked, so the matching below may link it afresh, and
-        # so a new account can take this subject.
-        logger.info("OIDC: unlinking user %s, linked through another provider", user.id)
-        user.oidc_subject = None
-        user.oidc_issuer = None
-        db.flush()
+    # Linked through another issuer: a different provider, or the same one at a
+    # new address. Either way that account isn't signed in on the subject
+    # alone; the matching below may still link it, or another, afresh.
+    elsewhere = user if user is not None and user.oidc_issuer != issuer else None
+    if elsewhere is not None:
         user = None
 
     # 2. Existing-user matching (admin-configured). This links an account to
     # the provider for the first time, so it only considers accounts that are
     # not linked to it yet and are full accounts rather than campaign guests.
-    # An account linked through another provider counts as not linked: that
-    # link can never sign it in again.
+    # An account linked through another issuer counts as not linked to this one.
     if user is None and eff["oidc_match_by"] in ("email", "username"):
-        not_linked: ColumnElement[bool] = User.oidc_subject.is_(None)
-        if issuer:
-            not_linked = or_(not_linked, User.oidc_issuer != issuer)
-        unlinked = db.query(User).filter(not_linked, User.is_guest.is_not(True))
+        unlinked = db.query(User).filter(
+            or_(User.oidc_subject.is_(None), User.oidc_issuer != issuer),
+            User.is_guest.is_not(True),
+        )
         if eff["oidc_match_by"] == "email" and email and _email_verified(claims):
             user = unlinked.filter(User.email == email).first()
         elif eff["oidc_match_by"] == "username" and login_name:
@@ -491,6 +518,16 @@ def _resolve_user(db, claims: dict, eff: dict) -> User:
             user = match_username(
                 unlinked.filter(or_(User.role.is_(None), User.role != "admin")), login_name
             )
+
+    if user is None and elsewhere is not None:
+        # Not registered anew either: that would hand the person an empty
+        # account in place of theirs. An admin confirms the change instead
+        # (keep_links_for_current_issuer).
+        logger.info(
+            "OIDC: user %s is linked through issuer %r, not %r",
+            elsewhere.id, elsewhere.oidc_issuer, issuer,
+        )
+        raise _OIDCError(PROVIDER_CHANGED)
 
     # 3. Group-based role (returns None if no groups claim configured)
     role_from_groups = _role_from_groups(
@@ -530,6 +567,12 @@ def _resolve_user(db, claims: dict, eff: dict) -> User:
     else:
         # Link the account if this is its first sign-in through this provider
         if not user.oidc_subject or user.oidc_issuer != issuer:
+            if elsewhere is not None and elsewhere is not user:
+                # The subject is still on the account it was linked to through
+                # the other issuer, which can't sign in with it any more.
+                elsewhere.oidc_subject = None
+                elsewhere.oidc_issuer = None
+                db.flush()
             user.oidc_subject = sub
             user.oidc_issuer = issuer
         if email and user.email != email and _email_verified(claims):

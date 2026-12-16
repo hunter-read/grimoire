@@ -982,6 +982,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/openid/keep-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Keep sign-in links for the current provider
+         * @description Admin-only, from a signed-in session. Every account linked to an OIDC provider is treated as linked through the provider now configured: the next sign-in records its issuer on them. For a provider whose issuer changed (a new address) while it stayed the same provider. Returns how many links there are.
+         */
+        post: operations["keep_links_api_auth_openid_keep_links_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/openid/login": {
         parameters: {
             query?: never;
@@ -14429,6 +14449,14 @@ export interface components {
             user_id: string;
         };
         /**
+         * KeepLinksResponse
+         * @description How many OIDC links will take the current provider's issuer.
+         */
+        KeepLinksResponse: {
+            /** Links */
+            links: number;
+        };
+        /**
          * LatestReleaseResponse
          * @description None when version checking is disabled or the GitHub proxy call failed.
          */
@@ -23410,6 +23438,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DiscoverResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    keep_links_api_auth_openid_keep_links_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description An API key, for external integrations (instead of a session). */
+                "X-API-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                grimoire_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeepLinksResponse"];
                 };
             };
             /** @description Validation Error */

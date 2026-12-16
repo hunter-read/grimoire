@@ -29,7 +29,7 @@ Release candidates are omitted; their contents are rolled into the stable releas
 
 ### Fixed
 
-- Accounts linked to a sign-in provider stay tied to it: after switching to a different provider, people are linked again by email or username, as set under **Match Existing Users By**
+- Accounts linked to a sign-in provider stay tied to it: after a change of provider, or of its address, people are linked again by email or username, or an admin keeps everyone's link with **Keep sign-in links**
 - Selecting text on a book page now highlights the words themselves instead of boxes beside them
 - An admin's **Update** on the Characters page's sheet-updates notice now updates a sheet installed for everyone, instead of installing a personal copy and leaving the notice showing
 - Sorting the library by book or page count now ranks a collection of systems by the books inside it, instead of treating it as empty

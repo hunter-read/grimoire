@@ -268,6 +268,31 @@ class TestMockIdPSignIn:
         assert _sign_in(client, idp).status_code == 302
         assert _user_by_sub(sub).id == first.id
 
+    def test_the_account_records_the_tokens_issuer(self, client, idp):
+        sub = f"sub-{uuid.uuid4().hex[:8]}"
+        idp.id_claims = {"sub": sub, "preferred_username": sub}
+        assert _sign_in(client, idp).headers["location"] == "/library"
+        assert _user_by_sub(sub).oidc_issuer == idp.issuer
+
+    def test_a_link_through_another_issuer_is_refused_on_the_login_page(self, client, idp):
+        sub = f"sub-{uuid.uuid4().hex[:8]}"
+        db = SessionLocal()
+        try:
+            db.add(User(username=sub, role="player", oidc_subject=sub,
+                        oidc_issuer="https://old-idp.test/realm"))
+            db.commit()
+        finally:
+            db.close()
+        idp.id_claims = {"sub": sub, "preferred_username": f"{sub}-new"}
+
+        cb = _sign_in(client, idp)
+
+        assert cb.status_code == 302
+        assert cb.headers["location"].startswith("/login?oidc_error=")
+        assert "administrator" in cb.headers["location"]
+        assert "grimoire_session=" not in _set_cookies(cb)
+        assert _user_by_sub(sub).oidc_issuer == "https://old-idp.test/realm"
+
     def test_session_cookie_authenticates_reads_but_not_writes(self, client, idp):
         sub = f"sub-{uuid.uuid4().hex[:8]}"
         idp.id_claims = {"sub": sub, "preferred_username": sub}

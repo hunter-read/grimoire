@@ -9,6 +9,8 @@ from backend.config import SessionLocal
 from backend.models import User
 from backend.usernames import ensure_unique_index, find_by_username, username_taken
 
+ISS = "https://idp.example.com"  # the OIDC claims' issuer
+
 
 def _name():
     return f"CaseUser{uuid.uuid4().hex[:6]}"
@@ -63,7 +65,7 @@ def test_oidc_registration_avoids_a_case_variant(client, admin_setup):
         eff = {"oidc_match_by": "none", "oidc_groups_claim": "", "oidc_permissions_claim": "",
                "oidc_auto_register": True}
         sub = f"sub-{uuid.uuid4().hex[:8]}"
-        user = _resolve_user(db, {"sub": sub, "preferred_username": name.lower()}, eff)
+        user = _resolve_user(db, {"iss": ISS, "sub": sub, "preferred_username": name.lower()}, eff)
         db.commit()
         assert user.username.lower() != name.lower()
     finally:
@@ -237,7 +239,7 @@ def test_oidc_username_matching_folds_too(client, admin_setup):
         eff = {"oidc_match_by": "username", "oidc_groups_claim": "", "oidc_permissions_claim": "",
                "oidc_auto_register": False}
         sub = f"sub-{uuid.uuid4().hex[:8]}"
-        user = _resolve_user(db, {"sub": sub, "preferred_username": name.lower()}, eff)
+        user = _resolve_user(db, {"iss": ISS, "sub": sub, "preferred_username": name.lower()}, eff)
         assert user.id == existing.id
     finally:
         db.close()
