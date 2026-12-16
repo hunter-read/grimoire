@@ -26,7 +26,11 @@ from ...sessions import delete_user_sessions, revoke_user_sessions
 from ..armies import storage as roster_storage
 from ..characters.images import remove_files_after_commit
 from .upload_files import campaign_upload_paths, member_upload_paths, remove_after_commit
-from .wiki_pages import delete_unreadable_pages, reassign_trashed_pages
+from .wiki_pages import (
+    delete_unreadable_pages,
+    reassign_revision_audiences,
+    reassign_trashed_pages,
+)
 
 # Tables holding rows that belong to a single user and die with them. Kept as a
 # constant (never user input) so the f-string interpolation below is injection-safe.
@@ -188,6 +192,8 @@ def reassign_user_data(db: Session, source_id: str, target_id: str) -> int:
         )
     # A trashed page keeps its shares and pins as JSON, out of reach of the above.
     reassign_trashed_pages(db, source_id, target_id)
+    # So do whom page versions were shared with.
+    reassign_revision_audiences(db, source_id, target_id)
     # Campaigns the source owns move too, so a guest promoted mid-merge keeps them.
     for campaign in db.query(Campaign).filter_by(owner_id=source_id).all():
         campaign.owner_id = target_id

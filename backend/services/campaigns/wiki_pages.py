@@ -117,6 +117,16 @@ def _forget_private_history(db: Session, user_id: str) -> None:
         ).delete(synchronize_session=False)
 
 
+def reassign_revision_audiences(db: Session, source_id: str, target_id: str) -> None:
+    """Put `target_id` in place of `source_id` among whom page versions were
+    shared with, as a merge does: the list is JSON, out of reach of the merge's
+    column updates. Does not commit."""
+    for row in db.query(WikiPageRevision).filter(WikiPageRevision.shared_with.isnot(None)):
+        audience = row.shared_with or []
+        if source_id in audience:
+            row.shared_with = sorted({target_id if uid == source_id else uid for uid in audience})
+
+
 def reassign_trashed_pages(db: Session, source_id: str, target_id: str) -> None:
     """Move `source_id`'s places in trashed pages to `target_id`, as a merge does.
 

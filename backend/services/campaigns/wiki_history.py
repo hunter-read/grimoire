@@ -11,7 +11,7 @@ from typing import Optional
 from sqlalchemy.orm import Session
 
 from ...clock import to_naive_utc, utcnow_naive
-from ...models import WikiPage, WikiPageRevision, WikiTrashedPage
+from ...models import WikiPage, WikiPageRevision, WikiPageShare, WikiTrashedPage
 
 # Saves by one person within this long of the first fold into one revision: an
 # editor that autosaves as they type would otherwise leave one per keystroke.
@@ -41,6 +41,16 @@ def page_revisions(db: Session, page_id: str) -> list[WikiPageRevision]:
     )
 
 
+def page_audience(db: Session, page: WikiPage) -> Optional[list[str]]:
+    """Whom ``page`` is shared with, as sorted user ids, if it is at ``members``
+    visibility; None at any other. What a revision keeps as ``shared_with``."""
+    if page.visibility != "members":
+        return None
+    return sorted(
+        row[0] for row in db.query(WikiPageShare.user_id).filter_by(page_id=page.id)
+    )
+
+
 def record_revision(
     db: Session,
     page: WikiPage,
@@ -52,7 +62,7 @@ def record_revision(
     """Record ``page``'s title and body, as ``user_id`` just saved them.
 
     ``before`` is the page as it was before this save - its ``title``, ``body``,
-    ``visibility`` and ``saved_at``. When no revision holds that text, it is
+    ``visibility``, ``shared_with`` (``page_audience``) and ``saved_at``. When no revision holds that text, it is
     kept as one of its own, by nobody in particular, so the save just made can
     be undone: a page from before history was kept (unless it was empty, as a
     stub a `[[link]]` made is), and a page whose text something other than a
@@ -60,7 +70,8 @@ def record_revision(
     a page that did not exist before.
 
     With ``coalesce``, a save by the person who made the newest revision, at
-    the same visibility and within ``COALESCE_WINDOW`` of its first save,
+    the same visibility and shared with the same people, and within
+    ``COALESCE_WINDOW`` of its first save,
     replaces that revision's text rather than adding one. A restore passes
     ``coalesce=False``, so it can be undone in turn. Does not commit.
     """
@@ -91,6 +102,7 @@ def record_revision(
                     title=title,
                     body=body,
                     visibility=before.get("visibility") or "gm",
+                    shared_with=before.get("shared_with"),
                     edited_by_id=None,
                     created_at=saved_at,
                     updated_at=saved_at,
@@ -99,12 +111,14 @@ def record_revision(
             # The save that follows is a revision of its own, never folded
             # into one from before this text.
             newest = None
+    audience = page_audience(db, page)
     if (
         coalesce
         and newest is not None
         and user_id is not None
         and newest.edited_by_id == user_id
         and newest.visibility == page.visibility
+        and newest.shared_with == audience
         and now - (_stored(newest.created_at) or now) < COALESCE_WINDOW
     ):
         newest.title = page.title
@@ -118,6 +132,7 @@ def record_revision(
             title=page.title,
             body=page.body or "",
             visibility=page.visibility or "gm",
+            shared_with=audience,
             edited_by_id=user_id,
             created_at=now,
             updated_at=now,
