@@ -58,6 +58,7 @@ Release candidates are omitted; their contents are rolled into the stable releas
 - Saving something while signed in to an account that was just deleted now signs you out, instead of failing with a server error
 - Opening something in a system's compendium no longer jumps to the top of the page
 - The sign-in page for AI apps now says that **Read and write** only lets an app add things, not edit or delete them
+- Campaign notes with Windows line endings, such as ones imported from an Obsidian vault, now read their code blocks the same as any other note
 - Character sheet formulas now give the same value while you edit as after the sheet is saved
 - In sheet formulas, `round` rounds halves up (`round(2.5)` is 3), and `%` of a negative number is never negative
 - Two system folders whose names differ only in punctuation, such as `Gun&Slinger` and `Gunslinger`, are now separate systems instead of sharing one

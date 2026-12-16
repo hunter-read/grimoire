@@ -19,9 +19,10 @@ import datetime
 from typing import Any, Optional
 
 from sqlalchemy import DateTime, ForeignKey, Integer, JSON, String, Text
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, validates
 
 from .base import Base, _utcnow, _uuid
+from .campaigns import newlines_normalized
 
 
 class WikiPageRevision(Base):
@@ -39,6 +40,7 @@ class WikiPageRevision(Base):
     # As stored, ||GM secrets|| included; they are stripped for anyone else on
     # the way out, as a page's own body is.
     body: Mapped[Optional[str]] = mapped_column(Text, default="")
+    _normalize_body = validates("body")(newlines_normalized)
     # The page's visibility when this was saved. A version saved while the page
     # was its author's alone stays theirs once the page is shared.
     visibility: Mapped[Optional[str]] = mapped_column(String(20), default="gm")
@@ -67,6 +69,7 @@ class WikiTrashedPage(Base):
     )
     title: Mapped[str] = mapped_column(String(255), nullable=False, default="")
     body: Mapped[Optional[str]] = mapped_column(Text, default="")
+    _normalize_body = validates("body")(newlines_normalized)
     visibility: Mapped[Optional[str]] = mapped_column(String(20), default="gm")
     page_type: Mapped[Optional[str]] = mapped_column(String(20), default="note")
     session_date: Mapped[Optional[str]] = mapped_column(String(10), nullable=True)

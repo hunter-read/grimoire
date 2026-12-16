@@ -12,14 +12,24 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
 )
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
 from .. import token_vault
+from ..text.wiki_bodies import normalize_newlines
 from .base import BYTES_TYPE, Base, _utcnow, _uuid
 
 if TYPE_CHECKING:
     from .gm_screen import GmScreenPanel
     from .wiki_maps import WikiMapPin
+
+
+def newlines_normalized(_target: Any, _key: str, value: Optional[str]) -> Optional[str]:
+    """A ``@validates`` hook storing a wiki body with ``\\n`` line endings only.
+
+    On the model, so every way a body is written - a save, an import, a
+    template, a restore, a rename rewriting links - stores it the same way.
+    """
+    return normalize_newlines(value) if value else value
 
 
 class Campaign(Base):
@@ -313,6 +323,7 @@ class WikiPage(Base):
     # Normalized title used to resolve [[wiki links]]; unique within a campaign.
     slug: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
     body: Mapped[Optional[str]] = mapped_column(Text, default="")
+    _normalize_body = validates("body")(newlines_normalized)
     visibility: Mapped[Optional[str]] = mapped_column(String(20), default="gm")  # gm | group | members
     page_type: Mapped[Optional[str]] = mapped_column(String(20), default="note")  # note | session | map
     session_date: Mapped[Optional[str]] = mapped_column(String(10), nullable=True)  # YYYY-MM-DD for session pages
@@ -418,6 +429,7 @@ class WikiTemplate(Base):
     description: Mapped[Optional[str]] = mapped_column(Text, default="")
     # The markdown page body, including its YAML frontmatter.
     body: Mapped[Optional[str]] = mapped_column(Text, default="")
+    _normalize_body = validates("body")(newlines_normalized)
     # Provenance for a downloaded template: the community id (e.g. "5e-spell")
     # and the URL it came from. Null for authored/uploaded templates.
     source_id: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)

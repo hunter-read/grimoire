@@ -29,6 +29,14 @@ describe('maskFences', () => {
     expect(masked(body)).toContain('[[Out]]')
   })
 
+  it('closes a fence on a line ending in \\r\\n, as the backend does', () => {
+    const text = masked('```\r\n[[Inside]]\r\n```\r\n[[Out]]\r\n')
+    expect(text).not.toContain('[[Inside]]')
+    expect(text).toContain('[[Out]]')
+    // The \r is taken with the closing line, so only the \n follows the fence.
+    expect(text).toMatch(/\n\[\[Out\]\]/)
+  })
+
   it('restores every fence exactly', () => {
     const body = 'a\n```\none\n```\nb [[x]]\n~~~\ntwo\n~~~\nc'
     const { text, restore } = maskFences(body)

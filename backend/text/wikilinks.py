@@ -57,11 +57,15 @@ LINK_RE = re.compile(rf"\[\[({_NO_OPENER}+?)(?:\|({_NO_OPENER_LABEL}+))?\]\]")
 # Code is literal, so nothing inside is a link or a heading; Mermaid diagrams in
 # particular use `A[[Subroutine]]` as a node shape. Mirrored by FENCE_RE in
 # frontend/src/components/campaigns/wikiFences.ts.
+#
+# Bodies are stored with `\n` line endings (``normalize_newlines``), but the
+# closing line still takes a `\r` before its end, as the frontend's `$` does,
+# so a body that reaches this with `\r\n` endings is read the same way.
 _FENCE_PREFIX = r"(?:[ \t]*(?:>|[-*+](?=[ \t])|\d{1,9}[.)](?=[ \t])))*[ \t]*"
 FENCE_RE = re.compile(
     rf"^{_FENCE_PREFIX}(?P<fence>(?P<ch>[`~])(?P=ch){{2,}})"
     r"(?:(?<=`)[^`\n]*|(?<=~)[^\n]*)(?:\n|\Z).*?"
-    rf"(?:^{_FENCE_PREFIX}(?P=fence)(?P=ch)*[ \t]*$|\Z)",
+    rf"(?:^{_FENCE_PREFIX}(?P=fence)(?P=ch)*[ \t]*\r?$|\Z)",
     re.MULTILINE | re.DOTALL,
 )
 
@@ -219,8 +223,22 @@ def clean_title(title: Optional[str]) -> str:
 
 # ATX headings only (`# Text` .. `###### Text`), which is what the editor's
 # toolbar emits and what the renderer gives an anchor to. Trailing closing hashes
-# ("## Text ##") are stripped, matching CommonMark.
-_HEADING_RE = re.compile(r"^(#{1,6})[ \t]+(.+?)[ \t]*#*[ \t]*$", re.MULTILINE)
+# ("## Text ##") are stripped, matching CommonMark - in ``_heading_text``, not
+# here: a pattern with three runs that can all take the same spaces retries
+# every way of sharing them out, which on a long line takes minutes.
+_HEADING_RE = re.compile(r"^(#{1,6})[ \t]+(.+)$", re.MULTILINE)
+
+
+def _heading_text(rest: str) -> str:
+    """A heading's text from what follows its ``#``s and the space after them.
+
+    Drops trailing spaces (and a ``\\r`` line ending), then a closing run of
+    ``#``, then the spaces before it. The text keeps at least one character, so
+    a heading that is only hashes (``# ###``) reads as ``#``.
+    """
+    core = rest.rstrip(" \t\r").rstrip("#").rstrip(" \t")
+    return (core or rest[:1]).strip()
+
 
 def extract_headings(body: str) -> list[dict]:
     """Return the ATX headings in a body as ``{"text", "level"}`` in document order.
@@ -230,7 +248,7 @@ def extract_headings(body: str) -> list[dict]:
     """
     src = FENCE_RE.sub(lambda m: "\n" * m.group(0).count("\n"), body or "")
     return [
-        {"text": m.group(2).strip(), "level": len(m.group(1))}
+        {"text": _heading_text(m.group(2)), "level": len(m.group(1))}
         for m in _HEADING_RE.finditer(src)
     ]
 

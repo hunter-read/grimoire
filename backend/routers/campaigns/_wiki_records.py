@@ -9,6 +9,7 @@ from ._schemas import clean_icon_color
 from ._wiki_map_io import clean_import_id, clean_import_pins
 from ._wiki_import_models import Bundle, validate_import
 from ._wiki_maps import MAP_PAGE_TYPE
+from ...text.wiki_bodies import normalize_newlines
 from ...text.wikilinks import clean_title
 
 
@@ -76,7 +77,9 @@ def _split_frontmatter(text: str) -> tuple:
     subset we emit; we don't pull a full YAML parser in for this."""
     if not text.startswith("---"):
         return {}, text
-    m = re.match(r"^---\s*\n(.*?)\n---\s*\n?(.*)$", text, re.DOTALL)
+    # The opening `---` line takes spaces and tabs only, not `\s`: a run of
+    # newlines that `\s*` could end anywhere in would be retried from each.
+    m = re.match(r"^---[ \t]*\n(.*?)\n---\s*\n?(.*)$", text, re.DOTALL)
     if not m:
         return {}, text
     fm = {}
@@ -108,7 +111,7 @@ def parse_markdown_file(
     for, and is used as a last-resort title so such a page reads as "Places"
     rather than "index".
     """
-    fm, body = _split_frontmatter(text)
+    fm, body = _split_frontmatter(normalize_newlines(text))
     title = fm.get("title")
     if not title:
         heading = re.search(r"^#\s+(.+)$", body, re.MULTILINE)

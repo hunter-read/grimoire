@@ -21,7 +21,7 @@ import type { CSSProperties } from 'react'
 // opener that swallows the rest of the page. A backtick fence's info string has
 // no backtick, so a line that is ```inline code``` is not a fence.
 const FENCE_RE =
-  /^(?:[ \t]*(?:>|[-*+](?=[ \t])|\d{1,9}[.)](?=[ \t])))*[ \t]*((`|~)\2{2,})(?:(?<=`)[^`\n]*|(?<=~)[^\n]*)(?:\n|(?![\s\S]))[\s\S]*?(?:^(?:[ \t]*(?:>|[-*+](?=[ \t])|\d{1,9}[.)](?=[ \t])))*[ \t]*\1\2*[ \t]*$|(?![\s\S]))/gm
+  /^(?:[ \t]*(?:>|[-*+](?=[ \t])|\d{1,9}[.)](?=[ \t])))*[ \t]*((`|~)\2{2,})(?:(?<=`)[^`\n]*|(?<=~)[^\n]*)(?:\n|(?![\s\S]))[\s\S]*?(?:^(?:[ \t]*(?:>|[-*+](?=[ \t])|\d{1,9}[.)](?=[ \t])))*[ \t]*\1\2*[ \t]*\r?$|(?![\s\S]))/gm
 
 // Placeholders from the Private Use Area, which nothing types by accident and
 // which no string pass here gives any meaning to.
