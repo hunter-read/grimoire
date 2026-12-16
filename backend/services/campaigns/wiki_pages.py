@@ -95,8 +95,8 @@ def _forget_private_history(db: Session, user_id: str) -> None:
     """Delete what of `user_id`'s wiki history only they could read.
 
     Their trashed pages nobody else could read, and the versions of their
-    pages saved while author-only or shared with nobody else - which only the
-    page's author can read, and with the author gone, nobody could.
+    pages saved while author-only or shared with nobody else: their private
+    drafts, which go with them.
     """
     private_trash = [
         row

@@ -62,12 +62,12 @@ def record_revision(
     """Record ``page``'s title and body, as ``user_id`` just saved them.
 
     ``before`` is the page as it was before this save - its ``title``, ``body``,
-    ``visibility``, ``shared_with`` (``page_audience``) and ``saved_at``. When no revision holds that text, it is
-    kept as one of its own, by nobody in particular, so the save just made can
-    be undone: a page from before history was kept (unless it was empty, as a
-    stub a `[[link]]` made is), and a page whose text something other than a
-    save changed, such as a rename rewriting the links to it. Leave it out for
-    a page that did not exist before.
+    ``visibility``, ``shared_with`` (``page_audience``) and ``saved_at``. When
+    no revision holds that text, it is kept as one of its own, by nobody in
+    particular, so the save just made can be undone: a page from before history
+    was kept (unless it was empty, as a stub a `[[link]]` made is), and a page
+    whose text something other than a save changed, such as a rename rewriting
+    the links to it. Leave it out for a page that did not exist before.
 
     With ``coalesce``, a save by the person who made the newest revision, at
     the same visibility and shared with the same people, and within
