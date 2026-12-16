@@ -16,7 +16,7 @@ import os
 import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
@@ -110,6 +110,18 @@ def _relocation_target(db: Session, src: Path, category: str) -> Optional[Path]:
 def relocate_book_for_category(db: Session, book: Any, category: str) -> Optional[str]:
     """Move a book into the folder matching its new category, best-effort.
 
+    The new library-relative path when the file moved, else None. See
+    :func:`relocate_book_undoable`, which this wraps.
+    """
+    moved = relocate_book_undoable(db, book, category)
+    return moved[0] if moved else None
+
+
+def relocate_book_undoable(
+    db: Session, book: Any, category: str
+) -> Optional[tuple[str, Callable[[], None]]]:
+    """Move a book into the folder matching its new category, best-effort.
+
     Changing a book's category in the metadata editor previously changed only the
     row, which the next rescan would then overwrite from the unchanged folder —
     the edit silently reverted. Moving the file makes the folder the source of
@@ -128,7 +140,9 @@ def relocate_book_for_category(db: Session, book: Any, category: str) -> Optiona
     A book whose folders already read as ``category`` stays put, however deep it
     sits below the category folder.
 
-    Returns the new library-relative path when the file moved, else None.
+    Returns the new library-relative path when the file moved, with a callable
+    that puts the file and the sidecars carried with it back, for a caller whose
+    COMMIT then fails. None when the file stayed put.
     """
     filepath = getattr(book, "filepath", "") or ""
     if not filepath or not category:
@@ -172,7 +186,7 @@ def relocate_book_for_category(db: Session, book: Any, category: str) -> Optiona
             logger.warning("Could not relocate %s for category %s: %s", src, category, e)
             return None
 
-    carried = None
+    carried: list[tuple[Path, Path]] = []
     try:
         carried = _carry_sidecars(src, dest, is_dir=False)
         library_fs._relink(db, Book, book, dest)
@@ -190,15 +204,19 @@ def relocate_book_for_category(db: Session, book: Any, category: str) -> Optiona
         # can still be put back; only the caller's COMMIT is left after this.
         db.flush()
     except Exception:
-        if carried is not None:
-            _restore_sidecars(carried)
-        try:
-            os.replace(dest, src)
-        except OSError:
-            logger.error("Could not roll back relocation %s -> %s", src, dest)
+        _undo_relocation(src, dest, carried)
         raise
     logger.info("Recategorised %s -> %s (%s)", to_relative(src), to_relative(dest), category)
-    return to_relative(dest)
+    return to_relative(dest), lambda: _undo_relocation(src, dest, carried)
+
+
+def _undo_relocation(src: Path, dest: Path, carried: list[tuple[Path, Path]]) -> None:
+    """Put a relocated book and the sidecars carried with it back where they were."""
+    _restore_sidecars(carried)
+    try:
+        os.replace(dest, src)
+    except OSError:
+        logger.error("Could not roll back relocation %s -> %s", src, dest)
 
 
 # ---------------------------------------------------------------------------
