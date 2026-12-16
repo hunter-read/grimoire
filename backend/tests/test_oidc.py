@@ -1490,6 +1490,126 @@ class TestResolveUser:
             db.close()
 
 
+class TestResolveUserIssuer:
+    """A link is to the subject and the provider (``iss``) together."""
+
+    A, B = "https://idp-a.example.com", "https://idp-b.example.com"
+
+    def _eff(self, **overrides):
+        return {**TestResolveUser._eff(None, oidc_auto_register=True), **overrides}
+
+    def _sub(self):
+        import uuid
+
+        return f"iss-{uuid.uuid4().hex[:10]}"
+
+    def _drop(self, db, *users):
+        for user in users:
+            db.delete(user)
+        db.commit()
+
+    def test_a_new_account_records_its_issuer(self, client, admin_setup):
+        from backend.config import SessionLocal
+
+        db = SessionLocal()
+        try:
+            user = _resolve_user(db, {"sub": self._sub(), "iss": self.A}, self._eff())
+            assert user.oidc_issuer == self.A
+            again = _resolve_user(db, {"sub": user.oidc_subject, "iss": self.A}, self._eff())
+            assert again.id == user.id
+            self._drop(db, user)
+        finally:
+            db.close()
+
+    def test_the_same_subject_from_another_issuer_is_not_that_account(
+        self, client, admin_setup
+    ):
+        from backend.config import SessionLocal
+
+        db = SessionLocal()
+        try:
+            sub = self._sub()
+            old = _resolve_user(db, {"sub": sub, "iss": self.A}, self._eff())
+            new = _resolve_user(db, {"sub": sub, "iss": self.B}, self._eff())
+            assert new.id != old.id
+            assert (new.oidc_subject, new.oidc_issuer) == (sub, self.B)
+            # The old link could never sign in again; it is cleared.
+            db.refresh(old)
+            assert (old.oidc_subject, old.oidc_issuer) == (None, None)
+            self._drop(db, old, new)
+        finally:
+            db.close()
+
+    def test_without_auto_register_another_issuer_is_refused(self, client, admin_setup):
+        from backend.config import SessionLocal
+
+        db = SessionLocal()
+        try:
+            sub = self._sub()
+            old = _resolve_user(db, {"sub": sub, "iss": self.A}, self._eff())
+            with pytest.raises(_OIDCError, match="auto-register"):
+                _resolve_user(
+                    db, {"sub": sub, "iss": self.B}, self._eff(oidc_auto_register=False)
+                )
+            db.rollback()
+            db.refresh(old)
+            assert (old.oidc_subject, old.oidc_issuer) == (sub, self.A)
+            self._drop(db, old)
+        finally:
+            db.close()
+
+    def test_an_unlinked_account_can_be_matched_again_by_email(
+        self, client, admin_headers
+    ):
+        from backend.config import SessionLocal
+
+        sub = self._sub()
+        made = client.post(
+            "/api/users",
+            headers=admin_headers,
+            json={
+                "username": sub,
+                "password": "password123-long",
+                "email": f"{sub}@example.com",
+            },
+        )
+        assert made.status_code in (200, 201), made.text
+        made = made.json()
+        claims = {"email": f"{sub}@example.com", "email_verified": True}
+        db = SessionLocal()
+        try:
+            eff = self._eff(oidc_match_by="email", oidc_auto_register=False)
+            first = _resolve_user(db, {"sub": sub, "iss": self.A, **claims}, eff)
+            assert first.id == made["id"]
+            # The new provider gives the person another subject.
+            moved = _resolve_user(db, {"sub": sub + "-b", "iss": self.B, **claims}, eff)
+            assert moved.id == made["id"]
+            assert (moved.oidc_subject, moved.oidc_issuer) == (sub + "-b", self.B)
+        finally:
+            db.close()
+            client.delete(f"/api/users/{made['id']}", headers=admin_headers)
+
+    def test_a_link_made_before_issuers_were_recorded_takes_the_first_one_seen(
+        self, client, admin_setup
+    ):
+        from backend.config import SessionLocal
+        from backend.models import User
+
+        db = SessionLocal()
+        try:
+            sub, other = self._sub(), self._sub()
+            legacy = _resolve_user(db, {"sub": sub}, self._eff())
+            bystander = _resolve_user(db, {"sub": other}, self._eff())
+            assert legacy.oidc_issuer is None
+            # Any sign-in that carries an issuer stamps every link without one.
+            user = _resolve_user(db, {"sub": sub, "iss": self.A}, self._eff())
+            assert user.id == legacy.id
+            assert db.get(User, bystander.id).oidc_issuer == self.A
+            self._drop(db, legacy, bystander)
+        finally:
+            db.close()
+
+
 # ---------------------------------------------------------------------------
 # ID token validation
 # ---------------------------------------------------------------------------

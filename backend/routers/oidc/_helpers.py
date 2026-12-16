@@ -12,7 +12,7 @@ from joserfc import jwt
 from joserfc.errors import JoseError
 from joserfc.jwk import KeySet, KeySetSerialization
 from joserfc.jws import JWSRegistry
-from sqlalchemy import or_
+from sqlalchemy import ColumnElement, or_
 
 from ...models import User
 from ...usernames import USERNAME_MAX_LENGTH, clean_username, match_username, username_taken
@@ -450,16 +450,38 @@ def _resolve_user(db, claims: dict, eff: dict) -> User:
         email.split("@")[0] if email else None,
     ]
 
+    # The provider that vouched for ``sub``: a subject is only unique within
+    # its issuer, so a link is to the pair. A link made before the issuer was
+    # recorded takes that of the first sign-in to read it, which is the
+    # provider it was made with unless that changed in the same upgrade.
+    issuer = _claim_text(claims, "iss")
+    if issuer:
+        db.query(User).filter(
+            User.oidc_subject.is_not(None), User.oidc_issuer.is_(None)
+        ).update({User.oidc_issuer: issuer})
+
     # 1. Identity match: subject is the most stable identifier.
     user = db.query(User).filter_by(oidc_subject=sub).first()
+    if user is not None and user.oidc_issuer != issuer:
+        # Linked through a provider no longer configured, which can never sign
+        # it in again. Unlinked, so the matching below may link it afresh, and
+        # so a new account can take this subject.
+        logger.info("OIDC: unlinking user %s, linked through another provider", user.id)
+        user.oidc_subject = None
+        user.oidc_issuer = None
+        db.flush()
+        user = None
 
     # 2. Existing-user matching (admin-configured). This links an account to
     # the provider for the first time, so it only considers accounts that are
-    # not linked yet and are full accounts rather than campaign guests.
+    # not linked to it yet and are full accounts rather than campaign guests.
+    # An account linked through another provider counts as not linked: that
+    # link can never sign it in again.
     if user is None and eff["oidc_match_by"] in ("email", "username"):
-        unlinked = db.query(User).filter(
-            User.oidc_subject.is_(None), User.is_guest.is_not(True)
-        )
+        not_linked: ColumnElement[bool] = User.oidc_subject.is_(None)
+        if issuer:
+            not_linked = or_(not_linked, User.oidc_issuer != issuer)
+        unlinked = db.query(User).filter(not_linked, User.is_guest.is_not(True))
         if eff["oidc_match_by"] == "email" and email and _email_verified(claims):
             user = unlinked.filter(User.email == email).first()
         elif eff["oidc_match_by"] == "username" and login_name:
@@ -500,14 +522,16 @@ def _resolve_user(db, claims: dict, eff: dict) -> User:
             username=username,
             email=email,
             oidc_subject=sub,
+            oidc_issuer=issuer,
             hashed_password=None,
             role=role_from_groups or "player",
         )
         db.add(user)
     else:
-        # Re-link the OIDC subject if this is the first time matching
-        if not user.oidc_subject:
+        # Link the account if this is its first sign-in through this provider
+        if not user.oidc_subject or user.oidc_issuer != issuer:
             user.oidc_subject = sub
+            user.oidc_issuer = issuer
         if email and user.email != email and _email_verified(claims):
             # Only update email if it doesn't conflict
             existing = db.query(User).filter_by(email=email).first()
