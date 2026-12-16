@@ -210,3 +210,32 @@ def test_the_frozen_rules_read_links_as_the_app_does(body):
     page = WikiPage(id="tid", slug="target", title="Target")
     assert frozen.strip_gm_secrets(body) == strip_gm_secrets(body)
     assert frozen.links_openly_to(body, "tid", "target") == links_openly_to(body, page)
+
+
+def test_a_link_on_a_gm_only_page_is_not_one_in_the_open():
+    path = _db("m0084g.db")
+    _page(path, "Lore", "open ||the heir is [[Steward]]||")
+    _page(path, "Notes", "plain [[Steward]]", visibility="gm")
+    _page(path, "Steward")
+    _page(path, "Control", "plain [[Seen]]", visibility="members")
+    _page(path, "Seen")
+    _link(path, "Lore", "Steward")
+    _link(path, "Notes", "Steward")
+    _link(path, "Lore", "Seen")
+    _link(path, "Control", "Seen")
+    _run(path, _REVISION)
+    vis = _visibility(path)
+    assert vis["Steward"] == "gm"
+    assert vis["Seen"] == "group"
+
+
+def test_an_empty_page_a_player_titled_goes_with_the_secret():
+    # Nothing tells it from a stub a player's save re-created; its title is
+    # all it holds, and the GM's secret names it.
+    path = _db("m0084t.db")
+    _page(path, "Lore", "open ||[[Their page]]||")
+    _page(path, "Their page", by="pl", visibility="group")
+    _link(path, "Lore", "Their page")
+    _run(path, _REVISION)
+    assert _visibility(path)["Their page"] == "gm"
+    assert _authors(path)["Their page"] == "gm"
