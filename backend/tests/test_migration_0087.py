@@ -141,12 +141,16 @@ def test_the_second_pass_takes_only_what_the_first_missed():
     _page(path, "Stale")
     _link(path, "Lore", "Stale")
     _link(path, "Notes", "Stale")
+    # Named only on a GM-only page, with no secret anywhere.
+    _page(path, "Loot")
+    _link(path, "Notes", "Loot")
     _run(path, command.upgrade, _STUBS)
     vis = dict(_sql(path, "SELECT id, visibility FROM wiki_pages"))
     authors = dict(_sql(path, "SELECT id, created_by_id FROM wiki_pages"))
     assert vis["Reopened"] == "group"
     assert (vis["Theirs"], authors["Theirs"]) == ("group", "pl")
     assert vis["Stale"] == "group"
+    assert vis["Loot"] == "group"
 
 
 def test_many_bodies_are_rewritten_a_batch_at_a_time():

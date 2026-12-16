@@ -219,14 +219,20 @@ def test_a_link_on_a_gm_only_page_is_not_one_in_the_open():
     _page(path, "Steward")
     _page(path, "Control", "plain [[Seen]]", visibility="members")
     _page(path, "Seen")
+    # Made for the players to fill, and named only in the GM's own prep: no
+    # secret names it, so it stays theirs.
+    _page(path, "Prep", "players stock [[Loot]]", visibility="gm")
+    _page(path, "Loot")
     _link(path, "Lore", "Steward")
     _link(path, "Notes", "Steward")
     _link(path, "Lore", "Seen")
     _link(path, "Control", "Seen")
+    _link(path, "Prep", "Loot")
     _run(path, _REVISION)
     vis = _visibility(path)
     assert vis["Steward"] == "gm"
     assert vis["Seen"] == "group"
+    assert vis["Loot"] == "group"
 
 
 def test_an_empty_page_a_player_titled_goes_with_the_secret():

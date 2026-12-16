@@ -10,8 +10,9 @@ same for the ones already made.
 A page qualifies when it is still a stub - an empty note at the top level with
 no icon, date or subpages, shared with nobody - in a group campaign, not
 already GM-only, and at least one page or pin points at it, all of them only
-from inside a secret, from a page only its author reads, or as a GM-only pin.
-It becomes GM-only and the campaign owner's: they are the only one who ever saw
+from inside a secret, from a page only its author reads, or as a GM-only pin,
+with at least one a secret or a GM-only pin rather than a GM-only page. It
+becomes GM-only and the campaign owner's: they are the only one who ever saw
 what names it. That includes an empty page a player titled: nothing tells it
 from a stub a player's save re-created, and its title is all it holds.
 Anything else stays as it is: a page also linked in the open, written in or

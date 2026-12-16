@@ -8,8 +8,9 @@ needs other rules gets a module of its own.
 A page qualifies when it is still a stub - an empty note at the top level with
 no icon, date or subpages, shared with nobody - in a group campaign, not
 already GM-only, and at least one page or pin points at it, all of them only
-from inside a secret, from a page only its author reads, or as a GM-only pin.
-It becomes GM-only and the campaign owner's.
+from inside a secret, from a page only its author reads, or as a GM-only pin,
+and at least one of them is a secret: a GM-only pin, or a link inside a secret
+on a page others can read. It becomes GM-only and the campaign owner's.
 
 In 0084 that includes a stub a player made: an empty page has nothing of
 theirs but its title, and a player's save re-creating a stub the GM linked
@@ -24,7 +25,7 @@ A second run finds nothing to do.
 import logging
 from typing import Any
 
-from sqlalchemy import inspect, text
+from sqlalchemy import bindparam, inspect, text
 
 from .wiki_secret_links import open_link_keys
 
@@ -87,12 +88,17 @@ def _open_keys_in(bind: Any, campaign_ids: set) -> dict:
     fence used to hide.
     """
     keys: dict = {campaign: set() for campaign in campaign_ids}
+    if not keys:
+        return keys
     rows = bind.execute(
-        text("SELECT campaign_id, body FROM wiki_pages WHERE visibility <> 'gm' AND body <> ''")
+        text(
+            "SELECT campaign_id, body FROM wiki_pages "
+            "WHERE visibility <> 'gm' AND body <> '' AND campaign_id IN :ids"
+        ).bindparams(bindparam("ids", expanding=True)),
+        {"ids": sorted(keys)},
     )
     for campaign, body in rows:
-        if campaign in keys:
-            keys[campaign] |= open_link_keys(body)
+        keys[campaign] |= open_link_keys(body)
     return keys
 
 
@@ -156,6 +162,13 @@ def _hide(bind: Any, *, narrow: bool) -> int:
         if any(level != "gm" for level in pin_levels):
             continue
         if any(linked_openly(source, page_id, slug) for source in linking):
+            continue
+        # Some secret must name it: a GM-only pin, or a link inside a secret on
+        # a page others read. A stub only GM-only pages link - one the GM made
+        # for the players to fill, say - is readable by someone's choice.
+        if "gm" not in pin_levels and not any(
+            not gm_page_links(source) for source in linking
+        ):
             continue
         if narrow and (
             ("id", page_id) in campaign_keys[campaign] or ("slug", slug) in campaign_keys[campaign]
