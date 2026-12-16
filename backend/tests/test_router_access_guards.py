@@ -290,8 +290,9 @@ def test_guest_merge_knows_every_per_user_unique_constraint():
     assert not sorted(listed - required), "stale _USER_SCOPED_UNIQUE entries"
 
 
-def test_deleting_a_user_with_rows_everywhere(client, admin_headers):
-    """End to end: one row in every user-referencing table, then delete."""
+def test_deleting_a_user_with_personal_settings(client, admin_headers):
+    """End to end: a saved audio set, an installed theme and an installed
+    importer, then delete. The list checks above make sure deletion knows the rest."""
     import uuid
 
     from sqlalchemy import insert
