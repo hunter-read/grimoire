@@ -13,6 +13,20 @@ import re
 WIKI_BODY_MAX_LENGTH = 1_000_000
 
 
+def normalize_newlines(text: str) -> str:
+    """``text`` with each Windows (``\\r\\n``) or old Mac (``\\r``) line ending as ``\\n``.
+
+    Wiki bodies are stored with ``\\n`` line endings only, whatever wrote them:
+    the editor sends ``\\n``, but a file imported from Windows or an Obsidian
+    vault, or a body sent through the API, may carry ``\\r\\n``. The parsing done
+    on a body - code fences, headings, ||secrets|| - then reads every page the
+    same way.
+    """
+    if not text or "\r" not in text:
+        return text
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
 def escape_player_pipes(body: str) -> str:
     """Neutralise ``||`` a player typed, so it is stored as literal text.
 

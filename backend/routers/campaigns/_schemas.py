@@ -9,7 +9,7 @@ from ...display_names import clean_display_name
 from .._link_urls import require_http_url
 from .._names import Name, OptionalId
 from ...services.bulk_service import MAX_BULK_ITEMS
-from ...text.wiki_bodies import WIKI_BODY_MAX_LENGTH
+from ...text.wiki_bodies import WIKI_BODY_MAX_LENGTH, normalize_newlines
 
 # Who a private resource is shared with: a campaign's own members.
 MAX_SHARED_USERS = 500
@@ -150,13 +150,19 @@ class ResourceGroupOrder(BaseModel):
     ordered_keys: List[str]
 
 
-def check_wiki_body_length(v: Optional[str]) -> Optional[str]:
-    """Refuse a page or template body over ``WIKI_BODY_MAX_LENGTH`` characters.
+def clean_wiki_body(v: Optional[str]) -> Optional[str]:
+    """``v`` with ``\\n`` line endings; refused over ``WIKI_BODY_MAX_LENGTH`` characters.
+
+    The line endings are made ``\\n`` here as well as on the model, so a
+    ``base_body`` compares equal to the stored body it was read from.
 
     A validator rather than ``max_length`` so the editor, which shows the
     message as it is, can say what was too long.
     """
-    if v is not None and len(v) > WIKI_BODY_MAX_LENGTH:
+    if v is None:
+        return v
+    v = normalize_newlines(v)
+    if len(v) > WIKI_BODY_MAX_LENGTH:
         raise ValueError(
             f"Too long: a page holds at most {WIKI_BODY_MAX_LENGTH:,} characters"
         )
@@ -180,7 +186,7 @@ class PlayerNoteUpdate(BaseModel):
     # Becomes a wiki page body at startup (wiki_migration), so held to the same cap.
     content: str = Field(..., json_schema_extra=_BODY_SCHEMA)
 
-    _check_content = field_validator("content")(check_wiki_body_length)
+    _check_content = field_validator("content")(clean_wiki_body)
 
 
 class GMNoteUpdate(BaseModel):
@@ -188,7 +194,7 @@ class GMNoteUpdate(BaseModel):
     external_content: Optional[str] = Field(None, json_schema_extra=_BODY_SCHEMA)
 
     _check_content = field_validator("internal_content", "external_content")(
-        check_wiki_body_length
+        clean_wiki_body
     )
 
 
@@ -245,7 +251,7 @@ class WikiPageCreate(BaseModel):
     autosave: bool = False
 
     _check_icon_color = field_validator("icon_color")(clean_icon_color)
-    _check_body = field_validator("body")(check_wiki_body_length)
+    _check_body = field_validator("body")(clean_wiki_body)
 
 
 class WikiPageUpdate(BaseModel):
@@ -273,7 +279,7 @@ class WikiPageUpdate(BaseModel):
     base_body: Optional[str] = Field(None, json_schema_extra=_BODY_SCHEMA)
 
     _check_icon_color = field_validator("icon_color")(clean_icon_color)
-    _check_body = field_validator("body", "base_body")(check_wiki_body_length)
+    _check_body = field_validator("body", "base_body")(clean_wiki_body)
 
 
 class WikiReorder(BaseModel):
@@ -338,7 +344,7 @@ class WikiTemplateInput(BaseModel):
     body: str = Field("", json_schema_extra=_BODY_SCHEMA)
     defaults: Optional[WikiTemplateDefaults] = None
 
-    _check_body = field_validator("body")(check_wiki_body_length)
+    _check_body = field_validator("body")(clean_wiki_body)
 
     @field_validator("name")
     @classmethod
@@ -355,7 +361,7 @@ class WikiTemplateUpdate(BaseModel):
     body: Optional[str] = Field(None, json_schema_extra=_BODY_SCHEMA)
     defaults: Optional[WikiTemplateDefaults] = None
 
-    _check_body = field_validator("body")(check_wiki_body_length)
+    _check_body = field_validator("body")(clean_wiki_body)
 
 
 
