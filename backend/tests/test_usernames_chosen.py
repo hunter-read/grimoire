@@ -69,3 +69,23 @@ def test_oidc_skips_a_claim_that_would_make_a_hidden_username():
 
     assert _new_username(["admin" + ZERO_WIDTH_SPACE, "Ada"], "sub-1") == "Ada"
     assert _new_username([RLO + "nimda"], "abcdef123456") == "oidc-abcdef12"
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        # Persian, with a zero-width non-joiner between its two words.
+        "".join(map(chr, [0x0639, 0x0644, 0x06CC, 0x200C, 0x0631, 0x0636, 0x0627])),
+        "I " + chr(0x2764) + chr(0xFE0F) + " dice",
+    ],
+    ids=["zwnj", "emoji-selector"],
+)
+def test_a_name_fit_for_a_display_name_is_refused_with_a_clear_reason(client, admin_headers, name):
+    resp = client.post("/api/users", json={"username": name}, headers=admin_headers)
+    assert resp.status_code == 422, resp.text
+    assert "a display name can have them" in resp.text
+
+
+def test_a_name_with_nothing_visible_says_so():
+    with pytest.raises(ValueError, match="visible character"):
+        clean_username(chr(0x0301) * 3)

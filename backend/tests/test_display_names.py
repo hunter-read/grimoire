@@ -49,10 +49,12 @@ class TestCleanDisplayName:
             ("Pa\u034ft", "Pat"),
             ("Pa\u2800t", "Pa t"),
             ("Pa\U0001d159t", "Pa t"),
+            ("Pa\U00016fe4t", "Pa t"),
+            ("Pa\U0000fff9t\U0000fffb", "Pat"),
         ],
         ids=[
             "zero-width-space", "bidi-override", "stray-tag", "soft-hyphen", "bom", "cgj",
-            "braille-blank", "null-notehead",
+            "braille-blank", "null-notehead", "khitan-filler", "interlinear-annotation",
         ],
     )
     def test_characters_that_show_nothing_are_dropped(self, raw, name):
@@ -76,6 +78,18 @@ class TestCleanDisplayName:
     )
     def test_characters_real_names_use_are_kept(self, name):
         assert clean_display_name(name) == name
+
+    @staticmethod
+    def _flag(code):
+        return "\U0001f3f4" + "".join(chr(0xE0000 + ord(c)) for c in code) + "\U000e007f"
+
+    @pytest.mark.parametrize("code", ["gbeng", "gbsct", "gbwls"])
+    def test_the_recommended_subdivision_flags_are_kept(self, code):
+        assert clean_display_name("Pat " + self._flag(code)) == "Pat " + self._flag(code)
+
+    @pytest.mark.parametrize("code", ["usca", "gbxyz", "fr"])
+    def test_other_tag_sequences_lose_their_tags(self, code):
+        assert clean_display_name("Pat " + self._flag(code)) == "Pat \U0001f3f4"
 
     @pytest.mark.parametrize(
         "raw",

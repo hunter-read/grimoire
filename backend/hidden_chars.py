@@ -12,8 +12,8 @@ A few of them do work in real names and are kept where they are written:
 * U+200C and U+200D (zero-width non-joiner and joiner), which shape Persian
   and Indic script and build emoji such as a family from single people;
 * U+FE0E and U+FE0F, which ask for a character to be drawn as text or emoji;
-* a tag sequence after U+1F3F4 (a black flag), which spells a subdivision
-  flag such as England's.
+* the tag sequences after U+1F3F4 (a black flag) that spell the subdivision
+  flags of England, Scotland and Wales.
 
 Whether a name has anything visible in it at all is a separate question:
 :func:`has_visible` asks for one character that draws something.
@@ -23,7 +23,9 @@ import unicodedata
 
 __all__ = ["NAME_JOINERS", "has_ignorable", "has_visible", "strip_ignorable"]
 
-# Default_Ignorable_Code_Point, Unicode 16.0, with neighbouring ranges merged.
+# Default_Ignorable_Code_Point, Unicode 16.0, with neighbouring ranges merged,
+# plus the interlinear annotation marks (U+FFF9-FFFB), which are not in it but
+# show nothing either.
 _IGNORABLE_RANGES = (
     (0x00AD, 0x00AD),
     (0x034F, 0x034F),
@@ -38,7 +40,7 @@ _IGNORABLE_RANGES = (
     (0xFE00, 0xFE0F),
     (0xFEFF, 0xFEFF),
     (0xFFA0, 0xFFA0),
-    (0xFFF0, 0xFFF8),
+    (0xFFF0, 0xFFFB),
     (0x1BCA0, 0x1BCA3),
     (0x1D173, 0x1D17A),
     (0xE0000, 0xE0FFF),
@@ -47,12 +49,21 @@ _IGNORABLE_RANGES = (
 #: Ignorable characters a name keeps where they are written (see above).
 NAME_JOINERS = frozenset("\u200c\u200d\ufe0e\ufe0f")
 
-# A subdivision flag: a black flag, tag letters and digits, a cancel tag.
-_TAG_SEQUENCE = re.compile("\U0001f3f4[\U000e0020-\U000e007e]+\U000e007f")
+# The subdivision flags Unicode recommends - England, Scotland and Wales: a
+# black flag, the region's code spelled in tag characters, and a cancel tag.
+# Tag characters anywhere else are dropped like any other ignorable.
+_FLAG, _CANCEL_TAG = chr(0x1F3F4), chr(0xE007F)
+_TAG_SEQUENCE = re.compile(
+    "|".join(
+        re.escape(_FLAG + "".join(chr(0xE0000 + ord(c)) for c in code) + _CANCEL_TAG)
+        for code in ("gbeng", "gbsct", "gbwls")
+    )
+)
 
 # Characters that draw as blank space without being one of the above or
-# whitespace to str.split(): the Braille blank and the musical null notehead.
-BLANK = frozenset("\u2800\U0001d159")
+# whitespace to str.split(): the Braille blank, the musical null notehead and
+# the Khitan small script filler.
+BLANK = frozenset("\u2800\U0001d159\U00016fe4")
 
 # General categories that draw nothing by themselves: marks (which sit on the
 # character before them), separators, format characters, and code points that

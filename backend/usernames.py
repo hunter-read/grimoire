@@ -56,8 +56,13 @@ def clean_username(raw: str) -> str:
         raise ValueError(f"Username must be at most {USERNAME_MAX_LENGTH} characters")
     if _CONTROL.search(name):
         raise ValueError("Username must not contain control characters")
-    if has_ignorable(name) or not has_visible(name):
-        raise ValueError("Username must not contain characters that don't show")
+    if has_ignorable(name):
+        raise ValueError(
+            "Username can't contain invisible characters, such as zero-width spaces and "
+            "joiners or the selectors some emoji use - a display name can have them"
+        )
+    if not has_visible(name):
+        raise ValueError("Username must have at least one visible character")
     return name
 
 # SQLite's lower(): A-Z only.
