@@ -34,6 +34,7 @@ Release candidates are omitted; their contents are rolled into the stable releas
 - Sorting the library by book or page count now ranks a collection of systems by the books inside it, instead of treating it as empty
 - Deleting a duplicate whose file can't be removed no longer deletes its custom cover and thumbnail
 - Book descriptions newly read from Calibre files or add-ons now show characters such as `&` instead of codes like `&amp;`
+- With `RENDER_WORKERS=0`, a damaged PDF's pages, contents and exports now say they could not be read, as they do with render workers, instead of failing with an unexpected error
 - When a book's move to its new category folder can't be saved, its cover and metadata files now go back with it
 - A new tag from an edit that then failed, such as a bulk edit refused part-way, no longer stays behind in the tag list
 - Creating or renaming a file or folder with a name or path that is too long, such as a long accented or non-Latin name, now says so instead of failing with a server error

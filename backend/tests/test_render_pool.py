@@ -346,6 +346,32 @@ class TestInProcess:
         assert pool._pool is None
         assert pool.retire_idle_workers() == 0
 
+    @pytest.mark.parametrize(
+        "call",
+        [
+            lambda f: pool.render_page(f, 1, 400),
+            lambda f: pool.render_tile(f, 1, 1024, 0, 0),
+            lambda f: pool.page_text(f, 1),
+            lambda f: pool.page_words(f, 1),
+            lambda f: pool.document_info(f),
+            lambda f: pool.document_metadata(f),
+            lambda f: pool.document_toc(f),
+            lambda f: pool.export_page_size(f, 1),
+            lambda f: pool.detect_shapes(f, 1),
+            lambda f: pool.export(f, "Broken", _PAGES_SPEC),
+        ],
+        ids=[
+            "page", "tile", "text", "words", "info", "metadata", "toc", "size", "shapes", "export"
+        ],
+    )
+    def test_a_document_that_cannot_open_is_a_render_error(self, workers, tmp_path, call):
+        # The same error a worker sends back, so the routes answer alike.
+        workers(0)
+        broken = tmp_path / "broken.pdf"
+        broken.write_bytes(b"not a pdf at all")
+        with pytest.raises(ops.RenderError, match="FileDataError"):
+            call(str(broken))
+
 
 class TestWorkerProcess:
     """backend.render.worker, driven in a thread so coverage sees it."""
