@@ -41,45 +41,98 @@ class TestCleanDisplayName:
     @pytest.mark.parametrize(
         "raw,name",
         [
-            ("Pat​", "Pat"),
-            ("Pa‌t", "Pat"),
-            ("‮Pat", "Pat"),
+            ("Pat\u200b", "Pat"),
+            ("\u202ePat", "Pat"),
             ("Pat\U000e0061", "Pat"),
             ("Pa\xadt", "Pat"),
-            ("Pat﻿", "Pat"),
-            ("Pa͏t", "Pat"),
-            ("Pa⠀t", "Pa t"),
-            # Emoji keep what builds them.
-            ("\U0001f468‍\U0001f469‍\U0001f467", "\U0001f468‍\U0001f469‍\U0001f467"),
-            ("❤️ Pat", "❤️ Pat"),
+            ("Pat\ufeff", "Pat"),
+            ("Pa\u034ft", "Pat"),
+            ("Pa\u2800t", "Pa t"),
+            ("Pa\U0001d159t", "Pa t"),
         ],
         ids=[
-            "zero-width-space", "zwnj", "bidi-override", "tag", "soft-hyphen", "bom",
-            "cgj", "braille-blank", "emoji-zwj", "emoji-vs16",
+            "zero-width-space", "bidi-override", "stray-tag", "soft-hyphen", "bom", "cgj",
+            "braille-blank", "null-notehead",
         ],
     )
     def test_characters_that_show_nothing_are_dropped(self, raw, name):
         assert clean_display_name(raw) == name
 
     @pytest.mark.parametrize(
+        "name",
+        [
+            # Emoji keep what builds them.
+            "\U0001f468\u200d\U0001f469\u200d\U0001f467",
+            "\u2764\ufe0f Pat",
+            # England's flag: a black flag and a tag sequence.
+            "Pat \U0001f3f4\U000e0067\U000e0062\U000e0065\U000e006e\U000e0067\U000e007f",
+            # Persian uses the zero-width non-joiner between letters.
+            "\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645",
+            # Format characters that draw something are not ignorable.
+            "\u0600\u0661\u0662",
+            "Pat\u06dd",
+        ],
+        ids=["emoji-zwj", "emoji-vs16", "flag-tags", "zwnj", "arabic-number-sign", "end-of-ayah"],
+    )
+    def test_characters_real_names_use_are_kept(self, name):
+        assert clean_display_name(name) == name
+
+    @pytest.mark.parametrize(
         "raw",
-        ["​", "‮‍", "ㅤ", "⠀", "️‍", "ᅟ ​"],
-        ids=["zero-width-space", "bidi-and-zwj", "hangul-filler", "braille-blank",
-             "joiners-only", "filler-and-space"],
+        [
+            "\u200b", "\u202e\u200d", "\u3164", "\u2800", "\ufe0f\u200d", "\u115f \u200b",
+            "\U0001d159", "\U00016fe4", "\u0301", "\ue000", "\U000e0067", "\uffff", "\u0378",
+        ],
+        ids=[
+            "zero-width-space", "bidi-and-zwj", "hangul-filler", "braille-blank", "joiners-only",
+            "filler-and-space", "null-notehead", "khitan-filler", "combining-mark", "private-use",
+            "tag", "noncharacter", "unassigned",
+        ],
     )
     def test_a_name_with_nothing_visible_is_none(self, raw):
         assert clean_display_name(raw) is None
 
     @pytest.mark.parametrize(
         "raw",
-        ["admin​", "admin️", "admin\U000e0061", "ad‍min", "⁦admin⁩"],
-        ids=["zero-width-space", "vs16", "tag", "zwj", "bidi-isolate"],
+        [
+            "admin\u200b", "admin\ufe0f", "admin\U000e0061", "ad\u200dmin", "ad\u200cmin",
+            "\u2066admin\u2069",
+        ],
+        ids=["zero-width-space", "vs16", "tag", "zwj", "zwnj", "bidi-isolate"],
     )
     def test_a_username_with_hidden_characters_is_still_taken(self, admin_id, raw):
         db = SessionLocal()
         try:
             with pytest.raises(DisplayNameTaken):
                 check_display_name(db, raw, None)
+        finally:
+            db.close()
+
+    @pytest.mark.parametrize("joiner", ["\u200d", "\ufe0f"], ids=["zwj", "vs16"])
+    def test_a_joiner_between_spaces_still_matches_a_username(self, joiner):
+        uname = f"probe {uuid.uuid4().hex[:6]}"
+        db = SessionLocal()
+        try:
+            db.add(User(id=str(uuid.uuid4()), username=uname, hashed_password="x", role="player"))
+            db.commit()
+            first, rest = uname.split(" ")
+            with pytest.raises(DisplayNameTaken):
+                check_display_name(db, f"{first} {joiner} {rest}", None)
+        finally:
+            db.close()
+
+    def test_a_username_stored_with_a_hidden_character_still_clashes(self):
+        stem = f"hidden{uuid.uuid4().hex[:6]}"
+        db = SessionLocal()
+        try:
+            # Usernames no longer take them, but one made before may hold one.
+            db.add(
+                User(id=str(uuid.uuid4()), username=stem + "\u200b", hashed_password="x",
+                     role="player")
+            )
+            db.commit()
+            with pytest.raises(DisplayNameTaken):
+                check_display_name(db, stem.upper(), None)
         finally:
             db.close()
 
@@ -90,9 +143,9 @@ class TestCleanDisplayName:
         db = SessionLocal()
         try:
             # Stored with a zero-width space, as a name set before they were dropped.
-            db.query(User).filter_by(id=user["id"]).update({"display_name": stored + "​"})
+            db.query(User).filter_by(id=user["id"]).update({"display_name": stored + "\u200b"})
             db.commit()
-            for raw in (stored, stored + "​", stored[:3] + "‌" + stored[3:]):
+            for raw in (stored, stored + "\u200b", stored[:3] + "\u200c" + stored[3:]):
                 with pytest.raises(DisplayNameTaken):
                     check_display_name(db, raw, other["id"])
             assert check_display_name(db, stored, user["id"]) == stored
@@ -120,11 +173,11 @@ class TestOwnDisplayName:
 
     def test_hidden_characters_never_reach_the_name(self, client, admin_headers, player_setup):
         _, headers = _make_user(client, admin_headers)
-        assert _prefs(client, headers, "PlayerUser​").status_code == 400
-        resp = _prefs(client, headers, "​‮")
+        assert _prefs(client, headers, "PlayerUser\u200b").status_code == 400
+        resp = _prefs(client, headers, "\u200b\u202e")
         assert resp.status_code == 200, resp.text
         assert resp.json()["display_name"] is None
-        resp = _prefs(client, headers, "Pa​t")
+        resp = _prefs(client, headers, "Pa\u200bt")
         assert resp.json()["display_name"] == "Pat"
 
     def test_an_over_long_name_is_refused(self, client, admin_headers):

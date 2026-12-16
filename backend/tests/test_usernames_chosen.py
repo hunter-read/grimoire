@@ -7,8 +7,16 @@ import pytest
 from backend.usernames import USERNAME_MAX_LENGTH, clean_username
 
 # A NUL is dropped from a JSON body before validation, which leaves one character.
-BAD = ["", "   ", "a", " a ", "a\x00", "tab\there", "x" * (USERNAME_MAX_LENGTH + 1)]
-BAD_IDS = ["empty", "blank", "one", "one-padded", "nul", "tab", "too-long"]
+# Characters that show nothing would let two usernames look the same.
+ZERO_WIDTH_SPACE, ZWJ, RLO, BRAILLE_BLANK = chr(0x200B), chr(0x200D), chr(0x202E), chr(0x2800)
+BAD = [
+    "", "   ", "a", " a ", "a\x00", "tab\there", "x" * (USERNAME_MAX_LENGTH + 1),
+    "admin" + ZERO_WIDTH_SPACE, "ad" + ZWJ + "min", RLO + "nimda", BRAILLE_BLANK * 3,
+]
+BAD_IDS = [
+    "empty", "blank", "one", "one-padded", "nul", "tab", "too-long",
+    "zero-width-space", "zwj", "bidi-override", "blank-looking",
+]
 
 
 @pytest.mark.parametrize("name", BAD, ids=BAD_IDS)
@@ -54,3 +62,10 @@ def test_the_rule_itself():
     for name in BAD:
         with pytest.raises(ValueError):
             clean_username(name)
+
+
+def test_oidc_skips_a_claim_that_would_make_a_hidden_username():
+    from backend.routers.oidc._helpers import _new_username
+
+    assert _new_username(["admin" + ZERO_WIDTH_SPACE, "Ada"], "sub-1") == "Ada"
+    assert _new_username([RLO + "nimda"], "abcdef123456") == "oidc-abcdef12"
