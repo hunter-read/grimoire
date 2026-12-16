@@ -9,7 +9,7 @@ import OIDCBehaviourFields from './oidc/OIDCBehaviourFields'
 import OIDCCheckboxRow from './oidc/OIDCCheckboxRow'
 import OIDCClientSecretField from './oidc/OIDCClientSecretField'
 import OIDCFieldRow from './oidc/OIDCFieldRow'
-import OIDCKeepLinks from './oidc/OIDCKeepLinks'
+import OIDCLinkActions from './oidc/OIDCLinkActions'
 import OIDCProviderFields from './oidc/OIDCProviderFields'
 import OIDCRedirectUri from './oidc/OIDCRedirectUri'
 import { field } from './oidc/oidcSettings'
@@ -144,7 +144,7 @@ export default function OIDCSettingsSection() {
             t('authSettings.oidc.groups.behaviour'),
             <>
               <OIDCBehaviourFields form={form} />
-              <OIDCKeepLinks />
+              <OIDCLinkActions />
             </>
           )}
         </>

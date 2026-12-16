@@ -26,7 +26,7 @@ class DiscoverResponse(BaseModel):
     id_token_signing_alg_values_supported: Optional[list[str]] = None
 
 
-class KeepLinksResponse(BaseModel):
-    """How many OIDC links will take the current provider's issuer."""
+class LinksResponse(BaseModel):
+    """How many OIDC links a link action kept or cleared."""
 
     links: int

@@ -1567,7 +1567,7 @@ class TestResolveUserIssuer:
             sub = self._sub()
             old = self._make(db, username=sub, oidc_subject=sub, issuer=self.A)
             before = db.query(User).count()
-            with pytest.raises(_OIDCError, match="administrator needs to confirm"):
+            with pytest.raises(_OIDCError, match="keep or forget"):
                 _resolve_user(
                     db,
                     {"sub": sub, "iss": self.B, "preferred_username": f"{sub}-new"},
@@ -1621,7 +1621,7 @@ class TestResolveUserIssuer:
             )
             assert (user.id, user.oidc_issuer) == (old.id, self.B)
 
-            with pytest.raises(_OIDCError, match="administrator needs to confirm"):
+            with pytest.raises(_OIDCError, match="keep or forget"):
                 _resolve_user(db, {"sub": boss, "iss": self.B, "preferred_username": boss}, eff)
             db.rollback()
             db.refresh(admin)
@@ -1649,6 +1649,36 @@ class TestResolveUserIssuer:
             assert (user.oidc_subject, user.oidc_issuer) == (sub, self.B)
             db.refresh(x)
             assert (x.oidc_subject, x.oidc_issuer) == (None, None)
+            self._drop(db, x, y)
+        finally:
+            db.close()
+
+    def test_an_email_naming_an_account_with_its_own_subject_is_refused(
+        self, client, admin_setup
+    ):
+        # The subject is linked to X through the old issuer, and the email names
+        # Y, which is linked to a subject of its own: Y is not taken over.
+        from backend.config import SessionLocal
+
+        db = SessionLocal()
+        try:
+            sub = self._sub()
+            x = self._make(db, username=f"{sub}-x", oidc_subject=sub, issuer=self.A)
+            y = self._make(
+                db, username=f"{sub}-y", email=f"{sub}@example.com",
+                oidc_subject=f"{sub}-y", issuer=self.A,
+            )
+            with pytest.raises(_OIDCError, match="keep or forget"):
+                _resolve_user(
+                    db,
+                    {"sub": sub, "iss": self.B, "email": f"{sub}@example.com"},
+                    self._eff(oidc_match_by="email"),
+                )
+            db.rollback()
+            db.refresh(x)
+            db.refresh(y)
+            assert (x.oidc_subject, x.oidc_issuer) == (sub, self.A)
+            assert (y.oidc_subject, y.oidc_issuer) == (f"{sub}-y", self.A)
             self._drop(db, x, y)
         finally:
             db.close()
@@ -1696,43 +1726,137 @@ class TestResolveUserIssuer:
             db.close()
 
 
-class TestKeepLinks:
-    URL = "/api/auth/openid/keep-links"
+class TestLinkActions:
+    """Keep sign-in links / Forget sign-in links from other providers."""
 
-    def test_only_an_admin_may(self, client, gm_headers):
-        assert client.post(self.URL, headers=gm_headers).status_code == 403
+    KEEP, FORGET = "/api/auth/openid/keep-links", "/api/auth/openid/forget-links"
+    OLD, NEW = "https://old.example.com", "https://new.example.com"
 
-    def test_links_take_the_next_sign_ins_issuer(self, client, admin_headers):
+    @pytest.fixture
+    def configured(self, monkeypatch):
+        """Set the configured provider: its Token Issuer, or its discovery issuer."""
+        from backend.routers.oidc import _helpers
+        from backend.routers.oidc import core as oidc_core
+
+        def use(token_issuer="", issuer_url="https://typed.example.com", discovered=None):
+            monkeypatch.setattr(
+                oidc_core,
+                "oidc_effective",
+                lambda raw: {"oidc_token_issuer": token_issuer, "oidc_issuer_url": issuer_url},
+            )
+            doc = {"issuer": discovered} if discovered else {}
+            monkeypatch.setattr(_helpers, "_discovery_doc", lambda url: doc)
+
+        return use
+
+    def _link(self, db, issuer, sub=None):
         import uuid
 
+        from backend.models import User
+
+        sub = sub or f"link-{uuid.uuid4().hex[:10]}"
+        user = User(
+            username=sub, hashed_password="x", role="player", oidc_subject=sub, oidc_issuer=issuer
+        )
+        db.add(user)
+        db.commit()
+        return user
+
+    def _state(self, db, user):
+        from backend.models import User
+
+        db.expire_all()
+        row = db.get(User, user.id)
+        return row.oidc_subject, row.oidc_issuer
+
+    @pytest.mark.parametrize("url", [KEEP, FORGET])
+    def test_only_an_admin_may(self, client, gm_headers, url):
+        assert client.post(url, headers=gm_headers).status_code == 403
+
+    @pytest.mark.parametrize("url", [KEEP, FORGET])
+    def test_an_issuer_that_cannot_be_found_is_a_502(
+        self, client, admin_headers, configured, url
+    ):
+        # No Token Issuer and no discovery document: the typed URL is not used.
+        configured()
+        resp = client.post(url, headers=admin_headers)
+        assert resp.status_code == 502
+        assert "issuer" in resp.json()["detail"]
+
+    def test_keep_records_the_current_issuer_now(self, client, admin_headers, configured):
         from backend.config import SessionLocal
         from backend.models import User
 
-        sub = f"keep-{uuid.uuid4().hex[:10]}"
+        configured(discovered=self.NEW)
         db = SessionLocal()
         try:
-            user = User(
-                username=sub, hashed_password="x", role="player",
-                oidc_subject=sub, oidc_issuer="https://old.example.com",
-            )
-            db.add(user)
-            db.commit()
+            user = self._link(db, self.OLD)
             linked = db.query(User).filter(User.oidc_subject.is_not(None)).count()
-
-            resp = client.post(self.URL, headers=admin_headers)
+            resp = client.post(self.KEEP, headers=admin_headers)
             assert resp.status_code == 200, resp.text
             assert resp.json() == {"links": linked}
-            db.expire_all()
-            assert db.get(User, user.id).oidc_issuer is None
-
-            # The same subject now signs in through the provider's new address.
+            assert self._state(db, user) == (user.username, self.NEW)
+            # The account signs in on its subject through the new address.
             again = _resolve_user(
-                db,
-                {"sub": sub, "iss": "https://new.example.com"},
-                TestResolveUser._eff(None),
+                db, {"sub": user.username, "iss": self.NEW}, TestResolveUser._eff(None)
             )
-            assert (again.id, again.oidc_issuer) == (user.id, "https://new.example.com")
+            assert again.id == user.id
             db.delete(again)
+            db.commit()
+        finally:
+            db.close()
+
+    def test_keep_pressed_before_the_new_issuer_is_saved_changes_nothing(
+        self, client, admin_headers, configured
+    ):
+        from backend.config import SessionLocal
+
+        configured(token_issuer=self.OLD)
+        db = SessionLocal()
+        try:
+            user = self._link(db, self.OLD)
+            assert client.post(self.KEEP, headers=admin_headers).status_code == 200
+            assert self._state(db, user) == (user.username, self.OLD)
+            # Sign-ins through the new address are still refused, not misdirected.
+            with pytest.raises(_OIDCError, match="keep or forget"):
+                _resolve_user(
+                    db, {"sub": user.username, "iss": self.NEW}, TestResolveUser._eff(None)
+                )
+            db.rollback()
+            db.delete(db.merge(user))
+            db.commit()
+        finally:
+            db.close()
+
+    def test_forget_clears_only_links_from_other_issuers(self, client, admin_headers, configured):
+        from backend.config import SessionLocal
+        from backend.models import User
+
+        configured(token_issuer=self.NEW)
+        db = SessionLocal()
+        try:
+            old = self._link(db, self.OLD)
+            current = self._link(db, self.NEW)
+            legacy = self._link(db, None)
+            others = (
+                db.query(User)
+                .filter(User.oidc_issuer.is_not(None), User.oidc_issuer != self.NEW)
+                .count()
+            )
+            resp = client.post(self.FORGET, headers=admin_headers)
+            assert resp.status_code == 200, resp.text
+            assert resp.json() == {"links": others}
+            assert self._state(db, old) == (None, None)
+            assert self._state(db, current) == (current.username, self.NEW)
+            assert self._state(db, legacy) == (legacy.username, None)
+            # The forgotten account's old subject can now register anew.
+            fresh = _resolve_user(
+                db, {"sub": old.username, "iss": self.NEW},
+                TestResolveUser._eff(None, oidc_auto_register=True),
+            )
+            assert fresh.id != old.id
+            for row in (old, current, legacy, fresh):
+                db.delete(db.merge(row))
             db.commit()
         finally:
             db.close()

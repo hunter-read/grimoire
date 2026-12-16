@@ -429,32 +429,61 @@ def _new_username(candidates: list[Optional[str]], sub: str) -> str:
 # issuer and nothing else matches.
 PROVIDER_CHANGED = (
     "this account was linked through a different sign-in provider - "
-    "an administrator needs to confirm the change before you can sign in"
+    "an administrator needs to keep or forget the old sign-in links before you can sign in"
 )
+
+
+def current_issuer(eff: dict) -> str:
+    """The issuer the configured provider's ID tokens carry, or "" if unknown.
+
+    The Token Issuer setting when set, else the discovery document's
+    ``issuer`` - never the Issuer URL as typed, which may differ from it.
+    """
+    pinned = (eff.get("oidc_token_issuer") or "").strip()
+    if pinned:
+        return pinned
+    found = _discovery_doc(eff.get("oidc_issuer_url") or "").get("issuer")
+    return found.strip() if isinstance(found, str) else ""
 
 
 def stamp_legacy_links(db: Session, issuer: str) -> None:
     """Record ``issuer`` on every OIDC link that has none.
 
-    Links made before issuers were recorded have none, and so do those an admin
-    kept for the current provider (:func:`keep_links_for_current_issuer`). The
-    first sign-in to see them is through the provider now configured.
+    Only links made before issuers were recorded have none. The first sign-in
+    to see them is through the provider configured then.
     """
     legacy = (User.oidc_subject.is_not(None), User.oidc_issuer.is_(None))
     if db.query(User.id).filter(*legacy).first() is not None:
         db.query(User).filter(*legacy).update({User.oidc_issuer: issuer})
 
 
-def keep_links_for_current_issuer(db: Session) -> int:
-    """Forget the issuer of every OIDC link, so the next sign-in records its own.
+def keep_links_for_issuer(db: Session, issuer: str) -> int:
+    """Record ``issuer`` on every OIDC link; how many there are.
 
-    For a provider that changed address rather than identity. Returns how many
-    links there are.
+    For a provider that changed address rather than identity: its accounts
+    sign in on their subjects again.
     """
     count = (
         db.query(User)
         .filter(User.oidc_subject.is_not(None))
-        .update({User.oidc_issuer: None})
+        .update({User.oidc_issuer: issuer})
+    )
+    db.commit()
+    return count
+
+
+def forget_links_from_other_issuers(db: Session, issuer: str) -> int:
+    """Clear every OIDC link made through an issuer other than ``issuer``.
+
+    For a switch to a genuinely different provider, whose subjects may collide
+    with the old one's: those accounts can then be matched or registered
+    afresh. A link with no issuer recorded yet is left alone. Returns how many
+    were cleared.
+    """
+    count = (
+        db.query(User)
+        .filter(User.oidc_issuer.is_not(None), User.oidc_issuer != issuer)
+        .update({User.oidc_subject: None, User.oidc_issuer: None})
     )
     db.commit()
     return count
@@ -519,10 +548,12 @@ def _resolve_user(db, claims: dict, eff: dict) -> User:
                 unlinked.filter(or_(User.role.is_(None), User.role != "admin")), login_name
             )
 
-    if user is None and elsewhere is not None:
-        # Not registered anew either: that would hand the person an empty
-        # account in place of theirs. An admin confirms the change instead
-        # (keep_links_for_current_issuer).
+    if elsewhere is not None and (
+        user is None or (user is not elsewhere and user.oidc_subject is not None)
+    ):
+        # Neither registered anew, which would hand the person an empty account
+        # in place of theirs, nor moved onto an account that has a subject of
+        # its own: an admin keeps or forgets the old links instead.
         logger.info(
             "OIDC: user %s is linked through issuer %r, not %r",
             elsewhere.id, elsewhere.oidc_issuer, issuer,
@@ -570,9 +601,16 @@ def _resolve_user(db, claims: dict, eff: dict) -> User:
             if elsewhere is not None and elsewhere is not user:
                 # The subject is still on the account it was linked to through
                 # the other issuer, which can't sign in with it any more.
+                logger.info(
+                    "OIDC: clearing the link of user %s (%s), its subject now goes to user %s",
+                    elsewhere.id, elsewhere.username, user.id,
+                )
                 elsewhere.oidc_subject = None
                 elsewhere.oidc_issuer = None
                 db.flush()
+            logger.info(
+                "OIDC: linking user %s (%s) through issuer %r", user.id, user.username, issuer
+            )
             user.oidc_subject = sub
             user.oidc_issuer = issuer
         if email and user.email != email and _email_verified(claims):

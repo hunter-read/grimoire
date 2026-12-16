@@ -9,9 +9,9 @@ from ._helpers import (
     _resolve_user,
     _role_from_groups,
 )
-from ._schemas import DiscoverResponse, KeepLinksResponse
+from ._schemas import DiscoverResponse, LinksResponse
 from .button_icon import serve_oidc_button_icon
-from .core import discover, keep_links, oidc_callback, oidc_login
+from .core import discover, forget_links, keep_links, oidc_callback, oidc_login
 
 router = APIRouter(prefix="/auth/openid", tags=["auth"])
 router.add_api_route(
@@ -32,16 +32,30 @@ router.add_api_route(
     keep_links,
     methods=["POST"],
     summary="Keep sign-in links for the current provider",
-    response_model=KeepLinksResponse,
+    response_model=LinksResponse,
     description=(
-        "Admin-only, from a signed-in session. Every account linked to an OIDC "
-        "provider is treated as linked through the provider now configured: the "
-        "next sign-in records its issuer on them. For a provider whose issuer "
-        "changed (a new address) while it stayed the same provider. Returns how "
-        "many links there are."
+        "Admin-only, from a signed-in session. Records the configured provider's "
+        "issuer (the Token Issuer, else the discovery document's) on every account "
+        "linked to an OIDC provider, so they sign in on their subjects again. For a "
+        "provider whose issuer changed (a new address) while it stayed the same "
+        "provider. Returns how many accounts are linked; 502 when the issuer can't "
+        "be found."
     ),
 )
-
+router.add_api_route(
+    "/forget-links",
+    forget_links,
+    methods=["POST"],
+    summary="Forget sign-in links from other providers",
+    response_model=LinksResponse,
+    description=(
+        "Admin-only, from a signed-in session. Clears the OIDC link of every "
+        "account linked through an issuer other than the configured provider's, so "
+        "they can be matched or registered afresh. For a switch to a different "
+        "provider. Returns how many links were cleared; 502 when the issuer can't "
+        "be found."
+    ),
+)
 
 public_router = APIRouter(prefix="/api/auth/openid", tags=["auth"])
 public_router.add_api_route(
