@@ -160,7 +160,7 @@ Drop a `users.json` file into your data directory before first start and Grimoir
 
 **Rules:**
 - At least one entry must have `"role": "admin"` - the file is rejected otherwise.
-- Plaintext passwords follow the same [password rules](security.md) as any new password: at least `PASSWORD_MIN_LENGTH` characters (12 by default) and not a commonly used one. An entry that fails is skipped with a line in the log. If no admin entry passes, nothing is imported and the file is left in place to fix. Pre-hashed passwords are taken as they are, unless the hash is incomplete (such as the example file's `$bcrypt-sha256$v=2,t=2b,r=12$...`) or one that has appeared in the example file. An account that already holds that hash can't sign in with a password until an admin sets a new one, and is named in the log at start-up.
+- Plaintext passwords follow the same [password rules](security.md) as any new password: at least `PASSWORD_MIN_LENGTH` characters (12 by default) and not a commonly used one. An entry that fails is skipped with a line in the log. If no admin entry passes, nothing is imported and the file is left in place to fix. Pre-hashed passwords are taken as they are, unless the hash is incomplete (such as the example file's `$bcrypt-sha256$v=2,t=2b,r=12$...`) or one that has appeared in the example file. An account that already holds that hash can't sign in with a password until an admin sets a new one (sessions and API keys it already has keep working), and is named in the log at start-up.
 - Entries whose username already exists in the database are silently skipped.
 - On parse or validation errors the file is left untouched so you can fix and restart.
 

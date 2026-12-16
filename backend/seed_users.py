@@ -164,11 +164,13 @@ def warn_published_hashes(db: Session) -> None:
     """Log each account whose stored password hash is one of ``PUBLISHED_HASHES``.
 
     Such an account can't sign in with a password (``verify_password`` refuses
-    the hash) until an admin sets it a new one.
+    the hash) until an admin sets it a new one. Its existing sessions and API
+    keys are left alone.
     """
     rows = db.query(User.username).filter(User.hashed_password.in_(PUBLISHED_HASHES))
     for (username,) in rows:
         log.warning(
             f"User '{username}' has the password hash from an example file, so it can't "
-            "sign in with a password until an admin sets a new one"
+            "sign in with a password until an admin sets a new one. Sessions and API keys "
+            "it already has keep working until then"
         )

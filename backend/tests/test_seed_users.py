@@ -461,5 +461,8 @@ def test_startup_names_accounts_with_a_published_hash(caplog):
             warn_published_hashes(db)
     finally:
         db.close()
-    assert any(flagged in r.getMessage() and "new one" in r.getMessage() for r in caplog.records)
+    assert any(
+        flagged in r.getMessage() and "new one" in r.getMessage() and "Sessions" in r.getMessage()
+        for r in caplog.records
+    )
     assert not any(fine in r.getMessage() for r in caplog.records)
