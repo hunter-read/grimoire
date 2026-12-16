@@ -6,6 +6,7 @@ before a byte is written. The write itself streams to a temporary file and is
 promoted with a single rename, so a failed or aborted upload never leaves a
 half-written file where the scanner would index it.
 """
+import errno
 import os
 import uuid
 from pathlib import Path
@@ -279,6 +280,8 @@ def _stream_into(target: Path, stream: Any, max_bytes: Optional[int]) -> int:
             ) from e
         if getattr(e, "errno", None) == 28:
             raise LibraryFSError("The disk is full", code="io_error") from e
+        if getattr(e, "errno", None) == errno.ENAMETOOLONG:
+            raise LibraryFSError("The file's name or path is too long", code="invalid") from e
         raise LibraryFSError(f"Could not save the file: {os_reason(e)}", code="io_error") from e
     return written
 

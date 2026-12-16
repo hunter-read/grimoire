@@ -37,7 +37,7 @@ Release candidates are omitted; their contents are rolled into the stable releas
 - With `RENDER_WORKERS=0`, a damaged PDF's pages, contents and exports now say they could not be read, as they do with render workers, instead of failing with an unexpected error
 - When a book's move to its new category folder can't be saved, its cover and metadata files now go back with it
 - A new tag from an edit that then failed, such as a bulk edit refused part-way, no longer stays behind in the tag list
-- Creating or renaming a file or folder with a name or path that is too long, such as a long accented or non-Latin name, now says so instead of failing with a server error
+- Creating, uploading or renaming a file or folder with a name or path that is too long, such as a long accented or non-Latin name, now says so instead of failing with a server error
 - Pasting a sheet or ruleset with an unquoted date such as `version: 2026-01-01` no longer fails with a server error; the date is kept as written
 - A character sheet's last edit is no longer lost without notice when it can't be saved as you leave: it is kept in your browser and offered back
 - Character sheet edits whose save failed while you were still on the sheet are now sent again with the next save, instead of being dropped

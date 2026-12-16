@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 
 from .. import addons, codex
 from ..codex import lookup as codex_lookup
-from ..config import release_connection
+from ..config import logger, release_connection
 from ..metadata import embedded
 from ..render.ops import RenderError
 from ..models import Book, GameSystem
@@ -130,9 +130,10 @@ def _read_file(resource: Optional[Union[GameSystem, Book]]) -> tuple[Book, dict[
     except ValueError as exc:
         raise HTTPException(400, f"This book's file has no metadata to read: {exc}") from exc
     except (OSError, RuntimeError, RenderError) as exc:
-        # RuntimeError is MuPDF's own missing/damaged-file errors, raised
-        # directly when pages are rendered in this process (RENDER_WORKERS=0).
-        raise HTTPException(400, f"Could not read this book's file: {exc}") from exc
+        # RuntimeError is MuPDF's own missing/damaged-file errors. The reason
+        # names the file's place on disk, so it goes to the log alone.
+        logger.warning("Could not read the metadata of book %s: %s", resource.id, exc)
+        raise HTTPException(400, "Could not read this book's file") from exc
 
 
 def _translate(exc: Exception) -> HTTPException:

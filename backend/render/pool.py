@@ -514,7 +514,6 @@ def _worker_errors(func: Callable[_P, _R]) -> Callable[_P, _R]:
     return run
 
 
-
 @_worker_errors
 def render_page(
     filepath: str,

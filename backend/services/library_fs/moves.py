@@ -535,11 +535,11 @@ def _carry_sidecars(src: Path, dest: Path, *, is_dir: bool) -> list[tuple[Path, 
         return []
 
     moved: list[tuple[Path, Path]] = []
-    dest_stem = dest.name[: -len(dest.suffix)] if dest.suffix else dest.name
-    for sidecar in sidecars_for(src):
-        suffix = sidecar.name[len(src.name) - len(src.suffix) :]
-        target = dest.parent / f"{dest_stem}{suffix}"
-        if target.exists():
+    for sidecar, name in _sidecar_names(src, dest.name):
+        target = dest.parent / name
+        # ``lexists`` answers False rather than raising for a path the system
+        # can't look up; the move below then fails, and is logged.
+        if os.path.lexists(target):
             logger.warning("Not moving sidecar %s: %s already exists", sidecar, target)
             continue
         try:
@@ -556,6 +556,26 @@ def _carry_sidecars(src: Path, dest: Path, *, is_dir: bool) -> list[tuple[Path, 
                 continue
         moved.append((sidecar, target))
     return moved
+
+
+def _sidecar_names(src: Path, dest_name: str) -> list[tuple[Path, str]]:
+    """Each of ``src``'s sidecars with the name it takes beside ``dest_name``."""
+    dest_stem = Path(dest_name).stem if Path(dest_name).suffix else dest_name
+    return [
+        (sidecar, f"{dest_stem}{sidecar.name[len(src.name) - len(src.suffix):]}")
+        for sidecar in sidecars_for(src)
+    ]
+
+
+def _check_sidecar_names(src: Path, dest_name: str) -> None:
+    """Refuse a new name whose sidecars' names no filesystem holds.
+
+    Checked before anything moves: a book's name may fit while its
+    ``.cover.jpg`` beside it does not, and finding out half-way would leave the
+    book moved and its sidecar behind.
+    """
+    for _, name in _sidecar_names(src, dest_name):
+        _check_name_length(name)
 
 
 def _restore_sidecars(moved: list[tuple[Path, Path]]) -> None:
@@ -658,6 +678,10 @@ def _move_one(
     assert_holds_no_link(src)
     assert_writable(src.parent)
     dest = _dest_for(dest_dir, src.name, on_conflict=on_conflict)
+    if not src.is_dir():
+        # A suffixed name ("Book (2).pdf") can fit while a sidecar's does not;
+        # refused here, as a skip, before anything moves.
+        _check_sidecar_names(src, dest.name)
 
     # Collect affected rows *before* the move, while their stored paths still
     # match what is on disk. Capture the directory-ness now too: after the
@@ -867,10 +891,13 @@ def rename_path(db: Session, target: str, new_name: str) -> dict:
         raise LibraryFSError("Name cannot contain a path separator", code="invalid")
 
     _check_name_length(clean)
+    if not src.is_dir():
+        _check_sidecar_names(src, clean)
     assert_not_linked(src)
     assert_holds_no_link(src)
     assert_writable(src.parent)
-    dest = src.parent / clean
+    # Through the guard, which also refuses a path too long as a whole.
+    dest = safe_join(f"{to_relative(src.parent)}/{clean}")
     if dest == src:
         return {"from": to_relative(src), "to": to_relative(src), "records": 0}
     # A case-only rename (``crystallica.pdf`` → ``Crystallica.pdf``) on a
@@ -892,6 +919,8 @@ def rename_path(db: Session, target: str, new_name: str) -> dict:
     except OSError as e:
         if getattr(e, "errno", None) in _CANNOT_WRITE:
             raise not_writable(src.parent) from e
+        if getattr(e, "errno", None) == errno.ENAMETOOLONG:
+            raise LibraryFSError("The new name or path is too long", code="invalid") from e
         raise LibraryFSError(f"Could not rename: {os_reason(e)}", code="io_error") from e
 
     # Re-stem the sidecars onto the new name, or the pair breaks: the scanner
