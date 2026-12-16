@@ -65,25 +65,37 @@ def hash_password(password: str, rounds: Optional[int] = None) -> str:
     return f"{PREFIX}v=2,t=2b,r={rounds}${salt}${checksum}"
 
 
-def _matches(plain: str, hashed: str) -> Optional[bool]:
-    """Whether ``plain`` matches ``hashed``, or None if ``hashed`` is not ours."""
-    secret = plain.encode("utf-8")
+def _parse(hashed: str) -> Optional[tuple[str, str, int, str, str]]:
+    """``(version, ident, rounds, salt, checksum)`` of a hash we can read, or None."""
     m = _V2_RE.match(hashed)
-    if m:
-        ident = "2b"
-        digest = _v2_digest(secret, m["salt"])
-    else:
+    version, ident = ("2", "2b") if m else ("1", "")
+    if not m:
         m = _V1_RE.match(hashed)
         if not m:
             return None
         ident = m["ident"]
-        digest = hashlib.sha256(secret).digest()
     rounds = m["rounds"]
     # passlib rejects zero-padded rounds; bcrypt itself takes only 4-31.
     if rounds.startswith("0") or not 4 <= int(rounds) <= 31:
         return None
-    expected = _checksum(digest, ident, int(rounds), m["salt"])
-    return hmac.compare_digest(expected, m["checksum"])
+    return version, ident, int(rounds), m["salt"], m["checksum"]
+
+
+def is_hash(value: str) -> bool:
+    """Whether ``value`` is a complete hash in a format this module can check."""
+    return _parse(value) is not None
+
+
+def _matches(plain: str, hashed: str) -> Optional[bool]:
+    """Whether ``plain`` matches ``hashed``, or None if ``hashed`` is not ours."""
+    parsed = _parse(hashed)
+    if parsed is None:
+        return None
+    version, ident, rounds, salt, checksum = parsed
+    secret = plain.encode("utf-8")
+    digest = _v2_digest(secret, salt) if version == "2" else hashlib.sha256(secret).digest()
+    expected = _checksum(digest, ident, rounds, salt)
+    return hmac.compare_digest(expected, checksum)
 
 
 def verify_password(plain: str, hashed: Optional[str]) -> bool:

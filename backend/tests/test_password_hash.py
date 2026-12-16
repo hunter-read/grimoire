@@ -112,6 +112,12 @@ def test_long_and_unicode_passwords_round_trip():
 )
 def test_missing_or_unreadable_hash_is_a_miss(hashed):
     assert verify_password("correct horse battery staple", hashed) is False
+    assert password_hash.is_hash(hashed or "") is False
+
+
+@pytest.mark.parametrize("plain,hashed", PASSLIB_V2 + PASSLIB_V1)
+def test_readable_hashes_are_hashes(plain, hashed):
+    assert password_hash.is_hash(hashed)
 
 
 def test_missing_hash_still_pays_for_a_hash(monkeypatch):

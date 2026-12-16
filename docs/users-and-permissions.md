@@ -160,7 +160,7 @@ Drop a `users.json` file into your data directory before first start and Grimoir
 
 **Rules:**
 - At least one entry must have `"role": "admin"` - the file is rejected otherwise.
-- Plaintext passwords follow the same [password rules](security.md) as any new password: at least `PASSWORD_MIN_LENGTH` characters (12 by default) and not a commonly used one. An entry that fails is skipped with a line in the log. If no admin entry passes, nothing is imported and the file is left in place to fix. Pre-hashed passwords are taken as they are.
+- Plaintext passwords follow the same [password rules](security.md) as any new password: at least `PASSWORD_MIN_LENGTH` characters (12 by default) and not a commonly used one. An entry that fails is skipped with a line in the log. If no admin entry passes, nothing is imported and the file is left in place to fix. Pre-hashed passwords are taken as they are, unless the hash is incomplete (such as the example file's `$bcrypt-sha256$v=2,t=2b,r=12$...`) or one that has appeared in the example file.
 - Entries whose username already exists in the database are silently skipped.
 - On parse or validation errors the file is left untouched so you can fix and restart.
 
@@ -179,8 +179,10 @@ Copy the output (starts with `$bcrypt-sha256$`) into the `password` field.
 ```bash
 # Place users.json in your data volume before starting
 cp users.json.example /path/to/data/users.json
-# Replace every "changeme" with a real password (the example's are refused
-# on purpose, so an unedited copy imports nothing), then:
+# Replace every "changeme" with a real password, and the gm entry's
+# "$bcrypt-sha256$v=2,t=2b,r=12$..." with a hash you generated (see above),
+# or delete the entries you don't want. The example's placeholders are
+# refused on purpose, so an unedited copy imports nothing. Then:
 docker compose up -d
 ```
 

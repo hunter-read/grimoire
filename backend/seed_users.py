@@ -17,11 +17,21 @@ from sqlalchemy.orm import Session
 from . import passwords
 from .models import User
 from .auth import hash_password
+from .password_hash import is_hash
 from .usernames import username_taken
 
 log = logging.getLogger("grimoire.seed")
 
 VALID_ROLES = {"admin", "gm", "player"}
+
+# Hashes that have appeared in users.json.example. Anyone can read them and
+# what they were made from, so an entry still holding one is refused like a
+# common password.
+PUBLISHED_HASHES = frozenset(
+    {
+        "$bcrypt-sha256$v=2,t=2b,r=12$QFs8U/QOmIfwGmZkse1aF.$JMGeayMXkCYVKsMmr8q0kaF6ISy2yRS",
+    }
+)
 
 
 def _is_hashed(password: str) -> bool:
@@ -121,8 +131,18 @@ def seed_users(db: Session, data_path: str) -> None:
 
 
 def _password_problem(password: str) -> str | None:
-    """Why a seed entry's password is refused, or None. A hash is taken as is."""
-    if not password or _is_hashed(password):
+    """Why a seed entry's password is refused, or None.
+
+    A hash is taken as it is, unless it is incomplete (the example file's
+    placeholder) or one published in the example file.
+    """
+    if not password:
+        return None
+    if _is_hashed(password):
+        if not is_hash(password):
+            return "the password is not a complete $bcrypt-sha256$ hash"
+        if password in PUBLISHED_HASHES:
+            return "the password hash is one from the example file - generate your own"
         return None
     return passwords.problem(password, minimum=passwords.PASSWORD_MIN_LENGTH)
 

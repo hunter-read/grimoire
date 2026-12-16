@@ -3,11 +3,13 @@ import json
 import tempfile
 from pathlib import Path
 
+import pytest
 
 from backend.config import SessionLocal
 from backend.models import User
 from backend.auth import verify_password, hash_password
-from backend.seed_users import seed_users, _is_hashed
+from backend.password_hash import is_hash
+from backend.seed_users import PUBLISHED_HASHES, seed_users, _is_hashed, _password_problem
 
 
 # ---------------------------------------------------------------------------
@@ -375,3 +377,47 @@ def test_example_file_must_be_edited():
     _run(data, tmp)
     assert all(_get_user(row["username"]) is None for row in data)
     assert (Path(tmp) / "users.json").exists()
+
+
+def _example_rows() -> list:
+    example = Path(__file__).resolve().parents[2] / "users.json.example"
+    return json.loads(example.read_text(encoding="utf-8"))
+
+
+def test_example_file_holds_no_usable_password():
+    """Every password in the example is refused, the pre-hashed entry included,
+    so an admin who fills in only the plaintext ones gets no extra account."""
+    data = _example_rows()
+    assert any(_is_hashed(row["password"]) for row in data)
+    assert all(_password_problem(row["password"]) for row in data)
+    assert not any(is_hash(row["password"]) for row in data)
+
+
+def test_example_hashed_entry_is_skipped_once_the_rest_are_filled_in():
+    data = _example_rows()
+    for row in data:
+        row["username"] = _unique("seed_filled_" + row["username"])
+        if not _is_hashed(row["password"]):
+            row["password"] = "a-long-passphrase-for-" + row["username"]
+    _run(data)
+    hashed_rows = [r for r in data if _is_hashed(r["password"])]
+    assert hashed_rows
+    assert all(_get_user(r["username"]) is None for r in hashed_rows)
+    assert all(_get_user(r["username"]) for r in data if r not in hashed_rows)
+
+
+@pytest.mark.parametrize(
+    "password",
+    [*sorted(PUBLISHED_HASHES), "$bcrypt-sha256$v=2,t=2b,r=12$..."],
+    ids=lambda p: "incomplete" if p.endswith("...") else "published",
+)
+def test_a_published_or_incomplete_hash_is_refused(password):
+    admin, gm = _unique("seed_pub_admin"), _unique("seed_pub_gm")
+    _run(
+        [
+            {"username": admin, "password": "an-acceptable-passphrase", "role": "admin"},
+            {"username": gm, "password": password, "role": "gm"},
+        ]
+    )
+    assert _get_user(admin) is not None
+    assert _get_user(gm) is None
