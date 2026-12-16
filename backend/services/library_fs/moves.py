@@ -897,7 +897,14 @@ def rename_path(db: Session, target: str, new_name: str) -> dict:
     assert_holds_no_link(src)
     assert_writable(src.parent)
     # Through the guard, which also refuses a path too long as a whole.
-    dest = safe_join(f"{to_relative(src.parent)}/{clean}")
+    try:
+        dest = safe_join(f"{to_relative(src.parent)}/{clean}")
+    except LibraryFSError as e:
+        # A link leading back to itself is "not found" to the guard, but its
+        # name is taken all the same.
+        if e.code == "not_found" and (src.parent / clean).is_symlink():
+            raise LibraryFSError(f"'{clean}' already exists", code="conflict") from e
+        raise
     if dest == src:
         return {"from": to_relative(src), "to": to_relative(src), "records": 0}
     # A case-only rename (``crystallica.pdf`` → ``Crystallica.pdf``) on a

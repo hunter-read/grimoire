@@ -184,7 +184,9 @@ def replace_upload(
     """
     dest_dir = _upload_dir(destination, relative_dir, create=False)
     name = validate_upload_name(filename, dest_dir)
-    target = dest_dir / name
+    # Through the guard, which refuses a path too long as a whole before
+    # anything asks the disk about it.
+    target = safe_join(f"{to_relative(dest_dir)}/{name}")
     if target.is_dir():
         raise LibraryFSError(f"'{name}' is a folder, not a file", code="invalid")
     # validate_upload_name has already refused anything outside these trees.

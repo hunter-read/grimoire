@@ -540,7 +540,11 @@ def test_a_rename_whose_whole_path_is_too_long_is_a_400(client, admin_headers, l
     assert "too long" in resp.json()["detail"]
 
 
-def test_an_upload_whose_whole_path_is_too_long_is_a_400(client, admin_headers, library_dir):
+@pytest.mark.parametrize("on_conflict", ["skip", "rename", "replace"])
+def test_an_upload_whose_whole_path_is_too_long_is_a_400(
+    client, admin_headers, library_dir, on_conflict
+):
+    """The name fits in 255 bytes; the path to it does not."""
     import os
 
     from backend.config import LIBRARY_PATH
@@ -550,11 +554,29 @@ def test_an_upload_whose_whole_path_is_too_long_is_a_400(client, admin_headers, 
     resp = client.post(
         "/api/files/upload",
         headers=admin_headers,
-        data={"destination": parent},
+        data={"destination": parent, "on_conflict": on_conflict},
         files={"file": ("u" * (room + 10) + ".pdf", b"%PDF-1.4", "application/pdf")},
     )
     assert resp.status_code == 400, resp.text
     assert "too long" in resp.json()["detail"]
+
+
+def test_a_rename_onto_a_link_to_itself_is_a_conflict(client, admin_headers, library_dir):
+    """The guard can't follow the link, but its name is taken all the same."""
+    import os
+
+    from backend.config import LIBRARY_PATH
+
+    _write(f"{library_dir}/a.pdf")
+    loop = os.path.join(LIBRARY_PATH, library_dir, "loop.pdf")
+    os.symlink(loop, loop)
+    resp = client.post(
+        "/api/files/rename",
+        json={"path": f"{library_dir}/a.pdf", "new_name": "loop.pdf"},
+        headers=admin_headers,
+    )
+    assert resp.status_code == 409, resp.text
+    assert "already exists" in resp.json()["detail"]
 
 
 def test_a_parent_with_backslashes_and_a_trailing_space(client, admin_headers, library_dir):
