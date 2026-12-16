@@ -20,8 +20,13 @@ import type { CSSProperties } from 'react'
 // fence in a list item would leave its indented closing line looking like an
 // opener that swallows the rest of the page. A backtick fence's info string has
 // no backtick, so a line that is ```inline code``` is not a fence.
+//
+// Lines are split on `\n` alone, as Python's `re.MULTILINE` does: the `m` flag
+// would also break them at `\r`, U+2028 and U+2029, and read a fence the
+// backend doesn't. So a line's start is `(?<![^\n])` and its end `(?![^\n])`,
+// with a `\r` allowed before the closing line's end on both sides.
 const FENCE_RE =
-  /^(?:[ \t]*(?:>|[-*+](?=[ \t])|\d{1,9}[.)](?=[ \t])))*[ \t]*((`|~)\2{2,})(?:(?<=`)[^`\n]*|(?<=~)[^\n]*)(?:\n|(?![\s\S]))[\s\S]*?(?:^(?:[ \t]*(?:>|[-*+](?=[ \t])|\d{1,9}[.)](?=[ \t])))*[ \t]*\1\2*[ \t]*\r?$|(?![\s\S]))/gm
+  /(?<![^\n])(?:[ \t]*(?:>|[-*+](?=[ \t])|\d{1,9}[.)](?=[ \t])))*[ \t]*((`|~)\2{2,})(?:(?<=`)[^`\n]*|(?<=~)[^\n]*)(?:\n|(?![\s\S]))[\s\S]*?(?:(?<![^\n])(?:[ \t]*(?:>|[-*+](?=[ \t])|\d{1,9}[.)](?=[ \t])))*[ \t]*\1\2*[ \t]*\r?(?![^\n])|(?![\s\S]))/g
 
 // Placeholders from the Private Use Area, which nothing types by accident and
 // which no string pass here gives any meaning to.

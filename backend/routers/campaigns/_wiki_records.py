@@ -74,7 +74,11 @@ def _record(title, body, *, visibility="gm", icon=None, icon_color=None, page_ty
 
 def _split_frontmatter(text: str) -> tuple:
     """Return (frontmatter_dict, body). Frontmatter is the simple `key: value`
-    subset we emit; we don't pull a full YAML parser in for this."""
+    subset we emit; we don't pull a full YAML parser in for this.
+
+    The text's line endings are made ``\\n`` first, so the body comes back that
+    way too, front matter or not."""
+    text = normalize_newlines(text)
     if not text.startswith("---"):
         return {}, text
     # The opening `---` line takes spaces and tabs only, not `\s`: a run of
@@ -111,7 +115,7 @@ def parse_markdown_file(
     for, and is used as a last-resort title so such a page reads as "Places"
     rather than "index".
     """
-    fm, body = _split_frontmatter(normalize_newlines(text))
+    fm, body = _split_frontmatter(text)
     title = fm.get("title")
     if not title:
         heading = re.search(r"^#\s+(.+)$", body, re.MULTILINE)

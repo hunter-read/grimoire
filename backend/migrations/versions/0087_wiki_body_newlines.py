@@ -20,7 +20,7 @@ import logging
 from typing import Sequence, Union
 
 from alembic import op
-from sqlalchemy import inspect, text
+from sqlalchemy import bindparam, inspect, text
 
 
 revision: str = "42b966b62e14"
@@ -29,6 +29,9 @@ branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
 logger = logging.getLogger("grimoire.db")
+
+# Bodies read and rewritten at a time.
+_BATCH = 500
 
 _TABLES = ("wiki_pages", "wiki_page_revisions", "wiki_trashed_pages", "wiki_templates")
 
@@ -44,15 +47,27 @@ def upgrade() -> None:
     for table in _TABLES:
         if table not in present:
             continue
-        rows = bind.execute(
-            text(f"SELECT id, body FROM {table} WHERE body LIKE :cr"), {"cr": "%\r%"}
-        ).fetchall()
-        for row_id, body in rows:
-            bind.execute(
-                text(f"UPDATE {table} SET body = :body WHERE id = :id"),
-                {"body": _normalized(body), "id": row_id},
+        # The ids first, then the bodies a batch at a time, so a large wiki is
+        # never held in memory whole.
+        ids = [
+            row[0]
+            for row in bind.execute(
+                text(f"SELECT id FROM {table} WHERE body LIKE :cr"), {"cr": "%\r%"}
             )
-        changed += len(rows)
+        ]
+        for start in range(0, len(ids), _BATCH):
+            batch = bind.execute(
+                text(f"SELECT id, body FROM {table} WHERE id IN :ids").bindparams(
+                    bindparam("ids", expanding=True)
+                ),
+                {"ids": ids[start : start + _BATCH]},
+            ).fetchall()
+            for row_id, body in batch:
+                bind.execute(
+                    text(f"UPDATE {table} SET body = :body WHERE id = :id"),
+                    {"body": _normalized(body), "id": row_id},
+                )
+        changed += len(ids)
     if changed:
         logger.info(f"{changed} wiki body/bodies given \\n line endings")
 

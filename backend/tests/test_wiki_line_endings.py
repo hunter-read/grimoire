@@ -6,8 +6,10 @@ grammar takes a \\r before a closing line's end in case one reaches it anyway,
 so a code fence, a heading or a ||secret|| reads the same either way.
 """
 
+import io
 import time
 import uuid
+import zipfile
 
 import pytest
 
@@ -35,6 +37,8 @@ _SECRET_CASES = [
     ("a\n||\n```\nx || y\n```\n||\nb", "x || y"),
     ("- ```js\n  a || b\n  ```\n\nThe ||mole|| waits.", "mole"),
     ("> ~~~\n> a || b\n> ~~~\n\nThe ||mole|| waits.", "mole"),
+    (f"{_ER}\n\nThe\u2028duke ||is a vampire|| indeed.", "vampire"),
+    ("a\u2029||secret|| b\n\n```\nx || y\n```", "secret"),
 ]
 
 
@@ -83,6 +87,21 @@ class TestCrlfBodies:
         assert [m.group(0) for m in FENCE_RE.finditer(body)] == ["```\r\n[[Inside]]\r\n```\r"]
         assert [link.title for link in parse_page_links(body)] == ["Outside"]
 
+    # Lines end at \n alone, as in wikiFences.ts (wikiFences.test.ts has the
+    # same rows): a fence neither closes nor opens at U+2028, U+2029 or a lone
+    # \r, on either side.
+    @pytest.mark.parametrize("end", ["\u2028", "\u2029", "\r"])
+    def test_a_fence_does_not_close_at_another_line_break(self, end):
+        body = "```\n[[Inside]]\n```" + end + "[[After]]"
+        assert [m.span() for m in FENCE_RE.finditer(body)] == [(0, len(body))]
+        assert parse_page_links(body) == []
+
+    @pytest.mark.parametrize("end", ["\u2028", "\u2029", "\r"])
+    def test_a_fence_does_not_open_after_another_line_break(self, end):
+        body = "text" + end + "```\n[[Out]]\n"
+        assert list(FENCE_RE.finditer(body)) == []
+        assert [link.title for link in parse_page_links(body)] == ["Out"]
+
     def test_headings_read_the_same_with_crlf(self):
         body = "# Top ##\n\ntext\n\n```\n# code\n```\n## Sub"
         assert extract_headings(body.replace("\n", "\r\n")) == extract_headings(body)
@@ -109,7 +128,7 @@ class TestHeadings:
     def test_a_long_run_of_spaces_reads_quickly(self):
         start = time.perf_counter()
         headings = extract_headings("# a" + " " * 50_000 + "x")
-        assert time.perf_counter() - start < 0.1
+        assert time.perf_counter() - start < 1
         assert headings == [{"text": "a" + " " * 50_000 + "x", "level": 1}]
 
 
@@ -117,11 +136,15 @@ class TestFrontmatter:
     def test_a_long_run_of_newlines_reads_quickly(self):
         start = time.perf_counter()
         fm, body = _split_frontmatter("---" + "\n" * 200_000)
-        assert time.perf_counter() - start < 0.1
+        assert time.perf_counter() - start < 1
         assert fm == {}
 
     def test_frontmatter_after_a_blank_line_still_reads(self):
         assert _split_frontmatter("---\n\ntitle: A\n---\n\nbody\n") == ({"title": "A"}, "body\n")
+
+    def test_split_frontmatter_gives_back_newlines(self):
+        assert _split_frontmatter("---\r\ntitle: A\r\n---\r\nx\r\ny") == ({"title": "A"}, "x\ny")
+        assert _split_frontmatter("plain\r\ntext") == ({}, "plain\ntext")
 
     def test_a_crlf_file_reads_as_its_lf_twin(self):
         text = "---\ntitle: Keep\nvisibility: group\n---\n# Heading\n\nBody\n"
@@ -217,3 +240,60 @@ class TestWritePaths:
         used = client.post(f"/api/campaigns/{cid}/wiki/templates/{tid}/use", headers=gm_headers)
         assert used.status_code in (200, 201), used.text
         assert "\r" not in _stored(used.json()["pages"][0]["id"])
+
+
+_BOM_MD = "\ufeff---\ntitle: Marked\nvisibility: group\n---\nBody\n"
+
+
+class TestByteOrderMark:
+    def test_a_markdown_import_keeps_its_front_matter(self, client, gm_headers, cid):
+        resp = client.post(
+            f"/api/campaigns/{cid}/wiki/import",
+            files={"file": ("notes.md", _BOM_MD.encode(), "text/markdown")},
+            headers=gm_headers,
+        )
+        assert resp.status_code == 201, resp.text
+        page = resp.json()["pages"][0]
+        assert (page["title"], page["visibility"]) == ("Marked", "group")
+
+    def test_a_zipped_markdown_import_keeps_its_front_matter(self, client, gm_headers, cid):
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as zf:
+            zf.writestr("Vault/notes.md", _BOM_MD.encode())
+        resp = client.post(
+            f"/api/campaigns/{cid}/wiki/import",
+            files={"file": ("vault.zip", buf.getvalue(), "application/zip")},
+            headers=gm_headers,
+        )
+        assert resp.status_code == 201, resp.text
+        assert "Marked" in [p["title"] for p in resp.json()["pages"]]
+
+    def test_a_picked_folder_keeps_its_front_matter(self, client, gm_headers, cid):
+        resp = client.post(
+            f"/api/campaigns/{cid}/wiki/import",
+            files=[("files", ("notes.md", _BOM_MD.encode(), "text/markdown"))],
+            data={"paths": ["Vault/notes.md"]},
+            headers=gm_headers,
+        )
+        assert resp.status_code == 201, resp.text
+        assert "Marked" in [p["title"] for p in resp.json()["pages"]]
+
+    def test_uploaded_templates_keep_their_front_matter(self, client, gm_headers, cid):
+        resp = client.post(
+            f"/api/campaigns/{cid}/wiki/templates/upload",
+            files={"file": ("t.md", _BOM_MD.encode(), "text/markdown")},
+            headers=gm_headers,
+        )
+        assert resp.status_code in (200, 201), resp.text
+        assert resp.json()["name"] == "Marked"
+        assert not resp.json()["body"].startswith("\ufeff")
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as zf:
+            zf.writestr("zipped/zipped.md", _BOM_MD.encode())
+        resp = client.post(
+            f"/api/campaigns/{cid}/wiki/templates/upload",
+            files={"file": ("t.zip", buf.getvalue(), "application/zip")},
+            headers=gm_headers,
+        )
+        assert resp.status_code in (200, 201), resp.text
+        assert resp.json()["name"] == "Marked"

@@ -123,3 +123,45 @@ def test_the_stub_pass_runs_again_after_the_newlines():
     assert authors["Steward"] == "gm"
     _run(path, command.downgrade, _NEWLINES)
     assert dict(_sql(path, "SELECT id, visibility FROM wiki_pages")) == vis
+
+
+def test_the_second_pass_takes_only_what_the_first_missed():
+    path = _db("m0088b.db", _NEWLINES)
+    # 0084 hid it, and the GM made it readable again: no GM-only page links it.
+    _page(path, "Lore", "open ||[[Reopened]] and [[Theirs]] and [[Stale]]||")
+    _page(path, "Reopened")
+    _link(path, "Lore", "Reopened")
+    # A player's empty page is left theirs, GM-only page or not.
+    _page(path, "Notes", "plain [[Theirs]] [[Stale]]", visibility="gm")
+    _page(path, "Theirs", by="pl")
+    _link(path, "Lore", "Theirs")
+    _link(path, "Notes", "Theirs")
+    # Linked in the open on a shared page whose link rows predate 0087.
+    _page(path, "Recap", "We met [[Stale]].")
+    _page(path, "Stale")
+    _link(path, "Lore", "Stale")
+    _link(path, "Notes", "Stale")
+    _run(path, command.upgrade, _STUBS)
+    vis = dict(_sql(path, "SELECT id, visibility FROM wiki_pages"))
+    authors = dict(_sql(path, "SELECT id, created_by_id FROM wiki_pages"))
+    assert vis["Reopened"] == "group"
+    assert (vis["Theirs"], authors["Theirs"]) == ("group", "pl")
+    assert vis["Stale"] == "group"
+
+
+def test_many_bodies_are_rewritten_a_batch_at_a_time():
+    path = _db("m0087b.db")
+    engine = create_engine(f"sqlite:///{path}")
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO wiki_pages (id, campaign_id, title, slug, body, visibility, "
+                "page_type, created_by_id) VALUES (:id, 'c', :id, :id, :body, 'gm', 'note', 'gm')"
+            ),
+            [{"id": f"p{i}", "body": f"line {i}\r\nnext"} for i in range(1234)],
+        )
+    engine.dispose()
+    _run(path, command.upgrade, _NEWLINES)
+    bodies = _bodies(path, "wiki_pages")
+    assert len(bodies) == 1234
+    assert all(body == f"line {page_id[1:]}\nnext" for page_id, body in bodies.items())

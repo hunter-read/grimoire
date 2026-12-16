@@ -34,7 +34,25 @@ describe('maskFences', () => {
     expect(text).not.toContain('[[Inside]]')
     expect(text).toContain('[[Out]]')
     // The \r is taken with the closing line, so only the \n follows the fence.
-    expect(text).toMatch(/\n\[\[Out\]\]/)
+    expect(text).toMatch(/\uE001\n\[\[Out\]\]/)
+  })
+
+  // Lines end at \n alone, as in the backend's FENCE_RE (TestCrlfBodies in
+  // backend/tests/test_wiki_line_endings.py has the same rows).
+  it.each([
+    ['U+2028', '\u2028'],
+    ['U+2029', '\u2029'],
+    ['a lone \\r', '\r'],
+  ])('does not close a fence on a line ending in %s', (_name, end) => {
+    expect(masked('```\n[[Inside]]\n```' + end + '[[After]]')).not.toContain('[[After]]')
+  })
+
+  it.each([
+    ['U+2028', '\u2028'],
+    ['U+2029', '\u2029'],
+    ['a lone \\r', '\r'],
+  ])('does not open a fence after %s', (_name, end) => {
+    expect(masked('text' + end + '```\n[[Out]]\n')).toBe('text' + end + '```\n[[Out]]\n')
   })
 
   it('restores every fence exactly', () => {
