@@ -3,11 +3,19 @@ import json
 import tempfile
 from pathlib import Path
 
+import pytest
 
 from backend.config import SessionLocal
 from backend.models import User
 from backend.auth import verify_password, hash_password
-from backend.seed_users import seed_users, _is_hashed
+from backend.password_hash import is_hash
+from backend.seed_users import (
+    PUBLISHED_HASHES,
+    _is_hashed,
+    _password_problem,
+    seed_users,
+    warn_published_hashes,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -375,3 +383,86 @@ def test_example_file_must_be_edited():
     _run(data, tmp)
     assert all(_get_user(row["username"]) is None for row in data)
     assert (Path(tmp) / "users.json").exists()
+
+
+def _example_rows() -> list:
+    example = Path(__file__).resolve().parents[2] / "users.json.example"
+    return json.loads(example.read_text(encoding="utf-8"))
+
+
+def test_example_file_holds_no_usable_password():
+    """Every password in the example is refused, the pre-hashed entry included,
+    so an admin who fills in only the plaintext ones gets no extra account."""
+    data = _example_rows()
+    assert any(_is_hashed(row["password"]) for row in data)
+    assert all(_password_problem(row["password"]) for row in data)
+    assert not any(is_hash(row["password"]) for row in data)
+
+
+def test_example_hashed_entry_is_skipped_once_the_rest_are_filled_in():
+    data = _example_rows()
+    for row in data:
+        row["username"] = _unique("seed_filled_" + row["username"])
+        if not _is_hashed(row["password"]):
+            row["password"] = "a-long-passphrase-for-" + row["username"]
+    _run(data)
+    hashed_rows = [r for r in data if _is_hashed(r["password"])]
+    assert hashed_rows
+    assert all(_get_user(r["username"]) is None for r in hashed_rows)
+    assert all(_get_user(r["username"]) for r in data if r not in hashed_rows)
+
+
+@pytest.mark.parametrize(
+    "password",
+    [
+        *sorted(PUBLISHED_HASHES),
+        next(iter(PUBLISHED_HASHES)) + "\n",
+        "$bcrypt-sha256$v=2,t=2b,r=12$...",
+    ],
+    ids=["published", "published-with-newline", "incomplete"],
+)
+def test_a_published_or_incomplete_hash_is_refused(password):
+    admin, gm = _unique("seed_pub_admin"), _unique("seed_pub_gm")
+    _run(
+        [
+            {"username": admin, "password": "an-acceptable-passphrase", "role": "admin"},
+            {"username": gm, "password": password, "role": "gm"},
+        ]
+    )
+    assert _get_user(admin) is not None
+    assert _get_user(gm) is None
+
+
+def _user_with_hash(username: str, hashed: str) -> None:
+    import uuid
+
+    db = SessionLocal()
+    try:
+        db.add(User(id=str(uuid.uuid4()), username=username, hashed_password=hashed, role="gm"))
+        db.commit()
+    finally:
+        db.close()
+
+
+def test_an_account_seeded_with_a_published_hash_cannot_sign_in(client):
+    uname = _unique("seed_pub_login")
+    _user_with_hash(uname, next(iter(PUBLISHED_HASHES)))
+    resp = client.post("/api/auth/login", json={"username": uname, "password": "password"})
+    assert resp.status_code == 401
+
+
+def test_startup_names_accounts_with_a_published_hash(caplog):
+    flagged, fine = _unique("seed_pub_warn"), _unique("seed_pub_fine")
+    _user_with_hash(flagged, next(iter(PUBLISHED_HASHES)))
+    _user_with_hash(fine, hash_password("a-long-passphrase"))
+    db = SessionLocal()
+    try:
+        with caplog.at_level("WARNING", logger="grimoire.seed"):
+            warn_published_hashes(db)
+    finally:
+        db.close()
+    assert any(
+        flagged in r.getMessage() and "new one" in r.getMessage() and "Sessions" in r.getMessage()
+        for r in caplog.records
+    )
+    assert not any(fine in r.getMessage() for r in caplog.records)

@@ -26,9 +26,9 @@ interface SnippetTextProps {
  */
 export default function SnippetText({ snippet }: SnippetTextProps) {
   if (!snippet) return null
-  const parts = snippet.split(/(<mark>.*?<\/mark>)/g)
+  const parts = snippet.split(/(<mark>[\s\S]*?<\/mark>)/g)
   return parts.map((part, i) => {
-    const m = part.match(/^<mark>(.*)<\/mark>$/)
+    const m = part.match(/^<mark>([\s\S]*)<\/mark>$/)
     return m ? <mark key={i}>{decodeEntities(m[1])}</mark> : decodeEntities(part)
   })
 }

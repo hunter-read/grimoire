@@ -6,7 +6,7 @@
   },
   {
     "username": "gm",
-    "password": "$bcrypt-sha256$v=2,t=2b,r=12$QFs8U/QOmIfwGmZkse1aF.$JMGeayMXkCYVKsMmr8q0kaF6ISy2yRS",
+    "password": "$bcrypt-sha256$v=2,t=2b,r=12$...",
     "role": "gm"
   },
   {

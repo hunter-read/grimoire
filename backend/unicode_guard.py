@@ -2,7 +2,8 @@
 
 Two things JSON can spell that the rest of the app cannot hold:
 
-* Half of a UTF-16 surrogate pair on its own (``"\\ud800"``). Python decodes it
+* Half of a UTF-16 surrogate pair on its own (``"\\ud800"``, or the raw
+  bytes UTF-8 would use for one, which ``json.loads`` lets through too). Python decodes it
   into a ``str`` that cannot be encoded as UTF-8, so anything that then hashes,
   folds or stores the text - a password, a username, a title - fails with a
   ``UnicodeEncodeError``, turning a client mistake into a 500. Answered with a
@@ -22,7 +23,8 @@ check what they read with :func:`holds_lone_surrogate`.
 
 Pure ASGI, like the other middleware here, so streamed responses are left
 alone. A body is buffered only when it is JSON, which FastAPI reads whole
-anyway, and only parsed when it holds one of those escapes at all.
+anyway, and only parsed when it holds one of those escapes at all (or
+decoded, when it holds a byte past ASCII).
 """
 import json
 import re
@@ -53,8 +55,32 @@ def _is_json(scope: Scope) -> bool:
     return True
 
 
+def _encodes_a_surrogate(body: bytes) -> bool:
+    """Whether ``body`` holds a surrogate written as raw bytes, not as an escape.
+
+    ``json.loads`` decodes a byte body with ``surrogatepass``, so the three
+    bytes UTF-8 would use for one (``ED A0 80``) - which strict UTF-8 refuses -
+    come out as a lone surrogate too. Only a body with a byte past ASCII can.
+    """
+    if body.isascii():
+        return False
+    encoding = json.detect_encoding(body)
+    try:
+        body.decode(encoding)
+        return False
+    except UnicodeDecodeError:
+        pass
+    try:
+        body.decode(encoding, "surrogatepass")
+    except UnicodeDecodeError:
+        return False  # not text at all: FastAPI answers that itself
+    return True
+
+
 def has_lone_surrogate(body: bytes) -> bool:
     """Whether ``body``, read as JSON, holds a string that is not valid Unicode."""
+    if _encodes_a_surrogate(body):
+        return True
     if not _SURROGATE_ESCAPE.search(body):
         return False
     try:

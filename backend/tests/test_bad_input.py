@@ -73,6 +73,34 @@ def test_a_value_that_can_be_written_is_still_echoed(client):
     assert resp.json()["detail"][0]["input"] == 5
 
 
+@pytest.mark.parametrize(
+    "body",
+    [
+        b'{"username": "\xed\xa0\xbd", "password": "x"}',
+        b'{"username": "x", "password": "a\xed\xbf\xbfb"}',
+        b'{"username": "x", "password": "x", "\xed\xa0\x80": 1}',
+    ],
+    ids=["username", "password", "key"],
+)
+def test_a_surrogate_in_raw_bytes_is_a_422(client, body):
+    # The bytes UTF-8 would use for a surrogate, which json.loads lets through.
+    resp = client.post("/api/auth/login", content=body, headers=JSON)
+    assert resp.status_code == 422, resp.text
+    assert resp.json()["detail"][0]["type"] == "unicode_error"
+
+
+def test_a_surrogate_in_raw_bytes_is_a_422_on_a_signed_in_route(client, admin_headers):
+    body = b'{"username": "u\xed\xa0\xbd", "password": "a-long-passphrase-1", "role": "player"}'
+    resp = client.post("/api/users", content=body, headers={**JSON, **admin_headers})
+    assert resp.status_code == 422, resp.text
+
+
+def test_text_past_ascii_is_left_alone(client):
+    body = '{"username": "Zoë 😀", "password": "not-the-password"}'.encode()
+    resp = client.post("/api/auth/login", content=body, headers=JSON)
+    assert resp.status_code == 401, resp.text
+
+
 def test_a_surrogate_pair_is_ordinary_text(client):
     # An emoji written as an escaped pair is valid Unicode: the sign-in just fails.
     body = '{"username": "\\ud83d\\ude00", "password": "not-the-password"}'
@@ -97,6 +125,27 @@ class TestHasLoneSurrogate:
         # An escaped backslash: the text is the six characters \ud800.
         assert not has_lone_surrogate(json.dumps({"a": "\\ud800"}).encode())
         assert not has_lone_surrogate(b'{"a": "\\ud800"')
+
+    def test_finds_one_written_as_raw_bytes(self):
+        assert has_lone_surrogate(b'{"a": "\xed\xa0\xbd"}')
+        utf16 = '{"a": "'.encode("utf-16-le") + b"\x00\xd8" + '"}'.encode("utf-16-le")
+        assert has_lone_surrogate(utf16)
+
+    def test_finds_a_pair_written_as_two_raw_halves(self):
+        # CESU-8: each half of an emoji's surrogate pair encoded on its own.
+        # json.loads keeps them as two lone surrogates, which still can't be
+        # written as UTF-8.
+        assert has_lone_surrogate(b'{"a": "\xed\xa0\xbd\xed\xb8\x80"}')
+
+    def test_reads_past_a_byte_order_mark(self):
+        assert not has_lone_surrogate(b'\xef\xbb\xbf{"a": "\xc3\xa9"}')
+        assert has_lone_surrogate(b'\xef\xbb\xbf{"a": "\xed\xa0\xbd"}')
+
+    def test_passes_other_bytes_past_ascii(self):
+        assert not has_lone_surrogate('{"a": "é 😀"}'.encode())
+        assert not has_lone_surrogate('{"a": "é 😀"}'.encode("utf-16"))
+        # Not UTF-8 at all: left for FastAPI to refuse as unreadable.
+        assert not has_lone_surrogate(b'{"a": "\xff"}')
 
 
 class TestStripNul:

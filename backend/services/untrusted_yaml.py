@@ -24,19 +24,27 @@ kept as the text it was written as. A mapping key is always the text it was
 written as - ``on:``, ``1:`` and ``~:`` are the keys ``"on"``, ``"1"`` and
 ``"~"``, not a boolean, a number and a null - and a list or mapping used as a
 key is refused. Binary data (``!!binary``) and sets (``!!set``) have no JSON
-spelling and nothing here needs them, so they are refused too. (``.inf`` and
-``.nan`` are still read as floats, which Python's JSON writes and reads.)
+spelling and nothing here needs them, so they are refused too. So are
+``.inf``, ``.nan`` and a number too large to be anything but infinite
+(``1.0e+999``), which JSON has no spelling for either - PostgreSQL's JSON columns
+and the API's responses both refuse them - and a whole number longer than
+``MAX_INT_BITS``, more digits than Python will write out as text.
 """
+import math
 from typing import IO, Any, NoReturn, Union
 
 import yaml
 from yaml.composer import ComposerError
 from yaml.constructor import ConstructorError
 
-__all__ = ["MAX_DEPTH", "UntrustedYAMLError", "safe_load", "too_deep"]
+__all__ = ["MAX_DEPTH", "MAX_INT_BITS", "UntrustedYAMLError", "safe_load", "too_deep"]
 
 #: How many levels of mapping and list a document may nest.
 MAX_DEPTH = 100
+
+#: The most bits a whole number may have: about 4200 decimal digits, under the
+#: 4300 Python will write out.
+MAX_INT_BITS = 14_000
 
 
 class UntrustedYAMLError(ComposerError):
@@ -103,6 +111,28 @@ class _BoundedLoader(yaml.SafeLoader):
         self.construct_yaml_timestamp(node)
         return text
 
+    def construct_bounded_int(self, node: yaml.Node) -> int:
+        """A whole number, refused when it is too long to write back out.
+
+        Python will not turn a number of more than 4300 digits into decimal
+        text, and holds decimal input to the same cap, but reads ``0x``,
+        ``0o``, ``0b`` and base-60 numbers without it - so one of those could
+        be read and then fail when stored or sent back as JSON.
+        """
+        value: int = self.construct_yaml_int(node)
+        if value.bit_length() > MAX_INT_BITS:
+            raise ConstructorError(None, None, "a number is too long", node.start_mark)
+        return value
+
+    def construct_finite_float(self, node: yaml.Node) -> float:
+        """A number with a decimal point or exponent, refused when not finite."""
+        value: float = self.construct_yaml_float(node)
+        if not math.isfinite(value):
+            raise ConstructorError(
+                None, None, "a number must be finite, not infinite or NaN", node.start_mark
+            )
+        return value
+
     def refuse_type(self, node: yaml.Node) -> NoReturn:
         kind = "binary data (!!binary)" if node.tag.endswith(":binary") else "a set (!!set)"
         raise ConstructorError(None, None, f"{kind} is not supported", node.start_mark)
@@ -110,6 +140,10 @@ class _BoundedLoader(yaml.SafeLoader):
 
 _BoundedLoader.add_constructor(
     "tag:yaml.org,2002:timestamp", _BoundedLoader.construct_timestamp_text
+)
+_BoundedLoader.add_constructor("tag:yaml.org,2002:int", _BoundedLoader.construct_bounded_int)
+_BoundedLoader.add_constructor(
+    "tag:yaml.org,2002:float", _BoundedLoader.construct_finite_float
 )
 _BoundedLoader.add_constructor("tag:yaml.org,2002:binary", _BoundedLoader.refuse_type)
 _BoundedLoader.add_constructor("tag:yaml.org,2002:set", _BoundedLoader.refuse_type)

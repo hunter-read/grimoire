@@ -48,6 +48,7 @@ module = [
     "backend.config.*",
     "backend.auth",
     "backend.password_hash",
+    "backend.hidden_chars",
     "backend.codex",
     "backend.container_entrypoint",
     "backend.codex.*",

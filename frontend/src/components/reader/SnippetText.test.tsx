@@ -27,6 +27,14 @@ describe('SnippetText', () => {
     expect(p.querySelector('b')).toBeNull()
   })
 
+  it('highlights a phrase that runs across a line break', () => {
+    const { container } = renderSnippet('cast <mark>magic\nmissile</mark> twice')
+    const p = container.querySelector('p')!
+    expect(p.querySelectorAll('mark')).toHaveLength(1)
+    expect(p.querySelector('mark')!.textContent).toBe('magic\nmissile')
+    expect(p.textContent).not.toContain('<mark>')
+  })
+
   it('decodes in a single pass, so an escaped entity stays literal', () => {
     const { container } = renderSnippet('&amp;lt;b&amp;gt; &amp;amp;')
     expect(container.querySelector('p')!.textContent).toBe('&lt;b&gt; &amp;')

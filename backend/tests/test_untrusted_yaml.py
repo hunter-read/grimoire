@@ -1,6 +1,7 @@
 """The bounded YAML loader used for pasted, uploaded and downloaded YAML."""
 import io
 import json
+import time
 
 import pytest
 import yaml
@@ -93,6 +94,38 @@ class TestSafeLoad:
         with pytest.raises(yaml.YAMLError, match=message):
             untrusted_yaml.safe_load(text)
 
+    @pytest.mark.parametrize(
+        "text",
+        ["n: 0x" + "f" * 4000, "n: 0b" + "1" * 20000, "n: 0" + "7" * 5000],
+        ids=["hex", "binary", "octal"],
+    )
+    def test_a_number_too_long_to_write_out_is_refused(self, text):
+        with pytest.raises(yaml.YAMLError, match="too long"):
+            untrusted_yaml.safe_load(text)
+
+    @pytest.mark.parametrize(
+        "text", ["n: .inf", "n: -.Inf", "n: .NaN", "n: 1.0e+999", "n: !!float .inf", "[1.5, .nan]"],
+        ids=["inf", "minus-inf", "nan", "overflow", "tagged", "in-a-list"],
+    )
+    def test_a_number_that_is_not_finite_is_refused(self, text):
+        with pytest.raises(yaml.YAMLError, match="finite"):
+            untrusted_yaml.safe_load(text)
+
+    def test_finite_floats_are_read(self):
+        assert untrusted_yaml.safe_load("a: 1.5\nb: -2.0e+3\nc: 1.0e+308\n") == {
+            "a": 1.5, "b": -2000.0, "c": 1e308,
+        }
+
+    def test_long_numbers_under_the_cap_are_read(self):
+        assert untrusted_yaml.safe_load("n: 0x" + "f" * 1000) == {"n": 16 ** 1000 - 1}
+        assert untrusted_yaml.safe_load("n: " + "9" * 300) == {"n": int("9" * 300)}
+
+    def test_a_long_base_60_number_is_refused_quickly(self):
+        start = time.monotonic()
+        with pytest.raises(yaml.YAMLError):
+            untrusted_yaml.safe_load("a: 1" + ":1" * 5000)
+        assert time.monotonic() - start < 0.5
+
 
 class TestTooDeep:
     def test_scalars_and_shallow_values(self):
@@ -126,3 +159,7 @@ class TestParseDocument:
         monkeypatch.setattr(documents, "MAX_PARSED_BYTES", 20)
         with pytest.raises(DocumentError, match="too large"):
             parse_document("name: a fairly long sheet name\n")
+
+    def test_a_number_too_long_to_store_is_refused(self):
+        with pytest.raises(DocumentError, match="too long"):
+            parse_document("id: x\nname: 0x" + "f" * 4000)

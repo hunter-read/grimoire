@@ -8,10 +8,17 @@ naming a guest.
 A name is kept on one line (control characters and every kind of line break
 become a space, and runs of space collapse to one), and is at most
 ``DISPLAY_NAME_MAX_LENGTH`` characters, the column's width and a username's
-longest. When it is set, it also may not be the same, compared as usernames
-are (NFKC and case folding), as another account's username or another full
-account's display name. Guests' display names are left out of that comparison:
-many guests are called "Guest", and the default must never clash.
+longest. Characters that show nothing of their own (see
+``backend/hidden_chars.py``) are dropped, apart from the joiners and emoji
+selectors real names use, which are kept as written but left out when names
+are compared. A blank-looking character such as U+2800 counts as a space, and
+a name with nothing visible left is no name.
+
+When it is set, a name also may not be the same, compared without those
+characters, as another account's username or another full account's display
+name, compared as usernames are (NFKC and case folding). Guests' display
+names are left out of that comparison: many guests are called "Guest", and
+the default must never clash.
 
 The check is made only when a name is set. An account created later may still
 be given a username that an existing display name already reads as; creating
@@ -32,12 +39,21 @@ from .security import (
     account_attempts_blocked,
     record_account_failure,
 )
+from .hidden_chars import BLANK, NAME_JOINERS, has_visible, strip_ignorable
 from .sql_functions import fold_text
-from .usernames import USERNAME_MAX_LENGTH, username_taken
+from .usernames import USERNAME_MAX_LENGTH
 
 DISPLAY_NAME_MAX_LENGTH = USERNAME_MAX_LENGTH
 
 _CONTROL = re.compile("[\x00-\x1f\x7f-\x9f]")
+
+_BLANK = re.compile("[" + "".join(BLANK) + "]")
+
+
+def display_name_key(name: str) -> str:
+    """``name`` as names are compared: without ignorables, spaced, NFKC, case-folded."""
+    spaced = _BLANK.sub(" ", _CONTROL.sub(" ", name))
+    return fold_text(" ".join(strip_ignorable(spaced).split())) or ""
 
 
 class DisplayNameTaken(ValueError):
@@ -48,24 +64,33 @@ def clean_display_name(raw: Optional[str]) -> Optional[str]:
     """``raw`` on one line and trimmed; None when it is blank; ``ValueError`` when too long."""
     if raw is None:
         return None
+    spaced = _BLANK.sub(" ", _CONTROL.sub(" ", raw))
     # str.split() also breaks on the Unicode line and paragraph separators.
-    name = " ".join(_CONTROL.sub(" ", raw).split())
-    if not name:
+    name = " ".join(strip_ignorable(spaced, keep=NAME_JOINERS).split())
+    # Joiners, marks or private-use characters alone show nothing either.
+    if not has_visible(name):
         return None
     if len(name) > DISPLAY_NAME_MAX_LENGTH:
         raise ValueError(f"Display name must be at most {DISPLAY_NAME_MAX_LENGTH} characters")
     return name
 
 
-def _display_name_taken(db: Session, name: str, user_id: Optional[str]) -> bool:
-    """Whether another full account is already shown by ``name``, folded."""
-    folded = fold_text(name)
+def _name_taken(db: Session, name: str, user_id: Optional[str]) -> bool:
+    """Whether another account's username, or another full account's display
+    name, reads as ``name``.
+
+    Every stored name is keyed the same way as ``name``, so a username or an
+    older display name holding a hidden character still matches. Scanned in
+    Python, since the database can't key them; an instance has few accounts.
+    """
+    key = display_name_key(name)
+    for row in db.query(User.id, User.username):
+        if row.id != user_id and display_name_key(row.username) == key:
+            return True
     rows = db.query(User.id, User.display_name).filter(
         User.display_name.is_not(None), User.is_guest.is_not(True)
     )
-    return any(
-        row.id != user_id and fold_text(row.display_name.strip()) == folded for row in rows
-    )
+    return any(row.id != user_id and display_name_key(row.display_name) == key for row in rows)
 
 
 def check_display_name(db: Session, raw: Optional[str], user_id: Optional[str]) -> Optional[str]:
@@ -75,9 +100,7 @@ def check_display_name(db: Session, raw: Optional[str], user_id: Optional[str]) 
     name it may be; None for an account not made yet.
     """
     name = clean_display_name(raw)
-    if name and (
-        username_taken(db, name, exclude_id=user_id) or _display_name_taken(db, name, user_id)
-    ):
+    if name and _name_taken(db, name, user_id):
         raise DisplayNameTaken("That name is already in use by another account")
     return name
 

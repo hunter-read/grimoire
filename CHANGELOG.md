@@ -40,6 +40,8 @@ Release candidates are omitted; their contents are rolled into the stable releas
 - A new tag from an edit that then failed, such as a bulk edit refused part-way, no longer stays behind in the tag list
 - Creating, uploading or renaming a file or folder with a name or path that is too long, such as a long accented or non-Latin name, now says so instead of failing with a server error
 - Pasting a sheet or ruleset with an unquoted date such as `version: 2026-01-01` no longer fails with a server error; the date is kept as written
+- A pasted or imported sheet or ruleset holding a number that can't be stored, such as `Infinity` or a very long hex number, is now refused with a message instead of a server error
+- Searching inside a book now highlights a phrase that runs onto the next line, instead of showing `<mark>` tags around it
 - A character sheet's last edit is no longer lost without notice when it can't be saved as you leave: it is kept in your browser and offered back
 - Character sheet edits whose save failed while you were still on the sheet are now sent again with the next save, instead of being dropped
 - Signing out no longer leaves a character sheet's unsaved edit behind in the browser

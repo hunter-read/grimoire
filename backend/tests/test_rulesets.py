@@ -350,6 +350,19 @@ class TestImportExport:
         ).json()
         assert result["imported"] == 1
 
+    def test_import_refuses_a_number_that_is_not_finite(
+        self, client, gm_headers, schemas, gm_campaign
+    ):
+        ruleset = _create(client, gm_headers, campaign_id=gm_campaign).json()
+        body = '{"document": {"entries": {"spell": [{"_id": "x", "level": NaN}]}}}'
+        resp = client.post(
+            f"/api/rulesets/{ruleset['id']}/import",
+            content=body,
+            headers={**gm_headers, "Content-Type": "application/json"},
+        )
+        assert resp.status_code == 400, resp.text
+        assert "can't be stored" in resp.json()["detail"]
+
     def test_import_skips_conflicts_by_default(self, client, gm_headers, schemas, gm_campaign):
         ruleset = _create(client, gm_headers, campaign_id=gm_campaign).json()
         _add_entry(client, gm_headers, ruleset["id"])
