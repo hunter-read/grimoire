@@ -2090,3 +2090,18 @@ class TestMcpOAuthMigration:
             command.upgrade(_alembic_config(conn), "head")
         engine.dispose()
         assert ids == ["k1"]
+
+
+def test_the_migrations_have_one_head():
+    """Startup runs ``upgrade head``, which fails when two revisions both end the chain.
+
+    Two branches that each add a migration after the same parent leave two heads
+    once both merge; the later one's ``down_revision`` has to name the other.
+    """
+    from alembic.script import ScriptDirectory
+
+    engine = create_engine("sqlite://")
+    with engine.connect() as conn:
+        cfg = _alembic_config(conn)
+    engine.dispose()
+    assert len(ScriptDirectory.from_config(cfg).get_heads()) == 1
