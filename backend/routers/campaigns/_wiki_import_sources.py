@@ -214,7 +214,7 @@ def _records_from_zip(data: bytes) -> tuple:
                 raise HTTPException(413, "Archive is too large once unpacked")
             remaining -= len(raw)
             if base.endswith((".md", ".markdown", ".txt")):
-                foldered.add(fn, raw.decode("utf-8", "replace"))
+                foldered.add(fn, raw.decode("utf-8-sig", "replace"))
             elif base.endswith(".json"):
                 try:
                     obj = _load_json(raw)
@@ -241,7 +241,7 @@ def _parse_upload(filename: Optional[str], data: bytes) -> tuple:
     if name.endswith(".zip") or data[:2] == b"PK":
         return _records_from_zip(data)
     if name.endswith((".md", ".markdown", ".txt")):
-        return [parse_markdown_file(filename or "", data.decode("utf-8", "replace"))], "markdown"
+        return [parse_markdown_file(filename or "", data.decode("utf-8-sig", "replace"))], "markdown"
     # Default (incl. .lk, which LegendKeeper exports as a JSON bundle): JSON.
     try:
         obj = _load_json(data)
@@ -289,7 +289,7 @@ def _parse_folder_upload(uploads: list) -> tuple:
         # `.obsidian/` along, and its templates are markdown too.
         if any(seg.startswith(".") for seg in segments):
             continue
-        foldered.add(path, raw.decode("utf-8", "replace"))
+        foldered.add(path, raw.decode("utf-8-sig", "replace"))
     if not foldered.md:
         raise HTTPException(400, "Folder contains no markdown files to import")
     return foldered.records(), "markdown"

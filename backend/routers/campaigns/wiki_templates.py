@@ -350,7 +350,7 @@ def upload_wiki_template(
     if lowered.endswith(".zip") or data[:2] == b"PK":
         fields = _template_from_zip(data)
     elif lowered.endswith((".md", ".markdown", ".txt")):
-        body = data.decode("utf-8", "replace")
+        body = data.decode("utf-8-sig", "replace")
         # The frontmatter title names the template, falling back to the filename.
         record = parse_markdown_file(filename or "template.md", body)
         fields = {"name": record["title"], "body": body}
@@ -411,7 +411,7 @@ def _template_from_zip(data: bytes) -> dict:
             raise HTTPException(400, "That archive has no Markdown file in it")
 
         try:
-            body = archive.read(body_name).decode("utf-8", "replace")
+            body = archive.read(body_name).decode("utf-8-sig", "replace")
             manifest_raw = archive.read(manifest_name) if manifest_name else b""
         except _ZIP_READ_ERRORS as exc:
             raise HTTPException(400, ZIP_MEMBER_UNREADABLE) from exc

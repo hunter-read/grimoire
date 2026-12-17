@@ -982,6 +982,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/openid/forget-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Forget sign-in links from other providers
+         * @description Admin-only, from a signed-in session. Clears the OIDC link of every account linked through an issuer other than the configured provider's, so they can be matched or registered afresh. For a switch to a different provider. Returns how many links were cleared; 502 when the issuer can't be found.
+         */
+        post: operations["forget_links_api_auth_openid_forget_links_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/openid/keep-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Keep sign-in links for the current provider
+         * @description Admin-only, from a signed-in session. Records the configured provider's issuer (the Token Issuer, else the discovery document's) on every account linked to an OIDC provider, so they sign in on their subjects again. For a provider whose issuer changed (a new address) while it stayed the same provider. Returns how many accounts are linked; 502 when the issuer can't be found.
+         */
+        post: operations["keep_links_api_auth_openid_keep_links_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/openid/login": {
         parameters: {
             query?: never;
@@ -14864,6 +14904,14 @@ export interface components {
             name: string;
         };
         /**
+         * LinksResponse
+         * @description How many OIDC links a link action kept or cleared.
+         */
+        LinksResponse: {
+            /** Links */
+            links: number;
+        };
+        /**
          * LogEntry
          * @description One ring-buffer entry, as built by `config._LogEntry.to_dict`.
          */
@@ -23410,6 +23458,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DiscoverResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    forget_links_api_auth_openid_forget_links_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description An API key, for external integrations (instead of a session). */
+                "X-API-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                grimoire_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinksResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    keep_links_api_auth_openid_keep_links_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description An API key, for external integrations (instead of a session). */
+                "X-API-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                grimoire_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinksResponse"];
                 };
             };
             /** @description Validation Error */

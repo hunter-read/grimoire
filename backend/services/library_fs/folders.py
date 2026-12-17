@@ -43,6 +43,7 @@ from .paths import (
     in_book_section,
     is_armory,
     library_root,
+    os_reason,
     safe_join,
     to_relative,
 )
@@ -92,8 +93,10 @@ def create_folder(
     # Through the same guard as the parent, which refuses a name over 255 bytes
     # (200 accented letters fit the request's 255 characters but not the disk)
     # and a path too long as a whole, before anything asks the disk about it.
+    # Built from the parent as the guard read it (trimmed, slashes made
+    # forward), not as sent: "Sys A " names the folder "Sys A".
     try:
-        target = safe_join(f"{parent}/{clean}")
+        target = safe_join(f"{to_relative(parent_dir)}/{clean}")
     except LibraryFSError as e:
         # A link leading back to itself is "not found" to the guard, but its
         # name is taken all the same.
@@ -128,7 +131,7 @@ def create_folder(
                 "The library is mounted read-only, so it cannot be modified.",
                 code="read_only",
             ) from e
-        raise LibraryFSError(f"Could not create folder: {e}", code="io_error") from e
+        raise LibraryFSError(f"Could not create folder: {os_reason(e)}", code="io_error") from e
 
     markers = []
     if container_kind:
@@ -328,7 +331,7 @@ def _write_marker(path: Path) -> None:
     try:
         path.touch()
     except OSError as e:
-        raise LibraryFSError(f"Could not write marker file: {e}", code="io_error") from e
+        raise LibraryFSError(f"Could not write marker file: {os_reason(e)}", code="io_error") from e
 
 
 def _remove_marker(path: Path) -> None:

@@ -12,6 +12,8 @@ from backend.config import SessionLocal
 from backend.models import User
 from backend.tests.conftest import make_map
 
+ISS = "https://idp.example.com"  # the OIDC claims' issuer
+
 
 # --- Character sheets ---------------------------------------------------------
 
@@ -198,7 +200,7 @@ def test_claims_that_are_not_text_are_ignored(client, admin_setup, claims, usern
     sub = f"sub-{uuid.uuid4().hex}"
     db = SessionLocal()
     try:
-        user = _resolve_user(db, {"sub": sub, **claims}, _eff())
+        user = _resolve_user(db, {"iss": ISS, "sub": sub, **claims}, _eff())
         db.commit()
         assert user.username == (username or f"oidc-{sub[:8]}")
         assert user.email == email
@@ -223,7 +225,7 @@ def test_a_list_claim_does_not_match_an_account(client, admin_headers):
             ("username", {"preferred_username": ["claim_list_user"]}),
         ):
             sub = f"sub-{uuid.uuid4().hex}"
-            user = _resolve_user(db, {"sub": sub, **claims}, _eff(oidc_match_by=match_by))
+            user = _resolve_user(db, {"iss": ISS, "sub": sub, **claims}, _eff(oidc_match_by=match_by))
             db.commit()
             assert user.id != made["id"]
             db.delete(user)
@@ -241,9 +243,9 @@ def test_a_taken_long_username_still_fits_with_its_suffix(client, admin_setup):
     name = "n" * USERNAME_MAX_LENGTH
     db = SessionLocal()
     try:
-        first = _resolve_user(db, {"sub": f"sub-{uuid.uuid4().hex}", "name": name}, _eff())
+        first = _resolve_user(db, {"iss": ISS, "sub": f"sub-{uuid.uuid4().hex}", "name": name}, _eff())
         db.commit()
-        second = _resolve_user(db, {"sub": "second-sub-xyz", "name": name}, _eff())
+        second = _resolve_user(db, {"iss": ISS, "sub": "second-sub-xyz", "name": name}, _eff())
         db.commit()
         assert first.username == name
         assert len(second.username) == USERNAME_MAX_LENGTH

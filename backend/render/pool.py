@@ -30,6 +30,7 @@ routed to that worker.
 
 Each app process (``WORKERS``) has its own pool.
 """
+import functools
 import hashlib
 import itertools
 import multiprocessing
@@ -43,7 +44,7 @@ from concurrent.futures import Future
 from concurrent.futures import TimeoutError as FutureTimeout
 from contextlib import contextmanager
 from multiprocessing.connection import Connection
-from typing import Any, Iterator, Optional
+from typing import Any, Callable, Iterator, Optional, ParamSpec, TypeVar
 
 from .. import config
 from . import ops, worker
@@ -486,7 +487,34 @@ def retire_idle_workers(now: Optional[float] = None) -> int:
 
 # --- public API ----------------------------------------------------------------
 
+_P = ParamSpec("_P")
+_R = TypeVar("_R")
 
+
+def _worker_errors(func: Callable[_P, _R]) -> Callable[_P, _R]:
+    """Raise what a worker would send back, wherever the work ran.
+
+    A worker flattens MuPDF's exceptions to RenderError (``worker.portable``);
+    rendering here with RENDER_WORKERS=0, a damaged file's ``FileDataError``
+    would otherwise reach the route unhandled.
+    """
+
+    @functools.wraps(func)
+    def run(*args: _P.args, **kwargs: _P.kwargs) -> _R:
+        try:
+            return func(*args, **kwargs)
+        except RenderError:
+            raise
+        except Exception as e:
+            flat = worker.portable(e)
+            if flat is e:
+                raise
+            raise flat from e
+
+    return run
+
+
+@_worker_errors
 def render_page(
     filepath: str,
     page_num: int,
@@ -517,6 +545,7 @@ def render_page(
     return data
 
 
+@_worker_errors
 def render_tile(filepath: str, page_num: int, width: int, col: int, row: int) -> bytes:
     """Zoom tile ``col``/``row`` of the page rendered ``width`` pixels wide, as WebP.
 
@@ -535,6 +564,7 @@ def render_tile(filepath: str, page_num: int, width: int, col: int, row: int) ->
     return ops.encode_webp(img)
 
 
+@_worker_errors
 def page_text(filepath: str, page_num: int) -> str:
     """The text layer of one page."""
     pool = _get_pool()
@@ -546,6 +576,7 @@ def page_text(filepath: str, page_num: int) -> str:
         return ops.page_text(doc, page_num)
 
 
+@_worker_errors
 def page_words(filepath: str, page_num: int) -> dict[str, Any]:
     """One page's size and word boxes (``ops.page_words``)."""
     pool = _get_pool()
@@ -557,6 +588,7 @@ def page_words(filepath: str, page_num: int) -> dict[str, Any]:
         return ops.page_words(doc, page_num)
 
 
+@_worker_errors
 def document_info(filepath: str) -> dict[str, Any]:
     """Page count and first-page size (``ops.document_info``)."""
     pool = _get_pool()
@@ -568,6 +600,7 @@ def document_info(filepath: str) -> dict[str, Any]:
         return ops.document_info(doc)
 
 
+@_worker_errors
 def document_metadata(filepath: str) -> dict[str, str]:
     """The file's embedded info dictionary (``ops.document_metadata``)."""
     pool = _get_pool()
@@ -579,6 +612,7 @@ def document_metadata(filepath: str) -> dict[str, str]:
         return ops.document_metadata(doc)
 
 
+@_worker_errors
 def document_toc(filepath: str) -> list[list[Any]]:
     """The table of contents, as ``outline.read_toc`` gives it."""
     pool = _get_pool()
@@ -594,6 +628,7 @@ def document_toc(filepath: str) -> list[list[Any]]:
         doc.close()
 
 
+@_worker_errors
 def export_page_size(filepath: str, page_num: int) -> dict[str, float]:
     """One page's size in points, for the export dialog."""
     pool = _get_pool()
@@ -606,6 +641,7 @@ def export_page_size(filepath: str, page_num: int) -> dict[str, float]:
         return export_run.page_size(doc, page_num)
 
 
+@_worker_errors
 def detect_shapes(filepath: str, page_num: int) -> list[dict[str, Any]]:
     """Suggested cut-outs for one page, as fractions of the page."""
     pool = _get_pool()
@@ -618,6 +654,7 @@ def detect_shapes(filepath: str, page_num: int) -> list[dict[str, Any]]:
         return export_run.detect_page_shapes(doc, page_num)
 
 
+@_worker_errors
 def export(filepath: str, title: str, spec: dict[str, Any]) -> tuple[list[Any], str]:
     """Run an export (``page_export.run.produce``) in a process of its own.
 

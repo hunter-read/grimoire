@@ -346,6 +346,32 @@ class TestInProcess:
         assert pool._pool is None
         assert pool.retire_idle_workers() == 0
 
+    @pytest.mark.parametrize(
+        "call",
+        [
+            lambda f: pool.render_page(f, 1, 400),
+            lambda f: pool.render_tile(f, 1, 1024, 0, 0),
+            lambda f: pool.page_text(f, 1),
+            lambda f: pool.page_words(f, 1),
+            lambda f: pool.document_info(f),
+            lambda f: pool.document_metadata(f),
+            lambda f: pool.document_toc(f),
+            lambda f: pool.export_page_size(f, 1),
+            lambda f: pool.detect_shapes(f, 1),
+            lambda f: pool.export(f, "Broken", _PAGES_SPEC),
+        ],
+        ids=[
+            "page", "tile", "text", "words", "info", "metadata", "toc", "size", "shapes", "export"
+        ],
+    )
+    def test_a_document_that_cannot_open_is_a_render_error(self, workers, tmp_path, call):
+        # The same error a worker sends back, so the routes answer alike.
+        workers(0)
+        broken = tmp_path / "broken.pdf"
+        broken.write_bytes(b"not a pdf at all")
+        with pytest.raises(ops.RenderError, match="FileDataError"):
+            call(str(broken))
+
 
 class TestWorkerProcess:
     """backend.render.worker, driven in a thread so coverage sees it."""
@@ -461,6 +487,42 @@ class TestThroughTheApi:
         assert text.json() == {"text": "two"}
         too_far = client.get(f"/api/books/{book.id}/page/3?width=304", headers=admin_headers)
         assert too_far.status_code == 400
+
+    @pytest.mark.parametrize(
+        "method,url,body,detail",
+        [
+            ("get", "/toc", None, "The table of contents could not be read"),
+            ("get", "/page/1?width=305", None, "This page could not be rendered"),
+            (
+                "post",
+                "/export",
+                {"kind": "pages", "format": "png", "dpi": 72, "pages": "1"},
+                "This export could not be made",
+            ),
+        ],
+        ids=["toc", "page", "export"],
+    )
+    def test_a_damaged_file_in_process_is_the_handled_500(
+        self, workers, client, admin_headers, tmp_path, method, url, body, detail
+    ):
+        from backend.tests.conftest import make_book, make_game_system
+
+        workers(0)
+        path = tmp_path / "damaged.pdf"
+        path.write_bytes(b"not a pdf at all")
+        book = make_book(
+            system_id=make_game_system().id,
+            filename="damaged.pdf",
+            filepath=str(path),
+            mime_type="application/pdf",
+            page_count=2,
+        )
+        kwargs = {"headers": admin_headers}
+        if body is not None:
+            kwargs["json"] = body
+        resp = getattr(client, method)(f"/api/books/{book.id}{url}", **kwargs)
+        assert resp.status_code == 500, resp.text
+        assert resp.json()["detail"] == detail
 
 
 def _toc_pdf(path):

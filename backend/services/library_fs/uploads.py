@@ -6,6 +6,7 @@ before a byte is written. The write itself streams to a temporary file and is
 promoted with a single rename, so a failed or aborted upload never leaves a
 half-written file where the scanner would index it.
 """
+import errno
 import os
 import uuid
 from pathlib import Path
@@ -33,6 +34,7 @@ from .paths import (
     assert_writable,
     collection_of,
     in_book_section,
+    os_reason,
     safe_join,
     to_relative,
 )
@@ -182,7 +184,9 @@ def replace_upload(
     """
     dest_dir = _upload_dir(destination, relative_dir, create=False)
     name = validate_upload_name(filename, dest_dir)
-    target = dest_dir / name
+    # Through the guard, which refuses a path too long as a whole before
+    # anything asks the disk about it.
+    target = safe_join(f"{to_relative(dest_dir)}/{name}")
     if target.is_dir():
         raise LibraryFSError(f"'{name}' is a folder, not a file", code="invalid")
     # validate_upload_name has already refused anything outside these trees.
@@ -234,7 +238,9 @@ def _upload_dir(destination: str, relative_dir: str, *, create: bool) -> Path:
         try:
             dest_dir.mkdir(parents=True, exist_ok=True)
         except OSError as e:
-            raise LibraryFSError(f"Could not create {relative_dir}: {e}", code="io_error") from e
+            raise LibraryFSError(
+                f"Could not create {relative_dir}: {os_reason(e)}", code="io_error"
+            ) from e
     return dest_dir
 
 
@@ -276,7 +282,9 @@ def _stream_into(target: Path, stream: Any, max_bytes: Optional[int]) -> int:
             ) from e
         if getattr(e, "errno", None) == 28:
             raise LibraryFSError("The disk is full", code="io_error") from e
-        raise LibraryFSError(f"Could not save the file: {e}", code="io_error") from e
+        if getattr(e, "errno", None) == errno.ENAMETOOLONG:
+            raise LibraryFSError("The file's name or path is too long", code="invalid") from e
+        raise LibraryFSError(f"Could not save the file: {os_reason(e)}", code="io_error") from e
     return written
 
 

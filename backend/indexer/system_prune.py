@@ -25,8 +25,9 @@ from typing import Any, Optional
 
 from sqlalchemy.exc import SQLAlchemyError
 
+from ..config import begin_write
 from ._context import _ScanContext
-from ._db import DatabaseBusyError, _db_call, begin_write, end_read, is_stale_snapshot
+from ._db import DatabaseBusyError, _db_call, end_read, is_stale_snapshot
 from ..models import Book, GameSystem
 from ..models.campaigns import Campaign
 

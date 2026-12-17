@@ -388,28 +388,25 @@ def _relocate(db: Session, book: Book) -> bool:
 
     Whether the file moved. A failure leaves the file and the row agreeing, at
     the book's old place: the relocation puts the file back before it raises,
-    and a COMMIT that fails after it is undone here. Either way the category
-    edit, committed before this, stands.
+    and a COMMIT that fails after it is undone here, sidecars included. Either
+    way the category edit, committed before this, stands.
     """
-    book_id, src = book.id, book.filepath
+    book_id = book.id
     try:
-        dest = library_fs.relocate_book_for_category(db, book, book.category or "")
+        moved = library_fs.relocate_book_undoable(db, book, book.category or "")
     except Exception:  # noqa: BLE001 - a side effect of a save that succeeded
         db.rollback()
         logger.exception("Could not move book %s for its new category", book_id)
         return False
-    if not dest:
+    if not moved:
         return False
-    moved = book.filepath
+    _, undo = moved
     try:
         db.commit()
-    except Exception:  # noqa: BLE001 - put the file back where the row says it is
+    except Exception:  # noqa: BLE001 - put the files back where the row says they are
         db.rollback()
         logger.exception("Could not record the move of book %s", book_id)
-        try:
-            os.replace(moved, src)
-        except OSError:
-            logger.error("Could not put book %s back at %s", book_id, src)
+        undo()
         return False
     return True
 

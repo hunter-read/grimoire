@@ -217,6 +217,7 @@ if TYPE_CHECKING:
         init_database as init_database,
         get_db as get_db,
         release_connection as release_connection,
+        begin_write as begin_write,
     )
     from .valkey import (
         valkey_errors as valkey_errors,

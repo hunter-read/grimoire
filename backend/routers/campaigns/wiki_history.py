@@ -7,7 +7,8 @@ over another's, can be read back and undone.
 History follows the page's own rules. Whoever can read the page can read its
 history, with the GM's ||secrets|| stripped for anyone but the GM, as on the
 page itself. A version saved while the page was its author's alone stays
-theirs - drafts written before a page was shared are not shared with it.
+theirs - drafts written before a page was shared are not shared with it - and
+one saved while it was shared with named members stays with them.
 Restoring is a save, so it needs write access, and it is recorded as a new
 revision that can be undone in turn.
 """
@@ -36,8 +37,18 @@ def _readable_page(db: Session, campaign, page_id: str, user: CurrentUser) -> Wi
 
 
 def _revision_visible(revision: WikiPageRevision, page: WikiPage, campaign, user: CurrentUser) -> bool:
-    """A version saved while the page was author-only is its author's alone."""
-    return revision.visibility != "gm" or acts_as_author(page, campaign, user)
+    """Whether ``user``, who can read ``page``, may read this version of it.
+
+    A version saved while the page was author-only is its author's alone. One
+    saved while it was shared with named members is theirs and the author's;
+    one from before those names were kept is the author's alone. Whoever acts
+    as the author (``acts_as_author``) counts as the author.
+    """
+    if revision.visibility == "gm":
+        return acts_as_author(page, campaign, user)
+    if revision.visibility == "members":
+        return acts_as_author(page, campaign, user) or user.id in (revision.shared_with or [])
+    return True
 
 
 def _revision_or_404(

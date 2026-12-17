@@ -211,7 +211,9 @@ describe('GuestPanel', () => {
     fireEvent.click(share)
     const dialog = await screen.findByRole('dialog')
     expect(dialog).toHaveAttribute('aria-modal', 'true')
-    expect(dialog.contains(document.activeElement)).toBe(true)
+    // The dialog opens after the template request resolves, outside act, so
+    // its focus effect can run a tick after it appears: wait for the focus.
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true))
     fireEvent.keyDown(dialog, { key: 'Escape' })
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(share).toHaveFocus()

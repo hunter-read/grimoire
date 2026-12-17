@@ -19,9 +19,10 @@ import datetime
 from typing import Any, Optional
 
 from sqlalchemy import DateTime, ForeignKey, Integer, JSON, String, Text
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, validates
 
 from .base import Base, _utcnow, _uuid
+from .campaigns import newlines_normalized
 
 
 class WikiPageRevision(Base):
@@ -39,9 +40,18 @@ class WikiPageRevision(Base):
     # As stored, ||GM secrets|| included; they are stripped for anyone else on
     # the way out, as a page's own body is.
     body: Mapped[Optional[str]] = mapped_column(Text, default="")
+    _normalize_body = validates("body")(newlines_normalized)
     # The page's visibility when this was saved. A version saved while the page
     # was its author's alone stays theirs once the page is shared.
     visibility: Mapped[Optional[str]] = mapped_column(String(20), default="gm")
+    # Whom the page was shared with when this was saved, as user ids, for a
+    # page at `members` visibility; null otherwise. Such a version stays with
+    # them and the page's author once the page is opened up or shared with
+    # others. A `members` version saved before this was kept has none, and is
+    # the author's alone.
+    shared_with: Mapped[Optional[list[Any]]] = mapped_column(
+        JSON(none_as_null=True), nullable=True
+    )
     # Who saved it. Null for a page's text from before its history was kept,
     # and once the person's account is gone.
     edited_by_id: Mapped[Optional[str]] = mapped_column(
@@ -67,6 +77,7 @@ class WikiTrashedPage(Base):
     )
     title: Mapped[str] = mapped_column(String(255), nullable=False, default="")
     body: Mapped[Optional[str]] = mapped_column(Text, default="")
+    _normalize_body = validates("body")(newlines_normalized)
     visibility: Mapped[Optional[str]] = mapped_column(String(20), default="gm")
     page_type: Mapped[Optional[str]] = mapped_column(String(20), default="note")
     session_date: Mapped[Optional[str]] = mapped_column(String(10), nullable=True)

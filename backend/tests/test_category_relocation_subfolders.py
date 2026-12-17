@@ -388,8 +388,9 @@ class TestBulkRelocationFailure:
         assert (row.category, row.title, row.relative_path) == ("adventure", "Kept Title", rel)
         assert os.path.exists(os.path.join(LIB, rel))
 
+    @pytest.mark.parametrize("sidecar", [False, True], ids=["alone", "with-sidecar"])
     def test_a_commit_that_fails_after_a_move_puts_the_file_back(
-        self, client, gm_headers, plain_system, monkeypatch
+        self, client, gm_headers, plain_system, monkeypatch, sidecar
     ):
         from sqlalchemy.orm import Session
 
@@ -398,21 +399,25 @@ class TestBulkRelocationFailure:
         system, name = plain_system
         rel = f"books/{name}/Maps/commit.pdf"
         book_id = _book_at(system, rel, "map")
-        real_relocate = fs.relocate_book_for_category
+        opf = os.path.join(LIB, f"books/{name}/Maps/commit.opf")
+        if sidecar:
+            with open(opf, "w") as f:
+                f.write("<package/>")
+        real_relocate = fs.relocate_book_undoable
         real_commit = Session.commit
         armed = []
 
         def relocate(db, book, category):
-            dest = real_relocate(db, book, category)
-            armed.append(bool(dest))
-            return dest
+            moved = real_relocate(db, book, category)
+            armed.append(bool(moved))
+            return moved
 
         def commit(self):
             if armed and armed.pop():
                 raise OSError("database went away")
             return real_commit(self)
 
-        monkeypatch.setattr(books_core.library_fs, "relocate_book_for_category", relocate)
+        monkeypatch.setattr(books_core.library_fs, "relocate_book_undoable", relocate)
         monkeypatch.setattr(Session, "commit", commit)
 
         resp = client.post(
@@ -423,7 +428,10 @@ class TestBulkRelocationFailure:
 
         assert resp.status_code == 200, resp.text
         assert resp.json()["moved"] == []
+        assert armed == []  # the relocation moved the file, and its commit failed
         row = _row(book_id)
         assert row.relative_path == rel
         assert os.path.exists(os.path.join(LIB, rel))
         assert not os.path.exists(os.path.join(LIB, f"books/{name}/Adventures/commit.pdf"))
+        assert os.path.exists(opf) is sidecar
+        assert not os.path.exists(os.path.join(LIB, f"books/{name}/Adventures/commit.opf"))

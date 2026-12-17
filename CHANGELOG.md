@@ -29,12 +29,16 @@ Release candidates are omitted; their contents are rolled into the stable releas
 
 ### Fixed
 
+- Accounts linked to a sign-in provider stay tied to it: after a change of provider or of its address, people are linked again by email or username, or an admin keeps or forgets the old links
 - Selecting text on a book page now highlights the words themselves instead of boxes beside them
 - An admin's **Update** on the Characters page's sheet-updates notice now updates a sheet installed for everyone, instead of installing a personal copy and leaving the notice showing
 - Sorting the library by book or page count now ranks a collection of systems by the books inside it, instead of treating it as empty
 - Deleting a duplicate whose file can't be removed no longer deletes its custom cover and thumbnail
 - Book descriptions newly read from Calibre files or add-ons now show characters such as `&` instead of codes like `&amp;`
-- Creating a folder whose name or path is too long, such as a long accented or non-Latin name, now says so instead of failing with a server error
+- With `RENDER_WORKERS=0`, a damaged PDF's pages, contents and exports now say they could not be read, as they do with render workers, instead of failing with an unexpected error
+- When a book's move to its new category folder can't be saved, its cover and metadata files now go back with it
+- A new tag from an edit that then failed, such as a bulk edit refused part-way, no longer stays behind in the tag list
+- Creating, uploading or renaming a file or folder with a name or path that is too long, such as a long accented or non-Latin name, now says so instead of failing with a server error
 - Pasting a sheet or ruleset with an unquoted date such as `version: 2026-01-01` no longer fails with a server error; the date is kept as written
 - A pasted or imported sheet or ruleset holding a number that can't be stored, such as `Infinity` or a very long hex number, is now refused with a message instead of a server error
 - Searching inside a book now highlights a phrase that runs onto the next line, instead of showing `<mark>` tags around it
@@ -60,6 +64,7 @@ Release candidates are omitted; their contents are rolled into the stable releas
 - Saving something while signed in to an account that was just deleted now signs you out, instead of failing with a server error
 - Opening something in a system's compendium no longer jumps to the top of the page
 - The sign-in page for AI apps now says that **Read and write** only lets an app add things, not edit or delete them
+- Campaign notes with Windows line endings, such as ones imported from an Obsidian vault, now read their code blocks the same as any other note
 - Character sheet formulas now give the same value while you edit as after the sheet is saved
 - In sheet formulas, `round` rounds halves up (`round(2.5)` is 3), and `%` of a negative number is never negative
 - Two system folders whose names differ only in punctuation, such as `Gun&Slinger` and `Gunslinger`, are now separate systems instead of sharing one
