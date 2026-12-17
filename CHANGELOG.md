@@ -8,69 +8,64 @@ Release candidates are omitted; their contents are rolled into the stable releas
 
 ## [Unreleased]
 
+## [1.12.1] - 2026-12-17
+
 ### Added
 
-- Custom character sheets can give a number field its own −/+ buttons, without using up the sheet's actions
-- Animated tokens: `.webm` and `.mp4` files in the token library play on a loop in their detail view, with a still frame as their thumbnail
 - **Campaign notes save as you write.** Notes shared with others wait for **Save**, with a draft kept in your browser
 - Unsaved notes are offered back after a lost connection or a closed tab, and Ctrl+S saves without closing the editor
-- AI assistants connected over MCP can read character sheets, yours and your party's
-- Content packs can format long text with Markdown, such as a monster's attacks as a list or table
 - **Campaign notes keep their history.** Open **History** on a note to see who changed it, compare a version with the note now, and restore it
 - **Deleted notes go to the trash** for 30 days, where whoever deleted them can restore them
+- **A book linked onto another system's shelf can stand under a different category there**, without changing its own
 - An option to keep a phone or tablet screen awake while a book, character sheet or campaign note is open
-- A book linked onto another system's shelf can stand under a different category there, without changing its own
+- AI assistants connected over MCP can read character sheets, yours and your party's
+- Animated tokens: `.webm` and `.mp4` files in the token library play on a loop in their detail view, with a still frame as their thumbnail
+- Custom character sheets can give a number field its own −/+ buttons, without using up the sheet's actions
+- Content packs can format long text with Markdown, such as a monster's attacks as a list or table
 
 ### Changed
 
+- Character sheets can be four times larger: up to 2 MB, 4000 fields, 6000 computed values and 1 MB for each layout
 - Pages that AI assistants view are cached like the reader's, and count toward the render queue limit
 - The app stays lighter while audio plays, since the playback position no longer redraws the whole page
-- Character sheets can be four times larger: up to 2 MB, 4000 fields, 6000 computed values and 1 MB for each layout
 - The sheet-updates notice marks the sheets installed for everyone
 
 ### Fixed
 
 - Accounts linked to a sign-in provider stay tied to it: after a change of provider or of its address, people are linked again by email or username, or an admin keeps or forgets the old links
-- Selecting text on a book page now highlights the words themselves instead of boxes beside them
-- An admin's **Update** on the Characters page's sheet-updates notice now updates a sheet installed for everyone, instead of installing a personal copy and leaving the notice showing
-- Sorting the library by book or page count now ranks a collection of systems by the books inside it, instead of treating it as empty
-- Deleting a duplicate whose file can't be removed no longer deletes its custom cover and thumbnail
-- Book descriptions newly read from Calibre files or add-ons now show characters such as `&` instead of codes like `&amp;`
-- With `RENDER_WORKERS=0`, a damaged PDF's pages, contents and exports now say they could not be read, as they do with render workers, instead of failing with an unexpected error
-- When a book's move to its new category folder can't be saved, its cover and metadata files now go back with it
-- A new tag from an edit that then failed, such as a bulk edit refused part-way, no longer stays behind in the tag list
-- Creating, uploading or renaming a file or folder with a name or path that is too long, such as a long accented or non-Latin name, now says so instead of failing with a server error
-- Pasting a sheet or ruleset with an unquoted date such as `version: 2026-01-01` no longer fails with a server error; the date is kept as written
-- A pasted or imported sheet or ruleset holding a number that can't be stored, such as `Infinity` or a very long hex number, is now refused with a message instead of a server error
-- Searching inside a book now highlights a phrase that runs onto the next line, instead of showing `<mark>` tags around it
-- A character sheet's last edit is no longer lost without notice when it can't be saved as you leave: it is kept in your browser and offered back
-- Character sheet edits whose save failed while you were still on the sheet are now sent again with the next save, instead of being dropped
-- Signing out no longer leaves a character sheet's unsaved edit behind in the browser
+- Character sheet edits are no longer lost when a save fails, your session runs out or you leave the sheet: they are sent again, or kept in your browser and offered back, and signing out clears them
 - Moving to another character while a sheet is still saving no longer mixes up the two characters' edits
-- A character sheet edit turned away because your session ran out is now kept in your browser and offered back, instead of being lost
-- Only one library scan runs at a time, even with several workers and no Valkey
-- While a duplicate scan runs, or after one fails, the duplicates list keeps showing the last complete scan instead of mixing in partial results
-- Tables in GM screen rules, character sheets and campaign notes no longer break short words across lines to fit a long column
-- The open section in a GM screen rules panel is highlighted again, instead of showing dark text on a dark button
-- The app name in the sidebar no longer wraps onto two lines when the sidebar scrolls in a short window
-- The sidebar subtitle in Dutch, German and Swedish now breaks between its two halves instead of at a random letter when space is short
-- With folder-name category inference off, setting a book's category no longer moves its file, and moving a book keeps its category
-- A scan that fails partway through removing systems whose folders are gone no longer leaves a removed system's search text behind
-- **Watch for Changes** now picks up changes in the `armory/` folder
-- A map, token or 3D model overwritten outside Grimoire now gets its new picture and size on the next rescan
+- Character sheet formulas give the same value while you edit as after saving, `round` rounds halves up (`round(2.5)` is 3), and `%` of a negative number is never negative
+- Pasting or importing a sheet or ruleset with an unquoted date such as `version: 2026-01-01`, or a number that can't be stored such as `Infinity`, no longer fails with a server error
+- An admin's **Update** on the Characters page's sheet-updates notice now updates a sheet installed for everyone, instead of installing a personal copy and leaving the notice showing
+- Selecting text on a book page now highlights the words themselves instead of boxes beside them
+- Searching inside a book now highlights a phrase that runs onto the next line, instead of showing `<mark>` tags around it
 - Quick search no longer drops a book whose title matches exactly when many books match
-- With several workers, a change to the rescan or backup schedule now always takes effect, and two backups can no longer run at once
-- The audio player no longer covers the **Save** button in campaign notes
-- Weekly rescans and backups set for late evening or early morning now run on the day you picked, in time zones where that time falls on another day in UTC. A weekly schedule set before now shows the day it has really been running on, so check it
-- Saving something while signed in to an account that was just deleted now signs you out, instead of failing with a server error
-- Opening something in a system's compendium no longer jumps to the top of the page
-- The sign-in page for AI apps now says that **Read and write** only lets an app add things, not edit or delete them
-- Campaign notes with Windows line endings, such as ones imported from an Obsidian vault, now read their code blocks the same as any other note
-- Character sheet formulas now give the same value while you edit as after the sheet is saved
-- In sheet formulas, `round` rounds halves up (`round(2.5)` is 3), and `%` of a negative number is never negative
+- Sorting the library by book or page count now ranks a collection of systems by the books inside it, instead of treating it as empty
+- With folder-name category inference off, setting a book's category no longer moves its file, and moving a book keeps its category
+- When a book's move to its new category folder can't be saved, its cover and metadata files now go back with it
 - Two system folders whose names differ only in punctuation, such as `Gun&Slinger` and `Gunslinger`, are now separate systems instead of sharing one
 - A game system whose shelf holds only books linked from other systems can no longer be deleted as empty, which removed those links
+- Deleting a duplicate whose file can't be removed no longer deletes its custom cover and thumbnail
+- While a duplicate scan runs, or after one fails, the duplicates list keeps showing the last complete scan instead of mixing in partial results
+- Book descriptions newly read from Calibre files or add-ons now show characters such as `&` instead of codes like `&amp;`
+- With `RENDER_WORKERS=0`, a damaged PDF's pages, contents and exports now say they could not be read, as they do with render workers, instead of failing with an unexpected error
+- A new tag from an edit that then failed, such as a bulk edit refused part-way, no longer stays behind in the tag list
+- Creating, uploading or renaming a file or folder with a name or path that is too long, such as a long accented or non-Latin name, now says so instead of failing with a server error
+- **Watch for Changes** now picks up changes in the `armory/` folder
+- A map, token or 3D model overwritten outside Grimoire now gets its new picture and size on the next rescan
 - A 3D-model folder named Armory, Books or Models shows its folder tags on a model's page again, and **Download folder** works for it
+- Only one library scan and one backup run at a time, even with several workers and no Valkey, and a change to the rescan or backup schedule always takes effect
+- A scan that fails partway through removing systems whose folders are gone no longer leaves a removed system's search text behind
+- Weekly rescans and backups set for late evening or early morning now run on the day you picked, in time zones where that time falls on another day in UTC. A weekly schedule set before now shows the day it has really been running on, so check it
+- Saving something while signed in to an account that was just deleted now signs you out, instead of failing with a server error
+- The sign-in page for AI apps now says that **Read and write** only lets an app add things, not edit or delete them
+- Campaign notes with Windows line endings, such as ones imported from an Obsidian vault, now read their code blocks the same as any other note
+- The audio player no longer covers the **Save** button in campaign notes
+- Tables in GM screen rules, character sheets and campaign notes no longer break short words across lines to fit a long column
+- The open section in a GM screen rules panel is highlighted again, instead of showing dark text on a dark button
+- Opening something in a system's compendium no longer jumps to the top of the page
+- The sidebar's app name no longer wraps onto two lines in a short window, and its subtitle in Dutch, German and Swedish breaks between its two halves instead of mid-word
 
 ## [1.12.0] - 2026-12-03
 
@@ -1051,7 +1046,8 @@ Initial release. A self-hosted library manager for your TTRPG PDFs, battlemaps, 
 - Explicit content controls with per-user opt-in
 - Docker-first deployment
 
-[Unreleased]: https://github.com/hunter-read/grimoire/compare/v1.12.0...HEAD
+[Unreleased]: https://github.com/hunter-read/grimoire/compare/v1.12.1...HEAD
+[1.12.1]: https://github.com/hunter-read/grimoire/compare/v1.12.0...v1.12.1
 [1.12.0]: https://github.com/hunter-read/grimoire/compare/v1.11.1...v1.12.0
 [1.11.1]: https://github.com/hunter-read/grimoire/compare/v1.11.0...v1.11.1
 [1.11.0]: https://github.com/hunter-read/grimoire/compare/v1.10.2...v1.11.0
