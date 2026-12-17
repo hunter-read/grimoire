@@ -16,7 +16,7 @@ from PIL import Image
 from backend.config import SessionLocal
 from backend.mcp_server.tools import campaigns as campaign_tools
 from backend.mcp_server.tools import library as library_tools
-from backend.models import Bookmark, CampaignMember, GameSystem, WikiPage
+from backend.models import Bookmark, BookSystemLink, CampaignMember, GameSystem, WikiPage
 from backend.tests._mcp import (
     allow_keys,
     call,
@@ -177,6 +177,25 @@ class TestListBooks:
         assert "call again with offset=1" in call_text(mcp_client, read_key, "list_books", args)
         far = call_text(mcp_client, read_key, "list_books", {**args, "offset": 500})
         assert far == "No books past offset 500."
+
+    def test_a_linked_book_shows_the_category_it_stands_under(
+        self, mcp_client, read_key, library
+    ):
+        home = make_game_system(name=f"Linked Home {uuid.uuid4().hex[:6]}")
+        book = make_book(home.id, title=f"Crossover Guide {uuid.uuid4().hex[:4]}")
+        db = SessionLocal()
+        try:
+            db.add(
+                BookSystemLink(
+                    book_id=book.id, game_system_id=library["system"].id, category="crossover"
+                )
+            )
+            db.commit()
+        finally:
+            db.close()
+        args = {"system_id": library["system"].id, "category": "crossover"}
+        text = call_text(mcp_client, read_key, "list_books", args)
+        assert f"{book.title} ({home.name}, core; here under crossover)" in text
 
     def test_no_match(self, mcp_client, read_key, library):
         args = {"system_id": library["system"].id, "category": "no-such-category"}

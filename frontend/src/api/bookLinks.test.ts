@@ -30,6 +30,12 @@ describe('bookLinks', () => {
       'POST',
       { system_id: 's2' },
     ])
+    await bookLinks.setCategory('b1', 's2', 'crossover')
+    expect([last()[0], last()[1].method, JSON.parse(String(last()[1].body))]).toEqual([
+      '/api/books/b1/systems/s2',
+      'PATCH',
+      { category: 'crossover' },
+    ])
     await bookLinks.remove('b1', 's2')
     expect([last()[0], last()[1].method]).toEqual(['/api/books/b1/systems/s2', 'DELETE'])
   })

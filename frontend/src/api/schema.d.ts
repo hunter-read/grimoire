@@ -1713,13 +1713,13 @@ export interface paths {
         };
         /**
          * List the other systems a book appears in
-         * @description The systems whose shelves this book is linked onto, besides the one its folder gives it. Only systems the caller can see are listed.
+         * @description The systems whose shelves this book is linked onto, besides the one its folder gives it, each with the `category` it stands under there (null for the book's own). Only systems the caller can see are listed.
          */
         get: operations["list_book_systems_api_books__book_id__systems_get"];
         put?: never;
         /**
          * Show a book on another system's shelf
-         * @description Links the book onto another system's shelf, like a symlink: one file and one row, listed in both places, with its category, tags and access level read from the book itself. Body: {system_id}. Linking twice is a no-op; the book's own system, a version of a book, and a system across the library/armory divide are refused with 400. GM or admin role required. Returns the book's links.
+         * @description Links the book onto another system's shelf, like a symlink: one file and one row, listed in both places, with its tags and access level read from the book itself. Body: {system_id, category?}: `category` files it under another category on that shelf only (null for its own). Linking twice is a no-op; the book's own system, a version of a book, and a system across the library/armory divide are refused with 400. GM or admin role required. Returns the book's links.
          */
         post: operations["add_book_system_api_books__book_id__systems_post"];
         delete?: never;
@@ -1745,7 +1745,11 @@ export interface paths {
         delete: operations["remove_book_system_api_books__book_id__systems__system_id__delete"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Change a linked book's category on that shelf
+         * @description Files the book under another category on the linked system's shelf only. Body: {category}; null or blank puts it back under the book's own. The book's own category and file are untouched. 404 when it is not linked there. GM or admin role required. Returns the book's links.
+         */
+        patch: operations["update_book_system_api_books__book_id__systems__system_id__patch"];
         trace?: never;
     };
     "/api/books/{book_id}/thumbnail": {
@@ -10010,7 +10014,7 @@ export interface components {
              * Linked Systems
              * @default []
              */
-            linked_systems?: components["schemas"]["LinkedSystemRef"][];
+            linked_systems?: components["schemas"]["BookSystemLinkRef"][];
             /** Mime Type */
             mime_type?: string | null;
             /** Month */
@@ -10159,6 +10163,8 @@ export interface components {
             ocr_indexed: boolean;
             /** Page Count */
             page_count?: number | null;
+            /** Shelf Category */
+            shelf_category?: string | null;
             /** Title */
             title: string;
             /**
@@ -10294,6 +10300,8 @@ export interface components {
             publisher_url?: string | null;
             /** Relative Path */
             relative_path: string;
+            /** Shelf Category */
+            shelf_category?: string | null;
             /** Tags */
             tags: string[];
             /** Title */
@@ -10339,8 +10347,40 @@ export interface components {
          * @description Link a book onto another system's shelf.
          */
         BookSystemLinkCreate: {
+            /** Category */
+            category?: string | null;
             /** System Id */
             system_id: string;
+        };
+        /**
+         * BookSystemLinkRef
+         * @description A system a book is linked onto, and the category it stands under there.
+         */
+        BookSystemLinkRef: {
+            /** Category */
+            category?: string | null;
+            /**
+             * Game Type
+             * @default ttrpg
+             */
+            game_type?: string;
+            /** Id */
+            id: string;
+            /**
+             * Is One Page
+             * @default false
+             */
+            is_one_page?: boolean;
+            /** Name */
+            name: string;
+        };
+        /**
+         * BookSystemLinkUpdate
+         * @description Change the category a linked book stands under on that shelf.
+         */
+        BookSystemLinkUpdate: {
+            /** Category */
+            category: string | null;
         };
         /**
          * BookSystemRef
@@ -24991,7 +25031,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["LinkedSystemRef"][];
+                    "application/json": components["schemas"]["BookSystemLinkRef"][];
                 };
             };
             /** @description Validation Error */
@@ -25031,7 +25071,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["LinkedSystemRef"][];
+                    "application/json": components["schemas"]["BookSystemLinkRef"][];
                 };
             };
             /** @description Validation Error */
@@ -25068,7 +25108,48 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["LinkedSystemRef"][];
+                    "application/json": components["schemas"]["BookSystemLinkRef"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_book_system_api_books__book_id__systems__system_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description An API key, for external integrations (instead of a session). */
+                "X-API-Key"?: string | null;
+            };
+            path: {
+                book_id: string;
+                system_id: string;
+            };
+            cookie?: {
+                grimoire_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BookSystemLinkUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookSystemLinkRef"][];
                 };
             };
             /** @description Validation Error */

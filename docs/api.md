@@ -731,8 +731,9 @@ does not support pasting, and a request with neither `identity` nor `paste`.
 | `/api/books/:id` | GET | any | Book detail with game system. Carries `game_type` (`ttrpg` or `wargame`) and `factions` (`[{id, name, parent_id}]`, the innermost faction folders a wargame book sits in; empty for a role-playing book) - so do the book rows of `GET /api/systems/:id` and `/api/systems/:id/books`. `game_system` is `{id, name, slug, game_type, is_system_agnostic, is_one_page}` (null for a book in no system, and for one in a system the caller cannot see - an open book inside a GM-only system); the two flags let the reader's breadcrumb prettify a special collection's folder name. For such a hidden system, `relative_path`, and the `relative_path` of each entry in `variants`, also leave out the system's folder and any container folders above it (`books/Secret Shelf/core/book.pdf` becomes `books/core/book.pdf`). For a visible system inside a container the caller cannot see, only the container's folder is left out (`books/Sealed/Open Game/core/book.pdf` becomes `books/Open Game/core/book.pdf`) |
 | `/api/books` | GET | any | Paginated book list. Query: `system_id`, `category`, `limit` (1-500, default 100), `offset` (max 1,000,000,000), `sort` (`title` - the default - or `added_at`), `order` (`asc`/`desc`; defaults to A-Z for `title` and newest first for `added_at`), `added_since` (ISO-8601; see below) |
 | `/api/books/:id` | PATCH | gm/admin | Update: `title`, `category`, `description`, `authors`, `artists`, `genres`, `publisher`, `publisher_url` (legacy), `urls`, `isbn`, `product_code`, `version`, `language`, `license`, `year` (0–9999), `month` (1–12), `day` (1–31), `tags`, `is_explicit`, `codex_id`, `access_level` (**admin only**). `license` overrides the system license for this book (blank inherits it). `language` is one of a fixed list (`backend/models/languages.py`), stored and returned lowercase (`english`): any case, an ISO 639 code (`en`, `pt-BR`) or the language's own name (`Deutsch`) is stored as the language it names, and anything else - a misspelling, or a language not on the list such as `Bulgarian` - as `""` (not set) rather than refused. A `language` longer than 200 characters is a `422`, here and in `POST /api/books/bulk`. Changing `category` also **moves the file**, unless folder-name category inference is off - see below. Returns `{status, moved_to}`: `moved_to` is the file's new library-relative path, as `GET /api/books/:id` shows it to you, or `null` when it did not move. A move that fails leaves the file where it was, and the rest of the edit is still saved. `file_size`/`page_count`/`mime_type` are read-only. Sending `access_level` as a non-admin returns 403 - see [Access levels](#access-levels-issue-258). |
-| `/api/books/:id/systems` | GET | any (not guest) | The other systems this book is [linked onto](#books-on-more-than-one-shelf), besides the one its folder gives it: `[{id, name, game_type, is_one_page}]`, by name. Only systems the caller can see are listed; 404 for an explicit book when the caller has explicit content off. `GET /api/books/:id` carries the same list as `linked_systems` |
-| `/api/books/:id/systems` | POST | gm/admin | Show the book on another system's shelf too. Body: `{system_id}`. Linking twice is a no-op. 400 for the book's own system, for a version of a book (link its main entry), and across the library/armory divide; 404 for a book or system the caller cannot see. Returns the book's links |
+| `/api/books/:id/systems` | GET | any (not guest) | The other systems this book is [linked onto](#books-on-more-than-one-shelf), besides the one its folder gives it: `[{id, name, game_type, is_one_page, category}]`, by name. `category` is the one the book stands under on that shelf, or `null` for its own. Only systems the caller can see are listed; 404 for an explicit book when the caller has explicit content off. `GET /api/books/:id` carries the same list as `linked_systems` |
+| `/api/books/:id/systems` | POST | gm/admin | Show the book on another system's shelf too. Body: `{system_id, category?}`: `category` files it under another category on that shelf only (`null` or blank for its own; one folder name, at most 100 characters, else 422). Linking twice is a no-op, and leaves the link's category as it was. 400 for the book's own system, for a version of a book (link its main entry), and across the library/armory divide; 404 for a book or system the caller cannot see. Returns the book's links |
+| `/api/books/:id/systems/:system_id` | PATCH | gm/admin | Change the category the book stands under on that shelf. Body: `{category}`, required (422 without it); `null` or blank puts it back under the book's own. The book's own category, its file and its place on its own shelf are untouched. 404 when it is not linked there (a link left on the book's own system by a move included), or for a book or system the caller cannot see. Returns the book's links |
 | `/api/books/:id/systems/:system_id` | DELETE | gm/admin | Take the book off that system's shelf; its own shelf is unaffected. 404 when it was not linked there, or for a book or system the caller cannot see. Returns the book's links |
 | `/api/books/bulk` | POST | gm/admin | Bulk update. Body: `{items: [{id, ...PATCH fields}]}`. Returns `{updated, errors, moved}`; a changed `category` moves each file as `PATCH` does, and `moved` lists `{id, relative_path}` for every file that moved (empty when none did). Each move is saved on its own, so one that fails leaves only that file where it was |
 | `/api/books/bulk/tags` | POST | gm/admin | Bulk **add** tags. Body: `{ids, tags}` |
@@ -775,11 +776,21 @@ folders belong to its own system, so on the linked shelf it stands at the top
 of its category: `/book-groups` reports it under `path: ""` with `dir: ""`, and
 `/books` with `folder=""` includes it.
 
-What the shelf shows of a linked book is the book's own: its category, tags,
-cover and access level all resolve from its own system, so a link never shows a
-book to anyone who could not already open it. Book rows on a system's shelf
-carry `game_system_id` (the system the book lives in), `is_linked` (on this
-shelf through a link) and `linked_from` (`{id, name, game_type, is_one_page}` of
+What the shelf shows of a linked book is the book's own: its tags, cover and
+access level all resolve from its own system, so a link never shows a book to
+anyone who could not already open it. Its category is its own too, unless the
+link names another (issue #1062): then the shelf files it there - in
+`/book-groups`, the `category` filter of `/books`, `GET /api/systems/:id` and
+`GET /api/books?system_id=&category=`, `/book-facets`, a `category:` search
+on the shelf or in `GET /api/search?system_id=`, and the system and category
+downloads. Book rows on a system's shelf, and those of `GET /api/books?system_id=`,
+carry `category` (always the book's own, which an edit changes and moves the
+file by) and `shelf_category` (the one it stands under on that shelf). A link's
+category belongs to its system: for a caller who cannot see that system,
+`GET /api/books?system_id=` and `/api/search?system_id=` use the book's own
+category instead, in the filter, the `category:` search and `shelf_category`. Shelf rows
+also carry `game_system_id` (the system the book lives
+in), `is_linked` (on this shelf through a link) and `linked_from` (`{id, name, game_type, is_one_page}` of
 that system, or `null` when it is hidden from the caller - and then
 `game_system_id` is `null` and `relative_path` leaves out the hidden system's
 folders, as on `GET /api/books/:id`). A system never takes

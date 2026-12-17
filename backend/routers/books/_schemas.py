@@ -8,7 +8,7 @@ from ...models.languages import stored_language
 from ...services import tag_service
 from ...services.library_fs import is_category_name
 from ...services.books.access import ACCESS_INHERIT
-from .._book_link_schemas import LinkedSystemRef
+from .._book_link_schemas import BookSystemLinkRef
 from .._bulk_schemas import BulkItemError, bulk_update_model
 from .._codex_schemas import codex_id_validator
 from .._json_list_coercion import coerce_link_list, coerce_str_list
@@ -195,6 +195,9 @@ class BookListItem(BaseModel):
     title: str
     filename: str
     category: Optional[str] = None
+    # The category it stands under on the `system_id` shelf being listed: its
+    # own, or for a linked book the one its link names (issue #1062).
+    shelf_category: Optional[str] = None
     page_count: Optional[int] = None
     file_size: Optional[int] = None
     mime_type: Optional[str] = None
@@ -336,8 +339,8 @@ class BookDetail(BaseModel):
     variants: list[VariantEntry] = []
     game_system: Optional[BookSystemRef] = None
     # The other systems whose shelves this book also stands on (issue #446),
-    # as far as the reader can see them.
-    linked_systems: list[LinkedSystemRef] = []
+    # as far as the reader can see them, with each link's category there.
+    linked_systems: list[BookSystemLinkRef] = []
 
     # These columns are free-form JSON; normalize legacy shapes rather than
     # failing the response. See `_json_list_coercion`.

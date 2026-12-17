@@ -1,32 +1,43 @@
 import { useEffect, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router-dom'
-import { LuLink2, LuX } from 'react-icons/lu'
+import { LuLink2 } from 'react-icons/lu'
 
 import api, { bookLinks } from '../../api'
 import type { Schema } from '../../api'
-import { systemPath } from '../../utils/armory'
 import { systemDisplayName } from '../../utils/systemDisplayName'
+import BookSystemLinkRow from './BookSystemLinkRow'
 
-type LinkedSystem = Schema<'LinkedSystemRef'>
+type LinkedSystem = Schema<'BookSystemLinkRef'>
 type SystemSummary = Schema<'SystemSummary'>
 
 /**
  * The other systems a book appears in, from the book editor (issue #446).
  *
  * A link is the library's symlink: the book stays in its own folder, one file
- * and one row, and also stands on each linked system's shelf, with its category,
- * tags and access level read from that one row. Links apply at once through
- * their own endpoints, like the cover and versions, rather than waiting on Save.
+ * and one row, and also stands on each linked system's shelf, with its tags and
+ * access level read from that one row. Its category there is its own unless the
+ * link names another (issue #1062). Links apply at once through their own
+ * endpoints, like the cover and versions, rather than waiting on Save.
  */
 export interface BookSystemLinksSectionProps {
-  book: { id: string; game_system_id?: string | null; game_type?: string | null }
+  book: {
+    id: string
+    game_system_id?: string | null
+    game_type?: string | null
+    category?: string | null
+  }
   /** After a link is added or removed, given the book's links as they now stand. */
   onChanged?: (links: LinkedSystem[]) => void
+  /** After a link's category changes; `onChanged` when not given. */
+  onCategoryChanged?: (links: LinkedSystem[]) => void
 }
 
-export default function BookSystemLinksSection({ book, onChanged }: BookSystemLinksSectionProps) {
+export default function BookSystemLinksSection({
+  book,
+  onChanged,
+  onCategoryChanged,
+}: BookSystemLinksSectionProps) {
   const { t } = useTranslation()
   const [links, setLinks] = useState<LinkedSystem[] | null>(null)
   const [systems, setSystems] = useState<SystemSummary[] | null>(null)
@@ -60,13 +71,13 @@ export default function BookSystemLinksSection({ book, onChanged }: BookSystemLi
     }
   }, [picking, systems, book.game_type])
 
-  const run = async (fn: () => Promise<LinkedSystem[]>) => {
+  const run = async (fn: () => Promise<LinkedSystem[]>, notify = onChanged) => {
     setBusy(true)
     setError('')
     try {
       const next = await fn()
       setLinks(next)
-      onChanged?.(next)
+      notify?.(next)
       return true
     } catch (e) {
       setError((e as { message?: string } | null)?.message || t('common.error'))
@@ -132,45 +143,23 @@ export default function BookSystemLinksSection({ book, onChanged }: BookSystemLi
         <ul
           role="list"
           className="card-list"
-          style={{ display: 'flex', flexWrap: 'wrap', gap: 6, margin: '0 0 8px' }}
+          style={{ display: 'flex', flexDirection: 'column', gap: 6, margin: '0 0 8px' }}
         >
-          {links.map((system) => {
-            const name = systemDisplayName(system)
-            return (
-              <li
-                key={system.id}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 4,
-                  fontSize: 12,
-                  padding: '2px 4px 2px 8px',
-                  borderRadius: 10,
-                  border: '1px solid var(--border)',
-                  background: 'var(--bg-card)',
-                }}
-              >
-                <Link to={systemPath(system)}>{name}</Link>
-                <button
-                  type="button"
-                  disabled={busy}
-                  aria-label={t('bookLinks.remove', { name })}
-                  title={t('bookLinks.remove', { name })}
-                  onClick={() => void run(() => bookLinks.remove(book.id, system.id))}
-                  style={{
-                    background: 'none',
-                    border: 'none',
-                    color: 'var(--text-muted)',
-                    cursor: busy ? 'default' : 'pointer',
-                    display: 'flex',
-                    padding: 2,
-                  }}
-                >
-                  <LuX size={12} aria-hidden="true" />
-                </button>
-              </li>
-            )
-          })}
+          {links.map((system) => (
+            <BookSystemLinkRow
+              key={system.id}
+              link={system}
+              ownCategory={book.category || 'core'}
+              busy={busy}
+              onCategory={(category) =>
+                void run(
+                  () => bookLinks.setCategory(book.id, system.id, category),
+                  onCategoryChanged ?? onChanged
+                )
+              }
+              onRemove={() => void run(() => bookLinks.remove(book.id, system.id))}
+            />
+          ))}
         </ul>
       ) : (
         <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '0 0 8px' }}>

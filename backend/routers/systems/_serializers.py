@@ -38,7 +38,8 @@ def serialize_book(
 
     ``linked_from`` is set for a book standing on this shelf through a link
     rather than its folder (issue #446) - ``book_links.homes_for`` - and names
-    the system it lives in, when the reader may see that system.
+    the system it lives in, when the reader may see that system, and the
+    category the link files it under on this shelf (issue #1062).
 
     ``paths`` is the reader's view of the system tree: the book's path then
     leaves out the folders of containers hidden from them.
@@ -50,6 +51,10 @@ def serialize_book(
         # The system its folder gives it - another shelf's, for a linked book.
         "game_system_id": book.game_system_id,
         "category": book.category,
+        # The category it stands under on this shelf: its own, or the link's
+        # for a linked book (issue #1062). ``category`` stays the book's own, as
+        # that is what an edit of the book changes (and moves the file by).
+        "shelf_category": (linked_from or {}).get("category") or book.category,
         "game_type": book.game_type or GAME_TYPE_TTRPG,
         "factions": factions if factions is not None else [],
         "description": book.description,

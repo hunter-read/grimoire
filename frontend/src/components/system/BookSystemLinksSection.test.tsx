@@ -9,13 +9,16 @@ const mockGet: Mock = vi.fn()
 const mockList: Mock = vi.fn()
 const mockAdd: Mock = vi.fn()
 const mockRemove: Mock = vi.fn()
+const mockSetCategory: Mock = vi.fn()
 
 vi.mock('../../api', () => ({
   default: { get: (...a: unknown[]) => mockGet(...a) },
+  client: { get: (...a: unknown[]) => mockGet(...a) },
   bookLinks: {
     list: (...a: unknown[]) => mockList(...a),
     add: (...a: unknown[]) => mockAdd(...a),
     remove: (...a: unknown[]) => mockRemove(...a),
+    setCategory: (...a: unknown[]) => mockSetCategory(...a),
   },
 }))
 
@@ -90,7 +93,7 @@ describe('BookSystemLinksSection', () => {
     expect(await screen.findByRole('link', { name: 'Shadowdark' })).toBeTruthy()
     expect(onChanged).toHaveBeenCalledWith(linked)
     // The picker closes once the link is made.
-    expect(screen.queryByRole('combobox')).toBeNull()
+    expect(screen.queryByRole('combobox', { name: 'bookLinks.pick' })).toBeNull()
   })
 
   it('shows the server’s refusal and keeps the picker open', async () => {
@@ -126,6 +129,57 @@ describe('BookSystemLinksSection', () => {
     await userEvent.click(screen.getByRole('button', { name: 'common.cancel' }))
     expect(screen.queryByRole('combobox')).toBeNull()
     expect(screen.getByRole('button', { name: 'bookLinks.add' })).toBeTruthy()
+  })
+
+  it('files the book under another category on a linked shelf', async () => {
+    mockList.mockResolvedValue([{ ...midgard, category: null }])
+    const moved = [{ ...midgard, category: 'crossover' }]
+    mockSetCategory.mockResolvedValue(moved)
+    mockGet.mockResolvedValue({ categories: ['core', 'crossover'] })
+    const onChanged = vi.fn()
+    renderSection(onChanged)
+    const picker = await screen.findByRole('combobox', { name: 'bookLinks.category:Pathfinder' })
+    expect((picker as HTMLInputElement).value).toBe('bookLinks.ownCategory')
+    await userEvent.click(picker)
+    await userEvent.click(await screen.findByRole('option', { name: 'crossover' }))
+    expect(mockSetCategory).toHaveBeenCalledWith('b1', 's-pf', 'crossover')
+    expect(mockGet).toHaveBeenCalledWith('/systems/{system_id}/book-facets', {
+      path: { system_id: 's-pf' },
+    })
+    await waitFor(() => expect(onChanged).toHaveBeenCalledWith(moved))
+    await waitFor(() =>
+      expect(
+        (
+          screen.getByRole('combobox', {
+            name: 'bookLinks.category:Pathfinder',
+          }) as HTMLInputElement
+        ).value
+      ).toBe('crossover')
+    )
+  })
+
+  it('reports a category change through onCategoryChanged when given', async () => {
+    mockList.mockResolvedValue([midgard])
+    const moved = [{ ...midgard, category: 'crossover' }]
+    mockSetCategory.mockResolvedValue(moved)
+    mockGet.mockResolvedValue({ categories: ['crossover'] })
+    const onChanged = vi.fn()
+    const onCategoryChanged = vi.fn()
+    render(
+      <MemoryRouter>
+        <BookSystemLinksSection
+          book={book}
+          onChanged={onChanged}
+          onCategoryChanged={onCategoryChanged}
+        />
+      </MemoryRouter>
+    )
+    await userEvent.click(
+      await screen.findByRole('combobox', { name: 'bookLinks.category:Pathfinder' })
+    )
+    await userEvent.click(await screen.findByRole('option', { name: 'crossover' }))
+    await waitFor(() => expect(onCategoryChanged).toHaveBeenCalledWith(moved))
+    expect(onChanged).not.toHaveBeenCalled()
   })
 
   it('removes a link', async () => {

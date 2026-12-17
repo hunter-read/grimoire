@@ -3793,6 +3793,8 @@
     "pick": "Välj ett system",
     "addButton": "Lägg till",
     "remove": "Ta bort från {{name}}",
+    "category": "Kategori i {{name}}",
+    "ownCategory": "Egen kategori ({{category}})",
     "badge": "Länkad",
     "linkedFrom": "Länkad från {{name}}",
     "linkedHidden": "Länkad från ett annat system"

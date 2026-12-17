@@ -76,13 +76,22 @@ def _any_of(column_clause_builder: Any, terms: list[str]) -> Any:
 
 
 def apply_field_filters(
-    db: Session, query: Any, parsed: ParsedQuery, user: Any
+    db: Session,
+    query: Any,
+    parsed: ParsedQuery,
+    user: Any,
+    category_column: Optional[Any] = None,
 ) -> Optional[Any]:
     """AND every recognised book filter onto ``query``.
 
     ``user`` is who is searching: ``system:`` matches only the systems they can
     see, so a book that is open inside a hidden system cannot be used to spell
     out that system's name a letter at a time.
+
+    ``category_column`` is what ``category:`` matches, the book's own category
+    when omitted. Searching one system's shelf passes
+    ``book_links.shelf_category``, so a linked book matches the category it
+    stands under there (issue #1062).
 
     Returns ``None`` when a filter cannot possibly match a book (a ``year:``
     range that is empty, say), so the caller can skip the query entirely rather
@@ -100,7 +109,8 @@ def apply_field_filters(
         elif field_name == "publisher":
             query = query.filter(_any_of(lambda t: icontains(Book.publisher, t), values))
         elif field_name == "category":
-            query = query.filter(_any_of(lambda t: icontains(Book.category, t), values))
+            column = Book.category if category_column is None else category_column
+            query = query.filter(_any_of(lambda t: icontains(column, t), values))
         elif field_name == "isbn":
             query = query.filter(_any_of(lambda t: icontains(Book.isbn, t), values))
         elif field_name == "code":
@@ -200,7 +210,14 @@ def search_book_metadata(
         query = query.filter(book_links.on_shelf(system_id))
 
     if parsed.has_filters:
-        filtered = apply_field_filters(db, query, parsed, user)
+        # A link's category belongs to its system: matched only when the
+        # searcher can see that system, the book's own otherwise.
+        category = (
+            book_links.shelf_category(system_id)
+            if system_id and visible_systems_by_id(db, [system_id], user)
+            else None
+        )
+        filtered = apply_field_filters(db, query, parsed, user, category)
         if filtered is None:
             return []
         query = filtered

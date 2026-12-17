@@ -3793,6 +3793,8 @@
     "pick": "Escolha um sistema",
     "addButton": "Adicionar",
     "remove": "Remover de {{name}}",
+    "category": "Categoria em {{name}}",
+    "ownCategory": "Categoria própria ({{category}})",
     "badge": "Ligado",
     "linkedFrom": "Ligado a partir de {{name}}",
     "linkedHidden": "Ligado a partir de outro sistema"

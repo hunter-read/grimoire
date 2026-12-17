@@ -18,17 +18,32 @@ export interface CategoryPickerProps {
   value: string
   onChange: (slug: string) => void
   options: CategoryOption[]
+  /** The input's accessible name, where the page holds more than one picker. */
+  ariaLabel?: string
 }
 
 type CategoryRow = CategoryOption & { type: 'option' | 'create' }
 
-export default function CategoryPicker({ value, onChange, options }: CategoryPickerProps) {
+export default function CategoryPicker({
+  value,
+  onChange,
+  options,
+  ariaLabel,
+}: CategoryPickerProps) {
   const { t } = useTranslation()
   const [query, setQuery] = useState('')
   const [editing, setEditing] = useState(false)
   const [open, setOpen] = useState(false)
-  const [activeIdx, setActiveIdx] = useState(0)
+  // The highlighted row. Null follows the current value, until arrows, typing or
+  // the pointer pick another: options can arrive after focus, which would move
+  // a fixed index onto another row and let Enter commit that.
+  const [activeIdx, setActiveIdx] = useState<number | null>(0)
   const wrapRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
+  // Where the pointer last was over the list: a row only takes the highlight
+  // when the pointer moves onto it, not when a keyboard scroll slides it under
+  // a pointer at rest.
+  const pointer = useRef<{ x: number; y: number } | null>(null)
 
   const labelFor = (slug: string) => options.find((o) => o.value === slug)?.label || slug
 
@@ -45,8 +60,10 @@ export default function CategoryPicker({ value, onChange, options }: CategoryPic
   }, [])
 
   const q = query.trim().toLowerCase()
-  const matches = options.filter(
-    (o) => o.label.toLowerCase().includes(q) || o.value.toLowerCase().includes(q)
+  // An option with an empty value is a reset ("its own category"): offered
+  // before anything is typed, never as a match for what is.
+  const matches = options.filter((o) =>
+    q ? o.value && (o.label.toLowerCase().includes(q) || o.value.toLowerCase().includes(q)) : true
   )
   const slugQ = slugify(query)
   const exists = options.some((o) => o.value === slugQ)
@@ -56,6 +73,20 @@ export default function CategoryPicker({ value, onChange, options }: CategoryPic
     ...matches.map((o) => ({ type: 'option' as const, ...o })),
     ...(canCreate ? [{ type: 'create' as const, value: slugQ, label: query.trim() }] : []),
   ]
+  const active =
+    activeIdx ??
+    Math.max(
+      0,
+      rows.findIndex((r) => r.value === value)
+    )
+
+  const openList = () => {
+    setEditing(true)
+    setQuery('')
+    setOpen(true)
+    // On the current value, so Enter before typing anything keeps it.
+    setActiveIdx(null)
+  }
 
   const commit = (row: CategoryRow | undefined) => {
     if (!row) return
@@ -63,39 +94,72 @@ export default function CategoryPicker({ value, onChange, options }: CategoryPic
     setEditing(false)
     setOpen(false)
     setQuery('')
+    setActiveIdx(null)
   }
+
+  // Focus stays in the input after a pick (or Escape), so the label it shows
+  // is selected whenever it is drawn: typing next replaces it rather than
+  // adding to it. Keyed on the label, as a parent may apply the pick later.
+  const shown = labelFor(value)
+  useEffect(() => {
+    if (!editing && document.activeElement === inputRef.current) inputRef.current?.select()
+  }, [editing, shown])
+
+  // Keep the highlighted row in view: it starts on the current value, which
+  // can sit below the list's fold.
+  const listRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const row = listRef.current?.querySelector<HTMLElement>('[aria-selected="true"]')
+    row?.scrollIntoView?.({ block: 'nearest' })
+  }, [open, active])
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'ArrowDown') {
       e.preventDefault()
-      setOpen(true)
-      setActiveIdx((i) => Math.min(i + 1, rows.length - 1))
+      // A closed list opens on the current value, as Enter opens it.
+      if (!open) openList()
+      else setActiveIdx(Math.min(active + 1, rows.length - 1))
     } else if (e.key === 'ArrowUp') {
       e.preventDefault()
-      setActiveIdx((i) => Math.max(i - 1, 0))
+      setActiveIdx(Math.max(active - 1, 0))
     } else if (e.key === 'Enter') {
       e.preventDefault()
-      commit(rows[activeIdx] || rows[0])
+      // With the list closed there is no row to pick: Enter opens it instead.
+      if (open) commit(rows[active] || rows[0])
+      else openList()
     } else if (e.key === 'Escape') {
       setEditing(false)
       setOpen(false)
       setQuery('')
+      setActiveIdx(null)
     }
   }
 
   return (
-    <div ref={wrapRef} style={{ position: 'relative' }}>
+    <div
+      ref={wrapRef}
+      style={{ position: 'relative' }}
+      onBlur={(e) => {
+        // Tabbing away closes it, as a click outside does.
+        if (!wrapRef.current?.contains(e.relatedTarget as Node | null)) {
+          setOpen(false)
+          setEditing(false)
+          setQuery('')
+        }
+      }}
+    >
       <input
+        ref={inputRef}
         type="text"
         role="combobox"
         aria-expanded={open}
-        aria-label={t('bookEditor.categoryLabel')}
+        aria-label={ariaLabel || t('bookEditor.categoryLabel')}
         value={editing ? query : labelFor(value)}
-        onFocus={() => {
-          setEditing(true)
-          setQuery('')
-          setOpen(true)
-          setActiveIdx(0)
+        onFocus={openList}
+        // A pick leaves focus in the input, so a click must reopen it too.
+        onClick={() => {
+          if (!open) openList()
         }}
         onChange={(e) => {
           setEditing(true)
@@ -109,7 +173,11 @@ export default function CategoryPicker({ value, onChange, options }: CategoryPic
       />
       {open && rows.length > 0 && (
         <div
+          ref={listRef}
           role="listbox"
+          // Keeps focus in the input, so the blur above never closes the list
+          // before a click on a row (or its scrollbar) lands.
+          onMouseDown={(e) => e.preventDefault()}
           style={{
             position: 'absolute',
             left: 0,
@@ -130,15 +198,22 @@ export default function CategoryPicker({ value, onChange, options }: CategoryPic
               key={row.type === 'create' ? '__create__' : row.value}
               type="button"
               role="option"
-              aria-selected={i === activeIdx}
-              onMouseEnter={() => setActiveIdx(i)}
+              aria-selected={i === active}
+              // Out of the tab order: Tab leaves the picker, arrows move here.
+              tabIndex={-1}
+              onMouseMove={(e) => {
+                const last = pointer.current
+                pointer.current = { x: e.clientX, y: e.clientY }
+                if (last && last.x === e.clientX && last.y === e.clientY) return
+                setActiveIdx(i)
+              }}
               onClick={() => commit(row)}
               style={{
                 width: '100%',
                 textAlign: 'left',
                 fontSize: 13,
                 padding: '6px 10px',
-                background: i === activeIdx ? 'var(--bg-card-hover)' : 'none',
+                background: i === active ? 'var(--bg-card-hover)' : 'none',
                 border: 'none',
                 cursor: 'pointer',
                 color: row.type === 'create' ? 'var(--gold)' : 'var(--text)',

@@ -1,5 +1,5 @@
 """Game system endpoint handlers."""
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 from fastapi import Depends, HTTPException, Query
 from sqlalchemy import func
@@ -304,14 +304,23 @@ def get_system(
         if auto:
             cover_book_id = auto.id
 
+    # A linked book stands under its link's category here, when it names one
+    # (issue #1062), for the category filter and sort as for the shelf routes.
+    link_cats = book_links.link_categories(
+        db, system.id, [b.id for b in books if b.game_system_id != system.id]
+    )
+
+    def shelf_category(b: Book) -> Optional[str]:
+        return link_cats.get(b.id) or b.category
+
     # Filter then sort the returned book list.
     if explicit is not None:
         books = [b for b in books if bool(b.is_explicit) == explicit]
     if category:
-        books = [b for b in books if b.category == category]
+        books = [b for b in books if shelf_category(b) == category]
     if genre:
         books = [b for b in books if _has_value(b.genres, genre)]
-    books = _sort_books(books, book_sort, book_order)
+    books = _sort_books(books, book_sort, book_order, shelf_category)
 
     book_tags = tag_service.display_tags_for_resources(db, "book", [b.id for b in books])
     # One grouped query for the page, matching the /books list endpoint: without
@@ -461,8 +470,17 @@ def _nested_parents(
     return parents
 
 
-def _sort_books(books: list[Book], sort: str, order: str) -> list[Book]:
-    """Sort ORM Book rows by the requested key (category+title default)."""
+def _sort_books(
+    books: list[Book],
+    sort: str,
+    order: str,
+    category_of: Optional[Callable[[Book], Optional[str]]] = None,
+) -> list[Book]:
+    """Sort ORM Book rows by the requested key (category+title default).
+
+    ``category_of`` is each book's category on the shelf (``category`` unless
+    a link files it elsewhere); the book's own when omitted.
+    """
     reverse = order == "desc"
     key = sort if sort in _BOOK_SORT_KEYS else "category"
     if key == "title":
@@ -476,7 +494,8 @@ def _sort_books(books: list[Book], sort: str, order: str) -> list[Book]:
             reverse=reverse,
         )
     # Default: group by category, then title (both ascending, ignoring order).
-    return sorted(books, key=lambda b: (b.category, b.title.lower()))
+    category = category_of or (lambda b: b.category)
+    return sorted(books, key=lambda b: (category(b) or "", b.title.lower()))
 
 
 def _require_owned_folder_path(db: Session, system_id: str, path: str, user: Any) -> None:

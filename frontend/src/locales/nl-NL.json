@@ -3793,6 +3793,8 @@
     "pick": "Kies een systeem",
     "addButton": "Toevoegen",
     "remove": "Verwijderen uit {{name}}",
+    "category": "Categorie in {{name}}",
+    "ownCategory": "Eigen categorie ({{category}})",
     "badge": "Gekoppeld",
     "linkedFrom": "Gekoppeld vanuit {{name}}",
     "linkedHidden": "Gekoppeld vanuit een ander systeem"

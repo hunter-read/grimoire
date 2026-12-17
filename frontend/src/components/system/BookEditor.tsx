@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LuDownload, LuX } from 'react-icons/lu'
 import api from '../../api'
@@ -144,6 +144,21 @@ export default function BookEditor({
     if (fetchedTags) setTags(fetchedTags as string[])
   }
   const [saving, setSaving] = useState(false)
+
+  // A link's category changed, moving the book on a shelf it is linked onto
+  // (issue #1062). When that is this shelf, it reloads once the editor goes
+  // rather than at once: a reload remounts the editor and loses unsaved edits.
+  const shelfStale = useRef(false)
+  const reloadShelf = useRef(onVariantsChanged)
+  useEffect(() => {
+    reloadShelf.current = onVariantsChanged
+  }, [onVariantsChanged])
+  useEffect(
+    () => () => {
+      if (shelfStale.current) reloadShelf.current?.(null)
+    },
+    []
+  )
 
   // Category combobox options: built-in categories (with friendly labels)
   // followed by any custom category slugs already used in the library, deduped
@@ -394,7 +409,22 @@ export default function BookEditor({
           off this very shelf, so the shelf reloads as for a version change. */}
       <BookSystemLinksSection
         book={book}
-        onChanged={book.is_linked ? () => onVariantsChanged?.(null) : undefined}
+        onChanged={
+          book.is_linked
+            ? () => {
+                // Reloading now, so there is nothing left to reload on close.
+                shelfStale.current = false
+                onVariantsChanged?.(null)
+              }
+            : undefined
+        }
+        onCategoryChanged={
+          book.is_linked
+            ? () => {
+                shelfStale.current = true
+              }
+            : undefined
+        }
       />
       <CodexPanel
         kind="books"

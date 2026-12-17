@@ -251,6 +251,9 @@ class BookOut(VariantCountMixin, BaseModel):
     # the reader.
     is_linked: bool = False
     linked_from: Optional[LinkedSystemRef] = None
+    # The category it stands under on this shelf: `category`, or for a linked
+    # book the one its link names (issue #1062). `category` stays the book's own.
+    shelf_category: Optional[str] = None
 
     # These columns are free-form JSON; normalize legacy shapes rather than
     # failing the response. See `_json_list_coercion`.

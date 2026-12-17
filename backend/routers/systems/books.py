@@ -16,6 +16,9 @@ one set of filters:
 A book's subfolder is the part of its path below the category directory - the
 same rule as ``getBookSubfolderPath`` in the frontend - so ``folder`` here and
 a folder in the client's tree always name the same books.
+
+A book's category here is the one it stands under on this shelf: its own, or
+for a book linked onto it, the link's when the link names one (issue #1062).
 """
 from __future__ import annotations
 
@@ -150,6 +153,8 @@ class ShelfBrowser:
         self.see_explicit = bool(row[0]) if row and row[0] is not None else True
         # Index of the category directory in the book's path segments.
         self.depth = _category_depth(system)
+        # The category each book stands under on this shelf (issue #1062).
+        self.category = book_links.shelf_category(system.id)
 
     def base(self, columns: Optional[list] = None) -> Any:
         """Every book on this shelf the user may see, before any filter."""
@@ -238,10 +243,12 @@ class ShelfBrowser:
                 # text matches on a book, so the shelf finds the same books.
                 q = q.filter(free_text_clause(parsed.free_text))
             if parsed.metadata_fields:
-                filtered = apply_field_filters(self.db, q, parsed, self.access_user)
+                filtered = apply_field_filters(
+                    self.db, q, parsed, self.access_user, self.category
+                )
                 q = filtered if filtered is not None else q.filter(literal_column("0") == 1)
         if params.category is not None:
-            q = q.filter(Book.category == params.category)
+            q = q.filter(self.category == params.category)
         if params.folder is not None and params.category is not None:
             folders = self._folders_in_category(params.category, params.folder)
             in_folders = Book.folder_path.in_(folders) if folders else literal_column("0") == 1
@@ -324,16 +331,7 @@ class ShelfBrowser:
             .group_by(Book.category, Book.folder_path)
             .all()
         )
-        # Linked books (issue #446) sit in folders of their own system's, which
-        # mean nothing on this shelf: each category gets them at its top level,
-        # with no directory of this system's to rescan.
-        linked_cols = [Book.category, literal_column("NULL"), *cols[2:]]
-        rows += (
-            self.query(params, columns=linked_cols)
-            .filter(book_links.is_linked_here(self.system.id))
-            .group_by(Book.category)
-            .all()
-        )
+        rows += self._linked_groups(params, column, desc)
 
         firsts: dict[tuple, Any] = {}
         if params.sort == "product_code":
@@ -357,11 +355,41 @@ class ShelfBrowser:
         out.sort(key=lambda g: (g["category"], g["path"].lower(), g["dir"]))
         return sum(g["count"] for g in out), out
 
+    def _linked_groups(self, params: BookBrowse, column: Any, desc: bool) -> list[tuple]:
+        """``groups`` rows for the books linked onto this shelf (issue #446).
+
+        Their folders are their own system's, which mean nothing here: each
+        category gets them at its top level, with no directory of this system's
+        to rescan. Grouped here rather than in SQL, as their category may be the
+        link's (a subquery, which PostgreSQL will not group by), and a shelf
+        holds few of them.
+        """
+        cols = [self.category] + ([column] if column is not None else [])
+        found = (
+            self.query(params, columns=cols)
+            .filter(book_links.is_linked_here(self.system.id))
+            .all()
+        )
+        counts: dict[Any, int] = {}
+        firsts: dict[Any, Any] = {}
+        for row in found:
+            category = row[0]
+            counts[category] = counts.get(category, 0) + 1
+            if column is None or row[1] is None:
+                continue
+            have = firsts.get(category)
+            if have is None or (row[1] > have if desc else row[1] < have):
+                firsts[category] = row[1]
+        rows: list[tuple] = []
+        for category, count in counts.items():
+            rows.append((category, None, count, firsts.get(category)))
+        return rows
+
     def _first_codes(self, params: BookBrowse, desc: bool) -> dict[tuple, Optional[str]]:
         """Per stored folder, the code that sorts first naturally (None if none)."""
         rows = self.query(
             params,
-            columns=[Book.category, Book.folder_path, Book.product_code, Book.game_system_id],
+            columns=[self.category, Book.folder_path, Book.product_code, Book.game_system_id],
         ).filter(~_is_blank(Book.product_code))
         best: dict[tuple, tuple] = {}
         for category, folder, code, home in rows:
@@ -375,7 +403,7 @@ class ShelfBrowser:
     def facets(self) -> dict:
         """The filter menus' options, over the whole visible shelf."""
         categories = sorted(
-            {c for (c,) in self.base([Book.category]).distinct() if c}
+            {c for (c,) in self.base([self.category]).distinct() if c}
         )
         genres: set[str] = set()
         # As text on PostgreSQL, whose json type has no equality for DISTINCT.

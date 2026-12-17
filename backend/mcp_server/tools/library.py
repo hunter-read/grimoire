@@ -203,6 +203,10 @@ def list_books(args: ListBooksArgs, ctx: ToolContext) -> str:
     for b in books:
         system = names.get(b["game_system_id"], "")
         where = f"{inline(system)}, {inline(b['category'])}" if system else inline(b["category"])
+        shelf = b.get("shelf_category")
+        if shelf and shelf != b["category"]:
+            # Linked onto the listed system under a category of its own there.
+            where = f"{where}; here under {inline(shelf)}"
         pages = f", {b['page_count']} pages" if b.get("page_count") else ""
         lines.append(f"- {inline(b['title'])} ({where}{pages}) [book_id: {b['id']}]")
     if args.offset + len(books) < total:

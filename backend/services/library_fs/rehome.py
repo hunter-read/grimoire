@@ -279,22 +279,29 @@ def _system_links(db: Session, from_id: str, to_id: str) -> dict[str, int]:
     """The other shelves a book is linked onto (issue #446).
 
     A link the keeper already has, or one onto the keeper's own system, would
-    say nothing new, so it is dropped rather than moved.
+    say nothing new, so it is dropped rather than moved. A moved link keeps the
+    category it files the book under (issue #1062), and one the keeper already
+    has takes that category when it names none of its own.
     """
     keeper = db.get(Book, to_id)
-    taken = {
-        sid
-        for (sid,) in db.query(BookSystemLink.game_system_id).filter_by(book_id=to_id).all()
-    }
+    kept = {link.game_system_id: link for link in db.query(BookSystemLink).filter_by(book_id=to_id)}
+    taken = set(kept)
     if keeper is not None and keeper.game_system_id:
         taken.add(keeper.game_system_id)
     out = _tally()
     for link in db.query(BookSystemLink).filter_by(book_id=from_id).all():
         if link.game_system_id in taken:
+            have = kept.get(link.game_system_id)
+            if have is not None and not have.category and link.category:
+                have.category = link.category
             out["deduplicated"] += 1
         else:
             # The pair is the primary key, so the row is replaced, not edited.
-            db.add(BookSystemLink(book_id=to_id, game_system_id=link.game_system_id))
+            db.add(
+                BookSystemLink(
+                    book_id=to_id, game_system_id=link.game_system_id, category=link.category
+                )
+            )
             taken.add(link.game_system_id)
             out["moved"] += 1
         db.delete(link)
