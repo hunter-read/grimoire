@@ -55,7 +55,7 @@ never writes to it.
 
 ### Tokens
 
-- **Token browser** - Browse and tag character tokens and portrait assets.
+- **Token browser** - Browse and tag character tokens and portrait assets, still or animated (`.webm`/`.mp4`).
 - **Token editor** - Turn any picture into a VTT-ready token: position the art, pick a frame and output size, and export it. Tokens saved to a campaign can be reopened and changed later. See [Token editor](docs/token-editor.md).
 
 ### Audio
@@ -68,7 +68,7 @@ never writes to it.
 ### Campaigns
 
 - **Campaigns** - Track GM-run and personal campaigns with character art and sheets, linked resources, and scheduling, including rotating weeks.
-- **Wiki** - A markdown notes wiki with deep linking, map pages with pins that link to other pages, Mermaid diagrams, and Markdown/JSON/LegendKeeper import and export.
+- **Wiki** - A markdown notes wiki with deep linking, map pages with pins that link to other pages, Mermaid diagrams, and Markdown/JSON/LegendKeeper import and export. Notes save as you write, keep their history, and go to a trash for 30 days when deleted.
 - **GM screen** - A GM-only board of tools for each campaign: party stats, counters, clocks, an initiative tracker, a rules reference and random tables, with community presets. See [GM screen](docs/gm-screen.md).
 - **Wiki note templates** - Start a page from a community template, write your own, or upload a Markdown file or `.zip`. Templates belong to the campaign, so downloaded ones are yours to edit. See [Wiki note templates](docs/wiki-templates.md).
 - **Character sheets** - A schema-driven character builder: install a sheet for your system, build characters against it, browse a content catalogue, and give each table its own ruleset of allowed content. Sheets can carry buttons and step-by-step questions, such as for a level gained. Anyone can install their own, and an admin can install one for everyone. Import characters from Forge Steel, Pathbuilder and other tools through community importers. See [Character sheets](docs/characters.md).
@@ -245,7 +245,7 @@ docker pull hunterreadca/grimoire:latest
 Or pin to a specific release:
 
 ```bash
-docker pull hunterreadca/grimoire:1.12.0
+docker pull hunterreadca/grimoire:1.12.1
 ```
 
 Release and `nightly` tags are mirrored to the GitHub Container Registry, if you'd rather pull from there:
@@ -254,7 +254,7 @@ Release and `nightly` tags are mirrored to the GitHub Container Registry, if you
 docker pull ghcr.io/hunter-read/grimoire:latest
 ```
 
-**Image variants:** the default tags (`latest`, `1.12.0`, …) include the Tesseract OCR engine, so image-only PDFs are searchable (see [OCR](docs/performance.md#ocr)). If you don't need OCR and want a smaller image, use the `-slim` tag that matches - `:slim` for `:latest`, or `:1.12.0-slim` for a pinned release. See [Docker image tags](docs/dockerhub.md).
+**Image variants:** the default tags (`latest`, `1.12.1`, …) include the Tesseract OCR engine, so image-only PDFs are searchable (see [OCR](docs/performance.md#ocr)). If you don't need OCR and want a smaller image, use the `-slim` tag that matches - `:slim` for `:latest`, or `:1.12.1-slim` for a pinned release. See [Docker image tags](docs/dockerhub.md).
 
 ### 4. Minimal `docker-compose.yml`
 
