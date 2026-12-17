@@ -17,6 +17,7 @@ const mockGet: Mock = vi.fn((path: string) =>
 )
 const mockLinksList: Mock = vi.fn(() => Promise.resolve([]))
 const mockLinksRemove: Mock = vi.fn(() => Promise.resolve([]))
+const mockLinksSetCategory: Mock = vi.fn(() => Promise.resolve([]))
 vi.mock('../../api', () => ({
   default: {
     patch: (...args: unknown[]) => mockPatch(...args),
@@ -39,7 +40,10 @@ vi.mock('../../api', () => ({
     list: (...args: unknown[]) => mockLinksList(...args),
     add: vi.fn(() => Promise.resolve([])),
     remove: (...args: unknown[]) => mockLinksRemove(...args),
+    setCategory: (...args: unknown[]) => mockLinksSetCategory(...args),
   },
+  // A link's category picker offers the linked shelf's categories.
+  client: { get: () => Promise.resolve({ categories: ['crossover'] }) },
   duplicates: {
     link: vi.fn(() => Promise.resolve({})),
     promote: vi.fn(() => Promise.resolve({})),
@@ -371,6 +375,64 @@ describe('BookEditor linked systems', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'bookLinks.remove' }))
     await waitFor(() => expect(onVariantsChanged).toHaveBeenCalledWith(null))
     expect(mockLinksRemove).toHaveBeenCalledWith('book-1', 's2')
+  })
+
+  it('reloads once when a category change is followed by an unlink', async () => {
+    mockLinksList.mockResolvedValueOnce([{ ...pathfinder, category: null }])
+    mockLinksSetCategory.mockResolvedValueOnce([{ ...pathfinder, category: 'crossover' }])
+    const onVariantsChanged = vi.fn()
+    const { unmount } = render(
+      <MemoryRouter>
+        <BookEditor
+          book={makeBook({ is_linked: true })}
+          onSave={vi.fn()}
+          onClose={vi.fn()}
+          onVariantsChanged={onVariantsChanged}
+        />
+      </MemoryRouter>
+    )
+    fireEvent.focus(await screen.findByRole('combobox', { name: 'bookLinks.category' }))
+    fireEvent.click(await screen.findByRole('option', { name: 'crossover' }))
+    await waitFor(() => expect(mockLinksSetCategory).toHaveBeenCalled())
+    await waitFor(() =>
+      expect(
+        (screen.getByRole('button', { name: 'bookLinks.remove' }) as HTMLButtonElement).disabled
+      ).toBe(false)
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'bookLinks.remove' }))
+    await waitFor(() => expect(onVariantsChanged).toHaveBeenCalledTimes(1))
+    unmount()
+    expect(onVariantsChanged).toHaveBeenCalledTimes(1)
+  })
+
+  it('reloads the shelf only once it closes after a link category change', async () => {
+    mockLinksList.mockResolvedValueOnce([{ ...pathfinder, category: null }])
+    mockLinksSetCategory.mockResolvedValueOnce([{ ...pathfinder, category: 'crossover' }])
+    const onVariantsChanged = vi.fn()
+    const { unmount } = render(
+      <MemoryRouter>
+        <BookEditor
+          book={makeBook({ is_linked: true })}
+          onSave={vi.fn()}
+          onClose={vi.fn()}
+          onVariantsChanged={onVariantsChanged}
+        />
+      </MemoryRouter>
+    )
+    fireEvent.focus(await screen.findByRole('combobox', { name: 'bookLinks.category' }))
+    fireEvent.click(await screen.findByRole('option', { name: 'crossover' }))
+    await waitFor(() =>
+      expect(mockLinksSetCategory).toHaveBeenCalledWith('book-1', 's2', 'crossover')
+    )
+    await waitFor(() =>
+      expect(
+        (screen.getByRole('combobox', { name: 'bookLinks.category' }) as HTMLInputElement).value
+      ).toBe('crossover')
+    )
+    // A reload now would remount the editor and lose what is being typed.
+    expect(onVariantsChanged).not.toHaveBeenCalled()
+    unmount()
+    expect(onVariantsChanged).toHaveBeenCalledWith(null)
   })
 
   it('leaves its own shelf alone when a link changes', async () => {

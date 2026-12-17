@@ -313,15 +313,18 @@ def _files_for_system(db, system_id: str, see_explicit: bool, user=None) -> tupl
     if user is not None and not access_control.can_access_system(db, user, system):
         raise HTTPException(404, "System not found")
 
-    # The whole shelf, books linked onto it included (issue #446).
-    q = db.query(Book).filter(book_links.on_shelf(system_id))
+    # The whole shelf, books linked onto it included (issue #446), each under
+    # the category it stands under there (issue #1062).
+    q = db.query(Book, book_links.shelf_category(system_id)).filter(
+        book_links.on_shelf(system_id)
+    )
     if not see_explicit:
         q = q.filter(Book.is_explicit != True)
     q = _visible(db, q, user)
 
     files = [
-        (safe, _safe_arcname(f"{b.category or 'misc'}/{b.filename}"))
-        for b in q.all()
+        (safe, _safe_arcname(f"{category or 'misc'}/{b.filename}"))
+        for b, category in q.all()
         if (safe := _safe_filepath(b.filepath))
     ]
     return files, _safe_name(system.name)
@@ -338,7 +341,11 @@ def _files_for_system_category(
     if user is not None and not access_control.can_access_system(db, user, system):
         raise HTTPException(404, "System not found")
 
-    q = db.query(Book).filter(book_links.on_shelf(system_id), Book.category == category)
+    # The category as the shelf shows it: a linked book is in it when its link
+    # files it there (issue #1062).
+    q = db.query(Book).filter(
+        book_links.on_shelf(system_id), book_links.shelf_category(system_id) == category
+    )
     if not see_explicit:
         q = q.filter(Book.is_explicit != True)
     q = _visible(db, q, user)

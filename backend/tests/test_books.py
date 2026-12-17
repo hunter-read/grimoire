@@ -34,7 +34,11 @@ class TestListBooks:
         assert "total" in body
 
     def test_contains_created_book(self, client, admin_headers, book):
-        resp = client.get("/api/books", headers=admin_headers)
+        # Scoped to its system: the shared database holds every earlier test's
+        # books, and enough of them sort before it to push it off the first page.
+        resp = client.get(
+            "/api/books", params={"system_id": book.game_system_id}, headers=admin_headers
+        )
         ids = [b["id"] for b in resp.json()["books"]]
         assert book.id in ids
 

@@ -98,6 +98,12 @@ def list_books(
     current_user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    # The categories a link files books under on a shelf (issue #1062) belong to
+    # that system, so they apply only when the caller can see it. Otherwise its
+    # books are listed under their own, as before links had categories.
+    shelf = (
+        system_id if system_id and visible_systems_by_id(db, [system_id], current_user) else None
+    )
     can_see_explicit = allow_explicit(db, current_user.id)
     # Variants (printer-friendly cuts, older versions) collapse into their parent
     # entry, so the browse list shows one row per book (issues #304, #306). They
@@ -111,7 +117,10 @@ def list_books(
     if system_id:
         # Its own books and those linked onto its shelf (issue #446).
         q = q.filter(book_links.on_shelf(system_id))
-    if category:
+    if category and shelf:
+        # The category as that shelf shows it, a link's own included (issue #1062).
+        q = q.filter(book_links.shelf_category(shelf) == category)
+    elif category:
         q = q.filter_by(category=category)
     if not can_see_explicit:
         q = q.filter(Book.is_explicit != True)
@@ -132,6 +141,13 @@ def list_books(
     # An open book can sit in a system this reader may not see, and its row
     # then names no system. (The row carries no path to name it either.)
     systems = visible_systems_by_id(db, [b.game_system_id for b in books], current_user)
+    # Listing one system's shelf, a linked book stands under its link's
+    # category there when it names one (issue #1062).
+    link_cats = (
+        book_links.link_categories(db, shelf, [b.id for b in books if b.game_system_id != shelf])
+        if shelf
+        else {}
+    )
     return {
         "total": total,
         "books": [
@@ -141,6 +157,7 @@ def list_books(
                 "filename": b.filename,
                 "relative_path": b.relative_path,
                 "category": b.category,
+                "shelf_category": link_cats.get(b.id) or b.category,
                 "page_count": b.page_count,
                 "file_size": b.file_size,
                 "mime_type": b.mime_type,

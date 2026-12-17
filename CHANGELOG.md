@@ -19,6 +19,7 @@ Release candidates are omitted; their contents are rolled into the stable releas
 - **Campaign notes keep their history.** Open **History** on a note to see who changed it, compare a version with the note now, and restore it
 - **Deleted notes go to the trash** for 30 days, where whoever deleted them can restore them
 - An option to keep a phone or tablet screen awake while a book, character sheet or campaign note is open
+- A book linked onto another system's shelf can stand under a different category there, without changing its own
 
 ### Changed
 

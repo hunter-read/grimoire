@@ -13,7 +13,7 @@ from ...config import get_db
 from ...services import book_links
 from ...services.media.access import allow_explicit
 from ...services.systems import get_visible_system
-from .._book_link_schemas import BookSystemLinkCreate
+from .._book_link_schemas import BookSystemLinkCreate, BookSystemLinkUpdate
 from ._helpers import get_visible_book
 
 
@@ -43,9 +43,29 @@ def add_book_system(
         raise HTTPException(400, "Link the main version of this book instead")
     system = get_visible_system(db, data.system_id, current_user)
     try:
-        book_links.add_link(db, book, system)
+        book_links.add_link(db, book, system, data.category)
     except book_links.BookLinkError as e:
         raise HTTPException(400, str(e)) from e
+    db.commit()
+    return book_links.linked_systems(db, book, current_user)
+
+
+def update_book_system(
+    book_id: str,
+    system_id: str,
+    data: BookSystemLinkUpdate,
+    current_user: CurrentUser = Depends(require_gm_or_admin),
+    db: Session = Depends(get_db),
+):
+    """File a linked book under another category on that shelf (issue #1062).
+
+    Only the link changes: the book's own category, and so its file and its
+    place on its own shelf, stay as they are.
+    """
+    book = get_visible_book(db, book_id, current_user)
+    get_visible_system(db, system_id, current_user)
+    if not book_links.set_link_category(db, book.id, system_id, data.category):
+        raise HTTPException(404, "The book is not linked to that system")
     db.commit()
     return book_links.linked_systems(db, book, current_user)
 
