@@ -1,5 +1,5 @@
-import { evaluate, parse } from './expressions'
-import type { ExprContext, ExprNode } from './expressions'
+import { evaluate } from './expressions'
+import type { ExprContext } from './expressions'
 import { entryAnswer } from './sheetPrompts'
 import type { EntryAnswer, PromptStep } from './sheetPrompts'
 import type { BrowseEntries } from './promptStepShared'
@@ -52,33 +52,15 @@ export async function loadCatalog(step: PromptStep, browse: BrowseEntries): Prom
   return found
 }
 
-// Each `filter` is parsed once, however many entries and answers it is
-// worked out for. One that does not parse is remembered as such.
-const parsed = new Map<string, ExprNode | typeof FAILED>()
-
-function filterNode(source: string): ExprNode | typeof FAILED {
-  let node = parsed.get(source)
-  if (node === undefined) {
-    try {
-      node = parse(source)
-    } catch {
-      node = FAILED
-    }
-    parsed.set(source, node)
-  }
-  return node
-}
-
 /**
  * Whether an entry passes a step's `filter`, read with the candidate as
  * `entry`. One that fails to work out is left out, and a `filter` that does
- * not parse lets nothing through.
+ * not parse lets nothing through. The engine parses each `filter` text once,
+ * however many entries and answers it is worked out for.
  */
 export function passesFilter(step: PromptStep, entry: EntryAnswer, context: ExprContext): boolean {
   if (!step.filter) return true
-  const node = filterNode(step.filter)
-  if (node === FAILED) return false
-  const value = evaluate<symbol>(node, { ...context, entry }, FAILED)
+  const value = evaluate<symbol>(step.filter, { ...context, entry }, FAILED)
   return value !== FAILED && Boolean(value)
 }
 

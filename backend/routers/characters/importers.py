@@ -282,7 +282,9 @@ def _fetch_linked(manifest: AddonManifest, identity: str) -> Any:
     url = spec.url.fetch.replace("{identity}", identity)
     try:
         # Never cached: this is one person's character, not a public catalogue.
-        return addon_fetch.fetch_document(url, user_agent=spec.url.user_agent, cache_ttl=0)
+        return addon_fetch.fetch_document(
+            url, user_agent=spec.url.user_agent, cache_ttl=0, public_only=True
+        )
     except addon_fetch.AddonFetchError as exc:
         if "HTTP 404" in str(exc) or "HTTP 400" in str(exc):
             raise HTTPException(

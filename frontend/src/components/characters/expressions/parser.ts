@@ -42,6 +42,14 @@ export const MAX_EXPRESSION_DEPTH = 64
 // The longest expression parsed, in characters.
 export const MAX_EXPRESSION_LENGTH = 20_000
 
+// How many parsed formulas are kept, and how many characters of formula text
+// between them. A sheet's computed values run in repeated passes and again on
+// every keystroke, so the same text is parsed over and over. The character
+// budget bounds memory; see PARSE_CACHE_ENTRIES / PARSE_CACHE_CHARACTERS in
+// parser.py, which these mirror.
+export const PARSE_CACHE_ENTRIES = 16_384
+export const PARSE_CACHE_CHARACTERS = 250_000
+
 const TOKEN_RE =
   /\s+|(\d+\.\d+|\d+)|('[^']*'|"[^"]*")|([A-Za-z_][A-Za-z0-9_]*)|(<=|>=|==|!=|&&|\|\||[-+*/%<>(),?:.])/y
 
@@ -237,6 +245,72 @@ function createParser(tokens: Token[]) {
   return { parseExpression, peek }
 }
 
+function parseText(source: string): ExprNode {
+  const parser = createParser(tokenise(source))
+  const node = parser.parseExpression()
+  if (parser.peek()[0] !== 'end') throw new ExpressionError('Unexpected trailing input')
+  return node
+}
+
+// A formula that does not parse is kept as its error message, so it is not
+// re-parsed either; a fresh ExpressionError is thrown each time.
+type CachedParse = { node: ExprNode } | { error: string }
+
+/** Parsed formulas by their text, least recently used dropped first. */
+export class ParseCache {
+  private readonly entries = new Map<string, CachedParse>()
+  characters = 0
+
+  constructor(
+    readonly maxEntries: number,
+    readonly maxCharacters: number
+  ) {}
+
+  get size(): number {
+    return this.entries.size
+  }
+
+  get(source: string): CachedParse | undefined {
+    const found = this.entries.get(source)
+    if (found !== undefined) {
+      // A Map keeps insertion order: re-inserting marks it most recent.
+      this.entries.delete(source)
+      this.entries.set(source, found)
+    }
+    return found
+  }
+
+  put(source: string, parsed: CachedParse): void {
+    if (this.entries.has(source)) return
+    this.entries.set(source, parsed)
+    this.characters += source.length
+    while (
+      this.entries.size > this.maxEntries ||
+      (this.characters > this.maxCharacters && this.entries.size > 1)
+    ) {
+      const oldest = this.entries.keys().next().value as string
+      this.entries.delete(oldest)
+      this.characters -= oldest.length
+    }
+  }
+
+  clear(): void {
+    this.entries.clear()
+    this.characters = 0
+  }
+}
+
+let parseCache = new ParseCache(PARSE_CACHE_ENTRIES, PARSE_CACHE_CHARACTERS)
+
+/** Swap the cache parse() uses, returning the one it replaced. For tests. */
+export function setParseCache(cache: ParseCache): ParseCache {
+  const previous = parseCache
+  parseCache = cache
+  return previous
+}
+
+// The AST is cached by the formula's text and the same object is handed to
+// every caller, so nothing may change it in place: the evaluator only reads it.
 export function parse(source: unknown): ExprNode {
   if (typeof source !== 'string' || !source.trim()) {
     throw new ExpressionError('Expression is empty')
@@ -244,8 +318,16 @@ export function parse(source: unknown): ExprNode {
   if (source.length > MAX_EXPRESSION_LENGTH) {
     throw new ExpressionError(`Expression is longer than ${MAX_EXPRESSION_LENGTH} characters`)
   }
-  const parser = createParser(tokenise(source))
-  const node = parser.parseExpression()
-  if (parser.peek()[0] !== 'end') throw new ExpressionError('Unexpected trailing input')
-  return node
+  let cached = parseCache.get(source)
+  if (cached === undefined) {
+    try {
+      cached = { node: parseText(source) }
+    } catch (error) {
+      if (!(error instanceof ExpressionError)) throw error
+      cached = { error: error.message }
+    }
+    parseCache.put(source, cached)
+  }
+  if ('error' in cached) throw new ExpressionError(cached.error)
+  return cached.node
 }

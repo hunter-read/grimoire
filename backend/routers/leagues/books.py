@@ -30,6 +30,7 @@ from ...models.leagues import (
 )
 from ...services import access_control
 from ...services.books.access import can_read_book
+from ...services.sql_like import icontains
 from ...services.systems import visible_systems_by_id
 from ._helpers import get_league, manages
 from ._schemas import BookAdd, BookReorder, BookUpdate
@@ -160,8 +161,7 @@ def search_books(
     first, then everything else by title.
     """
     league = get_league(db, league_id, current_user, manage=True)
-    escaped = q.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-    query = db.query(Book).filter(Book.title.ilike(f"%{escaped}%", escape="\\"))
+    query = db.query(Book).filter(icontains(Book.title, q.strip()))
     rows = (
         access_control.visible_books(db, query, current_user)
         .order_by(Book.title)

@@ -694,7 +694,7 @@ class TestApi:
         requested = []
 
         def fake_fetch(url, **kwargs):
-            requested.append((url, kwargs["cache_ttl"]))
+            requested.append((url, kwargs["cache_ttl"], kwargs["public_only"]))
             return HERO
 
         from backend.addons import fetch
@@ -702,8 +702,9 @@ class TestApi:
         monkeypatch.setattr(fetch, "fetch_document", fake_fetch)
         resp = _import(client, admin_headers, url="https://example.test/c/42")
         assert resp.status_code == 200, resp.text
-        # Only the definition's endpoint is requested, and never cached.
-        assert requested == [("https://api.example.test/42.json", 0)]
+        # Only the definition's endpoint is requested, never cached, and only
+        # on a public address.
+        assert requested == [("https://api.example.test/42.json", 0, True)]
         assert resp.json()["data"]["level"] == 3
 
         assert _import(client, admin_headers, url="https://other.test/c/1").status_code == 400

@@ -8,6 +8,10 @@ Release candidates are omitted; their contents are rolled into the stable releas
 
 ## [Unreleased]
 
+### Changed
+
+- Character sheets with many formulas recalculate faster, as each formula is read once rather than on every update
+
 ### Fixed
 
 - Going from one system to another, such as back from a system to its container, no longer carries over the first system's search, grouping and filters
