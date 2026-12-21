@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, useNavigate } from 'react-router-dom'
+import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom'
 import type { ReactNode } from 'react'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -39,7 +39,19 @@ vi.mock('../views/LibraryView', () => ({
     <div>{gameType === 'wargame' ? 'armory' : 'library'}</div>
   ),
 }))
-vi.mock('../views/SystemDetailView', () => ({ default: () => <div>system</div> }))
+// Counts its mounts: a remount runs the effect again, a re-render does not.
+const systemMounts = vi.hoisted(() => vi.fn())
+vi.mock('../views/SystemDetailView', async () => {
+  const { useEffect } = await import('react')
+  return {
+    default: function SystemDetailViewStub() {
+      useEffect(() => {
+        systemMounts()
+      }, [])
+      return <div>system</div>
+    },
+  }
+})
 vi.mock('../views/MapsView', () => ({ default: () => <div>maps</div> }))
 vi.mock('./maps/MapDetailView', () => ({ default: () => <div>map-detail</div> }))
 vi.mock('../views/TokensView', () => ({ default: () => <div>tokens</div> }))
@@ -115,6 +127,39 @@ describe('AppShell', () => {
     expect(await screen.findByText('audio')).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     consoleError.mockRestore()
+  })
+
+  // React keeps a route's element when only its params change; the system
+  // routes key the view by system so another system starts a fresh view, while
+  // a system's own Compendium tab keeps it.
+  it('remounts the system view for another system, but not for its compendium', async () => {
+    function GoTo({ to }: { to: string }) {
+      const navigate = useNavigate()
+      return <button onClick={() => navigate(to)}>{to}</button>
+    }
+    function Where() {
+      return <div data-testid="location">{useLocation().pathname}</div>
+    }
+    render(
+      <MemoryRouter initialEntries={['/library/system/1']}>
+        <AppShell />
+        <GoTo to="/library/system/2" />
+        <GoTo to="/library/system/2/compendium" />
+        <Where />
+      </MemoryRouter>
+    )
+    expect(await screen.findByText('system')).toBeInTheDocument()
+    expect(systemMounts).toHaveBeenCalledTimes(1)
+
+    await userEvent.click(screen.getByRole('button', { name: '/library/system/2' }))
+    await waitFor(() => expect(systemMounts).toHaveBeenCalledTimes(2))
+
+    await userEvent.click(screen.getByRole('button', { name: '/library/system/2/compendium' }))
+    await waitFor(() =>
+      expect(screen.getByTestId('location')).toHaveTextContent('/library/system/2/compendium')
+    )
+    expect(screen.getByText('system')).toBeInTheDocument()
+    expect(systemMounts).toHaveBeenCalledTimes(2)
   })
 
   it('renders the sidebar and the audio route on desktop', async () => {

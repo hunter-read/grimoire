@@ -10,6 +10,7 @@ Release candidates are omitted; their contents are rolled into the stable releas
 
 ### Fixed
 
+- Going from one system to another, such as back from a system to its container, no longer carries over the first system's search, grouping and filters
 - A first OIDC sign-in no longer fails with a server error when the username it would get is already taken
 - A malformed entry in `users.json` is skipped with a line in the log instead of stopping the server from starting
 - Usernames seeded from `users.json` follow the same rules as names chosen in the app
