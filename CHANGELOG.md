@@ -8,6 +8,10 @@ Release candidates are omitted; their contents are rolled into the stable releas
 
 ## [Unreleased]
 
+### Changed
+
+- Wiki diagrams load faster, and their labels can use simple formatting such as bold and italic
+
 ## [1.12.1] - 2026-12-17
 
 ### Added

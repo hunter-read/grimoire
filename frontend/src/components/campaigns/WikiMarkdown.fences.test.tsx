@@ -23,7 +23,9 @@ const FLOW = 'flowchart LR\n  Tavern[[Sewers]] --> Lair'
 
 beforeEach(() => {
   mockRender.mockReset()
-  mockRender.mockResolvedValue('<svg data-testid="diagram"><text>ok</text></svg>')
+  const t = document.createElement('template')
+  t.innerHTML = '<svg data-testid="diagram"><text>ok</text></svg>'
+  mockRender.mockResolvedValue(t.content)
 })
 
 describe('WikiMarkdown fenced code', () => {
