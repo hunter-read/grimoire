@@ -5,7 +5,10 @@ import lazyWithPreload from '../utils/lazyWithPreload'
 
 export const BookReader = lazyWithPreload(() => import('./BookReader'))
 export const LibraryView = lazyWithPreload(() => import('../views/LibraryView'))
-export const SystemDetailView = lazyWithPreload(() => import('../views/SystemDetailView'))
+// Through the wrapper that keys the view by system, so going from one system to
+// another on the same route starts a fresh view rather than reusing the last
+// system's (see SystemDetailRoute).
+export const SystemDetailView = lazyWithPreload(() => import('./SystemDetailRoute'))
 export const MapsView = lazyWithPreload(() => import('../views/MapsView'))
 export const MapDetailView = lazyWithPreload(() => import('./maps/MapDetailView'))
 export const VttEditorView = lazyWithPreload(() => import('./maps/vtt/VttEditorView'))

@@ -10,6 +10,7 @@ Release candidates are omitted; their contents are rolled into the stable releas
 
 ### Fixed
 
+- Going from one system to another, such as back from a system to its container, no longer carries over the first system's search, grouping and filters
 - A large upload left running in the background no longer fails every remaining file with "Token expired"
 
 ## [1.12.1] - 2026-12-17
