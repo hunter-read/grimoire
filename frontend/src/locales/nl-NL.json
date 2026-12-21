@@ -647,6 +647,8 @@
     "uploadingCount": "Uploaden - {{done}} van {{total}}",
     "uploadFinished": "{{done}} van {{total}} geüpload",
     "uploadFailedCount": "{{count}} mislukt",
+    "uploadSignedOut": "Afgemeld - meld je opnieuw aan en probeer het dan opnieuw",
+    "uploadTokenExpired": "Uploaden duurde te lang - de aanmelding is tijdens de overdracht verlopen",
     "retry": "Opnieuw",
     "retryFailed": "Mislukte opnieuw proberen",
     "cancelAll": "Alles annuleren",

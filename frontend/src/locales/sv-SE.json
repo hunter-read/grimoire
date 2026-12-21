@@ -647,6 +647,8 @@
     "uploadingCount": "Laddar upp - {{done}} av {{total}} klara",
     "uploadFinished": "Laddade upp {{done}} av {{total}}",
     "uploadFailedCount": "{{count}} misslyckades",
+    "uploadSignedOut": "Utloggad - logga in igen och försök sedan på nytt",
+    "uploadTokenExpired": "Uppladdningen tog för lång tid - inloggningen gick ut under överföringen",
     "retry": "Försök igen",
     "retryFailed": "Nytt försök misslyckades",
     "cancelAll": "Avbryt alla",

@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 from sqlalchemy import text
 
+from backend.auth import create_token
 from backend.config import SessionLocal, LIBRARY_PATH
 from backend.tests._postgres import search_book_ids
 from backend.models import Book, GenericMap, Token
@@ -2313,6 +2314,20 @@ class TestUpload:
             files={"file": ("x.pdf", b"%PDF", "application/pdf")},
         )
         assert resp.status_code == 403
+
+    def test_endpoint_marks_an_expired_token(self, client, admin_id, library_tree):
+        """The upload queue refreshes and resends on this header, and fails a
+        resend refused with it as too slow rather than signing out."""
+        expired = create_token(admin_id, "admin", "admin", expires_minutes=-1)
+        resp = client.post(
+            "/api/files/upload",
+            headers={"Authorization": f"Bearer {expired}"},
+            data={"destination": f"books/System-{library_tree}/core"},
+            files={"file": ("late.pdf", b"%PDF", "application/pdf")},
+        )
+        assert resp.status_code == 401
+        assert resp.headers["X-Token-Expired"] == "1"
+        assert not os.path.exists(os.path.join(LIB, f"books/System-{library_tree}/core/late.pdf"))
 
 
 class TestDeleteFolder:
