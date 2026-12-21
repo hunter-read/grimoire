@@ -13,6 +13,7 @@ from ...models import Book, Model3D
 from ...indexer import isolation, quarantine, scan_library, index_book_text, ocr_book
 from ...indexer.formats import INDEXABLE_MIMES
 from ..books.documents import invalidate_book_cache
+from ..library_fs.set_aside import sweep_pending_deletes
 from ..jobs import Job
 from .claims import claim_book, release_book
 
@@ -570,6 +571,22 @@ def run_rescan_sync(
         return _rescan(scope_path, metadata_mode)
 
 
+def _settle_pending_deletes(db: Session) -> None:
+    """Finish or undo the file-manager deletes a crash or a locked folder interrupted.
+
+    Before the walk, so a file put back is found where its rows say it is
+    rather than flagged missing. Never fails the scan.
+    """
+    try:
+        settled = sweep_pending_deletes(db)
+    except Exception:  # noqa: BLE001 - a scan must not fail over this
+        logger.exception("Could not settle interrupted deletes")
+        db.rollback()
+        return
+    if settled:
+        logger.info("Settled %d interrupted delete(s)", settled)
+
+
 def _rescan(scope_path: str | None, metadata_mode: str) -> bool:
     """The rescan itself, run while holding the scan's run lock. False if refused."""
     # The lock keeps other scans out, but not the jobs that share the scan's
@@ -591,6 +608,7 @@ def _rescan(scope_path: str | None, metadata_mode: str) -> bool:
     try:
         invalidate_book_cache()
         with _scan_session() as db:
+            _settle_pending_deletes(db)
             # --- Phase 1: file scan ---
             logger.info("Scanning your library for new and changed files…")
 

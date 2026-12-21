@@ -2297,6 +2297,155 @@ class TestResolveUserEdges:
         finally:
             db.close()
 
+    @pytest.fixture
+    def scratch(self, client, admin_setup):
+        """A session and a list of user ids, every one deleted afterwards."""
+        from backend.config import SessionLocal
+        from backend.models import User
+
+        db = SessionLocal()
+        made: list[str] = []
+        try:
+            yield db, made
+        finally:
+            db.rollback()
+            if made:
+                db.query(User).filter(User.id.in_(made)).delete(synchronize_session=False)
+                db.commit()
+            db.close()
+
+    def _local(self, scratch, *usernames):
+        """Local password accounts with these usernames, kept for clean-up."""
+        from backend.models import User
+
+        db, made = scratch
+        users = [
+            User(username=name, email=None, hashed_password="x", role="player")
+            for name in usernames
+        ]
+        db.add_all(users)
+        db.commit()
+        made.extend(user.id for user in users)
+        return users
+
+    def _register_all(self, scratch, subs, **claims):
+        """Register a new OIDC user for each subject, returning them in order."""
+        db, made = scratch
+        users = []
+        for sub in subs:
+            user = _resolve_user(
+                db, {"iss": ISS, "sub": sub, **claims}, self._eff(oidc_auto_register=True)
+            )
+            made.append(user.id)
+            users.append(user)
+        return users
+
+    def test_names_that_all_map_to_a_local_user_get_distinct_usernames(self, scratch):
+        import uuid
+
+        name = f"bob{uuid.uuid4().hex[:6]}"
+        self._local(scratch, name)
+        # Auth0's subjects all start "auth0|", so the six-character suffix is
+        # the same for each: only the first of them can have it.
+        users = self._register_all(
+            scratch, [f"auth0|{name}-{n}" for n in range(3)], preferred_username=name
+        )
+        names = [u.username for u in users]
+        assert names[0] == f"{name}-auth0|"
+        assert len({n.casefold() for n in names + [name]}) == 4
+        assert all(n.startswith(f"{name}-") for n in names)
+
+    def test_subjects_alike_in_their_first_six_characters_both_register(self, scratch):
+        import uuid
+
+        name = f"twin{uuid.uuid4().hex[:6]}"
+        users = self._register_all(
+            scratch, [f"auth0|{name}-a", f"auth0|{name}-b"], preferred_username=name
+        )
+        assert [u.username for u in users] == [name, f"{name}-auth0|"]
+
+    def test_fallback_names_from_alike_subjects_stay_distinct(self, scratch):
+        import uuid
+
+        tag = uuid.uuid4().hex[:6]
+        # No name claims, and every subject shares its first eight characters,
+        # so each starts from the same "oidc-auth0|ab" fallback name.
+        users = self._register_all(scratch, [f"auth0|ab{tag}-{n}" for n in range(3)])
+        names = [u.username for u in users]
+        assert len(set(names)) == 3
+        assert all(n.startswith("oidc-auth0|ab") for n in names)
+
+    def test_a_counter_follows_when_every_hashed_name_is_taken(self, scratch):
+        import uuid
+        from backend.routers.oidc._usernames import _username_candidates
+
+        name, sub = f"busy{uuid.uuid4().hex[:6]}", f"busy-sub-{uuid.uuid4().hex}"
+        candidates = _username_candidates(name, sub)
+        self._local(scratch, *[next(candidates) for _ in range(4)])
+        (user,) = self._register_all(scratch, [sub], preferred_username=name)
+        assert user.username == next(candidates)
+        assert user.username.endswith("-2")
+
+    def test_an_invalid_subject_suffix_is_passed_over(self, scratch):
+        import uuid
+
+        name = f"ctl{uuid.uuid4().hex[:6]}"
+        self._local(scratch, name)
+        # A control character in the subject's start makes "-{sub[:6]}" invalid.
+        (user,) = self._register_all(scratch, [f"a\x01{name}"], preferred_username=name)
+        assert "\x01" not in user.username
+        assert user.username.startswith(f"{name}-")
+
+    def test_a_name_taken_by_a_simultaneous_sign_in_is_tried_again(self, scratch):
+        import uuid
+        from backend.routers.oidc import _usernames
+
+        name = f"race{uuid.uuid4().hex[:6]}"
+        self._local(scratch, name)
+        real = _usernames.username_taken
+        calls = []
+
+        def taken_after_the_first_look(db_, username, exclude_id=None):
+            # The first look misses the account another sign-in saves meanwhile.
+            calls.append(username)
+            return len(calls) > 1 and real(db_, username, exclude_id)
+
+        with patch.object(_usernames, "username_taken", taken_after_the_first_look):
+            (user,) = self._register_all(scratch, [f"race-sub-{name}"], preferred_username=name)
+        assert user.username == f"{name}-race-s"
+
+    def test_a_name_the_database_refused_is_not_tried_again(self, scratch):
+        import uuid
+        from backend.routers.oidc import _usernames
+
+        name = f"fold{uuid.uuid4().hex[:6]}"
+        self._local(scratch, name)
+        real = _usernames.username_taken
+
+        def blind_to_the_clash(db_, username, exclude_id=None):
+            # The application's comparison keeps apart two names the database
+            # folds together, so this name always looks free.
+            return username != name and real(db_, username, exclude_id)
+
+        with patch.object(_usernames, "username_taken", blind_to_the_clash):
+            (user,) = self._register_all(scratch, [f"fold-sub-{name}"], preferred_username=name)
+        assert user.username == f"{name}-fold-s"
+
+    def test_a_save_that_keeps_clashing_is_refused_not_raised(self, scratch):
+        import uuid
+        from backend.models import User
+        from backend.routers.oidc import _usernames
+
+        name = f"clash{uuid.uuid4().hex[:6]}"
+        sub = f"clash-sub-{name}"
+        # Both names the two attempts pick are already taken, unseen.
+        self._local(scratch, name, f"{name}-clash-")
+        with patch.object(_usernames, "username_taken", return_value=False):
+            with pytest.raises(_OIDCError, match="could not be saved"):
+                self._register_all(scratch, [sub], preferred_username=name)
+        db, _ = scratch
+        assert db.query(User).filter_by(oidc_subject=sub).first() is None
+
     def test_email_collision_drops_email_on_register(self, client, admin_setup):
         from backend.config import SessionLocal
         from backend.models import User

@@ -308,6 +308,7 @@ arbitrary destination. To link somewhere else, use `homepage`.
 | `registry.py` | Discovery, loading, install state, enable/approval checks |
 | `install.py` | Index refresh, download + integrity verification, install/remove |
 | `fetch.py` | HTTP with shared limits and an on-disk response cache |
+| `hosts.py` | Whether a host is on a public address, and the transport a declarative definition's own requests are sent through |
 | `interpreter.py` | The declarative engine: records → ranked search → mapped fields, plus pasted-URL identity extraction |
 | `transforms.py` | Closed table of named value transforms |
 | `scripts.py` | Subprocess runner for script-backed add-ons |
@@ -376,6 +377,13 @@ Two source shapes are supported:
 - **Search** - a URL containing `{query}`, answering per search. When results are
   trimmed summaries, an optional `detail` block names a per-item endpoint, and
   the field mapping runs against that fuller response. (DriveThruRPG.)
+
+A declarative definition's own requests - its `source` and `detail` URLs, and
+an importer's `fetch` URL - go only to public addresses. A host that resolves
+to a loopback, private, link-local or other non-public address is refused, and
+so is a redirect to one. When an `HTTP(S)_PROXY` applies to a request, the
+proxy looks the name up, so only a host written as an IP address is checked.
+The index, and the files and catalogues it lists, may be on a local mirror.
 
 Install state lives in the generic `app_settings` table under `addons.*` keys.
 No new tables, no migration.

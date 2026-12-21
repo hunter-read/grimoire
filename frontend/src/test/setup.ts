@@ -74,6 +74,18 @@ if (typeof Element !== 'undefined') {
   Element.prototype.hasPointerCapture = () => false
 }
 
+// jsdom has no URL.createObjectURL. Vitest supplies one that copies a jsdom
+// Blob into a Node Blob by reading jsdom's private bindings, and jsdom 31.3
+// moved those, so Vitest 5.1 throws "cannot read the bytes of a jsdom Blob".
+// No test loads a blob: URL (jsdom fetches no images), so hand out unique
+// placeholder URLs instead. A test that asserts on the URL still stubs these
+// itself. The scripts' tests run in plain Node, whose own version works.
+if (typeof window !== 'undefined') {
+  let objectUrls = 0
+  URL.createObjectURL = () => `blob:${location.origin}/test-object-url-${++objectUrls}`
+  URL.revokeObjectURL = () => {}
+}
+
 // Clear storage before each test so state never leaks between tests.
 beforeEach(() => {
   localStorageMock.clear()

@@ -12560,6 +12560,11 @@ export interface components {
             file_deleted: boolean;
             /** Id */
             id: string;
+            /**
+             * Leftover
+             * @default false
+             */
+            leftover?: boolean;
             /** Path */
             path: string;
             /**
@@ -12598,6 +12603,11 @@ export interface components {
              * @default true
              */
             files_deleted?: boolean;
+            /**
+             * Leftover
+             * @default false
+             */
+            leftover?: boolean;
             /** Path */
             path: string;
             /**

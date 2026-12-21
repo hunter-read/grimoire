@@ -65,7 +65,7 @@ def test_the_rule_itself():
 
 
 def test_oidc_skips_a_claim_that_would_make_a_hidden_username():
-    from backend.routers.oidc._helpers import _new_username
+    from backend.routers.oidc._usernames import _new_username
 
     assert _new_username(["admin" + ZERO_WIDTH_SPACE, "Ada"], "sub-1") == "Ada"
     assert _new_username([RLO + "nimda"], "abcdef123456") == "oidc-abcdef12"

@@ -17,6 +17,7 @@ from ...models import Book, GameSystem, PublicationLink
 from ...models.game_types import GAME_TYPE_WARGAME
 from ..access_control import visible_books
 from ..campaigns.access import user_can_access_resource
+from ..sql_like import icontains
 from . import guests
 from .battlescribe import MAX_PUBLICATIONS
 
@@ -141,10 +142,9 @@ def search_books(db: Session, user: Any, query: str) -> list[dict[str, str]]:
     needle = (query or "").strip()
     if len(needle) < 2:
         return []
-    escaped = needle.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
     rows = (
         _wargame_books(db, user, None)
-        .filter(Book.title.ilike(f"%{escaped}%", escape="\\"))
+        .filter(icontains(Book.title, needle))
         .order_by(Book.title)
         .limit(MAX_MATCHES)
         .all()

@@ -8,7 +8,9 @@ Mirrors ``frontend/src/components/characters/expressions/parser.ts``. The two
 engines must agree, so a change here almost always needs the same change there.
 """
 import re
-from typing import Any
+import threading
+from collections import OrderedDict
+from typing import Any, Union
 
 from .each import _EACH_FORMS
 from .functions import FUNCTIONS
@@ -26,6 +28,16 @@ MAX_EXPRESSION_LENGTH = 20_000
 
 # MAX_NUMBER_LENGTH, the longest number literal accepted, lives in ``values``:
 # text read as a number is held to the same length.
+
+#: How many parsed formulas are kept, and how many characters of formula text
+#: between them. A sheet's computed values run in repeated passes and again on
+#: every render, so the same text is parsed over and over. The character budget
+#: is what bounds memory: an AST takes up to about 96 bytes per character of
+#: source, so 250,000 characters is at most about 25 MB per process, and it
+#: still holds every formula of all the community sheets together (about
+#: 155,000 characters). The entry limit stops a flood of tiny formulas.
+PARSE_CACHE_ENTRIES = 16_384
+PARSE_CACHE_CHARACTERS = 250_000
 
 
 # --- tokeniser -----------------------------------------------------------
@@ -230,15 +242,78 @@ class _Parser:
         raise ExpressionError(f"Unexpected {value!r} in expression")
 
 
-def parse(source: str) -> tuple:
-    """Parse an expression to an AST, raising ExpressionError if it is not valid."""
-    if not isinstance(source, str) or not source.strip():
-        raise ExpressionError("Expression is empty")
-    if len(source) > MAX_EXPRESSION_LENGTH:
-        raise ExpressionError(f"Expression is longer than {MAX_EXPRESSION_LENGTH} characters")
+def _parse_text(source: str) -> tuple:
     parser = _Parser(_tokenise(source))
     node = parser.parse_expression()
     kind, value = parser.peek()
     if kind != "end":
         raise ExpressionError(f"Unexpected trailing {value!r}")
     return node
+
+
+class _ParseCache:
+    """Parsed formulas by their text, least recently used dropped first.
+
+    A formula that does not parse is kept as its error message, so it is not
+    re-parsed either; the caller raises a fresh ``ExpressionError`` each time.
+    """
+
+    def __init__(self, max_entries: int, max_characters: int) -> None:
+        self.max_entries = max_entries
+        self.max_characters = max_characters
+        self.characters = 0
+        self._entries: "OrderedDict[str, Union[tuple, str]]" = OrderedDict()
+        self._lock = threading.Lock()
+
+    def __len__(self) -> int:
+        return len(self._entries)
+
+    def get(self, source: str) -> Union[tuple, str, None]:
+        with self._lock:
+            found = self._entries.get(source)
+            if found is not None:
+                self._entries.move_to_end(source)
+            return found
+
+    def put(self, source: str, parsed: Union[tuple, str]) -> None:
+        with self._lock:
+            if source in self._entries:
+                return
+            self._entries[source] = parsed
+            self.characters += len(source)
+            while len(self._entries) > self.max_entries or (
+                self.characters > self.max_characters and len(self._entries) > 1
+            ):
+                dropped, _ = self._entries.popitem(last=False)
+                self.characters -= len(dropped)
+
+    def clear(self) -> None:
+        with self._lock:
+            self._entries.clear()
+            self.characters = 0
+
+
+_parse_cache = _ParseCache(PARSE_CACHE_ENTRIES, PARSE_CACHE_CHARACTERS)
+
+
+def parse(source: str) -> tuple:
+    """Parse an expression to an AST, raising ExpressionError if it is not valid.
+
+    The AST is cached by the formula's text and the same tuple is handed to
+    every caller, so nothing may change it in place: the evaluator and the
+    analysis walkers only read it.
+    """
+    if not isinstance(source, str) or not source.strip():
+        raise ExpressionError("Expression is empty")
+    if len(source) > MAX_EXPRESSION_LENGTH:
+        raise ExpressionError(f"Expression is longer than {MAX_EXPRESSION_LENGTH} characters")
+    cached = _parse_cache.get(source)
+    if cached is None:
+        try:
+            cached = _parse_text(source)
+        except ExpressionError as error:
+            cached = str(error)
+        _parse_cache.put(source, cached)
+    if isinstance(cached, str):
+        raise ExpressionError(cached)
+    return cached

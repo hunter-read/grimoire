@@ -22,6 +22,9 @@ def serve(monkeypatch, handler: Callable[[httpx.Request], httpx.Response]) -> No
 
     def client(**kwargs):
         kwargs.pop("transport", None)
+        # A public_only client mounts the environment's proxies itself; they
+        # must not reach a real proxy from a test either.
+        kwargs.pop("mounts", None)
         return real_client(transport=transport, **kwargs)
 
     monkeypatch.setattr(httpx, "Client", client)

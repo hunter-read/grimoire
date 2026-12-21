@@ -97,7 +97,7 @@ def release_connection(db: "Session") -> None:
         db.expire_on_commit = expire
 
 
-def begin_write(session: "Session") -> None:
+def begin_write(session: "Session", *, immediate: bool = False) -> None:
     """Make sure ``session`` is in a real transaction before a savepoint opens.
 
     Python's sqlite3 starts SQLite's transaction lazily, at the first write, so
@@ -107,13 +107,21 @@ def begin_write(session: "Session") -> None:
     first keeps the savepoint nested, so the caller's commit or rollback decides.
     PostgreSQL always has one open, so this does nothing there. Call it before
     any ``begin_nested()`` that may come after nothing but reads.
+
+    ``immediate`` takes SQLite's write lock now (``BEGIN IMMEDIATE``) rather than
+    at the first write, waiting for it as any write would. For a caller that
+    reads, spends a while on something else, then writes: in WAL mode the first
+    read pins a snapshot, and once another connection has committed after it,
+    SQLite refuses to make that transaction a writer at all - "database is
+    locked" at once, with no wait. Other writers then wait for this transaction
+    to end instead, so keep it short.
     """
     connection = session.connection()
     if connection.dialect.name != "sqlite":
         return
     raw = connection.connection.dbapi_connection
     if raw is not None and not raw.in_transaction:
-        connection.exec_driver_sql("BEGIN")
+        connection.exec_driver_sql("BEGIN IMMEDIATE" if immediate else "BEGIN")
 
 
 def __getattr__(name: str) -> Any:

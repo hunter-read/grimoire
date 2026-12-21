@@ -423,7 +423,12 @@ def _relocate(db: Session, book: Book) -> bool:
     except Exception:  # noqa: BLE001 - put the files back where the row says they are
         db.rollback()
         logger.exception("Could not record the move of book %s", book_id)
-        undo()
+        if not undo():
+            logger.error(
+                "Book %s could not be moved back to where its record says it is; "
+                "a rescan will reconcile it",
+                book_id,
+            )
         return False
     return True
 

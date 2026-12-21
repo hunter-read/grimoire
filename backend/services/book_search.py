@@ -22,7 +22,7 @@ from ..models.dialect import is_postgres
 from . import access_control, book_links, tag_service, variants
 from .search_query import BOOK_FIELDS, ParsedQuery, year_bounds
 from .systems import visible_systems_by_id
-from .sql_like import contains, escape_like, icontains, ilike, iequals
+from .sql_like import contains, icontains, ilike, iequals, starts_with
 
 # Ceiling on title-match rows. Generous relative to what a person reads, but
 # bounded so a one-letter filter (``language:e``) cannot select the library.
@@ -270,7 +270,7 @@ def _title_order(db: Session, parsed: ParsedQuery) -> list[Any]:
         return [alphabetical, Book.id]
     rank = case(
         (iequals(title, needle), 0),
-        (ilike(title, escape_like(needle) + "%"), 1),
+        (ilike(title, starts_with(needle)), 1),
         else_=2,
     )
     return [rank, alphabetical, Book.id]

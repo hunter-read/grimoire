@@ -47,6 +47,7 @@ def _document(manifest: AddonManifest, query: str = "", force: bool = False) -> 
         user_agent=manifest.source.user_agent,
         cache_ttl=manifest.source.cache_ttl,
         force=force,
+        public_only=True,
     )
 
 
@@ -133,6 +134,7 @@ def _detail_record(manifest: AddonManifest, identity: str) -> dict:
             url,
             user_agent=manifest.source.user_agent,
             cache_ttl=manifest.source.cache_ttl,
+            public_only=True,
         )
     except fetch.AddonFetchError as exc:
         # A hand-entered identity that does not exist upstream is a user error,

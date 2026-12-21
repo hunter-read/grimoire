@@ -84,3 +84,18 @@ export function deletedText(
   }
   return t('files.folderRemovedCount', { name: entry.name, count: res.records || 0 })
 }
+
+/**
+ * The notice for a finished delete. A delete that was saved but could not
+ * remove everything from disk (`leftover`) says so as a warning: what is left
+ * stays hidden, and the next library scan removes it.
+ */
+export function deletedFlash(
+  res: Schema<'DeleteResponse'>,
+  entry: BrowseEntry,
+  t: TFunction
+): Flash {
+  const text = deletedText(res, entry, t)
+  if (res.leftover) return { tone: 'warn', text: `${text} ${t('files.deleteLeftover')}` }
+  return { tone: 'ok', text }
+}

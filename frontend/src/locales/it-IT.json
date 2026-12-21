@@ -686,6 +686,7 @@
     "fileRemoved": "Rimosso {{name}} dalla libreria",
     "folderRemovedCount": "Rimossi {{name}} e {{count}} elemento/i dalla libreria",
     "fileDeleted": "Eliminato {{name}}",
+    "deleteLeftover": "Una parte non è stata rimossa dal disco; resta nascosta finché la prossima scansione della libreria non la rimuove.",
     "folderDeletedCount": "Eliminati {{name}} e {{count}} file",
     "moveTitle": "Sposta nella cartella",
     "movePrompt": "Scegli dove deve andare {{name}}.",
