@@ -11,6 +11,7 @@ Release candidates are omitted; their contents are rolled into the stable releas
 ### Changed
 
 - Character sheets with many formulas recalculate faster, as each formula is read once rather than on every update
+- Wiki diagrams load faster, and their labels can use simple formatting such as bold and italic
 
 ### Fixed
 

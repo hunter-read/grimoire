@@ -5,12 +5,19 @@ import MermaidDiagram from './MermaidDiagram'
 import { renderMermaid } from '../../lib/mermaid'
 
 vi.mock('../../lib/mermaid', () => ({
-  mermaidTheme: (mode: string | null) => (mode === 'light' ? 'default' : 'dark'),
+  mermaidTheme: (mode: string | null) => (mode === 'light' ? 'classic' : 'classic-dark'),
   renderMermaid: vi.fn(),
 }))
 const mockRender = vi.mocked(renderMermaid)
 
 const SOURCE = 'flowchart LR\n  A --> B'
+
+const nodes = (html: string) => {
+  const t = document.createElement('template')
+  t.innerHTML = html
+  return t.content
+}
+const DIAGRAM = '<svg data-testid="diagram"><text>A</text></svg>'
 
 beforeEach(() => {
   mockRender.mockReset()
@@ -22,16 +29,20 @@ afterEach(() => {
 
 describe('MermaidDiagram', () => {
   it('shows the source while rendering, then the SVG', async () => {
-    let resolve: (svg: string) => void = () => {}
+    let resolve: (svg: DocumentFragment) => void = () => {}
     mockRender.mockReturnValue(new Promise((r) => (resolve = r)))
     const { container } = render(<MermaidDiagram source={SOURCE} />)
     expect(container.querySelector('code')?.textContent).toBe(SOURCE)
     expect(container.querySelector('[aria-busy="true"]')).not.toBeNull()
 
-    await act(async () => resolve('<svg data-testid="diagram"></svg>'))
+    await act(async () => resolve(nodes(DIAGRAM)))
     expect(await screen.findByTestId('diagram')).toBeInTheDocument()
     expect(container.querySelector('code')).toBeNull()
-    expect(mockRender).toHaveBeenCalledWith(expect.stringMatching(/^mermaid-/), SOURCE, 'dark')
+    expect(mockRender).toHaveBeenCalledWith(
+      expect.stringMatching(/^mermaid-/),
+      SOURCE,
+      'classic-dark'
+    )
   })
 
   it('falls back to the source with a note and the error behind a disclosure', async () => {
@@ -52,21 +63,38 @@ describe('MermaidDiagram', () => {
   })
 
   it('re-renders in the light theme when the colour mode changes', async () => {
-    mockRender.mockResolvedValue('<svg data-testid="diagram"></svg>')
-    render(<MermaidDiagram source={SOURCE} />)
+    mockRender
+      .mockResolvedValueOnce(nodes(DIAGRAM))
+      .mockResolvedValueOnce(nodes('<svg data-testid="light"></svg>'))
+    const { container } = render(<MermaidDiagram source={SOURCE} />)
     await screen.findByTestId('diagram')
 
     act(() => document.documentElement.setAttribute('data-theme', 'light'))
     await waitFor(() =>
-      expect(mockRender).toHaveBeenLastCalledWith(expect.any(String), SOURCE, 'default')
+      expect(mockRender).toHaveBeenLastCalledWith(expect.any(String), SOURCE, 'classic')
     )
+    // The new drawing replaces the old one rather than joining it.
+    expect(await screen.findByTestId('light')).toBeInTheDocument()
+    expect(container.querySelectorAll('svg')).toHaveLength(1)
     // A fresh id per render, so the old SVG's id is never reused.
     const [first, second] = mockRender.mock.calls.map((c) => c[0])
     expect(first).not.toBe(second)
   })
 
+  it('mounts the rendered nodes themselves, keeping its own copy', async () => {
+    const drawing = nodes(DIAGRAM)
+    mockRender.mockResolvedValue(drawing)
+    const { container } = render(<MermaidDiagram source={SOURCE} />)
+    const svg = await screen.findByTestId('diagram')
+    expect(svg.namespaceURI).toBe('http://www.w3.org/2000/svg')
+    expect(svg.textContent).toBe('A')
+    // Copied, so the fragment still holds the drawing for a remount.
+    expect(drawing.childNodes).toHaveLength(1)
+    expect(container.querySelector('.wiki-mermaid')!.children).toHaveLength(1)
+  })
+
   it('does not re-render for the same source', async () => {
-    mockRender.mockResolvedValue('<svg data-testid="diagram"></svg>')
+    mockRender.mockResolvedValue(nodes(DIAGRAM))
     const { rerender } = render(<MermaidDiagram source={SOURCE} />)
     await screen.findByTestId('diagram')
     rerender(<MermaidDiagram source={SOURCE} />)

@@ -22,7 +22,7 @@
   "dependencies": {
     "@tanstack/react-virtual": "^3.15.3",
     "i18next": "^27.2.15",
-    "mermaid": "^12.4.1",
+    "mermaid": "^13.0.0",
     "pdfjs-dist": "^6.5.438",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

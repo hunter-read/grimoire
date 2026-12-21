@@ -1,4 +1,12 @@
-import { memo, useEffect, useId, useRef, useState, type CSSProperties } from 'react'
+import {
+  memo,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import { LuTriangleAlert } from 'react-icons/lu'
 import useColorMode from '../../hooks/useColorMode'
@@ -7,10 +15,13 @@ import { mermaidTheme, renderMermaid } from '../../lib/mermaid'
 import { CODE_BLOCK_STYLE, mermaidSource } from './wikiFences'
 
 type RenderState =
-  { status: 'pending' } | { status: 'ok'; svg: string } | { status: 'error'; message: string }
+  | { status: 'pending' }
+  | { status: 'ok'; svg: DocumentFragment }
+  | { status: 'error'; message: string }
 
 // Each render needs an id no other SVG on the page has, a re-render of the same
-// diagram included: Mermaid looks its working element up by id.
+// diagram included: Mermaid prefixes the ids inside the SVG (arrowheads and the
+// like) with it, and two diagrams sharing them would draw each other's.
 let renderCount = 0
 
 /**
@@ -51,22 +62,21 @@ function MermaidDiagram({ source }: { source: string }) {
     }
   }, [inView, source, theme, baseId])
 
+  // Mount the nodes tidyDiagram kept (see renderMermaid) as they are: written
+  // out as HTML and parsed again, they could read differently. A copy each
+  // time, so a remount still has them.
+  useLayoutEffect(() => {
+    if (state.status === 'ok') ref.current?.replaceChildren(state.svg.cloneNode(true))
+  }, [state])
+
   if (state.status === 'ok') {
-    return (
-      <div
-        ref={ref}
-        className="wiki-mermaid"
-        style={diagramStyle}
-        // Mermaid's own output under securityLevel 'strict', with labels as
-        // SVG text and links tidied (see renderMermaid). The source never
-        // reaches the DOM as HTML.
-        dangerouslySetInnerHTML={{ __html: state.svg }}
-      />
-    )
+    // Keyed apart from the source view, so React never reuses this element
+    // for children of its own.
+    return <div key="diagram" ref={ref} className="wiki-mermaid" style={diagramStyle} />
   }
 
   return (
-    <div ref={ref} aria-busy={state.status === 'pending' || undefined}>
+    <div key="source" ref={ref} aria-busy={state.status === 'pending' || undefined}>
       {state.status === 'error' && (
         <div role="note" style={errorNoteStyle}>
           <LuTriangleAlert size={14} aria-hidden="true" />
@@ -94,6 +104,8 @@ const diagramStyle: CSSProperties = {
   margin: '8px 0',
   overflowX: 'auto',
   textAlign: 'center',
+  // Keeps anything in the drawing laid out and painted inside this box.
+  contain: 'layout paint',
 }
 
 const errorNoteStyle: CSSProperties = {
