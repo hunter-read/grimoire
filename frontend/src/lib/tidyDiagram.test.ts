@@ -75,6 +75,18 @@ describe('tidyDiagram links', () => {
     expect(out.getElementById('a')!.getAttributeNames()).toEqual(['id', 'href', 'target', 'rel'])
     expect(out.getElementById('b')!.getAttribute('style')).toBe('fill:red')
   })
+
+  it('drops a style that positions the drawing itself, keeping other styles', () => {
+    const svg =
+      '<svg id="s" style="--mermaid-x: 1; POSITION : fixed;inset:0;z-index:99999">' +
+      '<a href="https://example.com"><rect id="r" width="100%" height="100%" ' +
+      'style="fill:red;--mermaid-label-position:1"/></a></svg>'
+    const out = tidyDiagram(svg)
+    expect(out.getElementById('s')!.hasAttribute('style')).toBe(false)
+    expect(out.getElementById('r')!.getAttribute('style')).toBe(
+      'fill:red;--mermaid-label-position:1'
+    )
+  })
 })
 
 describe('tidyDiagram elements', () => {

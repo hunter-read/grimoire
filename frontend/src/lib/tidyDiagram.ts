@@ -177,6 +177,8 @@ function linkKind(raw: string): 'web' | 'app' | null {
   }
 }
 
+const POSITIONED = /(^|[;{\s])position\s*:/i
+
 function keepAttribute(el: Element, name: string, value: string): boolean {
   const lower = name.toLowerCase()
   if (SCRIPT_VALUE.test(value.replace(IGNORED_CHARS, '').toLowerCase())) return false
@@ -184,8 +186,9 @@ function keepAttribute(el: Element, name: string, value: string): boolean {
   if (PLAIN_ATTRIBUTES.has(lower)) return true
   if (CSS_ATTRIBUTES.has(lower)) {
     if (UNSAFE_CSS.test(value)) return false
-    // A positioned link could be stretched over the whole page.
-    return !(el.localName === 'a' && lower === 'style' && /position/i.test(value))
+    // A positioned element (the outer <svg> honours it) could be stretched over
+    // the whole page.
+    return !(lower === 'style' && POSITIONED.test(value))
   }
   if (LINK_ATTRIBUTES.has(lower)) {
     // Only `<a>` links out (see tidyLink); anything else may only point within

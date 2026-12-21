@@ -104,6 +104,8 @@ const diagramStyle: CSSProperties = {
   margin: '8px 0',
   overflowX: 'auto',
   textAlign: 'center',
+  // Keeps anything in the drawing laid out and painted inside this box.
+  contain: 'layout paint',
 }
 
 const errorNoteStyle: CSSProperties = {
