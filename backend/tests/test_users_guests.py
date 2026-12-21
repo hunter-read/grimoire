@@ -427,6 +427,8 @@ class TestGuestHoldingCredentials:
             ApiKey,
             OAuthClient,
             OAuthCode,
+            ConnectorConnection,
+            ConnectorSend,
             ShareLink,
             User,
             UserAccessGrant,
@@ -461,6 +463,24 @@ class TestGuestHoldingCredentials:
                     expires_at=datetime.datetime.now(datetime.timezone.utc),
                 )
             )
+            db.add(
+                ConnectorConnection(
+                    user_id=src,
+                    connector_id="vtt",
+                    address="https://vtt.example.com",
+                    uses_instance=False,
+                    credential_sealed="sealed",
+                )
+            )
+            db.add(
+                ConnectorSend(
+                    user_id=src,
+                    connector_id="vtt",
+                    address="https://vtt.example.com",
+                    content_kind="map",
+                    item_id="map-1",
+                )
+            )
             db.commit()
             # Every delete-only table is covered, so a new one needs a row here.
             tables = {
@@ -468,6 +488,8 @@ class TestGuestHoldingCredentials:
                 ApiKey.__tablename__,
                 ShareLink.__tablename__,
                 OAuthCode.__tablename__,
+                ConnectorConnection.__tablename__,
+                ConnectorSend.__tablename__,
             }
             assert tables == set(_USER_DELETE_ONLY_TABLES)
         finally:
@@ -482,7 +504,14 @@ class TestGuestHoldingCredentials:
 
         db = SessionLocal()
         try:
-            for model in (UserAccessGrant, ApiKey, ShareLink, OAuthCode):
+            for model in (
+                UserAccessGrant,
+                ApiKey,
+                ShareLink,
+                OAuthCode,
+                ConnectorConnection,
+                ConnectorSend,
+            ):
                 assert db.query(model).filter_by(user_id=src).count() == 0
                 # Credentials are not handed to the account merged into.
                 assert db.query(model).filter_by(user_id=keep["user_id"]).count() == 0

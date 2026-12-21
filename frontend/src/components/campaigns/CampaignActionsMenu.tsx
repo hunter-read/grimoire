@@ -1,15 +1,15 @@
 import { useState, useEffect, type CSSProperties, type MouseEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { LuEllipsisVertical, LuSettings, LuUsers, LuArchive } from 'react-icons/lu'
+import { LuEllipsisVertical, LuSettings, LuUsers, LuArchive, LuSend } from 'react-icons/lu'
 import useAnchoredMenu from '../../hooks/useAnchoredMenu'
 import useMenuKeyboard from '../../hooks/useMenuKeyboard'
 
 const MENU_WIDTH = 240
 
 /**
- * Consolidated campaign management actions (kebab): Edit, Convert to group, and
- * Archive/Unarchive. Follows BookActionsMenu's shape — a portalled, fixed-position
+ * Consolidated campaign management actions (kebab): Edit, Convert to group,
+ * Archive/Unarchive, and Send to another service. Follows BookActionsMenu's shape — a portalled, fixed-position
  * menu that repositions on scroll/resize so it can't be clipped by an ancestor,
  * and that `useAnchoredMenu` keeps inside the viewport when the trigger sits low
  * on the page.
@@ -31,6 +31,8 @@ export interface CampaignActionsMenuProps {
   onEdit?: (() => void) | null
   onConvert?: (() => void) | null
   onArchive?: (() => void) | null
+  /** Send the campaign's maps, tokens, audio and pages to another service. */
+  onSend?: (() => void) | null
   isArchived?: boolean
 }
 
@@ -38,6 +40,7 @@ export default function CampaignActionsMenu({
   onEdit,
   onConvert,
   onArchive,
+  onSend,
   isArchived,
 }: CampaignActionsMenuProps) {
   const { t } = useTranslation()
@@ -67,7 +70,7 @@ export default function CampaignActionsMenu({
   }, [open, triggerRef, menuRef])
 
   // Nothing this user can do — render no trigger at all rather than an empty menu.
-  if (!onEdit && !onConvert && !onArchive) return null
+  if (!onEdit && !onConvert && !onArchive && !onSend) return null
 
   const run = (fn: () => void) => (e: MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation()
@@ -157,6 +160,12 @@ export default function CampaignActionsMenu({
               <button role="menuitem" onClick={run(onArchive)} style={itemStyle}>
                 <LuArchive size={15} aria-hidden="true" />
                 {isArchived ? t('campaignDetail.unarchive') : t('campaignDetail.archive')}
+              </button>
+            )}
+            {onSend && (
+              <button role="menuitem" onClick={run(onSend)} style={itemStyle}>
+                <LuSend size={15} aria-hidden="true" />
+                {t('connectors.bulk.menu')}
               </button>
             )}
           </div>,

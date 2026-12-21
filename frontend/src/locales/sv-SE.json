@@ -3738,7 +3738,9 @@
       "metadata": "Metadataskrapare",
       "metadataDesc": "Tillägg som fyller i speldetaljer och bokdetaljer från externa källor.",
       "importers": "Rollpersonsimportörer",
-      "importersDesc": "Tillägg som läser rollpersoner från andra verktyg - rollpersonsbyggare och deras exportfiler - för Rollpersoner → Importera."
+      "importersDesc": "Tillägg som läser rollpersoner från andra verktyg - rollpersonsbyggare och deras exportfiler - för Rollpersoner → Importera.",
+      "connectors": "Kopplingar",
+      "connectorsDesc": "Tillägg som skickar kartor, spelpjäser, ljud, utdelningar och rollpersoner till virtuella spelbord och andra tjänster. Var och en ansluter med sin egen nyckel, under Inställningar → Anslutningar."
     }
   },
   "metadataFetch": {
@@ -5265,6 +5267,90 @@
       "armoryHint": "Ligger i en bokmapp under armory/, inte i galleriets egen mapp. Byt namn, flytta eller radera den från sin hylla.",
       "label": "Bokhylla",
       "open": "Öppna hyllan"
+    }
+  },
+  "connectors": {
+    "send": {
+      "menu": "Skicka till {{service}}",
+      "menuAny": "Skicka till en annan tjänst",
+      "title": "Skicka till {{service}}",
+      "titleAny": "Skicka till en annan tjänst",
+      "service": "Tjänst",
+      "noTarget": "Ingen - mitt eget bibliotek där",
+      "targetsFailed": "Kunde inte fråga {{service}} vart detta kan skickas. Försök igen senare.",
+      "noTargets": "Det finns ännu ingenstans på {{service}} där du kan skicka detta.",
+      "noneInstalled": "Ingen tjänst som detta kan skickas till är inställd på den här servern.",
+      "openSettings": "Öppna inställningar",
+      "beforeUpdates": "Du skickade detta hit {{when}}. Att skicka igen uppdaterar den kopian.",
+      "beforeCopies": "Du skickade detta hit {{when}}. Att skicka igen gör en till kopia.",
+      "submit": "Skicka till {{service}}",
+      "sending": "Skickar…",
+      "sent": "Skickat till {{service}}.",
+      "updated": "Uppdaterat på {{service}}.",
+      "open": "Öppna i {{service}}",
+      "privatePage": "Bara vissa kan läsa den här sidan i Grimoire. Skickad som utdelning kan alla i kampanjen du väljer läsa den."
+    },
+    "problems": {
+      "notConnected": "Anslut först ditt {{service}}-konto, under Inställningar → Anslutningar.",
+      "address_changed": "Serverns adress för {{service}} har ändrats. Spara din nyckel igen.",
+      "own_address_off": "Den här servern ansluter inte längre till ditt eget {{service}}. Spara i stället din nyckel för serverns {{service}}.",
+      "key_unreadable": "Din {{service}}-nyckel kan inte längre läsas. Spara den igen."
+    },
+    "settings": {
+      "title": "Andra tjänster",
+      "description": "Skicka kartor, spelpjäser, ljud, utdelningar och rollpersoner till ett virtuellt spelbord eller en annan tjänst. Var och en behöver en nyckel från ditt konto där.",
+      "entry": "Nycklar för de virtuella spelbord och andra tjänster du skickar till",
+      "connected": "Ansluten till {{address}}",
+      "keyEnding": "Nyckel som slutar på …{{hint}}",
+      "keySaved": "Nyckel sparad",
+      "account": "Konto: {{account}}",
+      "where": "Vilket {{service}}?",
+      "instance": "Serverns, på {{address}}",
+      "own": "Mitt eget {{service}}",
+      "address": "Adress",
+      "ownHint": "Måste börja med https:// och gå att nå från internet.",
+      "noAddress": "En administratör måste först ställa in serverns {{service}}-adress.",
+      "key": "Nyckel",
+      "replaceKey": "Ny {{label}} (ersätter den sparade)",
+      "makeKey": "Skapa en nyckel i {{service}}",
+      "sealed": "Grimoire kontrollerar nyckeln och sparar den sedan krypterad. Den visas aldrig igen.",
+      "save": "Kontrollera och spara",
+      "test": "Testa",
+      "remove": "Ta bort nyckel",
+      "saved": "Ansluten till {{service}}.",
+      "works": "{{service}} godtog nyckeln.",
+      "removed": "Din {{service}}-nyckel är borttagen."
+    },
+    "admin": {
+      "address": "Serverns {{service}}-adress",
+      "addressHint": "Får ligga på ditt lokala nätverk eller ett Docker-nätverk, som http://cozyvtt-backend:4000. Bara administratörer kan ställa in en sådan adress.",
+      "pinned": "Inställd av CONNECTOR_ADDRESSES i serverns konfiguration.",
+      "allowOwn": "Låt användare ansluta till sitt eget {{service}} på internet",
+      "save": "Spara serverinställningar",
+      "saved": "Serverinställningar sparade."
+    },
+    "bulk": {
+      "menu": "Skicka till en annan tjänst…",
+      "title": "Skicka till en annan tjänst",
+      "cannotGo": "Kan inte skickas dit: välj en {{label}} det kan skickas till",
+      "sent": "Skickat",
+      "updated": "Uppdaterat",
+      "loadFailed": "Kunde inte läsa in kampanjens kartor, spelpjäser, ljud och sidor.",
+      "noConnection": "Anslut först en tjänst under Inställningar → Anslutningar, till exempel ett virtuellt spelbord.",
+      "nothing": "Inget i den här kampanjen kan skickas till {{service}}.",
+      "items": "Vad som skickas",
+      "defaults": "Allt skickas med tjänstens standardalternativ. Skicka något från dess egen sida för att ändra dem.",
+      "summary": "{{sent}} skickade, {{failed}} inte skickade.",
+      "progress": "Skickar {{done}} av {{total}}…",
+      "submit": "Skicka {{count}} till {{service}}",
+      "pages": "Bara sidor som alla i kampanjen kan läsa visas; skicka en privat sida från själva sidan."
+    },
+    "kinds": {
+      "map": "Karta",
+      "token": "Spelpjäs",
+      "audio": "Ljud",
+      "handout": "Sida",
+      "character": "Rollperson"
     }
   }
 }

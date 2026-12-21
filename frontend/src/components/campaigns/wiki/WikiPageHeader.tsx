@@ -12,6 +12,7 @@ import {
 } from 'react-icons/lu'
 import type { Schema } from '../../../api'
 import type { AudioPlayerContextValue } from '../../../context/AudioPlayerContext'
+import SendButton from '../../connectors/SendButton'
 import IconPicker from '../IconPicker'
 import { CampaignIcon } from '../campaignIcons'
 import { resolveIconColor } from '../iconColors'
@@ -46,7 +47,7 @@ interface WikiPageHeaderProps {
 
 /**
  * The open note's title block (icon, title, Edit, visibility, author) and its
- * actions (play all, hide, delete). On mobile the actions share a toolbar row
+ * actions (play all, history, send, hide, delete). On mobile the actions share a toolbar row
  * with the "Pages" back button above the title; on desktop they sit to the
  * title's right.
  */
@@ -98,6 +99,14 @@ export default function WikiPageHeader({
       >
         <LuHistory size={13} />
       </button>
+      {/* A handout on another service, GM secrets left out. */}
+      <SendButton
+        subject={{ kind: 'handout', id: page.id, campaignId: campaign.id }}
+        title={page.title}
+        style={ghostBtn}
+        size={13}
+        notice={page.visibility !== 'group' ? t('connectors.send.privatePage') : undefined}
+      />
       {/* Hiding is per-user, so it is offered on every page — but
           only where there are other people's notes to hide. */}
       {isSharedCampaign && (

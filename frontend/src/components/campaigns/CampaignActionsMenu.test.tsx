@@ -53,6 +53,15 @@ describe('CampaignActionsMenu', () => {
     expect(screen.queryByRole('menuitem', { name: 'Archive' })).not.toBeInTheDocument()
   })
 
+  it('offers sending to another service on its own', () => {
+    const onSend = vi.fn()
+    render(<CampaignActionsMenu onSend={onSend} />)
+    open()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'connectors.bulk.menu' }))
+    expect(onSend).toHaveBeenCalled()
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+  })
+
   it('labels the archive item as Unarchive on an archived campaign', () => {
     render(<CampaignActionsMenu onArchive={vi.fn()} isArchived />)
     open()

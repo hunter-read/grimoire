@@ -28,6 +28,7 @@ const VIS: SettingsVisibility = {
   apiKeysOnInstance: true,
   shareLinks: true,
   codex: false,
+  connectors: false,
 }
 
 const MANAGERS = [

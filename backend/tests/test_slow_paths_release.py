@@ -41,8 +41,8 @@ from backend.models import AppSetting, GameSystem, MapFolder
 from backend.render import pool as render_pool
 from backend.routers import downloads as downloads_pkg
 from backend.routers.downloads import core as downloads_core
-from backend.routers.maps import core as maps_core
 from backend.routers.maps import otfbm_export
+from backend.services.media import map_export
 from backend.services.characters import pack_catalogue as pc
 from backend.services.characters import packs as ps
 from backend.services import tag_service
@@ -112,7 +112,7 @@ def waits(monkeypatch, request_sessions):
     for name in RENDER_CALLS:
         wrap(render_pool, name)
     # Encoding a whole battlemap is the slow part of these exports.
-    wrap(maps_core, "build_uvtt")
+    wrap(map_export, "build_uvtt")
     wrap(otfbm_export, "otfbm_background")
 
     # Every outbound request goes through Client.send, whoever built the client.

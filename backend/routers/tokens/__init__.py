@@ -2,6 +2,8 @@
 from fastapi import APIRouter, Depends
 
 from ...auth import require_not_guest
+from .._connector_send import SEND_DESCRIPTION, ConnectorSendResult
+from .connector_send import send_token
 from .._browse import BrowseIndexResponse, FolderGroupsResponse
 from .._bulk_schemas import BulkResult, BulkTagResult
 from .core import (
@@ -151,4 +153,13 @@ router.add_api_route(
         "Body: {folders: [{path, tags}]}. GM or admin role required."
     ),
     response_model=TokenFoldersResponse,
+)
+router.add_api_route(
+    "/tokens/{token_id}/send/{connector_id}",
+    send_token,
+    methods=["POST"],
+    summary="Send a token to another service",
+    description=SEND_DESCRIPTION
+    + " A token goes as its picture, converted when the service asks for another format or a smaller file.",
+    response_model=ConnectorSendResult,
 )

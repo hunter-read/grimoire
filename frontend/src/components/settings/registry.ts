@@ -33,7 +33,7 @@ export interface SettingsArea {
 }
 
 /** Instance or account features an entry only exists with. */
-export type SettingsRequirement = 'apiKeys' | 'shareLinks' | 'codex'
+export type SettingsRequirement = 'apiKeys' | 'shareLinks' | 'codex' | 'connectors'
 
 export interface SettingsEntry {
   /** DOM id of the section and the URL hash that reaches it. */
@@ -56,6 +56,8 @@ export interface SettingsVisibility {
   apiKeysOnInstance: boolean
   shareLinks: boolean
   codex: boolean
+  /** A connector add-on is installed, and this person may use it (not a guest). */
+  connectors: boolean
 }
 
 export const SETTINGS_AREAS: readonly SettingsArea[] = [
@@ -187,6 +189,13 @@ export const SETTINGS_ENTRIES: readonly SettingsEntry[] = [
     area: 'connections',
     title: 'userSettings.opds.title',
     description: 'userSettings.opds.description',
+  },
+  {
+    id: 'connectors',
+    area: 'connections',
+    title: 'connectors.settings.title',
+    description: 'connectors.settings.entry',
+    requires: 'connectors',
   },
   {
     id: 'api-keys',
@@ -483,6 +492,8 @@ export function isEntryVisible(entry: SettingsEntry, vis: SettingsVisibility): b
       return vis.shareLinks
     case 'codex':
       return vis.codex
+    case 'connectors':
+      return vis.connectors
     default:
       return true
   }

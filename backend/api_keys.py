@@ -123,6 +123,12 @@ PERMISSIONS: dict[str, Permission] = {
         "Army lists, the source books they cite, and the leagues you play in",
         "campaigns",
     ),
+    "connectors": Permission(
+        ("connectors",),
+        "Your connections to other services (virtual tabletops and the like): list them, "
+        "test them, see what you sent. Sending an item needs that item's own permission",
+        "campaigns",
+    ),
     "personal": Permission(
         ("favorites", "bookmarks", "saved-filters", "pins", "audio-sets", "themes"),
         "Your favorites, bookmarks, saved filters, pins, saved playlists and soundboards, "

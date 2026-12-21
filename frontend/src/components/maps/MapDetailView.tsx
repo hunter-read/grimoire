@@ -26,6 +26,7 @@ import VariantPicker from '../VariantPicker'
 import EditVttButton from './vtt/EditVttButton'
 import { canExportOtfbm, canExportUvtt } from './vtt/editTargets'
 import DetailMoreMenu from '../media/DetailMoreMenu'
+import useSendMenuItems from '../connectors/useSendMenuItems'
 import OtfbmExportModal from './OtfbmExportModal'
 import DownloadVersionButton from '../DownloadVersionButton'
 import MetaRow from '../MetaRow'
@@ -114,6 +115,8 @@ export default function MapDetailView() {
   useEffect(() => {
     setVttData(null)
   }, [mapId])
+
+  const sendItems = useSendMenuItems(mapId ? { kind: 'map', id: mapId } : null, map?.filename ?? '')
 
   if (loadError) return <LoadError notFound={loadError.notFound} onRetry={reload} />
 
@@ -294,10 +297,10 @@ export default function MapDetailView() {
           resourceType="map"
           resourceId={mapId}
           title={map.filename}
-          extraItems={
+          extraItems={[
             // OTFBM is a share link to the resized background (issue #551),
             // so it is offered with the other sharing entries.
-            canExportOtfbm(map)
+            ...(canExportOtfbm(map)
               ? [
                   {
                     key: 'otfbm',
@@ -309,8 +312,10 @@ export default function MapDetailView() {
                     ),
                   },
                 ]
-              : []
-          }
+              : []),
+            // "Send to <service>" for each connector add-on that takes maps.
+            ...sendItems,
+          ]}
         />
       </div>
 

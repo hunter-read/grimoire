@@ -23,6 +23,8 @@ import BetaBadge from '../components/BetaBadge'
 import Spinner from '../components/Spinner'
 import CampaignEditor from '../components/campaigns/CampaignEditor'
 import CampaignActionsMenu from '../components/campaigns/CampaignActionsMenu'
+import CampaignSendDialog from '../components/connectors/CampaignSendDialog'
+import useConnectors from '../components/connectors/useConnectors'
 import WikiMarkdown from '../components/campaigns/WikiMarkdown'
 import AvailabilityChart from '../components/campaigns/AvailabilityChart'
 import useAvailabilityActions from '../components/campaigns/useAvailabilityActions'
@@ -168,6 +170,11 @@ export default function CampaignDetailView() {
   const [systems, setSystems] = useState<{ id: string; name: string }[]>([])
   const [schedule, setSchedule] = useState<ScheduleState | null>(null)
   const [showEditor, setShowEditor] = useState(false)
+  const [showSend, setShowSend] = useState(false)
+  // Sending to another service needs a connector add-on; guests have none.
+  const canUseConnectors = Boolean(user) && user?.role !== 'guest'
+  const { connectors } = useConnectors(canUseConnectors)
+  const canSend = canUseConnectors && Boolean(connectors?.length)
   const [showInvite, setShowInvite] = useState(false)
   const [showGuests, setShowGuests] = useState(false)
   // Anchors for the invite/guest popovers.
@@ -571,6 +578,7 @@ export default function CampaignDetailView() {
               onEdit={canManage ? () => setShowEditor(true) : undefined}
               onConvert={canManage && !isGmCampaign ? convertToGroup : undefined}
               onArchive={canArchive ? toggleArchived : undefined}
+              onSend={canSend ? () => setShowSend(true) : undefined}
               isArchived={isArchived}
             />
             {canLeave && (
@@ -824,6 +832,13 @@ export default function CampaignDetailView() {
         <ResourcesPanel campaign={campaign} isOwner={canManage} onRefresh={load} />
       </div>
 
+      {showSend && (
+        <CampaignSendDialog
+          campaignId={campaign.id}
+          campaignName={campaign.name}
+          onClose={() => setShowSend(false)}
+        />
+      )}
       {showEditor && (
         <CampaignEditor
           campaign={campaign}

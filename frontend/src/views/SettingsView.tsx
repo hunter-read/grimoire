@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { useUISettings } from '../context/UISettingsContext'
 import usePageTitle from '../hooks/usePageTitle'
 import useCodexStatus from '../components/codex/useCodexStatus'
+import useConnectors from '../components/connectors/useConnectors'
 import SettingsNav from '../components/settings/SettingsNav'
 import SettingsSearch from '../components/settings/SettingsSearch'
 import type { SettingsDestination } from '../components/settings/SettingsSearch'
@@ -87,6 +88,8 @@ export default function SettingsView({ user, onLogout }: SettingsViewProps) {
   const navigate = useNavigate()
   const ui = useUISettings()
   const codex = useCodexStatus()
+  // Guests have no connections; nobody else needs the request until it matters.
+  const { connectors } = useConnectors(Boolean(user) && user?.role !== 'guest')
   const isAdmin = user?.role === 'admin'
 
   const visibility = useMemo<SettingsVisibility>(
@@ -101,8 +104,9 @@ export default function SettingsView({ user, onLogout }: SettingsViewProps) {
       // someone whose permission was withdrawn can still revoke what they made.
       shareLinks: ui.share_links_enabled !== false && user?.role !== 'guest',
       codex: Boolean(codex?.enabled),
+      connectors: Boolean(connectors?.length) && user?.role !== 'guest',
     }),
-    [isAdmin, ui.api_keys_enabled, ui.share_links_enabled, user, codex?.enabled]
+    [isAdmin, ui.api_keys_enabled, ui.share_links_enabled, user, codex?.enabled, connectors]
   )
 
   const area = resolveArea(tab, visibility)

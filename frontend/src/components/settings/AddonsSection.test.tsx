@@ -107,9 +107,20 @@ describe('AddonsSection', () => {
   it('shows empty states', async () => {
     mockState()
     render(<AddonsSection />)
-    // One per category: metadata scrapers and character importers.
-    expect(await screen.findAllByText('addons.noneInstalled')).toHaveLength(2)
-    expect(screen.getAllByText('addons.noneAvailable')).toHaveLength(2)
+    // One per category: metadata scrapers, character importers and connectors.
+    expect(await screen.findAllByText('addons.noneInstalled')).toHaveLength(3)
+    expect(screen.getAllByText('addons.noneAvailable')).toHaveLength(3)
+  })
+
+  it('files connectors under their own heading', async () => {
+    mockState({
+      installed: [{ ...INSTALLED, id: 'cozyvtt', name: 'CozyVTT', kind: 'connector' }],
+    })
+    render(<AddonsSection />)
+    await screen.findByText('CozyVTT')
+    // Listed once, under Connectors, and not among the metadata scrapers.
+    expect(screen.getAllByText('CozyVTT')).toHaveLength(1)
+    expect(screen.getByText('addons.categories.connectors')).toBeInTheDocument()
   })
 
   it('files character importers under their own heading', async () => {

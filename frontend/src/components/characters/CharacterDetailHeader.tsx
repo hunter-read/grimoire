@@ -2,6 +2,7 @@ import type { Dispatch, SetStateAction } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { LuArrowLeft, LuCheck, LuDownload, LuListTree, LuEye, LuPencil } from 'react-icons/lu'
+import SendButton from '../connectors/SendButton'
 import CharacterPortrait from './CharacterPortrait'
 import type { PortraitPatch } from './characterMedia'
 import CharacterPlacement from './CharacterPlacement'
@@ -207,6 +208,11 @@ export default function CharacterDetailHeader({
         >
           <LuDownload size={16} />
         </button>
+        <SendButton
+          subject={{ kind: 'character', id: character.id }}
+          title={character.name || sheetName}
+          style={actionBtn}
+        />
       </div>
     </header>
   )

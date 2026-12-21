@@ -15,6 +15,7 @@ const ADMIN: SettingsVisibility = {
   apiKeysOnInstance: true,
   shareLinks: true,
   codex: false,
+  connectors: false,
 }
 
 let onNavigate: Mock<(area: AreaId) => void>
