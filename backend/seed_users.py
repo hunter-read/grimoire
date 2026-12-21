@@ -85,9 +85,8 @@ def _seed_users(db: Session, data_path: str) -> None:
     if not any(e.role == "admin" and not e.problem for e in entries):
         log.error(
             "No admin entry in users.json can be seeded - each needs a valid username "
-            f"and a password; passwords need at least {passwords.PASSWORD_MIN_LENGTH} "
-            "characters and must not be a commonly used one. Skipping seed; fix the "
-            "file and restart."
+            "and a password at least PASSWORD_MIN_LENGTH characters long that is not a "
+            "commonly used one. Skipping seed; fix the file and restart."
         )
         return
 
@@ -185,13 +184,13 @@ def _entry(item: Any) -> _Entry:
         except ValueError as exc:
             entry.problem = f"the username {username!r} is refused: {exc}"
         else:
-            problem = _password_problem(password)
+            problem = _refusal_reason(password)
             if problem:
                 entry.problem = f"user '{entry.username}': {problem}"
     return entry
 
 
-def _password_problem(password: str) -> str | None:
+def _refusal_reason(password: str) -> str | None:
     """Why a seed entry's password is refused, or None.
 
     A hash is taken as it is, unless it is incomplete (the example file's
@@ -205,7 +204,12 @@ def _password_problem(password: str) -> str | None:
         if password in PUBLISHED_HASHES:
             return "the password hash is one from an example file - generate your own"
         return None
-    return passwords.problem(password, minimum=passwords.PASSWORD_MIN_LENGTH)
+    # The rules of passwords.problem, with fixed wording: the reason is logged.
+    if len(password) < passwords.PASSWORD_MIN_LENGTH:
+        return "the password is shorter than PASSWORD_MIN_LENGTH"
+    if passwords.is_common(password):
+        return "the password is too common - choose one that is harder to guess"
+    return None
 
 
 def _write_imported(dest: Path, entries: list[_Entry]) -> None:

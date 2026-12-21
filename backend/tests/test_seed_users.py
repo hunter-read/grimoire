@@ -12,7 +12,7 @@ from backend.password_hash import is_hash
 from backend.seed_users import (
     PUBLISHED_HASHES,
     _is_hashed,
-    _password_problem,
+    _refusal_reason,
     seed_users,
     warn_published_hashes,
 )
@@ -395,7 +395,7 @@ def test_example_file_holds_no_usable_password():
     so an admin who fills in only the plaintext ones gets no extra account."""
     data = _example_rows()
     assert any(_is_hashed(row["password"]) for row in data)
-    assert all(_password_problem(row["password"]) for row in data)
+    assert all(_refusal_reason(row["password"]) for row in data)
     assert not any(is_hash(row["password"]) for row in data)
 
 
