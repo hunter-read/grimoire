@@ -647,6 +647,8 @@
     "uploadingCount": "Enviando - {{done}} de {{total}}",
     "uploadFinished": "{{done}} de {{total}} enviados",
     "uploadFailedCount": "{{count}} com falha",
+    "uploadSignedOut": "Sessão terminada - inicie sessão novamente e tente de novo",
+    "uploadTokenExpired": "O carregamento demorou demasiado - a sessão expirou durante a transferência",
     "retry": "Tentar novamente",
     "retryFailed": "Repetir os que falharam",
     "cancelAll": "Cancelar tudo",

@@ -647,6 +647,8 @@
     "uploadingCount": "Wird hochgeladen - {{done}} von {{total}} fertig",
     "uploadFinished": "{{done}} von {{total}} hochgeladen",
     "uploadFailedCount": "{{count}} fehlgeschlagen",
+    "uploadSignedOut": "Abgemeldet - erneut anmelden, dann wiederholen",
+    "uploadTokenExpired": "Hochladen hat zu lange gedauert - die Anmeldung ist während der Übertragung abgelaufen",
     "retry": "Wiederholen",
     "retryFailed": "Fehlgeschlagene wiederholen",
     "cancelAll": "Alle abbrechen",
