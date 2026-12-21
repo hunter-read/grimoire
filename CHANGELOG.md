@@ -19,6 +19,7 @@ Release candidates are omitted; their contents are rolled into the stable releas
 - A malformed entry in `users.json` is skipped with a line in the log instead of stopping the server from starting
 - Usernames seeded from `users.json` follow the same rules as names chosen in the app
 - A large upload left running in the background no longer fails every remaining file with "Token expired"
+- Moving or deleting library files no longer stops half-way when the change can't be saved
 
 ## [1.12.1] - 2026-12-17
 

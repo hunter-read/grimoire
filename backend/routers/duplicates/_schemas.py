@@ -126,6 +126,9 @@ class DeleteItemResult(BaseModel):
     id: str
     path: str
     file_deleted: bool
+    # The record is gone but its file would not go all the way; it stays under
+    # a hidden name until the next scan tries again.
+    leftover: bool = False
     reparented: int = 0
 
 

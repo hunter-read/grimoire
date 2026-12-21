@@ -1002,10 +1002,12 @@ class TestMoveAndRenameGuards:
         )
         db = SessionLocal()
         try:
-            with pytest.raises(RuntimeError):
+            with pytest.raises(fs.LibraryFSError) as exc:
                 fs.rename_path(db, f"books/System-{library_tree}/core/rb3.pdf", "rb4.pdf")
         finally:
             db.close()
+        assert exc.value.code == "io_error"
+        assert "left as it was" in exc.value.message
         assert os.path.exists(src), "file must be restored after a failed relink"
 
     def test_moving_onto_a_file_is_rejected(self, library_tree):
@@ -3881,17 +3883,29 @@ class TestFolderContentsEndpoint:
         assert resp.status_code == 404
 
 
+def _refuse_deletes(monkeypatch, errno, message, only=lambda path: True):
+    """Make the filesystem refuse to let a file or folder go.
+
+    A delete first renames what it deletes aside (``library_fs.set_aside``),
+    so that rename is where a read-only mount or a locked folder says no.
+    """
+    real_rename = os.rename
+
+    def rename(src, dst, *a, **k):
+        if only(Path(src)):
+            raise OSError(errno, message)
+        return real_rename(src, dst, *a, **k)
+
+    monkeypatch.setattr(os, "rename", rename)
+
+
 class TestDeleteFailureSafety:
     """The paths where a delete goes wrong, which must not leave DB and disk
     disagreeing or surface a raw OSError."""
 
     def test_readonly_file_delete_reports_read_only(self, library_tree, monkeypatch):
         _write(f"books/System-{library_tree}/core/locked.pdf")
-
-        def refuse(path):
-            raise OSError(30, "Read-only file system")
-
-        monkeypatch.setattr(Path, "unlink", lambda self, *a, **k: refuse(self))
+        _refuse_deletes(monkeypatch, 30, "Read-only file system")
         db = SessionLocal()
         try:
             with pytest.raises(fs.LibraryFSError) as exc:
@@ -3903,9 +3917,7 @@ class TestDeleteFailureSafety:
 
     def test_other_file_delete_errors_are_io_errors(self, library_tree, monkeypatch):
         _write(f"books/System-{library_tree}/core/stuck.pdf")
-        monkeypatch.setattr(
-            Path, "unlink", lambda self, *a, **k: (_ for _ in ()).throw(OSError(5, "I/O error"))
-        )
+        _refuse_deletes(monkeypatch, 5, "I/O error")
         db = SessionLocal()
         try:
             with pytest.raises(fs.LibraryFSError) as exc:
@@ -3922,24 +3934,18 @@ class TestDeleteFailureSafety:
         src = _write(f"books/System-{library_tree}/core/paired.pdf")
         _write(f"books/System-{library_tree}/core/paired.opf", b"<opf/>")
 
-        real_unlink = Path.unlink
-
-        def selective(self, *a, **k):
-            if self.suffix == ".opf":
-                raise OSError(13, "Permission denied")
-            return real_unlink(self, *a, **k)
-
-        monkeypatch.setattr(Path, "unlink", selective)
+        _refuse_deletes(monkeypatch, 13, "Permission denied", lambda path: path.suffix == ".opf")
         db = SessionLocal()
         result = fs.delete_path(db, f"books/System-{library_tree}/core/paired.pdf")
         db.close()
 
         assert result["path"].endswith("paired.pdf")
         assert not os.path.exists(src)
+        assert os.path.exists(os.path.join(LIB, f"books/System-{library_tree}/core/paired.opf"))
 
     def test_failed_tree_delete_rolls_the_records_back(self, library_tree, monkeypatch):
-        """A rmtree that fails must not leave the rows deleted: the DB would
-        then describe a library that still has the files."""
+        """A folder that will not go must not leave the rows deleted: the DB
+        would then describe a library that still has the files."""
         system = make_game_system(name=f"System-{library_tree}")
         src = _write(f"books/System-{library_tree}/core/survivor.pdf")
         book = make_book(
@@ -3949,9 +3955,7 @@ class TestDeleteFailureSafety:
             relative_path=f"books/System-{library_tree}/core/survivor.pdf",
         )
         book_id = book.id
-        monkeypatch.setattr(
-            fs.shutil, "rmtree", lambda *a, **k: (_ for _ in ()).throw(OSError(5, "I/O error"))
-        )
+        _refuse_deletes(monkeypatch, 5, "I/O error")
 
         db = SessionLocal()
         try:
@@ -3983,9 +3987,7 @@ class TestDeleteFailureSafety:
         thumb = fs._thumb_file("books", "Covered", src)
         thumb.parent.mkdir(parents=True, exist_ok=True)
         thumb.write_bytes(b"thumb")
-        monkeypatch.setattr(
-            fs.shutil, "rmtree", lambda *a, **k: (_ for _ in ()).throw(OSError(5, "I/O error"))
-        )
+        _refuse_deletes(monkeypatch, 5, "I/O error")
 
         db = SessionLocal()
         try:
@@ -4000,11 +4002,7 @@ class TestDeleteFailureSafety:
 
     def test_readonly_tree_delete_reports_read_only(self, library_tree, monkeypatch):
         _write(f"books/System-{library_tree}/core/keep.pdf")
-        monkeypatch.setattr(
-            fs.shutil,
-            "rmtree",
-            lambda *a, **k: (_ for _ in ()).throw(OSError(30, "Read-only file system")),
-        )
+        _refuse_deletes(monkeypatch, 30, "Read-only file system")
         db = SessionLocal()
         try:
             with pytest.raises(fs.LibraryFSError) as exc:

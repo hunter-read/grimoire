@@ -198,6 +198,7 @@ if TYPE_CHECKING:
         BOOK_COVER_DIR as BOOK_COVER_DIR,
         BRANDING_DIR as BRANDING_DIR,
         ARMY_ROSTER_DIR as ARMY_ROSTER_DIR,
+        PENDING_DELETE_DIR as PENDING_DELETE_DIR,
         ensure_data_dirs as ensure_data_dirs,
     )
     from .defaults import (

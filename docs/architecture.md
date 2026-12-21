@@ -450,6 +450,17 @@ seconds. Three layers cover this:
    tries again only 30 minutes after the last attempt. Scans started from the admin
    page or the schedule are never held back.
 
+A file-manager delete renames what it deletes to a hidden name beside it and
+removes it only once the deletion is committed
+([`services/library_fs/set_aside.py`](../backend/services/library_fs/set_aside.py)).
+Until then a note in `DATA_PATH/pending_deletes/` names it, and the note is marked
+once the delete commits. Every library scan settles the notes at least ten minutes
+old: a marked one is only ever finished (whatever is left is deleted), while an
+unmarked one - a crash before the commit - is put back when rows still name its
+path and deleted when they do not. The startup scan right after a crash usually
+finds its notes too young, so they are settled by the first scan at least ten
+minutes after the delete.
+
 ### Deferred, checkpointed OCR
 
 Scanned (image-only) PDFs have no embedded text layer and must be OCR'd to be

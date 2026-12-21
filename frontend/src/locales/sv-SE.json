@@ -686,6 +686,7 @@
     "fileRemoved": "Tog bort {{name}} från biblioteket",
     "folderRemovedCount": "Tog bort {{name}} och {{count}} objekt från biblioteket",
     "fileDeleted": "Tog bort {{name}}",
+    "deleteLeftover": "En del kunde inte tas bort från disken; den förblir dold tills nästa biblioteksskanning tar bort den.",
     "folderDeletedCount": "Tog bort {{name}} och {{count}} fil(er)",
     "moveTitle": "Flytta till mapp",
     "movePrompt": "Välj var {{name}} ska hamna.",

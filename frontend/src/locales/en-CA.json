@@ -686,6 +686,7 @@
     "fileRemoved": "Removed {{name}} from the library",
     "folderRemovedCount": "Removed {{name}} and {{count}} item(s) from the library",
     "fileDeleted": "Deleted {{name}}",
+    "deleteLeftover": "Some of it could not be removed from disk; it stays hidden until the next library scan removes it.",
     "folderDeletedCount": "Deleted {{name}} and {{count}} file(s)",
     "moveTitle": "Move to folder",
     "movePrompt": "Choose where {{name}} should go.",

@@ -435,3 +435,39 @@ class TestBulkRelocationFailure:
         assert not os.path.exists(os.path.join(LIB, f"books/{name}/Adventures/commit.pdf"))
         assert os.path.exists(opf) is sidecar
         assert not os.path.exists(os.path.join(LIB, f"books/{name}/Adventures/commit.opf"))
+
+    def test_a_move_that_cannot_be_undone_is_logged(
+        self, client, gm_headers, plain_system, monkeypatch, caplog
+    ):
+        from sqlalchemy.orm import Session
+
+        from backend.routers.books import core as books_core
+
+        system, name = plain_system
+        book_id = _book_at(system, f"books/{name}/Maps/stuck.pdf", "map")
+        real_relocate = fs.relocate_book_undoable
+        real_commit = Session.commit
+        armed = []
+
+        def relocate(db, book, category):
+            moved = real_relocate(db, book, category)
+            armed.append(bool(moved))
+            # Its undo fails: the file could not be put back.
+            return (moved[0], lambda: False) if moved else moved
+
+        def commit(self):
+            if armed and armed.pop():
+                raise OSError("database went away")
+            return real_commit(self)
+
+        monkeypatch.setattr(books_core.library_fs, "relocate_book_undoable", relocate)
+        monkeypatch.setattr(Session, "commit", commit)
+        resp = client.post(
+            "/api/books/bulk",
+            json={"items": [{"id": book_id, "category": "adventure"}]},
+            headers=gm_headers,
+        )
+
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["moved"] == []
+        assert "could not be moved back" in caplog.text

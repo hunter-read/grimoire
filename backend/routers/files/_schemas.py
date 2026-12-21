@@ -184,6 +184,10 @@ class DeleteResponse(BaseModel):
     # happened rather than for what was asked. A soft delete reports False and
     # `files: 0` even though it removed rows.
     files_deleted: bool = True
+    # True when a permanent delete was saved but part of what it removed from
+    # disk would not go (a folder locked part-way down). That part stays under
+    # a hidden name, out of every scan, and the next scan tries again.
+    leftover: bool = False
 
 
 class FolderContentsResponse(BaseModel):

@@ -32,9 +32,11 @@ This was one module before; it is now split by concern:
 * ``placement``  — which folder a book's system/category implies
 * ``wargame_placement`` — the same for a wargame book, kept in its faction
 * ``moves``      — move, rename, relocate, and the relink machinery
+* ``thumbnails`` — cached thumbnails, carried along with a move (and back)
 * ``folders``    — folder creation, container markers, category scaffolding
 * ``uploads``    — validating and streaming an upload into place
 * ``deletes``    — deleting files/folders and purging derived state
+* ``set_aside``  — holding what a delete removes until its commit holds
 
 The public API is unchanged: every symbol that used to live in
 ``services/library_fs.py`` is re-exported here, so ``from ..services import
@@ -95,17 +97,19 @@ from .moves import (  # noqa: F401
     _fix_caches,
     _move_one,
     _records_under,
-    _rehome_thumbnail,
     _relink,
     _restore_sidecars,
-    _section_for_model,
-    _thumb_file,
-    _thumb_files_for,
-    _thumb_key,
     move_paths,
     relocate_book_for_category,
     relocate_book_undoable,
     rename_path,
+)
+from .thumbnails import (  # noqa: F401
+    _rehome_thumbnail,
+    _section_for_model,
+    _thumb_file,
+    _thumb_files_for,
+    _thumb_key,
 )
 from .folders import (  # noqa: F401
     _assert_singleton_free,
@@ -136,7 +140,6 @@ from .deletes import (  # noqa: F401
     _delete_file,
     _delete_folder_tree,
     _delete_records,
-    _purge_derived,
     campaign_map_copies,
     delete_empty_folder,
     delete_path,

@@ -25,6 +25,10 @@ BRANDING_DIR = os.path.join(env.DATA_PATH, "branding")
 # The BattleScribe rosters armies were imported from, kept byte for byte so
 # "Download roster" hands back exactly what was uploaded.
 ARMY_ROSTER_DIR = os.path.join(env.DATA_PATH, "army_rosters")
+# One note per library file or folder a delete has renamed aside and not yet
+# removed for good (``services/library_fs/set_aside.py``), so a scan can finish
+# or undo a delete a crash or a stubborn folder interrupted.
+PENDING_DELETE_DIR = os.path.join(env.DATA_PATH, "pending_deletes")
 
 # Data directories Grimoire writes into, created by startup(). Character
 # portraits sit beside the campaign uploads rather than inside them, because a

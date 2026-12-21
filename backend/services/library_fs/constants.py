@@ -85,3 +85,6 @@ class LibraryFSError(Exception):
         self.message = message
         self.code = code
 
+# The hidden name a delete gives what it removes until its commit holds
+# (``set_aside``). Here rather than there so ``paths`` can refuse to move one.
+ASIDE_PREFIX = ".grimoire-deleting-"

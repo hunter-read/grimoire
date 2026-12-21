@@ -36,7 +36,7 @@ from ...models import (
 )
 from ...models.users import Bookmark
 from ..campaigns.map_copies import keep_campaign_copies
-from .moves import _section_for_model
+from .thumbnails import _section_for_model
 
 # The polymorphic discriminator each collection uses in `favorites.item_type`,
 # `resource_tags.resource_type`, and `campaign_resources.resource_type`. These

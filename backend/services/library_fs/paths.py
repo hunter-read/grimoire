@@ -23,7 +23,7 @@ from ...indexer.constants import (
 )
 from ...metadata.formats import COVER_SUFFIX, SIDECAR_SUFFIXES
 from ...models.game_types import ARMORY_FOLDER_NAMES, ARMORY_SECTION
-from .constants import BOOK_SECTIONS, COLLECTIONS, LibraryFSError
+from .constants import ASIDE_PREFIX, BOOK_SECTIONS, COLLECTIONS, LibraryFSError
 
 # The longest name one folder entry may have, in bytes: ext4, btrfs, XFS, APFS
 # and NTFS all stop at 255.
@@ -305,17 +305,32 @@ def assert_not_linked(*paths: Path) -> None:
             )
 
 
-def assert_holds_no_link(path: Path) -> None:
+def assert_holds_no_link(path: Path, *, pending_deletes: bool = False) -> None:
     """Refuse to move, rename or delete a folder that has a link somewhere in it.
 
     The link would go along: a relative one would then point somewhere else, a
     move to another disk would copy it - Grimoire making a link - and a delete
     would remove it. Links are the admin's to manage on the host (issue #978).
     A file, or a link itself, is :func:`assert_not_linked`'s question.
+
+    ``pending_deletes`` also refuses a folder holding something a delete has
+    set aside and not finished removing (``set_aside``): moved along, it would
+    be stranded where the next scan never looks for it. Checked in the same
+    walk.
     """
     if path.is_symlink() or not path.is_dir():
         return
-    link = library_links.link_inside(path)
+
+    def blocks(entry: os.DirEntry[str]) -> bool:
+        return entry.is_symlink() or (pending_deletes and entry.name.startswith(ASIDE_PREFIX))
+
+    link = library_links.entry_inside(path, blocks)
+    if link is not None and not os.path.islink(link):
+        raise LibraryFSError(
+            f"A delete is still being finished in '{_shown(str(path))}' - try again after "
+            "the next library scan",
+            code="conflict",
+        )
     if link is not None:
         raise LibraryFSError(
             f"'{_shown(str(path))}' holds a link ('{_shown(link)}'), so "

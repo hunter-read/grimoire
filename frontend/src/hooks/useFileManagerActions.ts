@@ -11,7 +11,7 @@ import {
   type Side,
   type SplitEdge,
 } from '../components/files/fileManagerShared'
-import { deletedText, moveResultFlash, renamedPath } from '../components/files/fileManagerHelpers'
+import { deletedFlash, moveResultFlash, renamedPath } from '../components/files/fileManagerHelpers'
 
 type BrowseEntry = Schema<'BrowseEntry'>
 
@@ -100,7 +100,7 @@ export function useFileManagerActions({
   const handleDeleted = useCallback(
     (res: Schema<'DeleteResponse'>, entry: BrowseEntry) => {
       refreshAll()
-      setFlash({ tone: 'ok', text: deletedText(res, entry, t) })
+      setFlash(deletedFlash(res, entry, t))
     },
     [refreshAll, t]
   )
