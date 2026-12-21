@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
+import { StrictMode } from 'react'
 import useSessionState from './useSessionState'
 
 const KEY = 'grimoire:test-key'
@@ -151,6 +152,163 @@ describe('useSessionState', () => {
       sessionStorage.setItem(KEY, JSON.stringify('stored'))
       const { result } = renderHook(() => useSessionState(KEY, 'initial'))
       expect(result.current[0]).toBe('stored')
+    })
+  })
+
+  it('stores nothing when set to the value it already holds', () => {
+    const { result } = renderHook(() => useSessionState(KEY, 'initial'))
+    act(() => result.current[1]('initial'))
+    expect(sessionStorage.getItem(KEY)).toBeNull()
+  })
+
+  // A view kept mounted across a route-param change (one system to another on
+  // the same route) passes a new key; it must act as a fresh mount with it.
+  describe('when the key changes', () => {
+    const A = 'grimoire:test:a'
+    const B = 'grimoire:test:b'
+    const renderKeyed = <T>(initial: T, opts?: { restore?: boolean }) =>
+      renderHook(({ k }) => useSessionState(k, initial, opts), { initialProps: { k: A } })
+
+    it("reads the new key's stored value", () => {
+      sessionStorage.setItem(A, JSON.stringify('from a'))
+      sessionStorage.setItem(B, JSON.stringify('from b'))
+      const { result, rerender } = renderKeyed('initial')
+      expect(result.current[0]).toBe('from a')
+      rerender({ k: B })
+      expect(result.current[0]).toBe('from b')
+    })
+
+    it('falls back to the initial value when the new key has nothing stored', () => {
+      const { result, rerender } = renderKeyed('initial')
+      act(() => result.current[1]('typed in a'))
+      rerender({ k: B })
+      expect(result.current[0]).toBe('initial')
+    })
+
+    it("never writes the old key's value under the new key", () => {
+      sessionStorage.setItem(B, JSON.stringify('from b'))
+      const { result, rerender } = renderKeyed('initial')
+      act(() => result.current[1]('typed in a'))
+      rerender({ k: B })
+      expect(JSON.parse(sessionStorage.getItem(A)!)).toBe('typed in a')
+      expect(JSON.parse(sessionStorage.getItem(B)!)).toBe('from b')
+    })
+
+    it('does not write an unset value under the new key', () => {
+      const { result, rerender } = renderKeyed('initial')
+      act(() => result.current[1]('typed in a'))
+      rerender({ k: B })
+      expect(sessionStorage.getItem(B)).toBeNull()
+    })
+
+    it('stores later changes under the new key only', () => {
+      const { result, rerender } = renderKeyed('initial')
+      act(() => result.current[1]('typed in a'))
+      rerender({ k: B })
+      act(() => result.current[1]('typed in b'))
+      expect(JSON.parse(sessionStorage.getItem(A)!)).toBe('typed in a')
+      expect(JSON.parse(sessionStorage.getItem(B)!)).toBe('typed in b')
+    })
+
+    // A set and a key change in one update: the value was meant for the old
+    // key, and must not be dropped or land under the new one.
+    it('stores a value set in the same update as the key change under the old key', () => {
+      sessionStorage.setItem(B, JSON.stringify('from b'))
+      const { result, rerender } = renderKeyed('initial')
+      act(() => {
+        result.current[1]('typed in a')
+        rerender({ k: B })
+      })
+      expect(result.current[0]).toBe('from b')
+      expect(JSON.parse(sessionStorage.getItem(A)!)).toBe('typed in a')
+      expect(JSON.parse(sessionStorage.getItem(B)!)).toBe('from b')
+    })
+
+    it('stores that old-key value once, not again with later changes', () => {
+      const { result, rerender } = renderKeyed('initial')
+      act(() => {
+        result.current[1]('typed in a')
+        rerender({ k: B })
+      })
+      // Something else moves A on; a later change under B must leave it be.
+      sessionStorage.setItem(A, JSON.stringify('newer a'))
+      act(() => result.current[1]('typed in b'))
+      expect(JSON.parse(sessionStorage.getItem(A)!)).toBe('newer a')
+      expect(JSON.parse(sessionStorage.getItem(B)!)).toBe('typed in b')
+    })
+
+    it('does not write an already-stored old-key value again on the change', () => {
+      const { result, rerender } = renderKeyed('initial')
+      act(() => result.current[1]('typed in a'))
+      expect(JSON.parse(sessionStorage.getItem(A)!)).toBe('typed in a')
+      // Something else moves A on before the key changes.
+      sessionStorage.setItem(A, JSON.stringify('newer a'))
+      rerender({ k: B })
+      expect(JSON.parse(sessionStorage.getItem(A)!)).toBe('newer a')
+    })
+
+    it('stores a value set in the same update as the key change under StrictMode', () => {
+      sessionStorage.setItem(B, JSON.stringify('from b'))
+      const { result, rerender } = renderHook(({ k }) => useSessionState(k, 'initial'), {
+        initialProps: { k: A },
+        wrapper: StrictMode,
+      })
+      act(() => {
+        result.current[1]('typed in a')
+        rerender({ k: B })
+      })
+      expect(result.current[0]).toBe('from b')
+      expect(JSON.parse(sessionStorage.getItem(A)!)).toBe('typed in a')
+      expect(JSON.parse(sessionStorage.getItem(B)!)).toBe('from b')
+    })
+
+    it('stores each value under its own key along a chain of keys', () => {
+      const C = 'grimoire:test:c'
+      const { result, rerender } = renderKeyed('initial')
+      // A set, then the key change, in one update at each step.
+      act(() => {
+        result.current[1]('typed in a')
+        rerender({ k: B })
+      })
+      expect(result.current[0]).toBe('initial')
+      act(() => {
+        result.current[1]('typed in b')
+        rerender({ k: C })
+      })
+      expect(result.current[0]).toBe('initial')
+      act(() => result.current[1]('typed in c'))
+      expect(result.current[0]).toBe('typed in c')
+      expect(JSON.parse(sessionStorage.getItem(A)!)).toBe('typed in a')
+      expect(JSON.parse(sessionStorage.getItem(B)!)).toBe('typed in b')
+      expect(JSON.parse(sessionStorage.getItem(C)!)).toBe('typed in c')
+      // And back to A reads what A was left at.
+      rerender({ k: A })
+      expect(result.current[0]).toBe('typed in a')
+    })
+
+    it('keeps the setter stable across the change', () => {
+      const { result, rerender } = renderKeyed('initial')
+      const setter = result.current[1]
+      rerender({ k: B })
+      expect(result.current[1]).toBe(setter)
+    })
+
+    it('rehydrates a Set for the new key', () => {
+      sessionStorage.setItem(B, JSON.stringify(['x']))
+      const { result, rerender } = renderKeyed(new Set<string>())
+      rerender({ k: B })
+      expect(result.current[0]).toBeInstanceOf(Set)
+      expect([...result.current[0]]).toEqual(['x'])
+    })
+
+    it('starts the new key from the initial value and stores it when restore is false', () => {
+      sessionStorage.setItem(B, JSON.stringify('old b'))
+      const { result, rerender } = renderKeyed('', { restore: false })
+      act(() => result.current[1]('typed in a'))
+      rerender({ k: B })
+      expect(result.current[0]).toBe('')
+      expect(JSON.parse(sessionStorage.getItem(B)!)).toBe('')
+      expect(JSON.parse(sessionStorage.getItem(A)!)).toBe('typed in a')
     })
   })
 })

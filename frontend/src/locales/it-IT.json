@@ -647,6 +647,8 @@
     "uploadingCount": "Caricamento - {{done}} di {{total}} completati",
     "uploadFinished": "Caricati {{done}} di {{total}}",
     "uploadFailedCount": "{{count}} non riusciti",
+    "uploadSignedOut": "Disconnesso - accedi di nuovo, poi riprova",
+    "uploadTokenExpired": "Caricamento troppo lungo - l'accesso è scaduto durante il trasferimento",
     "retry": "Riprova",
     "retryFailed": "Riprova non riuscita",
     "cancelAll": "Annulla tutto",

@@ -647,6 +647,8 @@
     "uploadingCount": "Uploading - {{done}} of {{total}} done",
     "uploadFinished": "Uploaded {{done}} of {{total}}",
     "uploadFailedCount": "{{count}} failed",
+    "uploadSignedOut": "Signed out - sign in again, then retry",
+    "uploadTokenExpired": "Took too long to upload - the sign-in expired during the transfer",
     "retry": "Retry",
     "retryFailed": "Retry failed",
     "cancelAll": "Cancel all",

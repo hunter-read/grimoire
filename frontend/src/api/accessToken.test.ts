@@ -39,6 +39,40 @@ describe('accessTokenUser', () => {
   })
 })
 
+describe('accessTokenExpiry', () => {
+  it("reads when the token expires from its 'exp'", async () => {
+    const { accessTokenExpiry, setAccessToken } = await import('./accessToken')
+    const part = (claims: unknown) => btoa(JSON.stringify(claims)).replace(/=+$/, '')
+    expect(accessTokenExpiry()).toBeNull()
+    setAccessToken(`h.${part({ sub: '7', exp: 1700000000 })}.s`)
+    expect(accessTokenExpiry()).toBe(1700000000 * 1000)
+    // No expiry claim, or one that is not a number.
+    setAccessToken(`h.${part({ sub: '7' })}.s`)
+    expect(accessTokenExpiry()).toBeNull()
+    setAccessToken(`h.${part({ exp: 'soon' })}.s`)
+    expect(accessTokenExpiry()).toBeNull()
+    // A payload that is valid JSON but not an object.
+    setAccessToken(`h.${part(42)}.s`)
+    expect(accessTokenExpiry()).toBeNull()
+    setAccessToken('not-a-jwt')
+    expect(accessTokenExpiry()).toBeNull()
+    setAccessToken(null)
+  })
+})
+
+describe('accessTokenIssuedAt', () => {
+  it("reads when the token was issued from its 'iat'", async () => {
+    const { accessTokenIssuedAt, setAccessToken } = await import('./accessToken')
+    const part = (claims: unknown) => btoa(JSON.stringify(claims)).replace(/=+$/, '')
+    expect(accessTokenIssuedAt()).toBeNull()
+    setAccessToken(`h.${part({ iat: 1700000000, exp: 1700001800 })}.s`)
+    expect(accessTokenIssuedAt()).toBe(1700000000 * 1000)
+    setAccessToken(`h.${part({ exp: 1700001800 })}.s`)
+    expect(accessTokenIssuedAt()).toBeNull()
+    setAccessToken(null)
+  })
+})
+
 describe('refreshAccessToken across tabs', () => {
   const originalLocks = Object.getOwnPropertyDescriptor(navigator, 'locks')
 
