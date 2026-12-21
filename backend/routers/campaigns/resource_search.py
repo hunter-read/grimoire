@@ -16,6 +16,7 @@ from ...config import get_db
 from ...models import Audio, Book, GameSystem, GenericMap, Token
 from ...services import access_control, book_links, tag_service, variants
 from ...services.media import book_folders
+from ...services.sql_like import contains, ilike
 from ...services.systems import path_without_hidden_system
 
 # Hard ceiling on how many rows one search may return per resource type. The
@@ -25,11 +26,6 @@ from ...services.systems import path_without_hidden_system
 # past them unreachable, even by search.
 MAX_LIMIT = 20000
 DEFAULT_LIMIT = 5000
-
-
-def _escape_like(term: str) -> str:
-    """Escape LIKE wildcards so a literal % or _ in a query doesn't match everything."""
-    return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 def _system_id_filter(db: Session, system_id: str) -> list[str]:
@@ -137,7 +133,7 @@ def search_resources_global(
     q = (q or "").strip()
     q_lower = q.lower()
     per_type = max(1, min(limit, MAX_LIMIT))
-    like = f"%{_escape_like(q)}%" if q else None
+    like = contains(q) if q else None
     media_user = access_control.load_user(db, current_user)
 
     if not resource_type or resource_type == "book":
@@ -178,10 +174,10 @@ def search_resources_global(
             system_hits = [
                 sid for sid, name in system_names.items() if q_lower in (name or "").lower()
             ]
-            path_match = Book.relative_path.ilike(like, escape="\\")
+            path_match = ilike(Book.relative_path, like)
             conditions: list[ColumnElement[bool]] = [
-                Book.title.ilike(like, escape="\\"),
-                Book.category.ilike(like, escape="\\"),
+                ilike(Book.title, like),
+                ilike(Book.category, like),
             ]
             if hidden_ids:
                 in_hidden = Book.game_system_id.in_(hidden_ids)
@@ -282,12 +278,12 @@ def search_resources_global(
         )
         if like is not None:
             conditions = [
-                model.filename.ilike(like, escape="\\"),
-                model.relative_path.ilike(like, escape="\\"),
+                ilike(model.filename, like),
+                ilike(model.relative_path, like),
             ]
             # Audio displays its tag title, so that has to be searchable too.
             if rtype == "audio":
-                conditions.append(model.title.ilike(like, escape="\\"))
+                conditions.append(ilike(model.title, like))
             query = query.filter(or_(*conditions))
         folder_hits, name_hits = [], []
         for item in query.order_by(model.filename).limit(per_type).all():

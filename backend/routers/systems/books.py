@@ -45,6 +45,7 @@ from .._browse import MAX_OFFSET, parse_tags_param
 from ...services.book_search import apply_field_filters, free_text_clause
 from ...services.factions import factions_for_books, system_factions
 from ...services.reader_paths import ReaderPaths
+from ...services.sql_like import LIKE_ESCAPE, starts_with
 from ...services.systems import load_browsable_system
 from ._serializers import _category_depth, serialize_book
 
@@ -133,10 +134,6 @@ def book_browse_params(
     )
 
 
-def _escape_like(text: str) -> str:
-    return text.replace("!", "!!").replace("%", "!%").replace("_", "!_")
-
-
 def _is_blank(column: Any) -> Any:
     return or_(column.is_(None), column == "")
 
@@ -201,7 +198,7 @@ class ShelfBrowser:
         # Case-insensitive, matching the client's upper-cased prefix comparison:
         # SQLite's LIKE already is for ASCII; PostgreSQL's needs ILIKE.
         like = Book.product_code.ilike if is_postgres(self.db) else Book.product_code.like
-        return like(f"{_escape_like(prefix)}%", escape="!")
+        return like(starts_with(prefix), escape=LIKE_ESCAPE)
 
     def _folders_in_category(self, category: str, sub: str) -> list[str]:
         """The stored folders of ``category`` whose subfolder is exactly ``sub``."""

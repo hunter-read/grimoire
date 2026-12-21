@@ -26,6 +26,11 @@ def contains(value: str) -> str:
     return f"%{escape_like(value)}%"
 
 
+def starts_with(value: str) -> str:
+    """A LIKE pattern matching text that begins with ``value``, literally."""
+    return f"{escape_like(value)}%"
+
+
 def icontains(column: Any, value: str) -> Any:
     """``column`` contains ``value``, case-insensitively and literally."""
     return column.ilike(contains(value), escape=LIKE_ESCAPE)

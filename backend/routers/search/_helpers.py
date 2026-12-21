@@ -20,7 +20,7 @@ from ...models.dialect import is_postgres
 from ...services import pg_search, tag_service, variants
 from ...services.media import book_folders
 from ...services.search_query import MEDIA_FIELDS, ParsedQuery
-from ...services.sql_like import contains, icontains, ilike
+from ...services.sql_like import LIKE_ESCAPE, contains, icontains, ilike, starts_with
 
 
 # Most results a media section of the search returns.
@@ -271,11 +271,6 @@ def _media_clauses(db, model, resource_type: str, terms: dict, extra_fields: dic
     return clauses
 
 
-def _escape_like(text: str) -> str:
-    """``text`` with LIKE's wildcards (and the ``!`` escape) taken literally."""
-    return text.replace("!", "!!").replace("%", "!%").replace("_", "!_")
-
-
 def _folder_matches(
     db,
     model,
@@ -321,8 +316,8 @@ def _folder_matches(
             like
             for p in sorted(paths)
             for like in (
-                model.folder_path.like(f"%/{_escape_like(p.strip('/'))}/%", escape="!"),
-                model.folder_path.like(f"{_escape_like(p.strip('/'))}/%", escape="!"),
+                model.folder_path.like(contains(f"/{p.strip('/')}/"), escape=LIKE_ESCAPE),
+                model.folder_path.like(starts_with(f"{p.strip('/')}/"), escape=LIKE_ESCAPE),
             )
         ]
     )
