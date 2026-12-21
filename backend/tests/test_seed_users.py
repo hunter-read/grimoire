@@ -466,3 +466,193 @@ def test_startup_names_accounts_with_a_published_hash(caplog):
         for r in caplog.records
     )
     assert not any(fine in r.getMessage() for r in caplog.records)
+
+
+# ---------------------------------------------------------------------------
+# Malformed entries and the username rules
+# ---------------------------------------------------------------------------
+
+
+def _skips(caplog) -> list[str]:
+    return [
+        r.getMessage() for r in caplog.records if r.getMessage().startswith("Skipping entry")
+    ]
+
+
+def test_malformed_entries_are_skipped_and_the_rest_seeded(caplog):
+    admin = _unique("seed_malformed_admin")
+    with caplog.at_level("INFO", logger="grimoire.seed"):
+        tmp = _run(
+            [
+                "bob",
+                {"username": 5},
+                {"username": admin, "password": "seed-test-passphrase-1", "role": "admin"},
+            ]
+        )
+    assert _get_user(admin).role == "admin"
+    skips = _skips(caplog)
+    assert len(skips) == 2
+    assert "entry 1" in skips[0] and "not an object" in skips[0]
+    assert "entry 2" in skips[1] and "username is not text" in skips[1]
+    assert any("1 created, 2 skipped" in r.getMessage() for r in caplog.records)
+    imported = json.loads((Path(tmp) / "users.json.imported").read_text())
+    # Skipped entries are recorded only as skipped, not written back.
+    assert imported[0] == {"skipped": "not an object"}
+    assert imported[1] == {"skipped": "the username is not text"}
+    assert imported[2] == {
+        "username": admin,
+        "password": _get_user(admin).hashed_password,
+        "role": "admin",
+        "denyExplicit": False,
+    }
+
+
+def test_a_nested_entry_leaves_no_plaintext_password_in_the_record():
+    admin = _unique("seed_nested_admin")
+    secret = "nested-plaintext-passphrase-" + _unique("")
+    player = _unique("seed_nested_player")
+    tmp = _run(
+        [
+            [{"username": _unique("seed_nested"), "password": secret}],
+            {"username": 7, "password": secret},
+            [[{"password": secret}]],
+            {"username": {"password": secret}, "password": "x"},
+            {"user": {"username": "x", "password": secret}},
+            # Seeded, but a miscased key is no password field: it is dropped too.
+            {"username": player, "password": "seed-test-passphrase-1", "Password": secret},
+            {"username": admin, "password": "seed-test-passphrase-1", "role": "admin"},
+        ]
+    )
+    assert _get_user(admin) is not None
+    assert _get_user(player) is not None
+    record = (Path(tmp) / "users.json.imported").read_text()
+    assert secret not in record
+    imported = json.loads(record)
+    assert imported[0] == imported[2] == {"skipped": "not an object"}
+    assert imported[1] == imported[3] == {"skipped": "the username is not text"}
+    assert imported[4] == {"skipped": "the username or password is missing"}
+    assert set(imported[5]) == {"username", "password", "role", "denyExplicit"}
+
+
+def test_underscore_keys_in_the_file_are_not_trusted(caplog):
+    admin = _unique("seed_underscore_admin")
+    player = _unique("seed_underscore")
+    with caplog.at_level("WARNING", logger="grimoire.seed"):
+        tmp = _run(
+            [
+                {"username": admin, "password": "seed-test-passphrase-1", "role": "admin"},
+                # Keys the seed once used for its own decisions: none of them
+                # may let a refused entry through or keep its plaintext password.
+                {
+                    "username": player,
+                    "password": "short",
+                    "_problem": None,
+                    "_hashed": "short",
+                    "_item": "x",
+                    "_role": "admin",
+                    "_username": "someone-else",
+                },
+            ]
+        )
+    assert _get_user(player) is None
+    assert _get_user("someone-else") is None
+    imported = json.loads((Path(tmp) / "users.json.imported").read_text())
+    assert imported[1]["username"] == player
+    assert "password" not in imported[1]
+    assert not any(key.startswith("_") for key in imported[1])
+
+
+def test_non_text_password_and_role_are_handled(caplog):
+    admin = _unique("seed_oddrole_admin")
+    player = _unique("seed_oddrole")
+    numbered = _unique("seed_numpw")
+    with caplog.at_level("WARNING", logger="grimoire.seed"):
+        tmp = _run(
+            [
+                {"username": admin, "password": "seed-test-passphrase-1", "role": "admin"},
+                # An unhashable role used to raise TypeError; it falls back to player.
+                {"username": player, "password": "seed-test-passphrase-1", "role": ["admin"]},
+                {"username": numbered, "password": 12345678901234},
+            ]
+        )
+    assert _get_user(player).role == "player"
+    assert _get_user(numbered) is None
+    assert any("password is not text" in m for m in _skips(caplog))
+    imported = json.loads((Path(tmp) / "users.json.imported").read_text())
+    assert "password" not in imported[2]
+
+
+def test_seeded_username_refused_as_the_ui_would(caplog):
+    from backend.usernames import clean_username
+
+    admin = _unique("seed_zw_admin")
+    hidden = "zero\u200bwidth" + _unique("")
+    with pytest.raises(ValueError) as refused:
+        clean_username(hidden)
+    with caplog.at_level("WARNING", logger="grimoire.seed"):
+        _run(
+            [
+                {"username": admin, "password": "seed-test-passphrase-1", "role": "admin"},
+                {"username": hidden, "password": "seed-test-passphrase-1"},
+            ]
+        )
+    assert _get_user(hidden) is None
+    assert _get_user(hidden.replace("\u200b", "")) is None
+    assert any(str(refused.value) in m for m in _skips(caplog))
+
+
+def test_seeded_username_is_trimmed():
+    admin = _unique("seed_trim_admin")
+    _run([{"username": f"  {admin}\t", "password": "seed-test-passphrase-1", "role": "admin"}])
+    assert _get_user(admin) is not None
+
+
+def test_only_admin_with_a_refused_username_stops_the_seed(caplog):
+    player = _unique("seed_badadmin_player")
+    with caplog.at_level("ERROR", logger="grimoire.seed"):
+        tmp = _run(
+            [
+                {"username": "x", "password": "seed-test-passphrase-1", "role": "admin"},
+                {"username": player, "password": "seed-test-passphrase-1"},
+            ]
+        )
+    assert _get_user(player) is None
+    assert (Path(tmp) / "users.json").exists()
+    assert any("can be seeded" in r.getMessage() for r in caplog.records)
+
+
+def test_a_file_that_cannot_be_moved_aside_is_named_plainly(monkeypatch, caplog):
+    import backend.seed_users as seed_module
+
+    def read_only(dest, entries):
+        raise PermissionError("read-only file system")
+
+    monkeypatch.setattr(seed_module, "_write_imported", read_only)
+    admin = _unique("seed_readonly_admin")
+    with caplog.at_level("ERROR", logger="grimoire.seed"):
+        tmp = _run([{"username": admin, "password": "seed-test-passphrase-1", "role": "admin"}])
+    assert _get_user(admin) is not None
+    assert any(
+        "plaintext passwords" in r.getMessage() and "remove it by hand" in r.getMessage()
+        for r in caplog.records
+    )
+    # Left in place, so the next start tries again (and skips the seeded admin).
+    assert (Path(tmp) / "users.json").exists()
+
+
+def test_a_seed_that_fails_is_logged_not_raised(monkeypatch, caplog):
+    import backend.seed_users as seed_module
+
+    def broken(db, data_path):
+        raise RuntimeError("database gone")
+
+    class NoRollback:
+        def rollback(self):
+            raise RuntimeError("still gone")
+
+    monkeypatch.setattr(seed_module, "_seed_users", broken)
+    with caplog.at_level("ERROR", logger="grimoire.seed"):
+        seed_users(NoRollback(), tempfile.mkdtemp())  # must not raise
+    messages = [r.getMessage() for r in caplog.records]
+    assert any("starting without it" in m for m in messages)
+    assert any("Rolling back" in m for m in messages)

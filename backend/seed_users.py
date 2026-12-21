@@ -1,16 +1,21 @@
 """Seed users from {DATA_PATH}/users.json on first startup.
 
 Plaintext passwords in the file are held to the same rules as any new password
-(``backend/passwords.py``); an entry that fails them is skipped. Once the seed
-has run, the file is rewritten as ``users.json.imported`` with every password
-replaced by its hash, so no plaintext password is left on disk.
+(``backend/passwords.py``), and usernames to the same rules as a name chosen
+anywhere else (``clean_username``); an entry that fails them, or isn't an
+object of text fields, is logged and skipped. Once the seed
+has run, the file is replaced by ``users.json.imported``, a record of what was
+seeded (with the stored hash, never the plaintext) and what was skipped, so no
+plaintext password is left on disk.
 """
 
 import json
 import os
 import uuid
 import logging
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any, Optional
 
 from sqlalchemy.orm import Session
 
@@ -18,7 +23,7 @@ from . import passwords
 from .models import User
 from .auth import hash_password
 from .password_hash import PUBLISHED_HASHES, is_hash
-from .usernames import username_taken
+from .usernames import clean_username, username_taken
 
 log = logging.getLogger("grimoire.seed")
 
@@ -31,7 +36,23 @@ def _is_hashed(password: str) -> bool:
 
 
 def seed_users(db: Session, data_path: str) -> None:
-    """Seed users from users.json, then move it aside so the seed never runs again."""
+    """Seed users from users.json, then move it aside so the seed never runs again.
+
+    Runs at start-up, so whatever goes wrong is logged rather than raised: a
+    file that can't be read or moved aside (a read-only mount, say) leaves the
+    server starting without it, and the seed is tried again next start.
+    """
+    try:
+        _seed_users(db, data_path)
+    except Exception:
+        log.exception("Seeding users from users.json failed - starting without it")
+        try:
+            db.rollback()
+        except Exception:
+            log.exception("Rolling back the failed user seed failed too")
+
+
+def _seed_users(db: Session, data_path: str) -> None:
     src = Path(data_path) / "users.json"
     if not src.exists():
         return
@@ -48,56 +69,48 @@ def seed_users(db: Session, data_path: str) -> None:
         log.error("users.json must be a non-empty JSON array - skipping seed")
         return
 
-    entries = []
-    for item in raw:
-        role = item.get("role") if item.get("role") in VALID_ROLES else "player"
-        entries.append({**item, "_role": role})
+    entries = [_entry(item) for item in raw]
 
-    if not any(e["_role"] == "admin" for e in entries):
+    if not any(e.role == "admin" for e in entries):
         log.error(
             "users.json contains no admin entry - "
             "at least one user must have role 'admin'. Skipping seed."
         )
         return
 
-    # Check passwords up front, so an admin whose password is refused stops the
-    # whole seed - seeding only the others would leave an instance nobody can
+    # Check entries up front, so an admin that would be refused stops the whole
+    # seed - seeding only the others would leave an instance nobody can
     # administer and no setup screen to fix it from. The file stays in place to
     # be corrected.
-    for entry in entries:
-        entry["_problem"] = _password_problem(entry.get("password") or "")
-    if not any(e["_role"] == "admin" and not e["_problem"] for e in entries):
+    if not any(e.role == "admin" and not e.problem for e in entries):
         log.error(
-            "No admin entry in users.json has an acceptable password - "
-            f"passwords need at least {passwords.PASSWORD_MIN_LENGTH} characters and "
-            "must not be a commonly used one. Skipping seed; fix the file and restart."
+            "No admin entry in users.json can be seeded - each needs a valid username "
+            f"and a password; passwords need at least {passwords.PASSWORD_MIN_LENGTH} "
+            "characters and must not be a commonly used one. Skipping seed; fix the "
+            "file and restart."
         )
         return
 
     created = skipped = 0
-    for entry in entries:
-        username = (entry.get("username") or "").strip()
-        password = entry.get("password") or ""
-        role = entry["_role"]
-        deny_explicit = bool(entry.get("denyExplicit", False))
-
-        if not username or not password:
-            log.warning("Skipping entry with missing username or password")
+    for number, entry in enumerate(entries, 1):
+        if entry.problem or entry.item is None:
+            log.warning(f"Skipping entry {number} in users.json: {entry.problem}")
             skipped += 1
             continue
 
-        if entry["_problem"]:
-            log.warning(f"Skipping user '{username}': {entry['_problem']}")
-            skipped += 1
-            continue
+        username = entry.username
+        password = entry.item["password"]
+        role = entry.role
+        deny_explicit = bool(entry.item.get("denyExplicit", False))
 
         if username_taken(db, username):
             log.info(f"User '{username}' already exists - skipping")
+            entry.problem = "the user already exists"
             skipped += 1
             continue
 
         hashed = password if _is_hashed(password) else hash_password(password)
-        entry["_hashed"] = hashed
+        entry.hashed = hashed
 
         db.add(
             User(
@@ -116,9 +129,66 @@ def seed_users(db: Session, data_path: str) -> None:
     log.info(f"Seed complete - {created} created, {skipped} skipped")
 
     dest = src.parent / "users.json.imported"
-    _write_imported(dest, entries)
-    src.unlink()
-    log.info("Moved users.json to users.json.imported, with passwords replaced by hashes")
+    try:
+        _write_imported(dest, entries)
+        src.unlink()
+    except OSError as exc:
+        log.error(
+            f"The users were seeded, but users.json could not be moved aside ({exc}). "
+            "It still holds any plaintext passwords written in it - remove it by hand."
+        )
+        return
+    log.info("Moved users.json to users.json.imported, keeping no plaintext passwords")
+
+
+@dataclass
+class _Entry:
+    """One users.json entry, and what the seed decided about it.
+
+    Kept apart from the object as written, so no key in the file can pose as
+    one of the seed's decisions.
+    """
+
+    #: The object as written, or None when the entry isn't an object.
+    item: Optional[dict]
+    #: The role it is seeded with; None for an entry that isn't an object.
+    role: Optional[str]
+    #: Why the entry is skipped, or None.
+    problem: Optional[str]
+    #: The username as cleaned, once it has passed.
+    username: str = ""
+    #: The hash the account was stored with, once it is seeded.
+    hashed: Optional[str] = None
+
+
+def _entry(item: Any) -> _Entry:
+    """Check one users.json entry: an object of text fields, with a valid username."""
+    if not isinstance(item, dict):
+        return _Entry(item=None, role=None, problem="not an object")
+    role = item.get("role")
+    entry = _Entry(
+        item=item,
+        role=role if isinstance(role, str) and role in VALID_ROLES else "player",
+        problem=None,
+    )
+    username = item.get("username")
+    password = item.get("password")
+    if username is not None and not isinstance(username, str):
+        entry.problem = "the username is not text"
+    elif password is not None and not isinstance(password, str):
+        entry.problem = "the password is not text"
+    elif not username or not password:
+        entry.problem = "the username or password is missing"
+    else:
+        try:
+            entry.username = clean_username(username)
+        except ValueError as exc:
+            entry.problem = f"the username {username!r} is refused: {exc}"
+        else:
+            problem = _password_problem(password)
+            if problem:
+                entry.problem = f"user '{entry.username}': {problem}"
+    return entry
 
 
 def _password_problem(password: str) -> str | None:
@@ -138,22 +208,32 @@ def _password_problem(password: str) -> str | None:
     return passwords.problem(password, minimum=passwords.PASSWORD_MIN_LENGTH)
 
 
-def _write_imported(dest: Path, entries: list) -> None:
+def _write_imported(dest: Path, entries: list[_Entry]) -> None:
     """Record what was imported, with no plaintext password left in it.
 
-    A seeded entry keeps the hash it was stored with. Any other plaintext
-    password (a skipped or already-existing user) is dropped, since nothing
-    needs it again.
+    Only what the seed itself decided is written, never the entry as given -
+    a password could hide anywhere in that, under another key or nested in a
+    value. A seeded entry is its username, role, explicit-content setting and
+    the hash it was stored with; a skipped one is why it was skipped, and its
+    username when that was text.
     """
-    out = []
+    out: list[dict] = []
     for entry in entries:
-        item = {k: v for k, v in entry.items() if not k.startswith("_")}
-        password = item.get("password") or ""
-        if "_hashed" in entry:
-            item["password"] = entry["_hashed"]
-        elif password and not _is_hashed(password):
-            item.pop("password", None)
-        out.append(item)
+        if entry.hashed is not None and entry.item is not None:
+            out.append(
+                {
+                    "username": entry.username,
+                    "password": entry.hashed,
+                    "role": entry.role,
+                    "denyExplicit": bool(entry.item.get("denyExplicit", False)),
+                }
+            )
+            continue
+        record: dict = {"skipped": entry.problem}
+        username = entry.item.get("username") if entry.item is not None else None
+        if isinstance(username, str):
+            record["username"] = username
+        out.append(record)
     partial = dest.with_name(dest.name + ".tmp")
     partial.write_text(json.dumps(out, indent=2) + "\n", encoding="utf-8")
     os.chmod(partial, 0o600)
