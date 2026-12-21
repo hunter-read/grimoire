@@ -59,8 +59,8 @@ function MermaidDiagram({ source }: { source: string }) {
         className="wiki-mermaid"
         style={diagramStyle}
         // Mermaid's own output under securityLevel 'strict', with labels as
-        // SVG text and links tidied (see renderMermaid). The source never
-        // reaches the DOM as HTML.
+        // SVG text, then stripped to drawing and tidied links by tidyDiagram
+        // (see renderMermaid). The source never reaches the DOM as HTML.
         dangerouslySetInnerHTML={{ __html: state.svg }}
       />
     )

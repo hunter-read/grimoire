@@ -106,6 +106,88 @@ describe('tidyDiagram', () => {
     expect(out.querySelector('switch > text')?.textContent).toBe('Label')
   })
 
+  it('drops script, style, animation and template elements with what is inside them', () => {
+    const svg =
+      '<svg><script>alert(1)</script><style>rect{fill:url(https://x.example/)}</style>' +
+      '<rect><animate attributeName="fill" to="red"></animate></rect>' +
+      '<circle><animateMotion path="M0,0"></animateMotion>' +
+      '<animateTransform attributeName="transform"></animateTransform></circle>' +
+      '<a xlink:href="/campaigns/x"><set attributeName="href" to="javascript:alert(1)"></set>' +
+      '<text>Go</text></a><discard></discard>' +
+      '<FOREIGNOBJECT><div>hi</div></FOREIGNOBJECT><text>Kept</text></svg>' +
+      '<script>alert(2)</script><template><img src="x" onerror="alert(3)"></template>'
+    const out = parse(tidyDiagram(svg))
+    expect(out.querySelectorAll('*').length).toBe(6) // svg, rect, circle, a, text, text
+    expect(out.textContent).toBe('GoKept')
+    expect(out.querySelector('a')!.getAttribute('xlink:href')).toBe('/campaigns/x')
+  })
+
+  it('strips every event handler attribute', () => {
+    const svg =
+      '<svg onload="alert(1)"><g onclick="alert(2)" ONMOUSEOVER="alert(3)" class="node">' +
+      '<a href="https://example.com" onfocus="alert(4)"><text onbegin="alert(5)">x</text></a>' +
+      '</g></svg>'
+    const out = parse(tidyDiagram(svg))
+    const names = [...out.querySelectorAll('*')].flatMap((el) => el.getAttributeNames())
+    expect(names.filter((n) => n.toLowerCase().startsWith('on'))).toEqual([])
+    expect(out.querySelector('g')!.getAttribute('class')).toBe('node')
+    expect(out.querySelector('a')!.getAttribute('href')).toBe('https://example.com')
+  })
+
+  it('keeps in-document references and drops every other href, src and data', () => {
+    const svg =
+      '<svg><use id="a" href="#marker"></use><use id="b" xlink:href="#marker"></use>' +
+      '<use id="c" href="data:image/svg+xml,<svg onload=alert(1)>"></use>' +
+      '<use id="d" xlink:href="https://x.example/s.svg#a"></use>' +
+      '<image id="e" href="javascript:alert(1)" src="x.png"></image>' +
+      '<feImage id="f" xlink:href="/api/secret"></feImage><g id="g" data="x"></g></svg>'
+    const out = parse(tidyDiagram(svg))
+    const attrs = (id: string) => out.getElementById(id)!.getAttributeNames()
+    expect(attrs('a')).toEqual(['id', 'href'])
+    expect(attrs('b')).toEqual(['id', 'xlink:href'])
+    for (const id of ['c', 'd', 'e', 'f', 'g']) expect(attrs(id)).toEqual(['id'])
+  })
+
+  it.each([
+    '  javascript:alert(1)',
+    'JaVaScRiPt:alert(1)',
+    '&#106;avascript:alert(1)',
+    'java&#9;script:alert(1)',
+    '\u0001javascript:alert(1)',
+    'vbscript:msgbox(1)',
+    'DATA:text/html,<script>alert(1)</script>',
+  ])('drops a script value %j from any attribute', (value) => {
+    const svg = `<svg><a href="${value}"><g aria-label="${value}" class="node"></g></a></svg>`
+    const out = parse(tidyDiagram(svg))
+    expect(out.querySelector('a')!.getAttributeNames()).toEqual([])
+    expect(out.querySelector('g')!.getAttributeNames()).toEqual(['class'])
+  })
+
+  it("keeps the root's CSS variables and drops styling that fetches or runs code", () => {
+    const vars = 'max-width:500px;--_mb:var(--mermaid-mainBkg,#1f2020);--_l:#fff'
+    const svg =
+      `<svg style="${vars}"><path id="a" marker-end="url(#arrow)" fill="url( '#grad' )"></path>` +
+      '<rect id="b" style="fill:url(https://x.example/t.png)"></rect>' +
+      '<rect id="c" fill="url(//x.example/t.svg#g)"></rect>' +
+      '<rect id="d" style="width:expression(alert(1))"></rect>' +
+      '<rect id="e" style="fill:u\\72l(https://x.example/)"></rect></svg>'
+    const out = parse(tidyDiagram(svg))
+    expect(out.querySelector('svg')!.getAttribute('style')).toBe(vars)
+    expect(out.getElementById('a')!.getAttribute('marker-end')).toBe('url(#arrow)')
+    expect(out.getElementById('a')!.getAttribute('fill')).toBe("url( '#grad' )")
+    for (const id of ['b', 'c', 'd', 'e']) {
+      expect(out.getElementById(id)!.getAttributeNames()).toEqual(['id'])
+    }
+  })
+
+  it('drops a non-link href on an <a> while keeping its good one', () => {
+    const svg = '<svg><a href="https://example.com" xlink:href="data:image/png,x">x</a></svg>'
+    const a = parse(tidyDiagram(svg)).querySelector('a')!
+    expect(a.getAttribute('href')).toBe('https://example.com')
+    expect(a.hasAttribute('xlink:href')).toBe(false)
+    expect(a.getAttribute('target')).toBe('_blank')
+  })
+
   it('passes renderMermaid output through it', async () => {
     mermaid.render.mockResolvedValue({
       svg: linked('javascript:alert(1)'),

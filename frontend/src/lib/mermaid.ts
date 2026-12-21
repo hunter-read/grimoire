@@ -17,10 +17,51 @@ export function mermaidTheme(colorMode: string | null): MermaidTheme {
   return colorMode === 'light' ? 'classic' : 'classic-dark'
 }
 
-// Never part of a diagram Mermaid draws with labels as SVG text; a label that
-// brings one in loses it. Mermaid 13 draws none of them, so this only matters
-// if that changes.
-const NOT_DRAWN = 'foreignObject, form, input, button, select, textarea, iframe, object, embed'
+// Mermaid 13 no longer sanitises its output (v12 ran DOMPurify), so
+// `tidyDiagram` keeps what reaches the page to drawing. Elements that are never
+// part of a diagram drawn with SVG-text labels, and that could run script, load
+// a page or rewrite another element's attributes (`<set attributeName="href">`)
+// go, with everything inside them. Compared lower-cased: the HTML parser keeps
+// SVG's camelCase names.
+const NOT_DRAWN = new Set([
+  'script',
+  'style',
+  'foreignobject',
+  'animate',
+  'animatemotion',
+  'animatetransform',
+  'animatecolor',
+  'set',
+  'discard',
+  'handler',
+  'listener',
+  'form',
+  'input',
+  'button',
+  'select',
+  'textarea',
+  'img',
+  'iframe',
+  'frame',
+  'frameset',
+  'object',
+  'embed',
+  'applet',
+  'audio',
+  'video',
+  'base',
+  'link',
+  'meta',
+  'template',
+])
+const LINK_ATTRS = ['href', 'xlink:href']
+// A value that runs script or loads a document, once spaces and control
+// characters are taken out (`java\tscript:` is still `javascript:`).
+const SCRIPT_VALUE = /^(?:javascript:|vbscript:|data:text\/html)/
+const IGNORED_CHARS = /[\s\u0000-\u001f\u007f-\u009f]/g
+// `url(...)` pointing anywhere but this document (`url(#arrow)` is fine), an
+// old IE `expression(...)`, or a CSS escape that could spell either.
+const UNSAFE_CSS = /url\((?![\s'"]*#)|expression\(|\\/i
 
 // Config keys a diagram can't set for itself with a `%%{init}%%` directive or a
 // `config:` frontmatter block. Mermaid's own list (which it always holds), then
@@ -44,29 +85,61 @@ const LOCKED_KEYS = [
 const APP_PATH = /^\/(?![/\\])/
 const WEB_ADDRESS = /^https?:\/\//i
 
+/** Drop the attributes of `el` that could run script or fetch something. */
+function tidyAttributes(el: Element) {
+  const isLink = el.localName === 'a'
+  for (const name of el.getAttributeNames()) {
+    const lower = name.toLowerCase()
+    const value = el.getAttribute(name) ?? ''
+    const drop =
+      lower.startsWith('on') ||
+      lower === 'src' ||
+      lower === 'data' ||
+      SCRIPT_VALUE.test(value.replace(IGNORED_CHARS, '').toLowerCase()) ||
+      UNSAFE_CSS.test(value) ||
+      // Only `<a>` links out (see below); anything else may point within the
+      // drawing, as a marker or `<use>` does.
+      (!isLink && LINK_ATTRS.includes(lower) && !value.trim().startsWith('#'))
+    if (drop) el.removeAttribute(name)
+  }
+}
+
 /**
- * Give the links in a rendered diagram the same treatment as links in wiki
- * text: a web address opens in a new tab with no opener or referrer, an app
+ * Make a rendered diagram safe to put on the page, and give its links the same
+ * treatment as links in wiki text.
+ *
+ * Mermaid 13 no longer sanitises its output, so this is a plain allow/deny pass
+ * over the parsed SVG: elements in `NOT_DRAWN` go, and so do event handlers,
+ * `src`/`data`, script or HTML-document values, external `url(...)`s in any
+ * attribute (the root's inline CSS variables stay), and `href`s other than an
+ * `<a>`'s or an in-document `#fragment`.
+ *
+ * On `<a>`: a web address opens in a new tab with no opener or referrer, an app
  * path (`/campaigns/...`) opens in place, and anything else stops being a link.
- * Mermaid writes `click X href "..."` targets and sequence-diagram actor links
- * as SVG `<a xlink:href>`. The `<a>` itself stays, as it carries the node's
- * position.
+ * Mermaid writes `click X href "..."` targets and links in labels as SVG `<a>`.
+ * The `<a>` itself stays, as it carries the node's position.
  */
 export function tidyDiagram(svg: string): string {
   const template = document.createElement('template')
   template.innerHTML = svg
   const root = template.content
-  root.querySelectorAll(NOT_DRAWN).forEach((el) => el.remove())
+  root.querySelectorAll('*').forEach((el) => {
+    if (NOT_DRAWN.has(el.localName.toLowerCase())) el.remove()
+    else tidyAttributes(el)
+  })
   root.querySelectorAll('a').forEach((a) => {
-    const href = (a.getAttribute('href') ?? a.getAttribute('xlink:href') ?? '').trim()
     a.removeAttribute('target')
     a.removeAttribute('rel')
+    for (const name of LINK_ATTRS) {
+      const href = a.getAttribute(name)?.trim()
+      if (href !== undefined && !WEB_ADDRESS.test(href) && !APP_PATH.test(href)) {
+        a.removeAttribute(name)
+      }
+    }
+    const href = (a.getAttribute('href') ?? a.getAttribute('xlink:href') ?? '').trim()
     if (WEB_ADDRESS.test(href)) {
       a.setAttribute('target', '_blank')
       a.setAttribute('rel', 'noopener noreferrer')
-    } else if (!APP_PATH.test(href)) {
-      a.removeAttribute('href')
-      a.removeAttribute('xlink:href')
     }
   })
   return template.innerHTML
