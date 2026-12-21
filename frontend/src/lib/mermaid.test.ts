@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mermaid = vi.hoisted(() => ({
   initialize: vi.fn(),
-  parse: vi.fn(),
   render: vi.fn(),
 }))
 vi.mock('mermaid', () => ({ default: mermaid }))
@@ -11,43 +10,41 @@ import { mermaidTheme, renderMermaid, tidyDiagram } from './mermaid'
 
 beforeEach(() => {
   vi.clearAllMocks()
-  mermaid.parse.mockResolvedValue({ diagramType: 'flowchart-v2' })
-  mermaid.render.mockResolvedValue({ svg: '<svg></svg>', diagramType: 'flowchart-v2' })
+  mermaid.render.mockResolvedValue({ svg: '<svg></svg>', diagramType: 'flowchart' })
 })
 
 describe('mermaidTheme', () => {
-  it('maps light to the default theme and everything else to dark', () => {
-    expect(mermaidTheme('light')).toBe('default')
-    expect(mermaidTheme('dark')).toBe('dark')
-    expect(mermaidTheme(null)).toBe('dark')
+  it('maps light to the classic theme and everything else to classic dark', () => {
+    expect(mermaidTheme('light')).toBe('classic')
+    expect(mermaidTheme('dark')).toBe('classic-dark')
+    expect(mermaidTheme(null)).toBe('classic-dark')
   })
 })
 
 describe('renderMermaid', () => {
-  it('renders under the strict security level, labels as text, in the given theme', async () => {
-    await expect(renderMermaid('m1', 'flowchart LR\n A-->B', 'default')).resolves.toBe(
+  it('renders under the strict security level, without images, in the given theme', async () => {
+    await expect(renderMermaid('m1', 'flowchart LR\n A-->B', 'classic')).resolves.toBe(
       '<svg></svg>'
     )
     expect(mermaid.initialize).toHaveBeenCalledWith(
       expect.objectContaining({
         startOnLoad: false,
         securityLevel: 'strict',
-        htmlLabels: false,
-        theme: 'default',
+        imageLabels: false,
+        theme: 'classic',
       })
     )
     // A diagram's own config can't undo that, nor Mermaid's defaults.
     const { secure } = mermaid.initialize.mock.calls[0][0] as { secure: string[] }
     expect(secure).toEqual(
-      expect.arrayContaining(['secure', 'securityLevel', 'maxTextSize', 'htmlLabels', 'themeCSS'])
+      expect.arrayContaining(['secure', 'securityLevel', 'maxTextSize', 'themeVariables'])
     )
     expect(mermaid.render).toHaveBeenCalledWith('m1', 'flowchart LR\n A-->B')
   })
 
-  it('stops at a parse error, before render touches the DOM', async () => {
-    mermaid.parse.mockRejectedValue(new Error('Parse error'))
-    await expect(renderMermaid('m2', 'nonsense', 'dark')).rejects.toThrow('Parse error')
-    expect(mermaid.render).not.toHaveBeenCalled()
+  it("passes on Mermaid's error for a bad diagram", async () => {
+    mermaid.render.mockRejectedValue(new Error('Syntax error'))
+    await expect(renderMermaid('m2', 'nonsense', 'classic-dark')).rejects.toThrow('Syntax error')
   })
 })
 
@@ -112,9 +109,9 @@ describe('tidyDiagram', () => {
   it('passes renderMermaid output through it', async () => {
     mermaid.render.mockResolvedValue({
       svg: linked('javascript:alert(1)'),
-      diagramType: 'flowchart-v2',
+      diagramType: 'flowchart',
     })
-    const out = parse(await renderMermaid('m3', 'flowchart LR\n A-->B', 'dark'))
+    const out = parse(await renderMermaid('m3', 'flowchart LR\n A-->B', 'classic-dark'))
     expect(out.querySelector('a')!.hasAttribute('xlink:href')).toBe(false)
   })
 })

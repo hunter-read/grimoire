@@ -6,7 +6,7 @@ import WikiMarkdown, { prefetchedBookEmbeds } from './WikiMarkdown'
 import { renderMermaid } from '../../lib/mermaid'
 
 vi.mock('../../lib/mermaid', () => ({
-  mermaidTheme: (mode: string | null) => (mode === 'light' ? 'default' : 'dark'),
+  mermaidTheme: (mode: string | null) => (mode === 'light' ? 'classic' : 'classic-dark'),
   renderMermaid: vi.fn(),
 }))
 const mockRender = vi.mocked(renderMermaid)
@@ -31,7 +31,7 @@ describe('WikiMarkdown fenced code', () => {
     renderMd({ body: `Intro\n\n\`\`\`mermaid\n${FLOW}\n\`\`\`\n` })
     expect(await screen.findByTestId('diagram')).toBeInTheDocument()
     // `[[Sewers]]` is a Mermaid node shape, not a wiki link.
-    expect(mockRender).toHaveBeenCalledWith(expect.any(String), FLOW, 'dark')
+    expect(mockRender).toHaveBeenCalledWith(expect.any(String), FLOW, 'classic-dark')
     expect(screen.queryByRole('button', { name: /Sewers/ })).toBeNull()
   })
 
@@ -93,7 +93,7 @@ describe('WikiMarkdown fenced code', () => {
     expect(mockRender).toHaveBeenCalledWith(
       expect.any(String),
       'flowchart LR\n  A --> B\n  B --> Traitor',
-      'dark'
+      'classic-dark'
     )
   })
 

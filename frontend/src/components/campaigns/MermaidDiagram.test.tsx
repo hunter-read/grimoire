@@ -5,7 +5,7 @@ import MermaidDiagram from './MermaidDiagram'
 import { renderMermaid } from '../../lib/mermaid'
 
 vi.mock('../../lib/mermaid', () => ({
-  mermaidTheme: (mode: string | null) => (mode === 'light' ? 'default' : 'dark'),
+  mermaidTheme: (mode: string | null) => (mode === 'light' ? 'classic' : 'classic-dark'),
   renderMermaid: vi.fn(),
 }))
 const mockRender = vi.mocked(renderMermaid)
@@ -31,7 +31,11 @@ describe('MermaidDiagram', () => {
     await act(async () => resolve('<svg data-testid="diagram"></svg>'))
     expect(await screen.findByTestId('diagram')).toBeInTheDocument()
     expect(container.querySelector('code')).toBeNull()
-    expect(mockRender).toHaveBeenCalledWith(expect.stringMatching(/^mermaid-/), SOURCE, 'dark')
+    expect(mockRender).toHaveBeenCalledWith(
+      expect.stringMatching(/^mermaid-/),
+      SOURCE,
+      'classic-dark'
+    )
   })
 
   it('falls back to the source with a note and the error behind a disclosure', async () => {
@@ -58,7 +62,7 @@ describe('MermaidDiagram', () => {
 
     act(() => document.documentElement.setAttribute('data-theme', 'light'))
     await waitFor(() =>
-      expect(mockRender).toHaveBeenLastCalledWith(expect.any(String), SOURCE, 'default')
+      expect(mockRender).toHaveBeenLastCalledWith(expect.any(String), SOURCE, 'classic')
     )
     // A fresh id per render, so the old SVG's id is never reused.
     const [first, second] = mockRender.mock.calls.map((c) => c[0])

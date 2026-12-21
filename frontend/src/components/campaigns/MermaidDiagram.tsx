@@ -10,7 +10,8 @@ type RenderState =
   { status: 'pending' } | { status: 'ok'; svg: string } | { status: 'error'; message: string }
 
 // Each render needs an id no other SVG on the page has, a re-render of the same
-// diagram included: Mermaid looks its working element up by id.
+// diagram included: Mermaid prefixes the ids inside the SVG (arrowheads and the
+// like) with it, and two diagrams sharing them would draw each other's.
 let renderCount = 0
 
 /**
