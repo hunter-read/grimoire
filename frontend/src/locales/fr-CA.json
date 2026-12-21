@@ -647,6 +647,8 @@
     "uploadingCount": "Téléversement - {{done}} sur {{total}}",
     "uploadFinished": "{{done}} sur {{total}} téléversés",
     "uploadFailedCount": "{{count}} en échec",
+    "uploadSignedOut": "Déconnecté - reconnectez-vous, puis réessayez",
+    "uploadTokenExpired": "Envoi trop long - la connexion a expiré pendant le transfert",
     "retry": "Réessayer",
     "retryFailed": "Réessayer les échecs",
     "cancelAll": "Tout annuler",

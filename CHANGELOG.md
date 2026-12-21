@@ -14,6 +14,7 @@ Release candidates are omitted; their contents are rolled into the stable releas
 - A first OIDC sign-in no longer fails with a server error when the username it would get is already taken
 - A malformed entry in `users.json` is skipped with a line in the log instead of stopping the server from starting
 - Usernames seeded from `users.json` follow the same rules as names chosen in the app
+- A large upload left running in the background no longer fails every remaining file with "Token expired"
 
 ## [1.12.1] - 2026-12-17
 
