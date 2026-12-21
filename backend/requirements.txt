@@ -1,14 +1,14 @@
 fastapi==0.168.3
 starlette==1.10.0
-uvicorn[standard]==0.56.0
+uvicorn[standard]==0.58.0
 sqlalchemy==2.1.10
 alembic==1.20.1
 aiosqlite==0.22.1
 # PostgreSQL driver (DATABASE_URL). The binary build bundles libpq, so the
 # image needs no system packages for it.
 psycopg[binary]==3.3.10
-pymupdf==2.2
-python-multipart==0.0.34
+pymupdf==2.3
+python-multipart==0.0.36
 watchdog==7.1.1
 httpx==0.29.0
 pillow==13.0.0
@@ -16,7 +16,7 @@ pydantic==2.14.4
 bcrypt==5.1.0
 PyJWT==2.15.1
 joserfc==1.8.0
-redis==8.2.0
+redis==8.2.1
 slowapi==0.1.10
 markdownify==1.2.4
 mutagen==1.48.1
