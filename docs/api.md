@@ -3557,7 +3557,7 @@ about them (issues #304, #306).
 | `/api/duplicates/merge` | POST | Merge copies into one: metadata, every reference and variant family move to `keep_id`, then the others are deleted. `dry_run` reports exactly that without changing anything - see [Merging](#merging) |
 | `/api/duplicates/merge-batch` | POST | Several merges behind one confirmation, each committed on its own. Body: `merges: [{resource_type, keep_id, merge_ids}]` (max 200), plus `fields`, `delete_files`, `dry_run` for all of them. Returns `{results: [{keep_id, ok, detail, result}], merged, failed}` - a refused merge is reported and the rest still run |
 | `/api/duplicates/merge-metadata` | POST | Copy chosen metadata fields between two records |
-| `/api/duplicates/items/:type/:id` | DELETE | Delete one record, optionally its file |
+| `/api/duplicates/items/:type/:id` | DELETE | Delete one record, optionally its file. Returns `{id, path, file_deleted, leftover, reparented}`; the file is set aside and removed only once the deletion is saved, as for `POST /api/files/delete`, and `leftover` is `true` when part of it would not go (it stays hidden until the next scan tries again). A deletion that cannot be saved leaves the file and record in place and fails with `400` |
 | `/api/duplicates/dismiss` | POST | Record that a group is *not* duplicates. Body `{resource_type, member_ids, note?}`: 2-500 ids and a note of at most 2000 characters (`422` otherwise) |
 | `/api/duplicates/dismissals` | GET | List dismissed groups |
 | `/api/duplicates/dismissals/:id` | DELETE | Undo a dismissal |
@@ -3958,7 +3958,15 @@ file. Per-item failures are collected rather than aborting the batch: the
 response is `{moved: [...], skipped: [{path, reason, code}], count}`. Moving a
 folder relinks every record beneath it. An item whose records cannot be updated
 is moved back and listed in `skipped` with code `io_error`; the items around it
-are unaffected.
+are unaffected. The batch is saved once, at the end. If that save fails, every
+item goes back where it was - with its sidecars and thumbnails, and its records,
+folder tags and folder access rules unchanged - and the request fails with `500`.
+A folder holding something a delete has not finished removing (see
+`POST /api/files/delete`) is skipped with `conflict` until a library scan has
+finished that delete; renaming one is refused with `409` the same way.
+On SQLite the batch holds the database's write lock from start to finish, so
+other writes wait for it; if another write holds the lock past the 30-second
+busy timeout, nothing moves and the request fails with `500`.
 
 A moved book's system, category, game type and factions are re-read from its
 destination as the next rescan would read them. In the armory the system is
@@ -3976,7 +3984,8 @@ it left is dropped: its factions when it changes system, and its category (to
 
 **`POST /api/files/rename`** - `{path, new_name}`. `new_name` is a bare name, not
 a path. This renames the file on disk, distinct from editing an item's display
-title. Returns `{from, to, records}`.
+title. Returns `{from, to, records}`. If the records cannot be updated or the
+rename cannot be saved, it is renamed back and the request fails with `500`.
 
 **`POST /api/files/folder`** - `{parent, name, container_kind, nsfw, frames_container}`.
 `container_kind` is one of `parent`, `one-page`, `agnostic`, `family`,
@@ -4036,14 +4045,28 @@ missing file is exactly what it is often used to clear - and the library **need
 not be writable**, so it works on a read-only mount. `files` is `0` and
 `files_deleted` is `false`; the record count is in `records`. The typed-name
 guard does not apply: a rescan undoes this, so spending the guard here would
-cheapen it where it matters.
+cheapen it where it matters. If the removal cannot be saved, nothing changes and
+the request fails with `500`.
 
 **Permanent (`delete_files: true`) - irreversible, and guarded in proportion to
 the blast radius.** The file is unlinked rather than moved to a trash folder, and
 its record is deleted with it, taking every reference above. A file's sidecars
 (`.opf`, `.nfo`, `.grimoire.yaml`, exported cover) go too, since they describe a
 file that no longer exists. The path must exist (`404` otherwise) and the library
-must be writable (`read_only` otherwise).
+must be writable (`read_only` otherwise). Until the record's deletion is saved,
+the file or folder only moves aside under a hidden name beside it, so a delete
+that cannot be saved leaves everything where it was and fails with `500`
+(`io_error`). (When the save reports an error but the records are found gone
+afterwards, it did go through, and the delete is finished instead.) A folder holding a subfolder that cannot be read, or one with
+something in it that cannot be written to, is refused with `500` before
+anything goes, rather than being deleted half-way. If the removal still stops
+part-way after the delete is saved, the response has `leftover: true`: what is
+left stays under its hidden name, where no scan indexes it, and the next
+library scan at least ten minutes after the delete removes it - never puts it
+back, whatever has since been created at its path. (Such a scan also undoes a
+delete that a restart interrupted before it was saved, sidecars included. When
+something new has taken the name of what it puts back, that comes back as
+`<name> (restored)`.)
 
 The guard scales rather than being uniform, because a uniform guard trains people
 to click through it:

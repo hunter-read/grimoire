@@ -258,7 +258,7 @@ class TestDeleteKeepsACopy:
         from backend.services.campaigns.map_copies import FILES_DIR
 
         before = set(os.listdir(FILES_DIR)) if os.path.isdir(FILES_DIR) else set()
-        monkeypatch.setattr(Path, "unlink", refuse)
+        monkeypatch.setattr(os, "rename", refuse)
         db = SessionLocal()
         with pytest.raises(fs.LibraryFSError):
             fs.delete_path(db, f"{rel}/coast.png")

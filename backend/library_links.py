@@ -192,6 +192,14 @@ def link_inside(folder: StrPath) -> Optional[str]:
     which is Grimoire making one - so a folder holding a link is left where it
     is. One ``scandir`` per folder below, as a walk of it costs.
     """
+    return entry_inside(folder, lambda entry: entry.is_symlink())
+
+
+def entry_inside(folder: StrPath, match: Callable[[os.DirEntry[str]], bool]) -> Optional[str]:
+    """The path of the first entry anywhere under ``folder`` that ``match`` picks.
+
+    Walks without following links, one ``scandir`` per folder.
+    """
     stack = [os.fspath(folder)]
     while stack:
         current = stack.pop()
@@ -201,7 +209,7 @@ def link_inside(folder: StrPath) -> Optional[str]:
         except OSError:
             continue
         for entry in entries:
-            if entry.is_symlink():
+            if match(entry):
                 return entry.path
             try:
                 if entry.is_dir(follow_symlinks=False):

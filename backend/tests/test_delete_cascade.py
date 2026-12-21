@@ -586,7 +586,7 @@ class TestDeleteRecord:
         def _erofs(self, *a, **kw):
             raise OSError(30, "Read-only file system")
 
-        monkeypatch.setattr(Path, "unlink", _erofs)
+        monkeypatch.setattr(os, "rename", _erofs)
 
         db = SessionLocal()
         try:
@@ -633,14 +633,14 @@ class TestDeleteRecordOrder:
         from backend.services.library_fs.constants import LibraryFSError
 
         book, target, thumbs, cover = _book_with_artifacts(tmp_path)
-        real_unlink = Path.unlink
+        real_rename = os.rename
 
         def _refuse_the_library_file(self, *a, **kw):
-            if self == target:
+            if Path(self) == target:
                 raise OSError(errno, "refused")
-            return real_unlink(self, *a, **kw)
+            return real_rename(self, *a, **kw)
 
-        monkeypatch.setattr(Path, "unlink", _refuse_the_library_file)
+        monkeypatch.setattr(os, "rename", _refuse_the_library_file)
 
         db = SessionLocal()
         try:
@@ -669,7 +669,12 @@ class TestDeleteRecordOrder:
         try:
             row = db.query(Book).filter_by(id=book.id).first()
             result = delete_record(db, Book, row)
-            assert result == {"id": book.id, "path": str(target), "file_deleted": True}
+            assert result == {
+                "id": book.id,
+                "path": str(target),
+                "file_deleted": True,
+                "leftover": False,
+            }
             assert db.query(Book).filter_by(id=book.id).first() is None
         finally:
             db.close()
@@ -683,14 +688,14 @@ class TestDeleteRecordOrder:
         self, client, admin_headers, tmp_path, monkeypatch, errno, status
     ):
         book, target, thumbs, cover = _book_with_artifacts(tmp_path)
-        real_unlink = Path.unlink
+        real_rename = os.rename
 
         def _refuse_the_library_file(self, *a, **kw):
-            if self == target:
+            if Path(self) == target:
                 raise OSError(errno, "refused")
-            return real_unlink(self, *a, **kw)
+            return real_rename(self, *a, **kw)
 
-        monkeypatch.setattr(Path, "unlink", _refuse_the_library_file)
+        monkeypatch.setattr(os, "rename", _refuse_the_library_file)
         with patch("backend.services.content_cache.invalidate_book_content") as pages:
             resp = client.request(
                 "DELETE", f"/api/duplicates/items/book/{book.id}", headers=admin_headers
@@ -732,14 +737,18 @@ class TestDeleteRecordOrder:
             def _busy():
                 raise RuntimeError("database is locked")
 
+            from backend.services.library_fs.constants import LibraryFSError
+
             monkeypatch.setattr(db, "commit", _busy)
-            with pytest.raises(RuntimeError):
+            with pytest.raises(LibraryFSError) as exc:
                 delete_record(db, Book, row)
+            assert exc.value.code == "io_error"
             db.rollback()
         finally:
             db.close()
         assert cover.exists()
         assert all(thumb.exists() for thumb in thumbs)
+        assert target.exists()
 
 
 class TestBatchedReferenceCounts:

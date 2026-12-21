@@ -20,19 +20,13 @@ from ...indexer.constants import CONTAINER_MARKERS, NSFW_MARKER
 from ...models.campaigns import Campaign
 from ...models.library import Book, GameSystem
 from ...models.media import AudioFolder, GenericMap, MapFolder, TokenFolder
-from ..campaigns.map_copies import PlannedCopy, keep_campaign_copies, plan_map_copies
+from ..campaigns.map_copies import PlannedCopy, plan_map_copies
 from ...sql_paths import path_at_or_under
 from ..filename_rules.folders import purge_rules
 from .. import book_links, folder_access
 from . import folders
 from .constants import FOLDER_MODELS, _THUMB_SECTIONS, LibraryFSError
-from .moves import (
-    _SHELF_GALLERY_MODELS,
-    _folder_rel,
-    _records_under,
-    _section_for_model,
-    _thumb_files_for,
-)
+from .moves import _SHELF_GALLERY_MODELS, _folder_rel, _records_under
 from .paths import (
     assert_holds_no_link,
     assert_not_linked,
@@ -47,6 +41,8 @@ from .paths import (
     to_relative,
 )
 from .references import purge_references, purge_system_references
+from .set_aside import SetAside, commit_or_restore, held_for_good, is_aside_name
+from .thumbnails import _section_for_model, _thumb_files_for
 
 
 def _thumbnails_of(model: Any, record: Any) -> list[Path]:
@@ -73,29 +69,8 @@ def _unlink_thumbnails(thumbs: list[Path]) -> None:
                 logger.warning("Could not delete thumbnail %s: %s", thumb, e)
 
 
-def _purge_derived(db: Session, model: Any, record: Any) -> None:
-    """Drop everything derived from a record whose file is being deleted.
-
-    The mirror of ``_fix_caches``: where a move re-homes the thumbnail and drops
-    the rendered pages, a delete drops both. Nothing will regenerate them and the
-    row that named them is about to go, so leaving either behind would strand
-    files under DATA_PATH that no code path can ever find again.
-    """
-    _unlink_thumbnails(_thumbnails_of(model, record))
-
-    if model is Book:
-        from ..books.covers import remove_cover_files
-        from ..content_cache import invalidate_book_content
-
-        invalidate_book_content(record.id, record.filepath, db=db)
-        # A custom cover is user-authored, but it belongs to this row alone.
-        remove_cover_files(record.id)
-
-
-def _delete_records(
-    db: Session, affected: list[tuple[Any, Any, str]], *, purge: bool = True
-) -> int:
-    """Remove indexed rows for deleted files, purging their derived artifacts.
+def _delete_records(db: Session, affected: list[tuple[Any, Any, str]]) -> int:
+    """Remove indexed rows for deleted files, with everything keyed to their ids.
 
     Deleting the row is what distinguishes this from a move: there is no file to
     point at any more, so keeping the record would leave a permanently missing
@@ -107,16 +82,12 @@ def _delete_records(
     has one with no ``ondelete``, so deleting a bookmarked book used to fail
     outright with an IntegrityError instead of cascading.
 
-    ``purge`` splits the *derived-artifact* half for callers that delete the rows
-    *before* the files. Dropping thumbnails and rendered pages is not
-    transactional — a later rollback cannot bring them back — so a caller that
-    might still fail must delete the rows first and purge only once the files are
-    actually gone. Reference rows are unaffected by that split: they live in the
-    database and roll back with everything else.
+    The derived artifacts (thumbnails, rendered pages, a custom cover) are not
+    touched here. Dropping them is not transactional - a rollback cannot bring
+    them back - so callers read them with :func:`_derived_of` first and drop them
+    with :func:`_purge_derived_files` once the deletion has committed.
     """
     for model, record, _old in affected:
-        if purge:
-            _purge_derived(db, model, record)
         purge_references(db, model, record.id)
         db.delete(record)
     return len(affected)
@@ -155,10 +126,12 @@ def delete_record(db: Session, model: Any, record: Any, *, delete_file: bool = T
     twice, forget one" rather than "delete this download".
 
     The order is what keeps a failure harmless. The rows go first, inside the
-    transaction, so a file that will not delete rolls them back. Nothing under
-    DATA_PATH is touched until the file is gone and the commit holds: a custom
-    cover is user-authored, and a thumbnail or rendered page dropped for a book
-    that survives would leave it blank until a rescan.
+    transaction, so a file that will not delete rolls them back. The file and
+    its sidecars are then set aside under hidden names (see ``set_aside``) and
+    deleted only once the commit holds, so a commit that fails puts them back.
+    Nothing under DATA_PATH is touched until then either: a custom cover is
+    user-authored, and a thumbnail or rendered page dropped for a book that
+    survives would leave it blank until a rescan.
     """
     filepath = record.filepath
     record_id = record.id
@@ -176,35 +149,48 @@ def delete_record(db: Session, model: Any, record: Any, *, delete_file: bool = T
     # Sent now, so a delete the database refuses fails before the file goes.
     db.flush()
 
+    held = SetAside(target)
     removed_file = False
     if delete_file:
         try:
-            target.unlink()
+            held.hold(target)
             removed_file = True
         except OSError as e:
-            errno = getattr(e, "errno", None)
-            if errno == 30:  # EROFS
+            # ENOENT means the row outlived its file, which is fine.
+            if getattr(e, "errno", None) != 2:
                 # Nothing is committed or purged yet, so the row survives with
                 # its file, cover and thumbnails.
                 db.rollback()
-                raise LibraryFSError(
-                    "The library is mounted read-only, so it cannot be modified.",
-                    code="read_only",
-                ) from e
-            if errno != 2:  # ENOENT - the row outlived its file, which is fine
-                db.rollback()
-                raise LibraryFSError(f"Could not delete: {os_reason(e)}", code="io_error") from e
-
+                raise _refused(e) from e
         for sidecar in companions:
-            try:
-                sidecar.unlink()
-            except OSError as e:
-                logger.warning("Could not delete sidecar %s: %s", sidecar, e)
+            held.hold_quietly(sidecar)
 
-    db.commit()
+    leftover = bool(commit_or_restore(db, held))
     _purge_derived_files(model, record_id, filepath, thumbnails)
     logger.info("Deleted record %s (%s), file removed: %s", record_id, filepath, removed_file)
-    return {"id": record_id, "path": filepath, "file_deleted": removed_file}
+    return {
+        "id": record_id,
+        "path": filepath,
+        "file_deleted": removed_file,
+        "leftover": leftover,
+    }
+
+
+def _refused(e: OSError, what: str = "delete") -> LibraryFSError:
+    """The error for a file or folder the filesystem would not let go."""
+    if getattr(e, "errno", None) == 30:  # EROFS
+        return LibraryFSError(
+            "The library is mounted read-only, so it cannot be modified.", code="read_only"
+        )
+    return LibraryFSError(f"Could not {what}: {os_reason(e)}", code="io_error")
+
+
+def _derived_of(affected: list[tuple[Any, Any, str]]) -> list[tuple[Any, str, str, list[Path]]]:
+    """What :func:`_purge_derived_files` needs for each row, read while it exists."""
+    return [
+        (model, record.id, record.filepath, _thumbnails_of(model, record))
+        for model, record, _old in affected
+    ]
 
 
 def _purge_derived_files(model: Any, record_id: str, filepath: str, thumbnails: list[Path]) -> None:
@@ -375,38 +361,35 @@ def delete_path(db: Session, path: str, *, confirm_name: Optional[str] = None) -
 
 
 def _delete_file(db: Session, target: Path) -> dict:
-    """Delete one file, its sidecars, and the record that indexed it."""
+    """Delete one file, its sidecars, and the record that indexed it.
+
+    The rows go first, while the file is still there to read: a campaign using
+    a map takes its own copy as the map's references are purged. The file is
+    then set aside and deleted only once the commit holds (see ``set_aside``),
+    and its thumbnails and rendered pages only after that.
+    """
     affected = _records_under(db, target)
     companions = sidecars_for(target)
-    # The file goes before its row here, so a campaign's copy of a map has to
-    # be taken first: the purge below would find nothing left to copy.
-    keep_campaign_copies(db, [record for model, record, _ in affected if model is GenericMap])
-
-    try:
-        target.unlink()
-    except OSError as e:
-        # Takes back the copies just made, along with their rows.
-        db.rollback()
-        if getattr(e, "errno", None) == 30:  # EROFS
-            raise LibraryFSError(
-                "The library is mounted read-only, so it cannot be modified.",
-                code="read_only",
-            ) from e
-        raise LibraryFSError(f"Could not delete: {os_reason(e)}", code="io_error") from e
-
-    # Sidecars only describe the file that just went, so they follow it. Failures
-    # are logged rather than raised: the content is already gone, and aborting
-    # over a leftover .opf would leave a worse mess than the leftover itself.
-    for sidecar in companions:
-        try:
-            sidecar.unlink()
-        except OSError as e:
-            logger.warning("Could not delete sidecar %s: %s", sidecar, e)
-
+    derived = _derived_of(affected)
     records = _delete_records(db, affected)
-    db.commit()
+    db.flush()
+
+    held = SetAside(target)
+    try:
+        held.hold(target)
+    except OSError as e:
+        # Takes back the rows, and the campaign copies just made with theirs.
+        db.rollback()
+        raise _refused(e) from e
+    # Sidecars only describe the file, so they follow it, logged on failure.
+    for sidecar in companions:
+        held.hold_quietly(sidecar)
+
+    leftover = bool(commit_or_restore(db, held))
+    for model, record_id, filepath, thumbnails in derived:
+        _purge_derived_files(model, record_id, filepath, thumbnails)
     logger.info("Library delete: %s (%d record(s))", to_relative(target), records)
-    return {"path": to_relative(target), "records": records, "files": 1}
+    return {"path": to_relative(target), "records": records, "files": 1, "leftover": leftover}
 
 
 def _purge_folders(db: Session, target: Path) -> int:
@@ -445,42 +428,69 @@ def _purge_folders(db: Session, target: Path) -> int:
 def _delete_folder_tree(db: Session, target: Path) -> dict:
     """Delete a folder and everything beneath it, with its records.
 
-    The rows go before the tree does. A ``rmtree`` that fails halfway leaves some
-    files gone and some present, and the DB can be rolled back to match reality
-    only if it has not been committed yet — so the commit happens last, once the
-    disk is known to be in the state the DB describes.
+    The rows go before the tree does, but the tree is not deleted until the
+    commit holds: it is renamed aside in one step (see ``set_aside``), the rows
+    are committed, and only then is it removed - so a commit that fails puts it
+    back whole. Every folder in it is checked for access first, since a locked
+    subfolder would otherwise stop the removal half-way after the rows were
+    gone. Should it stop anyway, what is left stays hidden, the result says so
+    (``leftover``), and the next scan tries again.
     """
     affected = _records_under(db, target)
-    files = sum(1 for _ in target.rglob("*") if _.is_file())
+    files = _count_deletable_files(target)
     # Rows now, derived artifacts after the tree is actually gone. Purging first
-    # would destroy thumbnails and rendered pages that the rollback below cannot
+    # would destroy thumbnails and rendered pages that a rollback cannot
     # restore, leaving books that still exist with no cover until a rescan.
-    purgeable = [(model, record) for model, record, _ in affected]
-    records = _delete_records(db, affected, purge=False)
+    derived = _derived_of(affected)
+    records = _delete_records(db, affected)
     _purge_folders(db, target)
     # A system folder takes its system with it. Left behind, the row showed as an
     # empty "0 books" shelf that no rescan cleared (issue #670). Before the
-    # rmtree, so a failed delete rolls the row back along with the books.
+    # folder goes, so a failed delete rolls the row back along with the books.
     records += _unindex_system_row(db, target, keep_adapted=False)
+    db.flush()
 
+    held = SetAside(target)
     try:
-        shutil.rmtree(target)
+        held.hold(target)
     except OSError as e:
         db.rollback()
-        if getattr(e, "errno", None) == 30:  # EROFS
-            raise LibraryFSError(
-                "The library is mounted read-only, so it cannot be modified.",
-                code="read_only",
-            ) from e
-        raise LibraryFSError(f"Could not delete folder: {os_reason(e)}", code="io_error") from e
+        raise _refused(e, "delete folder") from e
 
-    for model, record in purgeable:
-        _purge_derived(db, model, record)
-    db.commit()
+    leftover = bool(commit_or_restore(db, held))
+    for model, record_id, filepath, thumbnails in derived:
+        _purge_derived_files(model, record_id, filepath, thumbnails)
     logger.info(
         "Library delete: %s and %d file(s) (%d record(s))", to_relative(target), files, records
     )
-    return {"path": to_relative(target), "records": records, "files": files}
+    return {"path": to_relative(target), "records": records, "files": files, "leftover": leftover}
+
+
+def _count_deletable_files(target: Path) -> int:
+    """How many files ``target`` holds, refusing a tree that would not delete whole.
+
+    Deleting an entry takes write access to the folder holding it, and finding
+    the entries takes read access, so every folder in the tree must be
+    readable, and every one that holds anything writable too. ``target``'s own
+    parent was checked by the caller. Checked before anything is deleted: found
+    half-way, a locked folder would leave its contents behind after their rows
+    were gone. An empty read-only folder is fine - its parent removes it.
+    """
+
+    def unreadable(e: OSError) -> None:
+        raise _refused(e, "delete folder") from e
+
+    files = 0
+    # Links are not followed: one is removed as a link, so where it leads
+    # needs no access (and the caller has refused folders holding one anyway).
+    for root, dirs, names in os.walk(target, onerror=unreadable):
+        if (dirs or names) and not os.access(root, os.W_OK | os.X_OK):
+            raise LibraryFSError(
+                f"Could not delete folder: {to_relative(Path(root))} cannot be written to",
+                code="io_error",
+            )
+        files += sum(1 for name in names if os.path.isfile(os.path.join(root, name)))
+    return files
 
 
 def campaign_map_copies(db: Session, path: str) -> list[PlannedCopy]:
@@ -514,6 +524,12 @@ def folder_has_content(target: Path) -> bool:
 
     names = {c.name for c in children}
     for child in children:
+        # Something a committed delete is still removing is on its way out, not
+        # content. One whose delete has not committed may yet come back.
+        if is_aside_name(child.name):
+            if held_for_good(Path(child.path)):
+                continue
+            return True
         # A link is content: it is the admin's, and following it could lead
         # round a loop (issue #978).
         if child.is_symlink():
@@ -639,8 +655,20 @@ def unindex_path(db: Session, path: str) -> dict:
         raise LibraryFSError("Collection folders cannot be deleted", code="forbidden")
 
     affected = _records_under(db, target)
+    # Read now, dropped once the commit holds: a commit that fails keeps the
+    # rows, and they would otherwise be left without their covers.
+    derived = _derived_of(affected)
     records = _delete_records(db, affected)
     records += _unindex_system_row(db, target)
-    db.commit()
+    try:
+        db.commit()
+    except Exception as e:
+        db.rollback()
+        logger.error("Saving an unindex of %s failed: %s", to_relative(target), e)
+        raise LibraryFSError(
+            "Removing it from the index could not be saved, so nothing changed", code="io_error"
+        ) from e
+    for model, record_id, filepath, thumbnails in derived:
+        _purge_derived_files(model, record_id, filepath, thumbnails)
     logger.info("Library unindex: %s (%d record(s))", to_relative(target), records)
     return {"path": to_relative(target), "records": records, "files": 0}

@@ -14,17 +14,19 @@ path (thumbnails, cached content) is re-homed rather than regenerated.
 import errno
 import os
 import shutil
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Optional, Sequence
 
 from sqlalchemy import or_
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from ... import library_links
-from ...config import THUMB_DIR, logger
+from ...config import begin_write, logger
 from ...services import library_fs  # package namespace, for patch-sensitive calls
-from ...indexer.categories import UNCATEGORIZED, slugify
+from ...indexer.categories import UNCATEGORIZED
 from ...indexer.factions import link_folder_factions
 from ...models.game_types import GAME_TYPE_WARGAME
 from ...models.library import Book
@@ -55,12 +57,17 @@ from .placement import (
     folder_categories_off,
     read_book_placement,
 )
+from .thumbnails import _put_thumbnails_back, _rehome_thumbnail, _section_for_model
 from .wargame_placement import wargame_category_folder_for
 
 # Gallery rows, and their folder-tag tables, that can be read from a book
 # folder (issue #1008) - moved along with the books when that folder moves.
 _SHELF_GALLERY_MODELS: tuple[Any, ...] = (GenericMap, Token, Audio)
 _SHELF_GALLERY_FOLDERS = (MapFolder, TokenFolder, AudioFolder)
+
+# A move batch holding SQLite's write lock longer than this is logged: every
+# other write waited for it (see ``move_paths``).
+_SLOW_LOCK_SECONDS = 5.0
 
 # A rename the filesystem refused for want of write access: a read-only mount,
 # or (when the up-front ``os.access`` check was fooled, as by some NAS ACLs) a
@@ -119,7 +126,7 @@ def relocate_book_for_category(db: Session, book: Any, category: str) -> Optiona
 
 def relocate_book_undoable(
     db: Session, book: Any, category: str
-) -> Optional[tuple[str, Callable[[], None]]]:
+) -> Optional[tuple[str, Callable[[], bool]]]:
     """Move a book into the folder matching its new category, best-effort.
 
     Changing a book's category in the metadata editor previously changed only the
@@ -141,8 +148,9 @@ def relocate_book_undoable(
     sits below the category folder.
 
     Returns the new library-relative path when the file moved, with a callable
-    that puts the file and the sidecars carried with it back, for a caller whose
-    COMMIT then fails. None when the file stayed put.
+    that puts the file, the sidecars carried with it and its re-homed thumbnail
+    back, for a caller whose COMMIT then fails, and answers whether the file
+    made it. None when the file stayed put.
     """
     filepath = getattr(book, "filepath", "") or ""
     if not filepath or not category:
@@ -187,12 +195,13 @@ def relocate_book_undoable(
             return None
 
     carried: list[tuple[Path, Path]] = []
+    rehomed: list[tuple[Path, Path]] = []
     try:
         carried = _carry_sidecars(src, dest, is_dir=False)
-        library_fs._relink(db, Book, book, dest)
+        _keep(rehomed, library_fs._relink(db, Book, book, dest))
         for model, row, free in shelf_rows:
             if free:
-                library_fs._relink(db, model, row, dest)
+                _keep(rehomed, library_fs._relink(db, model, row, dest))
             else:
                 row.is_missing = True
         # ``_relink`` re-derives the category from the destination path. That is
@@ -204,165 +213,56 @@ def relocate_book_undoable(
         # can still be put back; only the caller's COMMIT is left after this.
         db.flush()
     except Exception:
-        _undo_relocation(src, dest, carried)
+        _undo_relocation(src, dest, carried, rehomed)
         raise
     logger.info("Recategorised %s -> %s (%s)", to_relative(src), to_relative(dest), category)
-    return to_relative(dest), lambda: _undo_relocation(src, dest, carried)
+    return to_relative(dest), lambda: _undo_relocation(src, dest, carried, rehomed)
 
 
-def _undo_relocation(src: Path, dest: Path, carried: list[tuple[Path, Path]]) -> None:
-    """Put a relocated book and the sidecars carried with it back where they were."""
+def _keep(rehomed: list[tuple[Path, Path]], moved: Optional[tuple[Path, Path]]) -> None:
+    """Note a thumbnail ``_relink`` re-homed, so an undo can put it back."""
+    if moved is not None:
+        rehomed.append(moved)
+
+
+def _undo_relocation(
+    src: Path,
+    dest: Path,
+    carried: list[tuple[Path, Path]],
+    rehomed: Sequence[tuple[Path, Path]] = (),
+) -> bool:
+    """Put a moved file or folder back where it was, with what went along with it.
+
+    The sidecars carried with it, and the thumbnails re-homed for its rows
+    (``rehomed``, each ``(where it was, where it went)``), go back too, so the
+    rolled-back rows find their covers where they left them. Answers whether
+    the item itself made it back; a failure is logged, never raised, as this
+    runs while another failure is already on its way to the caller.
+    """
     _restore_sidecars(carried)
+    _put_thumbnails_back(rehomed)
     try:
         os.replace(dest, src)
-    except OSError:
-        logger.error("Could not roll back relocation %s -> %s", src, dest)
+    except OSError as e:
+        if getattr(e, "errno", None) != errno.EXDEV:
+            logger.error("Could not move %s back to %s: %s", dest, src, e)
+            return False
+        # It crossed filesystems on the way there, so it has to on the way back.
+        try:
+            shutil.move(str(dest), str(src))
+        except OSError as exc:
+            logger.error("Could not move %s back to %s: %s", dest, src, exc)
+            return False
+    return True
 
 
 # ---------------------------------------------------------------------------
 # Cache fixups
 # ---------------------------------------------------------------------------
 
-def _thumb_key(record: Any) -> str:
-    """The name half of a record's thumbnail filename, as its indexer wrote it.
-
-    The two thumbnailed collections key their files differently, and only the
-    owning collection knows which: a book's thumbnail is named from its
-    ``title``, while a map's is named from its filename stem with separators
-    softened to spaces (see ``serve_map_thumbnail``). ``GenericMap`` has no
-    ``title`` column at all, so reading one uniformly used to raise
-    ``AttributeError`` and turn any delete or move touching a map into a 500.
-    """
-    from ...indexer._context import _title_from_filename
-
-    # Presence of the *column*, not a truthy value: an untitled book is still
-    # keyed by its (empty) title on disk, so falling back on the filename for it
-    # would look for a thumbnail the indexer never wrote.
-    if hasattr(type(record), "title"):
-        return str(record.title or "")
-    return _title_from_filename(record.filename or "")
-
-
-def _thumb_file(section: str, title: str, filepath: str) -> Path:
-    """The on-disk thumbnail for a record, keyed exactly as the scanner keys it."""
-    import hashlib
-
-    return Path(THUMB_DIR) / section / (
-        f"{slugify(title)}_{hashlib.md5(filepath.encode()).hexdigest()[:8]}.webp"
-    )
-
-
-def _slug_of(thumb: Path) -> str:
-    """The name half of an existing thumbnail filename, ready to re-compose.
-
-    ``{slug}_{hash}.webp`` splits at the *last* underscore, since a slug may
-    contain none but the hash never does. ``slugify`` is idempotent, so feeding
-    the result back through :func:`_thumb_file` reproduces the same name against
-    a different path — which is what lets a re-home carry an index-time slug
-    across a move untouched.
-    """
-    return thumb.stem.rsplit("_", 1)[0]
-
-
-def _thumb_glob(section: str, filepath: str) -> list[Path]:
-    """Every cached thumbnail written for ``filepath``, whatever title named it.
-
-    Only the path hash actually identifies a record's file; the slug half is a
-    snapshot of the title *at index time*. Editing a book's title does not
-    rename the cached file (nothing needs it to — the cover route already falls
-    back to this same glob), so from then on the title-derived name points at a
-    file that never existed. Callers that must find the real file — a move that
-    would otherwise drop the cover, a delete that would otherwise strand it —
-    resolve through here.
-
-    Returns matches sorted, so a stale thumbnail left beside a current one gives
-    the same answer on every call instead of depending on directory order.
-    """
-    import hashlib
-
-    fhash = hashlib.md5(filepath.encode()).hexdigest()[:8]
-    return sorted((Path(THUMB_DIR) / section).glob(f"*_{fhash}.webp"))
-
-
-def _thumb_files_for(
-    record: Any, section: str, filepath: str, *, every: bool = False
-) -> list[Path]:
-    """The thumbnails belonging to ``record`` at ``filepath``, best first.
-
-    The exact composed name when it is on disk, otherwise whatever the path hash
-    turns up. Both halves of a thumbnail's name can go stale, so both need the
-    fallback: a book's is keyed by ``title``, which an edit changes (issue
-    #421), and every other collection's is keyed by the filename stem, which a
-    *rename* changes. The row carries its new name before this runs, so the
-    composed name then points at a file that was never written while the real
-    one sits beside it under the old stem — and the cover is dropped for an
-    image that is right there.
-
-    The glob costs a directory listing, taken only when the composed name misses,
-    which is the case that would otherwise re-render.
-
-    ``every`` returns all hash matches instead of stopping at the first hit, for
-    the one caller that must not leave a straggler: a delete, where a stale
-    thumbnail beside the current one becomes unreachable the moment the row is
-    gone. A move wants the single best file — re-homing two names onto one
-    destination would just delete one of them by overwrite.
-
-    Always returns at least one path, so a caller can report the name it looked
-    for when nothing is on disk.
-    """
-    exact = _thumb_file(section, _thumb_key(record), filepath)
-    if every:
-        found = _thumb_glob(section, filepath)
-        # The composed name may be absent from the glob only when it is absent
-        # from disk, in which case there is nothing to unlink but the caller
-        # still wants a name for its warning.
-        return found or [exact]
-    if exact.is_file():
-        return [exact]
-    return _thumb_glob(section, filepath) or [exact]
-
-
-def _rehome_thumbnail(record: Any, section: str, old_path: str, new_path: str) -> bool:
-    """Move a record's cached thumbnail to its new path-derived name.
-
-    Thumbnail filenames embed ``md5(filepath)``, so a move makes the existing file
-    unreachable. Renaming it is much cheaper than dropping it and forcing a
-    re-render of every moved item — a bulk reorganisation would otherwise
-    re-render the whole library. Returns True when the record still has a
-    thumbnail afterwards.
-
-    The source is resolved by path hash rather than composed from the current
-    title (issue #421). A book whose title was edited after indexing still has
-    its cover on disk under the *old* slug, so composing the name would name a
-    file that never existed and drop a cover that was there all along — the
-    exact re-render this function exists to avoid, hitting hardest on a library
-    reorganised after a metadata pass.
-
-    The destination keeps the name the source actually had, so the file stays
-    reachable by the cover route's identical fallback.
-    """
-    if not getattr(record, "has_thumbnail", False):
-        return False
-    src = _thumb_files_for(record, section, old_path)[0]
-    # Renamed to match its source, not to the current title: re-homing moves a
-    # file, it does not re-key one. A book still carrying an index-time slug
-    # keeps it here and is found by the same glob next time.
-    dst = _thumb_file(section, _slug_of(src), new_path)
-    if src == dst:
-        return True
-    try:
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        os.replace(src, dst)
-        return True
-    except OSError as e:
-        # Not fatal: the next scan regenerates it. Clearing the flag is what makes
-        # that happen, so a failure here degrades to a re-render rather than a
-        # permanently broken image.
-        logger.warning("Could not move thumbnail %s -> %s: %s", src, dst, e)
-        return False
-
-
-def _fix_caches(model: Any, record: Any, old_path: str, new_path: str) -> None:
+def _fix_caches(
+    model: Any, record: Any, old_path: str, new_path: str
+) -> Optional[tuple[Path, Path]]:
     """Re-point every path-keyed cache after a record's file moved.
 
     Books carry the most derived state: rendered pages (disk + Valkey) and an
@@ -372,25 +272,23 @@ def _fix_caches(model: Any, record: Any, old_path: str, new_path: str) -> None:
     kept: they are keyed by the record's id, which survives the move, and the
     file's bytes have not changed (issue #503).
     """
-    section = _THUMB_SECTIONS.get(_section_for_model(model))
-    if section:
-        record.has_thumbnail = _rehome_thumbnail(record, section, old_path, new_path)
-
     if model is Book:
         from ..content_cache import invalidate_book_content
 
-        # The thumbnail was just re-homed under the new key, so it must not be
+        # The thumbnail is re-homed under the new key below, so it must not be
         # deleted here — pass no thumb_path and let the rename stand. No ``db``
         # either: that would delete the search rows while the book stays marked
         # indexed, and nothing would ever rebuild them.
         invalidate_book_content(record.id, old_path, thumb_path=None)
 
-
-def _section_for_model(model: Any) -> str:
-    for section, m in COLLECTIONS.items():
-        if m is model:
-            return section
-    return ""
+    # Last, so nothing after it can fail with the thumbnail moved and its new
+    # place unreported: an undo puts back exactly the file this returns.
+    section = _THUMB_SECTIONS.get(_section_for_model(model))
+    if not section:
+        return None
+    moved: list[tuple[Path, Path]] = []
+    record.has_thumbnail = _rehome_thumbnail(record, section, old_path, new_path, moved)
+    return moved[0] if moved else None
 
 
 # ---------------------------------------------------------------------------
@@ -424,7 +322,7 @@ def _find_record(db: Session, path: Path) -> tuple[Optional[Any], Optional[Any]]
     return record, (model if record is not None else None)
 
 
-def _relink(db: Session, model: Any, record: Any, dest: Path) -> None:
+def _relink(db: Session, model: Any, record: Any, dest: Path) -> Optional[tuple[Path, Path]]:
     """Carry a new location onto an existing row, preserving its id.
 
     Called by its siblings as ``library_fs._relink`` rather than directly: tests
@@ -474,7 +372,7 @@ def _relink(db: Session, model: Any, record: Any, dest: Path) -> None:
     elif model in _SHELF_GALLERY_MODELS:
         _relink_source(db, record, dest)
 
-    _fix_caches(model, record, old_path, str(dest))
+    return _fix_caches(model, record, old_path, str(dest))
 
 
 def _relink_source(db: Session, record: Any, dest: Path) -> None:
@@ -646,25 +544,125 @@ def move_paths(
     assert_writable(dest_dir)
 
     result = MoveResult()
-    for raw in sources:
+    undo: list[Callable[[], bool]] = []
+    # Each item's relinks are written in a savepoint (see ``_move_one``). On
+    # SQLite, one opened before anything has been written starts a transaction
+    # of its own, and releasing it commits that item there and then, where the
+    # final commit below could no longer take it back. Opening the transaction
+    # first makes every item wait for that commit, as it does on PostgreSQL.
+    # Immediate, so SQLite's write lock is taken before the first read: each
+    # item reads, moves files, then writes, and a deferred transaction whose
+    # snapshot another writer overtook during the move would be refused the
+    # lock outright. On SQLite other writers therefore wait for the whole batch.
+    try:
+        begin_write(db, immediate=True)
+    except OperationalError as e:
+        # Another writer held the database past the busy timeout. Nothing has
+        # moved yet, so this is a plain refusal.
+        db.rollback()
+        logger.warning("Could not start a move: %s", e)
+        raise LibraryFSError(
+            "The library database is busy, so nothing was moved; try again in a moment",
+            code="io_error",
+        ) from e
+    started = time.monotonic()
+    try:
+        _move_batch(db, sources, dest_dir, on_conflict, result, undo)
+    finally:
+        held = time.monotonic() - started
+        if held > _SLOW_LOCK_SECONDS and db.get_bind().dialect.name == "sqlite":
+            logger.warning(
+                "A move of %d item(s) held the database's write lock for %.1f s; other "
+                "writes waited for it",
+                len(sources),
+                held,
+            )
+    return result
+
+
+def _move_batch(
+    db: Session,
+    sources: list[str],
+    dest_dir: Path,
+    on_conflict: str,
+    result: MoveResult,
+    undo: list[Callable[[], bool]],
+) -> None:
+    """The body of :func:`move_paths`, once its transaction is open."""
+    try:
+        for raw in sources:
+            try:
+                src = safe_join(raw, must_exist=True)
+                undo.append(_move_one(db, src, dest_dir, on_conflict, result))
+            except LibraryFSError as e:
+                result.skipped.append({"path": raw, "reason": e.message, "code": e.code})
+            except OSError as e:
+                logger.warning("Move failed for %s: %s", raw, e)
+                result.skipped.append({"path": raw, "reason": os_reason(e), "code": "io_error"})
+    except BaseException:
+        # Anything else - a database error reading a later item's rows - ends
+        # the batch. Its rows are never committed, so every item already moved
+        # goes back, or its files would sit at paths no row names.
         try:
-            src = safe_join(raw, must_exist=True)
-            _move_one(db, src, dest_dir, on_conflict, result)
-        except LibraryFSError as e:
-            result.skipped.append({"path": raw, "reason": e.message, "code": e.code})
-        except OSError as e:
-            logger.warning("Move failed for %s: %s", raw, e)
-            result.skipped.append({"path": raw, "reason": os_reason(e), "code": "io_error"})
+            db.rollback()
+        finally:
+            for put_back in reversed(undo):
+                put_back()
+        raise
 
     if result.moved:
+        _commit_moves(db, undo)
+    else:
+        # Nothing moved, so nothing to save - but the transaction opened before
+        # the batch holds SQLite's write lock until it ends.
+        db.rollback()
+
+
+def _commit_moves(db: Session, undo: list[Callable[[], bool]]) -> None:
+    """Commit a batch of moves, or put every moved item back if that fails.
+
+    The files are already at their new paths. A COMMIT the database refuses
+    (busy past its timeout, a full disk, a lost connection) leaves every row,
+    folder tag and folder access rule at the old ones - and an access rule left
+    behind would open the moved folder's books to everyone. So the items go
+    back, last moved first, and the disk agrees with the database again.
+    """
+    try:
         db.commit()
-    return result
+    except Exception as e:
+        # A COMMIT that raises after the server applied it (a connection lost
+        # on the way back) cannot be told apart from one that failed. The items
+        # go back either way. If the rows did move, the next scan pairs the
+        # books with their files again by content, but folder tags and folder
+        # access rules stay at the new paths and need putting right by hand.
+        logger.error("Saving a move failed, so it is being undone: %s", e)
+        stuck: list[Callable[[], bool]] = []
+        try:
+            db.rollback()
+        finally:
+            # Even if the rollback itself fails, the files go back: the rows
+            # never moved.
+            stuck = [put_back for put_back in reversed(undo) if not put_back()]
+        if stuck:
+            raise LibraryFSError(
+                "The move could not be saved, and some items could not be moved back; "
+                "a rescan will reconcile them",
+                code="io_error",
+            ) from e
+        raise LibraryFSError(
+            "The move could not be saved, so everything was left where it was", code="io_error"
+        ) from e
 
 
 def _move_one(
     db: Session, src: Path, dest_dir: Path, on_conflict: str, result: MoveResult
-) -> None:
-    """Move one file or folder and relink whatever it contained."""
+) -> Callable[[], bool]:
+    """Move one file or folder and relink whatever it contained.
+
+    Returns a callable that puts it back - with its sidecars and re-homed
+    thumbnails - for when the batch's COMMIT fails; it answers whether the item
+    made it back.
+    """
     if src == library_root():
         raise LibraryFSError("The library root cannot be moved", code="forbidden")
     if src.is_dir() and dest_dir.is_relative_to(src):
@@ -675,7 +673,7 @@ def _move_one(
         raise LibraryFSError("Already in that folder", code="noop")
 
     assert_not_linked(src)
-    assert_holds_no_link(src)
+    assert_holds_no_link(src, pending_deletes=True)
     assert_writable(src.parent)
     dest = _dest_for(dest_dir, src.name, on_conflict=on_conflict)
     if not src.is_dir():
@@ -707,23 +705,31 @@ def _move_one(
     # A savepoint per item: the batch commits once at the end, so rolling back
     # the whole session here would also undo the relinks of every item already
     # moved, leaving their files moved on disk with rows at the old paths.
-    savepoint = db.begin_nested()
+    # ``move_paths`` opened the transaction first, so on SQLite too releasing
+    # this savepoint leaves the item for that final commit to decide.
+    rehomed: list[tuple[Path, Path]] = []
+    savepoint = None
     try:
+        # Inside the ``try``: the item has moved, so even a savepoint that
+        # cannot be opened has to put it back.
+        savepoint = db.begin_nested()
         for model, record, old_path in affected:
             new_path = dest / Path(old_path).relative_to(src) if was_dir else dest
-            library_fs._relink(db, model, record, Path(new_path))
+            _keep(rehomed, library_fs._relink(db, model, record, Path(new_path)))
         if was_dir:
             _relink_folders(db, src, dest)
         savepoint.commit()
     except Exception as e:
         # The DB could not be brought in line with the disk. Put the file back so
         # the two agree, rather than leaving rows pointing at a path that moved.
-        savepoint.rollback()
         logger.warning("Relinking %s after a move failed: %s", src, e)
-        _restore_sidecars(carried)
+        put_back = False
         try:
-            os.replace(dest, src)
-        except OSError:
+            if savepoint is not None:
+                savepoint.rollback()
+        finally:
+            put_back = _undo_relocation(src, dest, carried, rehomed)
+        if not put_back:
             logger.error("Could not roll back move %s -> %s; DB and disk disagree", src, dest)
             raise LibraryFSError(
                 "Moved, but its records could not be updated and it could not be moved "
@@ -736,6 +742,7 @@ def _move_one(
         ) from e
 
     result.moved.append({"from": to_relative(src), "to": to_relative(dest), "records": len(affected)})
+    return lambda: _undo_relocation(src, dest, carried, rehomed)
 
 
 def _records_under(db: Session, path: Path) -> list[tuple[Any, Any, str]]:
@@ -894,7 +901,7 @@ def rename_path(db: Session, target: str, new_name: str) -> dict:
     if not src.is_dir():
         _check_sidecar_names(src, clean)
     assert_not_linked(src)
-    assert_holds_no_link(src)
+    assert_holds_no_link(src, pending_deletes=True)
     assert_writable(src.parent)
     # Through the guard, which also refuses a path too long as a whole.
     try:
@@ -934,21 +941,33 @@ def rename_path(db: Session, target: str, new_name: str) -> dict:
     # looks for ``<new stem>.opf`` and the old one would no longer match.
     carried = _carry_sidecars(src, dest, is_dir=was_dir)
 
+    rehomed: list[tuple[Path, Path]] = []
     try:
         for model, record, old_path in affected:
             new_path = dest / Path(old_path).relative_to(src) if was_dir else dest
-            library_fs._relink(db, model, record, Path(new_path))
+            _keep(rehomed, library_fs._relink(db, model, record, Path(new_path)))
         if was_dir:
             _relink_folders(db, src, dest)
         db.commit()
-    except Exception:
-        db.rollback()
-        _restore_sidecars(carried)
+    except Exception as e:
+        # As in ``_commit_moves``: a COMMIT that raised after it applied cannot
+        # be told apart, and only the rows are reconciled by the next scan.
+        logger.warning("Saving the rename of %s failed, so it is being undone: %s", src, e)
+        put_back = False
         try:
-            os.replace(dest, src)
-        except OSError:
-            logger.error("Could not roll back rename %s -> %s", src, dest)
-        raise
+            db.rollback()
+        finally:
+            put_back = _undo_relocation(src, dest, carried, rehomed)
+        if not put_back:
+            logger.error("Could not roll back rename %s -> %s; DB and disk disagree", src, dest)
+            raise LibraryFSError(
+                "Renamed, but its records could not be updated and it could not be renamed "
+                "back; a rescan will reconcile it",
+                code="io_error",
+            ) from e
+        raise LibraryFSError(
+            "The rename could not be saved, so it was left as it was", code="io_error"
+        ) from e
 
     return {"from": to_relative(src), "to": to_relative(dest), "records": len(affected)}
 
