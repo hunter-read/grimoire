@@ -126,7 +126,7 @@ restarts.
 
 ## Pre-seeding users
 
-Drop a `users.json` file into your data directory before first start and Grimoire will create those accounts automatically. Afterwards the file is replaced by `users.json.imported`, a record of what was imported with every password replaced by its hash (so no plaintext password is left on disk), and is never processed again.
+Drop a `users.json` file into your data directory before first start and Grimoire will create those accounts automatically. Afterwards the file is replaced by `users.json.imported`, a record of what was imported, and is never processed again. Each created account is recorded by its `username`, `role`, `denyExplicit` and the hash its password was stored as; each skipped entry only as `{"skipped": "<why>"}`, with its `username` when that is text. Nothing else from the file is copied over, so no plaintext password is left on disk.
 
 ### Format
 
@@ -153,7 +153,7 @@ Drop a `users.json` file into your data directory before first start and Grimoir
 
 | Field | Required | Description |
 |---|---|---|
-| `username` | Yes | Login username |
+| `username` | Yes | Login username - held to the same rules as a name chosen in the app: 2 to 100 characters after trimming, no control characters or invisible ones such as a zero-width space |
 | `password` | Yes | Plaintext password **or** a pre-hashed `$bcrypt-sha256$` string |
 | `role` | No | `admin`, `gm`, or `player` - defaults to `player` if missing |
 | `denyExplicit` | No | `true` to turn explicit content off for this user, locked so they can't turn it back on themselves - defaults to `false` |
@@ -161,8 +161,9 @@ Drop a `users.json` file into your data directory before first start and Grimoir
 **Rules:**
 - At least one entry must have `"role": "admin"` - the file is rejected otherwise.
 - Plaintext passwords follow the same [password rules](security.md) as any new password: at least `PASSWORD_MIN_LENGTH` characters (12 by default) and not a commonly used one. An entry that fails is skipped with a line in the log. If no admin entry passes, nothing is imported and the file is left in place to fix. Pre-hashed passwords are taken as they are, unless the hash is incomplete (such as the example file's `$bcrypt-sha256$v=2,t=2b,r=12$...`) or one that has appeared in the example file. An account that already holds that hash can't sign in with a password until an admin sets a new one (sessions and API keys it already has keep working), and is named in the log at start-up.
-- Entries whose username already exists in the database are silently skipped.
-- On parse or validation errors the file is left untouched so you can fix and restart.
+- An entry that isn't an object, has a field of the wrong type (a number for `username` or `password`, say), lacks a username or password, or has a username the rules above refuse is skipped with a line in the log naming its position in the file. If no admin entry can be seeded, nothing is imported and the file is left in place to fix.
+- Entries whose username already exists in the database are skipped.
+- On parse or validation errors the file is left untouched so you can fix and restart. A seed that fails for any other reason is logged and the server starts without it; the file stays and is tried again on the next start. If the accounts were created but the file couldn't be moved aside (a data directory Grimoire can't write to, say), the log says so: `users.json` still holds any plaintext passwords written in it, so remove it by hand.
 
 ### Generating a pre-hashed password
 

@@ -13,12 +13,14 @@ from joserfc.errors import JoseError
 from joserfc.jwk import KeySet, KeySetSerialization
 from joserfc.jws import JWSRegistry
 from sqlalchemy import or_
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ...models import User
-from ...usernames import USERNAME_MAX_LENGTH, clean_username, match_username, username_taken
+from ...usernames import match_username
 from ...services.app_settings import VALID_SIGNING_ALGS
 from ._state import _jwks_cache, _state_store  # noqa: F401  (re-exported)
+from ._usernames import _free_username
 
 
 logger = logging.getLogger("grimoire.oidc")
@@ -414,21 +416,6 @@ def _claim_text(claims: dict, key: str) -> Optional[str]:
     return None
 
 
-def _new_username(candidates: list[Optional[str]], sub: str) -> str:
-    """The first candidate that makes a valid username, else one from ``sub``."""
-    for candidate in candidates:
-        if not candidate:
-            continue
-        try:
-            return clean_username(candidate)
-        except ValueError:
-            continue
-    try:
-        return clean_username(f"oidc-{sub[:8]}")
-    except ValueError:
-        return f"oidc-{hashlib.sha256(sub.encode('utf-8', 'surrogatepass')).hexdigest()[:8]}"
-
-
 # Shown on the login page when a sign-in's subject is linked through another
 # issuer and nothing else matches.
 PROVIDER_CHANGED = (
@@ -495,10 +482,42 @@ def forget_links_from_other_issuers(db: Session, issuer: str) -> int:
     return count
 
 
-def _resolve_user(db, claims: dict, eff: dict) -> User:
-    """Find or create the local user from the validated OIDC claims.
+# How many times _resolve_user tries to save before giving up.
+_SAVE_ATTEMPTS = 2
 
-    Raises _OIDCError if access is denied (no group match, auto-register off, etc.).
+
+def _resolve_user(db: Session, claims: dict, eff: dict) -> User:
+    """Find or create the local user from the validated OIDC claims, and save it.
+
+    Raises _OIDCError if access is denied (no group match, auto-register off,
+    etc.). Two sign-ins at once can both pick the same free username, email or
+    subject before either is saved, so the database refuses the second: it is
+    tried once more against what the first saved - passing over the name it
+    refused - then refused as an _OIDCError rather than an error page.
+    """
+    # The usernames this sign-in has tried to register.
+    tried: list[str] = []
+    for attempt in range(_SAVE_ATTEMPTS):
+        try:
+            user = _match_or_register(db, claims, eff, tried)
+            db.commit()
+        except IntegrityError as e:
+            db.rollback()
+            if attempt + 1 == _SAVE_ATTEMPTS:
+                logger.warning("OIDC: the user could not be saved: %s", e.orig)
+                raise _OIDCError("the account could not be saved - try signing in again") from e
+            logger.info("OIDC: saving the user clashed with another change, trying again: %s", e.orig)
+            continue
+        db.refresh(user)
+        return user
+    raise AssertionError("every attempt returns or raises")  # pragma: no cover
+
+
+def _match_or_register(db: Session, claims: dict, eff: dict, tried: list[str]) -> User:
+    """The local user for these claims, found or created and updated, unsaved.
+
+    A new account's username is added to ``tried``, and none already in it is
+    used again.
     """
     sub = str(claims.get("sub") or "").strip()
     if not sub:
@@ -584,11 +603,8 @@ def _resolve_user(db, claims: dict, eff: dict) -> User:
     if user is None:
         if not eff["oidc_auto_register"]:
             raise _OIDCError("no matching user and auto-register is disabled")
-        # Username collision avoidance
-        username = _new_username(name_candidates, sub)
-        if username_taken(db, username):
-            suffix = f"-{sub[:6]}"
-            username = f"{username[: USERNAME_MAX_LENGTH - len(suffix)]}{suffix}"
+        username = _free_username(db, name_candidates, sub, refused=tried)
+        tried.append(username)
         # Email collision avoidance: drop the email rather than fail registration
         if email and db.query(User).filter_by(email=email).first():
             email = None
@@ -649,6 +665,4 @@ def _resolve_user(db, claims: dict, eff: dict) -> User:
         if "apiKeys" in perms:
             user.api_keys_enabled = bool(perms["apiKeys"])
 
-    db.commit()
-    db.refresh(user)
     return user
