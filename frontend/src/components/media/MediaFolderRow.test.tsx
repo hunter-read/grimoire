@@ -88,6 +88,7 @@ describe('MediaFolderRow', () => {
     render(show({ collapsed: OPEN, onLoadFolder }))
     expect(screen.queryByTestId('grid')).toBeNull()
     expect(screen.queryByTestId('load-more')).toBeNull()
+    expect(onLoadFolder).not.toHaveBeenCalled()
   })
 
   it('keeps an open folder drawn once it has been, until it is closed', () => {
@@ -100,5 +101,25 @@ describe('MediaFolderRow', () => {
     // Opened again from afar (Expand All): nothing drawn it since.
     rerender(show({ collapsed: OPEN }))
     expect(screen.queryByTestId('grid')).toBeNull()
+  })
+
+  it('stays drawn while its tags are being edited', () => {
+    const { rerender } = render(show())
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    const box = screen.getByRole('combobox')
+    fireEvent.change(box, { target: { value: 'dam' } })
+    near = false
+    rerender(show())
+    expect(screen.getByRole('combobox')).toBe(box)
+    expect(box).toHaveValue('dam')
+    fireEvent.click(screen.getByRole('button', { name: /done/i }))
+    expect(screen.queryByText(/wet/i)).toBeNull()
+  })
+
+  it('holds a folder far from view at the measured height', () => {
+    near = false
+    const { container } = render(show())
+    const header = container.querySelector('h2')!.parentElement!.parentElement!
+    expect(header.style.minHeight).toContain('--folder-height')
   })
 })

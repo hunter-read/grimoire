@@ -22,6 +22,7 @@ import PinButton from '../pins/PinButton'
 import Spinner from '../Spinner'
 import { toTitleCase } from '../../utils'
 import { useAudioPlayer } from '../../context/AudioPlayerContext'
+import { FOLDER_HEIGHT } from '../../hooks/useFolderHeight'
 import useIsMobile from '../../hooks/useIsMobile'
 import useAsyncAction from '../../hooks/useAsyncAction'
 import { libraryPathOf, shelfOf } from './mediaConfig'
@@ -76,10 +77,12 @@ export interface MediaFolderGroupProps {
   isPinned?: (path: string) => boolean
   onTogglePin?: (path: string) => void
   /**
-   * Draw only the folder's heading, at about the height of the whole: for a
+   * Draw only the folder's heading, at the height of the whole: for a
    * folder far from view in a long list (see MediaFolderRow).
    */
   brief?: boolean
+  /** Told when the folder's own tags start and stop being edited. */
+  onEditingTags?: (editing: boolean) => void
 }
 
 // A small action beside a folder name (play, download, open).
@@ -110,11 +113,9 @@ const folderHeading: CSSProperties = {
   letterSpacing: 'normal',
 }
 
-// About how tall a folder is drawn, for one drawn only in brief: its header, and
-// when open the padding and a line for each subfolder. Only folders far from
-// view are held at these, and each takes its real height before it is reached.
-const HEADER_HEIGHT = 76
-const HEADER_HEIGHT_PHONE = 80
+// About how tall an open folder drawn only in brief is below its header: the
+// padding and a line for each subfolder. It takes its real height before it is
+// reached.
 const OPEN_PADDING = 32
 const OPEN_SUBFOLDER = 48
 
@@ -164,12 +165,17 @@ function MediaFolderGroup({
   isPinned,
   onTogglePin,
   brief = false,
+  onEditingTags,
 }: MediaFolderGroupProps) {
   const { t } = useTranslation()
   const isMobilePhone = useIsMobile(640)
   const { i18n, archiveType, countKey, type } = config
   const { playQueue } = useAudioPlayer()
-  const [editingRoot, setEditingRoot] = useState(false)
+  const [editingRoot, setEditingRootState] = useState(false)
+  const setEditingRoot = (editing: boolean) => {
+    setEditingRootState(editing)
+    onEditingTags?.(editing)
+  }
   // Only the token gallery is ever handed a frame-folder set; every other
   // collection leaves it undefined, and this then answers false for all of them.
   const isFrameFolder = (path: string) => !!frameFolders && frameFolders.has(path)
@@ -229,7 +235,8 @@ function MediaFolderGroup({
           padding: '12px 20px',
           background: 'var(--bg-panel)',
           borderBottom: isCollapsed ? 'none' : '1px solid var(--border)',
-          minHeight: brief ? (isMobilePhone ? HEADER_HEIGHT_PHONE : HEADER_HEIGHT) : undefined,
+          // The group's own border is part of the measured height.
+          minHeight: brief ? `calc(${FOLDER_HEIGHT} - 2px)` : undefined,
         }}
       >
         {/* Top row: chevron + icon + name + dot leader + count */}

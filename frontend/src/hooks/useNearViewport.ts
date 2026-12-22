@@ -34,7 +34,8 @@ function watch(list: Element): Watch {
  * the reader can draw less of itself.
  *
  * The rows of one list (siblings) share an observer. Where a row starts is read
- * before the first paint, so the rows on screen are never seen half drawn.
+ * before the first paint, so the rows a page opens on are drawn in full from
+ * the start. After a jump the observer reports a frame or two later.
  * A row holding the keyboard focus stays near, however far it is scrolled:
  * taking the focused control away would drop the reader back at the page's top.
  */
