@@ -454,6 +454,7 @@
     "maps": "Cartes",
     "tokens": "Pions",
     "noResults": "Aucun résultat trouvé. Essayez d'autres mots-clés, ou vérifiez que vos livres sont indexés.",
+    "commonWords": "Les mots courants ne sont recherchés que dans les titres. Utilisez des guillemets pour chercher dans le texte des pages.",
     "emptyHint": "Recherchez dans chaque page de votre collection indexée, ainsi que dans les cartes et pions par nom de fichier, étiquette ou dossier.",
     "emptyHint2": "Les résultats renvoient directement à la page correspondante.",
     "filterSystem": "Système de jeu",
@@ -2719,6 +2720,7 @@
     "placeholder": "Rechercher dans ce livre…",
     "closeSearch": "Fermer la recherche",
     "noResults": "Aucun résultat trouvé.",
+    "commonWords": "Les mots courants ne sont pas recherchés seuls. Utilisez des guillemets pour les rechercher.",
     "typeToSearch": "Tapez pour rechercher dans ce livre."
   },
   "selectionPopup": {

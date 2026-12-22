@@ -24,6 +24,7 @@ from __future__ import annotations
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from itertools import zip_longest
 from typing import Optional
 
 
@@ -149,8 +150,55 @@ MAX_FTS_TERMS = 64
 # past a fixed depth; a search with this many is already far past useful.
 MAX_FILTER_TERMS = 64
 
+# Words so common that finding them in page text means scoring most of the
+# library's pages, for a result that says nothing. Typed bare they are left out
+# of the page-text search (see ``ParsedQuery.content_query``). Kept short on
+# purpose: "will", "not" and "all" are common too, but they are also game terms.
+COMMON_WORDS = frozenset(
+    {
+        "a",
+        "an",
+        "and",
+        "are",
+        "as",
+        "at",
+        "be",
+        "by",
+        "for",
+        "from",
+        "in",
+        "is",
+        "it",
+        "of",
+        "on",
+        "or",
+        "that",
+        "the",
+        "this",
+        "to",
+        "was",
+        "with",
+    }
+)
 
-def to_fts_query(raw: str | Sequence[str]) -> str:
+# Punctuation around a word, which the full-text index does not see: "the," is
+# the same search as "the".
+_EDGE_PUNCTUATION = re.compile(r"^[\W_]+|[\W_]+$")
+
+
+def _is_prefix_term(token: str) -> bool:
+    """Whether ``token`` is a prefix search, such as ``fire*``."""
+    return token.endswith("*") and bool(_FTS_BAREWORD.fullmatch(token[:-1]))
+
+
+def _is_common_word(token: str) -> bool:
+    """Whether a bare ``token`` is one of ``COMMON_WORDS``. ``the*`` is not."""
+    if _is_prefix_term(token):
+        return False
+    return _EDGE_PUNCTUATION.sub("", token).lower() in COMMON_WORDS
+
+
+def to_fts_query(raw: str | Sequence[str], as_typed: Optional[Sequence[bool]] = None) -> str:
     """Turn user text into an FTS5 expression that cannot be a syntax error.
 
     Each token becomes a quoted phrase unless it is a plain bareword, which is
@@ -170,13 +218,16 @@ def to_fts_query(raw: str | Sequence[str]) -> str:
     literally is not.
 
     Only the first ``MAX_FTS_TERMS`` tokens are kept (see there).
+
+    ``as_typed`` turns on leaving out ``COMMON_WORDS``. It says, for each token
+    of a sequence, whether that token must be searched for whatever it is
+    (because it was quoted, say). A common word beside a working operator stays
+    too: dropping it would leave the operator joining different terms. Returns
+    "" when no other word is left.
     """
     if not raw:
         return ""
     raw_tokens = raw.split() if isinstance(raw, str) else [t for t in raw if t]
-    # Capped before the operator check below, so a NOT left dangling at the cut
-    # is quoted into a literal like any other trailing operator.
-    raw_tokens = raw_tokens[:MAX_FTS_TERMS]
     operator_at = [t.upper() in _FTS_OPERATORS for t in raw_tokens]
 
     tokens = []
@@ -186,14 +237,49 @@ def to_fts_query(raw: str | Sequence[str]) -> str:
             has_left = i > 0 and not operator_at[i - 1]
             has_right = i + 1 < len(raw_tokens) and not operator_at[i + 1]
             tokens.append(token if has_left and has_right else f'"{token}"')
-        elif _FTS_BAREWORD.fullmatch(token) or (
-            token.endswith("*") and _FTS_BAREWORD.fullmatch(token[:-1])
-        ):
+        elif _FTS_BAREWORD.fullmatch(token) or _is_prefix_term(token):
             tokens.append(token)
         else:
             escaped = token.replace('"', '""')
             tokens.append(f'"{escaped}"')
+    if as_typed is not None:
+        tokens = _without_common_words(raw_tokens, tokens, as_typed)
+    if len(tokens) > MAX_FTS_TERMS:
+        # Capped last, so dropped words use up no places. An operator left
+        # dangling at the cut is quoted into a literal like any other.
+        tokens = tokens[:MAX_FTS_TERMS]
+        if tokens[-1].upper() in _FTS_OPERATORS:
+            tokens[-1] = f'"{tokens[-1]}"'
     return " ".join(tokens)
+
+
+def _without_common_words(
+    raw_tokens: Sequence[str], tokens: list[str], as_typed: Sequence[bool]
+) -> list[str]:
+    """``tokens`` less the common words, or [] when no other word is left.
+
+    Works on the finished FTS5 ``tokens``, where an operator that would be a
+    syntax error is already a quoted literal, so dropping its neighbour cannot
+    turn it back into an operator.
+    """
+
+    def is_operator(i: int) -> bool:
+        # Uppercase only: FTS5 reads a lowercase "and" as the word. NEAR is
+        # missing because without its brackets FTS5 reads that as a word too.
+        return 0 <= i < len(tokens) and tokens[i] in ("AND", "OR", "NOT")
+
+    kept = []
+    has_word = False
+    for i, (raw_token, token) in enumerate(zip(raw_tokens, tokens)):
+        if not (as_typed[i] or is_operator(i) or is_operator(i - 1) or is_operator(i + 1)):
+            if _is_common_word(raw_token):
+                continue
+            # A lone "&" or "-" is no word, so it does not make a search.
+            has_word = has_word or any(c.isalnum() for c in raw_token)
+        else:
+            has_word = True
+        kept.append(token)
+    return kept if has_word or len(kept) == len(tokens) else []
 
 
 @dataclass
@@ -209,6 +295,8 @@ class ParsedQuery:
     raw: str
     filters: dict[str, list[str]] = field(default_factory=dict)
     free_terms: list[str] = field(default_factory=list)
+    # Which of ``free_terms`` were quoted, by position.
+    free_quoted: list[bool] = field(default_factory=list)
 
     @property
     def free_text(self) -> str:
@@ -238,18 +326,26 @@ class ParsedQuery:
         ``text:``/``content:`` always searches content, and combines with free
         text. A metadata filter with neither suppresses content search — the
         heart of issue #343.
+
+        Common words ("the", "of") typed bare are left out, so ``the lost mine``
+        searches for ``lost mine``. A quoted word and a ``text:`` value are
+        searched as asked.
         """
         # Passed as token lists, never joined into a string: a ``text:"lucky
         # feat"`` value is one token for the same reason a free-text phrase is,
         # and joining here would flatten it exactly as issue #473 describes.
         explicit = self.filters.get("text", [])
-        if explicit and self.free_terms:
-            return to_fts_query([*explicit, *self.free_terms])
-        if explicit:
-            return to_fts_query(explicit)
-        if self.metadata_fields:
+        if not explicit and self.metadata_fields:
             return ""
-        return to_fts_query(self.free_terms)
+        quoted = [q for _, q in zip_longest(self.free_terms, self.free_quoted, fillvalue=False)]
+        return to_fts_query(
+            [*explicit, *self.free_terms], as_typed=[*(True for _ in explicit), *quoted]
+        )
+
+    @property
+    def common_words_only(self) -> bool:
+        """True when page text is not searched because only common words were typed."""
+        return bool(self.free_terms) and not self.metadata_fields and not self.content_query
 
     @property
     def books_only(self) -> bool:
@@ -264,18 +360,24 @@ class ParsedQuery:
 # reaching SQLite ends the FTS5 query string early ("unterminated string").
 _CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f]")
 
+# Double quotes as phones, macOS and other languages' keyboards type them. The
+# single ones are left alone: a curly apostrophe is part of a title.
+_DOUBLE_QUOTES = str.maketrans(dict.fromkeys("“”„‟«»", '"'))
+
 
 def parse_query(raw: str) -> ParsedQuery:
     """Parse a raw search string into field filters plus free text.
 
     Unknown prefixes and empty values fall back to free text, so a title
     containing a colon still searches for itself rather than erroring. Control
-    characters are read as spaces, so they separate terms like a tab does.
+    characters are read as spaces, so they separate terms like a tab does, and
+    curly double quotes and guillemets as plain double quotes.
     Only the first ``MAX_FILTER_TERMS`` field filters are kept.
     """
-    raw = _CONTROL_CHARS.sub(" ", raw or "")
+    raw = _CONTROL_CHARS.sub(" ", raw or "").translate(_DOUBLE_QUOTES)
     parsed = ParsedQuery(raw=raw)
     free: list[str] = []
+    free_quoted: list[bool] = []
     kept = 0
 
     for match in _TOKEN_RE.finditer(raw):
@@ -300,9 +402,14 @@ def parse_query(raw: str) -> ParsedQuery:
         if prefix and not canonical:
             free.append(f"{prefix}:{value}" if not quoted else f'{prefix}:"{value}"')
         elif value.strip():
-            free.append(value)
+            # French puts spaces inside its quotes.
+            free.append(value.strip())
+        else:
+            continue
+        free_quoted.append(quoted)
 
     parsed.free_terms = free
+    parsed.free_quoted = free_quoted
     return parsed
 
 

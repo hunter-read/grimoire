@@ -129,6 +129,79 @@ class TestParseQuery:
         assert "\x00" not in parsed.content_query
 
 
+class TestCommonWords:
+    """Words like "the" are left out of the page-text search when typed bare."""
+
+    @pytest.mark.parametrize(
+        ("raw", "expected"),
+        [
+            ("the lost mine", "lost mine"),
+            ("The Lost Mine", "Lost Mine"),
+            ("dungeons and dragons", "dungeons dragons"),
+            ("strahd, the vampire", '"strahd," vampire'),
+            # Game terms and other languages are not on the list.
+            ("will not die", "will not die"),
+            ("der drache", "der drache"),
+            # A word next to a prefix or a phrase still goes.
+            ('the "lost mine"', '"lost mine"'),
+            ("the drag*", "drag*"),
+            ("text:dragon the", "dragon"),
+        ],
+    )
+    def test_dropped_beside_another_word(self, raw, expected):
+        parsed = parse_query(raw)
+        assert parsed.content_query == expected
+        assert not parsed.common_words_only
+
+    @pytest.mark.parametrize(
+        ("raw", "expected"),
+        [
+            ('"the lost mine"', '"the lost mine"'),
+            ("'the lost mine'", '"the lost mine"'),
+            ('"the"', "the"),
+            ('"the" mine', "the mine"),
+            # Quotes as a phone or another language's keyboard types them.
+            ("“the”", "the"),
+            ("“the lost mine”", '"the lost mine"'),
+            ("„the lost mine“", '"the lost mine"'),
+            ("«\u00a0the lost mine\u00a0»", '"the lost mine"'),
+            ("text:“the mine”", '"the mine"'),
+            ("the*", "the*"),
+            ("text:the", "the"),
+            ("text:the mine", "the mine"),
+            ("the OR dragon", "the OR dragon"),
+            ("dragon AND the", "dragon AND the"),
+            ("dragon NOT the", "dragon NOT the"),
+        ],
+    )
+    def test_kept_when_asked_for(self, raw, expected):
+        parsed = parse_query(raw)
+        assert parsed.content_query == expected
+        assert not parsed.common_words_only
+
+    @pytest.mark.parametrize("raw", ["the", "THE", "and the of", "the,", "the &", "the AND"])
+    def test_nothing_else_skips_page_text(self, raw):
+        parsed = parse_query(raw)
+        assert parsed.content_query == ""
+        assert parsed.common_words_only
+        # Titles are still matched on what was typed.
+        assert parsed.free_text == raw
+
+    @pytest.mark.parametrize("raw", ["", "&", "title:the", "title:lost the"])
+    def test_other_empty_searches_are_not_blamed_on_common_words(self, raw):
+        assert not parse_query(raw).common_words_only
+
+    def test_a_curly_apostrophe_is_not_a_quote(self):
+        assert parse_query("dragon’s hoard").free_terms == ["dragon’s", "hoard"]
+
+    def test_dropped_words_use_up_no_term_places(self):
+        assert parse_query("the " * 70 + "dragon").content_query == "dragon"
+
+    def test_dropping_a_word_never_makes_an_operator(self):
+        # "and" sits where NOT needs a term, so NOT is a literal and stays one.
+        assert parse_query("fire and NOT ice").content_query == 'fire "NOT" ice'
+
+
 class TestYearBounds:
     def test_exact_year(self):
         assert year_bounds(["1999"]) == (1999, 1999)

@@ -55,6 +55,23 @@ Three things worth knowing:
 The **(i)** button in the search box lists the fields with examples, and clicking
 an example runs it.
 
+## Very common words
+
+Words such as "the", "of" and "and" are on nearly every page, so looking for them in page
+text is slow and tells you nothing. Grimoire leaves them out:
+
+- **Beside other words they are ignored in page text.** `the lost mine` finds the same pages
+  as `lost mine`.
+- **On their own they only match titles**, file names and tags. Searching `the` still finds
+  books by name, with a note that page text was not searched. Searching inside an open book
+  has no titles to match, so it shows only a note.
+- **Put them in quotes to search for them.** `"the lost mine"` finds that exact phrase, and
+  `"the"` finds every page with the word. `text:the`, a prefix such as `the*`, and a word
+  next to `AND`, `OR` or `NOT` in capitals are also searched as typed.
+
+The words are: a, an, and, are, as, at, be, by, for, from, in, is, it, of, on, or, that, the,
+this, to, was, with. The list is the same whatever language your books are in.
+
 ## See also
 
 - [Library structure](library-structure.md) - what is indexed and how tags are applied

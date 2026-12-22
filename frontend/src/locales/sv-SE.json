@@ -454,6 +454,7 @@
     "maps": "Kartor",
     "tokens": "Tokens",
     "noResults": "Inga resultat hittades. Prova andra sökord, eller kontrollera att dina böcker är indexerade.",
+    "commonWords": "Vanliga ord söks bara i titlar. Använd citattecken för att söka i sidornas text.",
     "emptyHint": "Sök genom varje sida i din indexerade samling, samt kartor och tokens efter filnamn, tagg eller mapp.",
     "emptyHint2": "Resultaten länkar direkt till den matchande sidan.",
     "filterSystem": "Spelsystem",
@@ -2719,6 +2720,7 @@
     "placeholder": "Sök i den här boken…",
     "closeSearch": "Stäng sökning",
     "noResults": "Inga resultat hittades.",
+    "commonWords": "Vanliga ord söks inte ensamma. Använd citattecken för att söka efter dem.",
     "typeToSearch": "Skriv för att söka i den här boken."
   },
   "selectionPopup": {

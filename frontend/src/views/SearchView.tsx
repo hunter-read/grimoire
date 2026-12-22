@@ -344,7 +344,9 @@ export default function SearchView() {
         {searching
           ? t('a11y.searching')
           : results
-            ? t('search.results', { count: totalFiltered, query: results.query })
+            ? `${t('search.results', { count: totalFiltered, query: results.query })}${
+                results.common_words_only ? `. ${t('search.commonWords')}` : ''
+              }`
             : ''}
       </div>
 
@@ -413,6 +415,12 @@ export default function SearchView() {
                   </select>
                 )}
               </div>
+
+              {results.common_words_only && (
+                <p style={{ fontSize: 14, color: 'var(--text-muted)', margin: '0 0 20px' }}>
+                  {t('search.commonWords')}
+                </p>
+              )}
 
               {(bookMatches.length > 0 || groupedBooks.length > 0) && (
                 <section style={{ marginBottom: 24 }}>
@@ -517,7 +525,7 @@ export default function SearchView() {
                 ) : null
               )}
 
-              {totalFiltered === 0 && (
+              {totalFiltered === 0 && !results.common_words_only && (
                 <div style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>
                   {t('search.noResults')}
                 </div>

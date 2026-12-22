@@ -126,15 +126,19 @@ export default function SystemShelf({
   // What a screen reader hears when the list below changes under it: the
   // in-system search's progress and outcome, or else how many books the
   // filters leave. Sighted users see the list change; this says it out loud.
+  const commonWordsNote = searchResults?.common_words_only ? t('search.commonWords') : ''
+  const searchSummary =
+    matchedBooks.length > 0 || searchResults?.results.length
+      ? t('a11y.searchSummary', {
+          books: matchedBooks.length,
+          pages: searchResults?.results.length ?? 0,
+        })
+      : // Page text was not searched, so "nothing found" would mislead.
+        !commonWordsNote && t('systemDetail.noResultsFound')
   const listStatus = searching
     ? t('a11y.searching')
     : searchResults
-      ? matchedBooks.length === 0 && searchResults.results.length === 0
-        ? t('systemDetail.noResultsFound')
-        : t('a11y.searchSummary', {
-            books: matchedBooks.length,
-            pages: searchResults.results.length,
-          })
+      ? [searchSummary, commonWordsNote].filter(Boolean).join(' ')
       : shelfData.matchCount != null
         ? t('a11y.booksShown', { count: shelfData.matchCount })
         : ''

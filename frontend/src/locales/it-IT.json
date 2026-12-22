@@ -454,6 +454,7 @@
     "maps": "Mappe",
     "tokens": "Token",
     "noResults": "Nessun risultato. Prova con parole chiave diverse o assicurati che i libri siano indicizzati.",
+    "commonWords": "Le parole comuni vengono cercate solo nei titoli. Usa le virgolette per cercare nel testo delle pagine.",
     "emptyHint": "Cerca in ogni pagina della tua collezione indicizzata, oltre a mappe e token per nome file, tag o cartella.",
     "emptyHint2": "I risultati portano direttamente alla pagina corrispondente.",
     "filterSystem": "Sistema di gioco",
@@ -2719,6 +2720,7 @@
     "placeholder": "Cerca in questo libro…",
     "closeSearch": "Chiudi ricerca",
     "noResults": "Nessun risultato trovato.",
+    "commonWords": "Le parole comuni non vengono cercate da sole. Usa le virgolette per cercarle.",
     "typeToSearch": "Digita per cercare in questo libro."
   },
   "selectionPopup": {

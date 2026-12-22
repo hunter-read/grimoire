@@ -284,6 +284,22 @@ class TestSearchLibrary:
         assert result["isError"] is False
         assert "No books or pages matched" in result["content"][0]["text"]
 
+    def test_search_says_when_only_common_words_were_given(
+        self, mcp_client, search_key, indexed_book
+    ):
+        # Inside one book there are no titles to match, so the note is all there is.
+        result = _call(
+            mcp_client, search_key, "search_library", {"query": "the", "book_id": indexed_book.id}
+        )
+        text = result["content"][0]["text"]
+        assert text.startswith("No books matched") and "only common words" in text
+
+    def test_the_common_words_note_follows_title_matches(self, mcp_client, search_key):
+        make_book(system_id=make_game_system().id, title="The Of And")
+        result = _call(mcp_client, search_key, "search_library", {"query": "the of and"})
+        text = result["content"][0]["text"]
+        assert text.startswith("Books whose title") and "only common words" in text
+
     def test_bad_arguments_are_a_tool_error_the_model_can_fix(self, mcp_client, search_key):
         result = _call(mcp_client, search_key, "search_library", {"query": "x", "limit": 500})
         assert result["isError"] is True

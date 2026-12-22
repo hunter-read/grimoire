@@ -101,7 +101,7 @@ export default function SearchSidebar({ bookId, onGoToPage, onClose }: Props) {
           <div
             style={{ padding: 20, textAlign: 'center', color: 'var(--text-muted)', fontSize: 14 }}
           >
-            {t('searchSidebar.noResults')}
+            {t(results.common_words_only ? 'searchSidebar.commonWords' : 'searchSidebar.noResults')}
           </div>
         )}
         {results &&

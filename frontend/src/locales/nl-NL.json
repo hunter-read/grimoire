@@ -454,6 +454,7 @@
     "maps": "Kaarten",
     "tokens": "Tokens",
     "noResults": "Geen resultaten gevonden. Probeer andere zoekwoorden of controleer of je boeken zijn geïndexeerd.",
+    "commonWords": "Veelvoorkomende woorden worden alleen in titels gezocht. Gebruik aanhalingstekens om in de paginatekst te zoeken.",
     "emptyHint": "Doorzoek elke pagina van je geïndexeerde collectie, plus kaarten en tokens op bestandsnaam, label of map.",
     "emptyHint2": "Resultaten verwijzen rechtstreeks naar de overeenkomende pagina.",
     "filterSystem": "Speelsysteem",
@@ -2719,6 +2720,7 @@
     "placeholder": "Zoek in dit boek…",
     "closeSearch": "Zoeken sluiten",
     "noResults": "Geen resultaten gevonden.",
+    "commonWords": "Veelvoorkomende woorden worden niet los gezocht. Gebruik aanhalingstekens om ernaar te zoeken.",
     "typeToSearch": "Typ om binnen dit boek te zoeken."
   },
   "selectionPopup": {

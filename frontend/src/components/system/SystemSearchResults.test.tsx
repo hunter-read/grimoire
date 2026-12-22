@@ -134,4 +134,14 @@ describe('SystemSearchResults', () => {
     fireEvent.mouseLeave(card)
     expect(card.style.background).toBe('var(--bg-card)')
   })
+
+  it('explains a search of only common words instead of saying nothing was found', () => {
+    renderResults({
+      ...baseProps,
+      searchResults: { query: 'the', results: [], common_words_only: true },
+      matchedBooks: [],
+    })
+    expect(screen.getByText('search.commonWords')).toBeInTheDocument()
+    expect(screen.queryByText('No results found')).toBeNull()
+  })
 })

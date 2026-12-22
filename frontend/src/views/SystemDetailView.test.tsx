@@ -566,6 +566,32 @@ describe('SystemDetailView — subfolder grouping', () => {
   })
 })
 
+describe('SystemDetailView — a search of only common words', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockIsFavorite.mockReturnValue(false)
+    sessionStorage.clear()
+  })
+
+  it('announces the note, not that nothing was found', async () => {
+    serveSystem(makeSystem([makeBook({ title: 'PHB' })]), (url: string) =>
+      Promise.resolve(
+        url.includes('/search')
+          ? { query: 'the', total: 0, results: [], common_words_only: true }
+          : {}
+      )
+    )
+    renderView()
+    await userEvent.type(await screen.findByLabelText(/search within/i), 'zz')
+    await waitFor(() =>
+      expect(screen.getAllByRole('status').map((el) => el.textContent?.trim())).toContain(
+        'Common words are only matched in titles. Use quotes to search page text.'
+      )
+    )
+    expect(screen.queryByText('No results found.')).toBeNull()
+  })
+})
+
 describe('SystemDetailView — in-system search persistence', () => {
   const SESSION_KEY = 'grimoire:system:system-1:search-query'
 

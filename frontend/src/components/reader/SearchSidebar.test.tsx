@@ -125,4 +125,14 @@ describe('SearchSidebar', () => {
     // The literal text should be visible as-is (escaped)
     expect(screen.getByText('<script>alert(1)</script> text')).toBeInTheDocument()
   })
+
+  it('says common words were not searched rather than not found', async () => {
+    vi.mocked(api.get).mockResolvedValue({ total: 0, results: [], common_words_only: true })
+    renderSidebar()
+
+    await userEvent.type(screen.getByPlaceholderText('Search this book…'), 'the')
+
+    expect(await screen.findByText(/Common words are not searched/)).toBeInTheDocument()
+    expect(screen.queryByText('No results found.')).toBeNull()
+  })
 })

@@ -454,6 +454,7 @@
     "maps": "Mapas",
     "tokens": "Tokens",
     "noResults": "Nenhum resultado encontrado. Tente outras palavras-chave ou verifique se seus livros estão indexados.",
+    "commonWords": "Palavras comuns são buscadas apenas nos títulos. Use aspas para buscar no texto das páginas.",
     "emptyHint": "Busque em cada página da sua coleção indexada, além de mapas e tokens por nome de arquivo, tag ou pasta.",
     "emptyHint2": "Os resultados levam diretamente à página correspondente.",
     "filterSystem": "Sistema de jogo",
@@ -2719,6 +2720,7 @@
     "placeholder": "Buscar neste livro…",
     "closeSearch": "Fechar busca",
     "noResults": "Nenhum resultado encontrado.",
+    "commonWords": "Palavras comuns não são buscadas sozinhas. Use aspas para buscá-las.",
     "typeToSearch": "Digite para buscar dentro deste livro."
   },
   "selectionPopup": {
