@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import VirtualGrid from './VirtualGrid'
 import { clearRowSnapshots, columnsFor, type VirtualGridHandle } from './VirtualGridRows'
 import type { ReactElement } from 'react'
@@ -385,5 +385,38 @@ describe('the first item in view', () => {
       />
     )
     expect(onFirstVisible).toHaveBeenLastCalledWith(1, 1)
+  })
+
+  it('works its rows out again when something above it moves it', () => {
+    let resized = () => {}
+    const watched: Element[] = []
+    globalThis.ResizeObserver = class {
+      constructor(callback: () => void) {
+        resized = callback
+      }
+      observe(el: Element) {
+        watched.push(el)
+      }
+      disconnect() {}
+    } as unknown as typeof ResizeObserver
+    let top = 0
+    const offset = vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(() => top)
+    render(
+      <div style={{ overflowY: 'auto' }}>
+        <section>
+          <VirtualGrid items={items(3)} renderItem={renderItem} minColumn={130} />
+        </section>
+      </div>
+    )
+    // The boxes it shares with what is above it, up to the one that scrolls.
+    expect(watched).toContain(document.querySelector('section'))
+    expect(watched).not.toContain(document.querySelector('div[style*="overflow"]'))
+    const before = optionsSeen.length
+    act(() => resized())
+    expect(optionsSeen).toHaveLength(before)
+    top = 400
+    act(() => resized())
+    expect(optionsSeen.at(-1)).toMatchObject({ scrollMargin: 400 })
+    offset.mockRestore()
   })
 })
