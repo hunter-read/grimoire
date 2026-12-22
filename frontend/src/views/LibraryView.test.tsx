@@ -1142,6 +1142,14 @@ describe('LibraryView', () => {
       expect(screen.getByPlaceholderText('Find a wargame…')).toBeInTheDocument()
     })
 
+    it("uses the Armory's saved filters, not the Library's", async () => {
+      mockGet.mockResolvedValue([makeSystem()])
+      renderView({ gameType: 'wargame' })
+      await screen.findByText('Test System')
+      expect(api.get).toHaveBeenCalledWith('/saved-filters?scope=armory-systems')
+      expect(api.get).not.toHaveBeenCalledWith('/saved-filters?scope=systems')
+    })
+
     it('leaves recently opened books to the library', async () => {
       mockRecentBooks = [{ id: 'b1', title: 'Recent Book', has_thumbnail: false, page_count: 10 }]
       mockGet.mockResolvedValue([makeSystem()])

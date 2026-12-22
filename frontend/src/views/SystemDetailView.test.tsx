@@ -212,12 +212,12 @@ function LocationProbe() {
   return <div data-testid="location">{`${pathname}|${JSON.stringify(state)}`}</div>
 }
 
-function renderView({ restoreView = false } = {}) {
+function renderView({ restoreView = false, section = '/library' } = {}) {
   return render(
     <MemoryRouter
       initialEntries={[
         {
-          pathname: '/library/system/system-1',
+          pathname: `${section}/system/system-1`,
           state: restoreView ? { restoreView: true } : null,
         },
       ]}
@@ -1001,6 +1001,41 @@ describe('SystemDetailView — header, tag filter, and bulk actions', () => {
     // The shelf was never fetched unfiltered first.
     const bookCalls = mockGet.mock.calls.map(([u]) => u).filter((u) => u.includes('/books?'))
     expect(bookCalls.every((u) => u.includes('explicit=true'))).toBe(true)
+  })
+
+  it("leaves the Library's default books preset out of an Armory shelf", async () => {
+    // Only the Library's scope holds a default; the Armory's is empty.
+    serveSystem(
+      {
+        ...makeSystem([
+          makeBook({ id: 'b1', title: 'Clean', is_explicit: false }),
+          makeBook({ id: 'b2', title: 'Spicy', is_explicit: true }),
+        ]),
+        game_type: 'wargame',
+      },
+      (url: string) =>
+        Promise.resolve(
+          url === '/saved-filters?scope=books'
+            ? {
+                filters: [
+                  {
+                    id: 'd1',
+                    scope: 'books',
+                    name: 'Default',
+                    is_default: true,
+                    state: { sort: 'title', order: 'asc', filters: { explicit: true } },
+                  },
+                ],
+              }
+            : { filters: [] }
+        )
+    )
+    renderView({ section: '/armory' })
+    // Unfiltered: both books show, and the Armory's own scope was asked for.
+    await waitFor(() => expect(screen.getByText('Clean')).toBeInTheDocument())
+    expect(screen.getByText('Spicy')).toBeInTheDocument()
+    expect(mockGet).toHaveBeenCalledWith('/saved-filters?scope=armory-books')
+    expect(mockGet).not.toHaveBeenCalledWith('/saved-filters?scope=books')
   })
 
   it('applies bulk tags to the selected books', async () => {

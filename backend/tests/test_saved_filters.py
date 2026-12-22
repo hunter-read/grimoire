@@ -144,3 +144,36 @@ class TestSavedFilters:
 
     def test_requires_auth(self, client):
         assert client.get("/api/saved-filters").status_code == 401
+
+    def test_armory_scopes_keep_their_own_default(self, client, admin_headers):
+        """The Library and the Armory each have a default of their own."""
+        for scope, name in (
+            ("systems", "Library systems"),
+            ("armory-systems", "Armory systems"),
+            ("books", "Library books"),
+            ("armory-books", "Armory books"),
+        ):
+            r = client.post(
+                "/api/saved-filters",
+                json={"scope": scope, "name": name, "state": {}, "is_default": True},
+                headers=admin_headers,
+            )
+            assert r.status_code == 200, r.text
+        for scope, name in (
+            ("systems", "Library systems"),
+            ("armory-systems", "Armory systems"),
+            ("books", "Library books"),
+            ("armory-books", "Armory books"),
+        ):
+            rows = client.get(f"/api/saved-filters?scope={scope}", headers=admin_headers).json()[
+                "filters"
+            ]
+            # Each scope holds its own preset, still its default - setting the
+            # Armory's did not clear the Library's, nor the other way round -
+            # and none of the other section's. (Other tests leave presets of
+            # their own in "systems" and "books".)
+            mine = {"Library systems", "Armory systems", "Library books", "Armory books"}
+            assert [(f["name"], f["is_default"]) for f in rows if f["name"] in mine] == [
+                (name, True)
+            ]
+            assert [f["name"] for f in rows if f["is_default"]] == [name]

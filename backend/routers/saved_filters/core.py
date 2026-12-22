@@ -1,7 +1,8 @@
 """Saved-filter CRUD endpoints.
 
 Per-user named sort/filter presets, scoped to a library area
-(systems/books/maps/tokens/audio). At most one preset per (user, scope) is the
+(systems/books, the Armory's armory-systems/armory-books, maps/tokens/audio/
+models). At most one preset per (user, scope) is the
 default — the view the user lands on. Setting a preset default clears the flag
 on any sibling in the same scope so the "one default per scope" invariant holds.
 """

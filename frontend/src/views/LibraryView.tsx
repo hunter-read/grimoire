@@ -29,7 +29,7 @@ import { queryTags } from '../components/library/tagQuery'
 import BulkActionBar from '../components/BulkActionBar'
 import BulkEditModal from '../components/BulkEditModal'
 import LazyImg from '../components/LazyImg'
-import { libraryBase, type GameType } from '../utils/armory'
+import { libraryBase, savedFilterScope, type GameType } from '../utils/armory'
 
 type SystemSummary = Schema<'SystemSummary'>
 
@@ -70,7 +70,8 @@ export default function LibraryView({ gameType = 'ttrpg' }: LibraryViewProps) {
   const [showBulkEdit, setShowBulkEdit] = useState(false)
   const library = useSystemLibrary(systems, setSystems)
   const { bulk, allTags } = library
-  const systemFilters = useSavedFilters('systems')
+  // The Armory keeps presets and a default of its own (see savedFilterScope).
+  const systemFilters = useSavedFilters(savedFilterScope('systems', gameType))
   // Session-persisted, so coming back from a system keeps the user's filters
   // instead of re-applying their saved default over them - and mirrored in the
   // address, so a filtered library can be bookmarked or shared.

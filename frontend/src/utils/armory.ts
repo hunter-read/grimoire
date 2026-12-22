@@ -13,6 +13,23 @@ export function libraryBase(gameType?: string | null): '/library' | '/armory' {
   return gameType === 'wargame' ? '/armory' : '/library'
 }
 
+/** The game type a route's shelves hold: an `/armory` path is the wargames. */
+export function gameTypeForPath(pathname: string): GameType {
+  return pathname === '/armory' || pathname.startsWith('/armory/') ? 'wargame' : 'ttrpg'
+}
+
+/**
+ * The saved-filter scope for a list of systems or books in a game type's
+ * section. The Armory keeps presets of its own, so a default set in the
+ * Library is not applied to the Armory, nor the other way round.
+ */
+export function savedFilterScope(
+  kind: 'systems' | 'books',
+  gameType?: string | null
+): 'systems' | 'books' | 'armory-systems' | 'armory-books' {
+  return gameType === 'wargame' ? `armory-${kind}` : kind
+}
+
 /** A system's shelf, in the section its game type belongs to. */
 export function systemPath(system: { id: string; game_type?: string | null }): string {
   return `${libraryBase(system.game_type)}/system/${system.id}`

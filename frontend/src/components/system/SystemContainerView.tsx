@@ -19,7 +19,7 @@ import useSortFilterState from '../../hooks/useSortFilterState'
 import useSystemLibrary from '../../hooks/useSystemLibrary'
 import { systemDisplayName } from '../../utils/systemDisplayName'
 import { systemCoverUrl } from '../../utils/systemCoverUrl'
-import { systemPath } from '../../utils/armory'
+import { savedFilterScope, systemPath } from '../../utils/armory'
 
 /**
  * Detail view for a *container* system — a folder whose children are systems in
@@ -93,7 +93,8 @@ export default function SystemContainerView({
     if (booksSelecting && bulk.bulkMode) bulk.exit()
     // Reacts to the shelf entering select mode, not to this grid's own entry.
   }, [booksSelecting]) // eslint-disable-line react-hooks/exhaustive-deps
-  const systemFilters = useSavedFilters('systems')
+  // An Armory container offers the Armory's presets, not the Library's.
+  const systemFilters = useSavedFilters(savedFilterScope('systems', system.game_type))
   // Kept per container, so coming back from a child restores this grid's own
   // search and filters rather than the main library's.
   const [sortFilter, setSortFilter] = useSortFilterState(

@@ -27,6 +27,7 @@ Release candidates are omitted; their contents are rolled into the stable releas
 - Usernames seeded from `users.json` follow the same rules as names chosen in the app
 - A large upload left running in the background no longer fails every remaining file with "Token expired"
 - Moving or deleting library files no longer stops half-way when the change can't be saved
+- A default saved filter set in the Library no longer applies in the Armory, or the other way round, for systems or for the books on a system's shelf
 
 ## [1.12.1] - 2026-12-17
 

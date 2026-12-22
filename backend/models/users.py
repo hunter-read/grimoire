@@ -205,8 +205,8 @@ class Favorite(Base):
 class SavedFilter(Base):
     """A named, per-user saved sort/filter preset for a library scope.
 
-    ``scope`` is one of the browsable content areas (systems/books/maps/tokens/
-    audio). ``state`` holds the serialized sort/filter object the UI applies.
+    ``scope`` is one of the browsable content areas (systems/books, their
+    Armory twins armory-systems/armory-books, maps/tokens/audio/models). ``state`` holds the serialized sort/filter object the UI applies.
     At most one filter per (user, scope) may have ``is_default`` set — it is the
     view the user lands on. The (user, scope, name) uniqueness prevents dupes.
     """

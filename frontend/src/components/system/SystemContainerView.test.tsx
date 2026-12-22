@@ -9,6 +9,7 @@ import SystemContainerView from './SystemContainerView'
 import type { SystemContainerViewProps } from './SystemContainerView'
 import { bulk as bulkApi } from '../../api'
 import type { Schema } from '../../api'
+import api from '../../api'
 
 // SystemCard renders CardLink (<Link>) so every render needs a Router.
 const render = (ui: ReactElement, opts?: RenderOptions) =>
@@ -90,6 +91,22 @@ function selectButtonFor(name: string): HTMLElement {
 }
 
 describe('SystemContainerView', () => {
+  it("offers an Armory container the Armory's saved filters", () => {
+    render(
+      <SystemContainerView
+        {...unset}
+        system={makeContainer({ game_type: 'wargame' })}
+        onBack={vi.fn()}
+      />
+    )
+    expect(api.get).toHaveBeenCalledWith('/saved-filters?scope=armory-systems')
+  })
+
+  it("offers a Library container the Library's saved filters", () => {
+    render(<SystemContainerView {...unset} system={makeContainer()} onBack={vi.fn()} />)
+    expect(api.get).toHaveBeenCalledWith('/saved-filters?scope=systems')
+  })
+
   it('prettifies the container name in the heading', () => {
     render(<SystemContainerView {...unset} system={makeContainer()} onBack={vi.fn()} />)
     expect(screen.getByRole('heading', { name: 'One Page RPGs' })).toBeInTheDocument()
