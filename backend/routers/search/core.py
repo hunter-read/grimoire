@@ -163,6 +163,7 @@ def search_library(
         # Echoed back so the client can show what it understood and, when a
         # filter is active, explain why the content section is empty.
         "fields": sorted(parsed.filters.keys()),
+        "common_words_only": parsed.common_words_only,
     }
 
 

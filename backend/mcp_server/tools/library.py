@@ -81,7 +81,13 @@ def search_library(args: SearchLibraryArgs, ctx: ToolContext) -> str:
     )
     books = found["book_matches"]
     pages = found["results"]
+    common_note = (
+        "Page text was not searched: the query is only common words. "
+        "Put them in double quotes to search for them."
+    )
     if not books and not pages:
+        if found["common_words_only"]:
+            return f"No books matched {quoted(args.query)}. {common_note}"
         return (
             f"No books or pages matched {quoted(args.query)}. Try fewer or different words, "
             "or drop field filters."
@@ -104,6 +110,8 @@ def search_library(args: SearchLibraryArgs, ctx: ToolContext) -> str:
                 f"- {_book_label(p)}, page {p['page_number']} [book_id: {p['id']}]: "
                 f"{quoted(_plain_snippet(p['snippet']))}"
             )
+    if found["common_words_only"]:
+        lines += ["", common_note]
     return "\n".join(lines)
 
 

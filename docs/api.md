@@ -1671,7 +1671,8 @@ Bookmarks are per-user - users cannot see or modify each other's bookmarks.
   "maps":    [{"id": "uuid", "filename": "...", "relative_path": "...", "has_thumbnail": true, "tags": [...]}],
   "tokens":  [{"id": "uuid", "filename": "...", "relative_path": "...", "has_thumbnail": true, "tags": [...]}],
   "audio":   [{"id": "uuid", "filename": "...", "relative_path": "...", "title": "...", "has_thumbnail": true, "tags": [...]}],
-  "fields":  ["title"]
+  "fields":  ["title"],
+  "common_words_only": false
 }
 ```
 
@@ -1687,6 +1688,12 @@ category, tags, identifiers — with no page number or snippet, so a plain title
 search answers "do I own this?" without wading through page text. It is empty
 when scoped to a single `book_id`. `fields` echoes the canonical names of the
 `field:` filters the server recognised in `q`.
+
+Very common words ("the", "of", "and" …) typed bare are left out of the page-text
+search. When nothing else is left, page text is not searched: `results` is empty
+and `common_words_only` is `true`. Quoted words, `text:` values, prefixes (`the*`)
+and words beside `AND`, `OR` or `NOT` are searched as typed. See
+[Very common words](search.md#very-common-words).
 
 #### Field-scoped search
 

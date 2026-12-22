@@ -20,7 +20,10 @@ import SystemPageHit from './SystemPageHit'
  */
 export interface SystemSearchResultsProps {
   /** The active search, or null when there is none (renders nothing). */
-  searchResults: Pick<Schema<'SearchResponse'>, 'query' | 'results'> | null
+  searchResults:
+    | (Pick<Schema<'SearchResponse'>, 'query' | 'results'> &
+        Partial<Pick<Schema<'SearchResponse'>, 'common_words_only'>>)
+    | null
   matchedBooks: Schema<'BookOut'>[]
   booksContainerStyle?: CSSProperties
   card?: boolean
@@ -71,14 +74,21 @@ export default function SystemSearchResults({
 
       {detailsBook && <BookDetailsModal book={detailsBook} onClose={() => setDetailsBook(null)} />}
 
-      {/* Nothing matched — neither a book nor a page. */}
-      {matchedBooks.length === 0 && searchResults.results.length === 0 && (
-        <div style={{ marginBottom: 32 }}>
-          <div style={{ padding: 24, textAlign: 'center', color: 'var(--text-muted)' }}>
-            {t('systemDetail.noResultsFound')}
-          </div>
-        </div>
+      {/* Page text was not searched, so "nothing found" would mislead. */}
+      {searchResults.common_words_only && (
+        <p style={{ ...resultHeadingStyle, marginBottom: 32 }}>{t('search.commonWords')}</p>
       )}
+
+      {/* Nothing matched — neither a book nor a page. */}
+      {!searchResults.common_words_only &&
+        matchedBooks.length === 0 &&
+        searchResults.results.length === 0 && (
+          <div style={{ marginBottom: 32 }}>
+            <div style={{ padding: 24, textAlign: 'center', color: 'var(--text-muted)' }}>
+              {t('systemDetail.noResultsFound')}
+            </div>
+          </div>
+        )}
 
       {/* Full-text page results */}
       {searchResults.results.length > 0 && (

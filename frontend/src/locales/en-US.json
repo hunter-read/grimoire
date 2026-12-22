@@ -454,6 +454,7 @@
     "maps": "Maps",
     "tokens": "Tokens",
     "noResults": "No results found. Try different keywords, or make sure your books are indexed.",
+    "commonWords": "Common words are only matched in titles. Use quotes to search page text.",
     "emptyHint": "Search through every page of your indexed collection, plus maps and tokens by filename, tag, or folder.",
     "emptyHint2": "Results link directly to the matching page.",
     "filterSystem": "Game System",
@@ -2719,6 +2720,7 @@
     "placeholder": "Search this book…",
     "closeSearch": "Close search",
     "noResults": "No results found.",
+    "commonWords": "Common words are not searched on their own. Use quotes to search for them.",
     "typeToSearch": "Type to search within this book."
   },
   "selectionPopup": {

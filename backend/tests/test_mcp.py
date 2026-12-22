@@ -284,6 +284,10 @@ class TestSearchLibrary:
         assert result["isError"] is False
         assert "No books or pages matched" in result["content"][0]["text"]
 
+    def test_search_says_when_only_common_words_were_given(self, mcp_client, search_key):
+        result = _call(mcp_client, search_key, "search_library", {"query": "the"})
+        assert "only common words" in result["content"][0]["text"]
+
     def test_bad_arguments_are_a_tool_error_the_model_can_fix(self, mcp_client, search_key):
         result = _call(mcp_client, search_key, "search_library", {"query": "x", "limit": 500})
         assert result["isError"] is True

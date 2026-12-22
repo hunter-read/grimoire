@@ -454,6 +454,7 @@
     "maps": "Karten",
     "tokens": "Tokens",
     "noResults": "Keine Ergebnisse gefunden. Andere Suchbegriffe versuchen oder sicherstellen, dass die Bücher indiziert sind.",
+    "commonWords": "Häufige Wörter werden nur in Titeln gesucht. Setze sie in Anführungszeichen, um den Seitentext zu durchsuchen.",
     "emptyHint": "Durchsuche jede Seite deiner indizierten Sammlung sowie Karten und Tokens nach Dateiname, Tag oder Ordner.",
     "emptyHint2": "Ergebnisse verlinken direkt zur passenden Seite.",
     "filterSystem": "Spielsystem",
@@ -2719,6 +2720,7 @@
     "placeholder": "Dieses Buch durchsuchen…",
     "closeSearch": "Suche schließen",
     "noResults": "Keine Ergebnisse gefunden.",
+    "commonWords": "Häufige Wörter werden allein nicht gesucht. Setze sie in Anführungszeichen, um nach ihnen zu suchen.",
     "typeToSearch": "Text eingeben, um in diesem Buch zu suchen."
   },
   "selectionPopup": {

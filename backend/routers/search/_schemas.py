@@ -111,3 +111,5 @@ class SearchResponse(BaseModel):
     models: list[SearchModelHit] = []
     # Canonical names of the `field:` filters recognised in `query`.
     fields: list[str] = []
+    # Page text was not searched: the query was only common words ("the", "of").
+    common_words_only: bool = False

@@ -18277,6 +18277,11 @@ export interface components {
              */
             book_matches?: components["schemas"]["SearchBookMatch"][];
             /**
+             * Common Words Only
+             * @default false
+             */
+            common_words_only?: boolean;
+            /**
              * Fields
              * @default []
              */

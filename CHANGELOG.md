@@ -21,6 +21,7 @@ Release candidates are omitted; their contents are rolled into the stable releas
 - Favorited tags no longer slow down loading the app on a large library, and returning to the tab refreshes favorites at most once a minute
 - System pages no longer ask for every book tag in the library just to spell their own shelf's tags
 - Searching page text is faster on a large library
+- Common words such as "the" no longer slow a search down: they are ignored in page text unless you put them in quotes
 
 ### Fixed
 

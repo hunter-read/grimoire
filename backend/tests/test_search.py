@@ -288,6 +288,53 @@ class TestHiddenPages:
 
 
 @pytest.fixture(scope="module")
+def lost_mine_book():
+    system = make_game_system()
+    book = make_book(system_id=system.id, title="The Vexmoor Mine")
+    _add_pages(
+        book.id,
+        [
+            "the vexmoor mine lies north of the river",
+            "a vexmoor map shows one mine",
+            "the mine near vexmoor",
+        ],
+    )
+    return book
+
+
+class TestCommonWordSearch:
+    def _search(self, client, headers, q, **params):
+        resp = client.get("/api/search", params={"q": q, **params}, headers=headers)
+        assert resp.status_code == 200
+        return resp.json()
+
+    def test_a_common_word_changes_no_page_result(self, client, admin_headers, lost_mine_book):
+        without = self._search(client, admin_headers, "vexmoor mine")
+        with_the = self._search(client, admin_headers, "the vexmoor mine")
+        assert len(without["results"]) == 3
+        assert with_the["results"] == without["results"]
+        assert with_the["common_words_only"] is False
+
+    def test_only_common_words_matches_titles(self, client, admin_headers, lost_mine_book):
+        body = self._search(
+            client, admin_headers, "the", system_id=lost_mine_book.game_system_id
+        )
+        assert body["results"] == []
+        assert body["common_words_only"] is True
+        assert [b["id"] for b in body["book_matches"]] == [lost_mine_book.id]
+
+    @pytest.mark.parametrize(
+        ("query", "pages"),
+        [('"the vexmoor mine"', [1]), ('"the"', [1, 3]), ("text:the", [1, 3]), ("the", [])],
+    )
+    def test_quotes_and_text_search_as_asked(
+        self, client, admin_headers, lost_mine_book, query, pages
+    ):
+        body = self._search(client, admin_headers, query, book_id=lost_mine_book.id)
+        assert sorted(r["page_number"] for r in body["results"]) == pages
+
+
+@pytest.fixture(scope="module")
 def booby_trapped_book():
     """A book whose PDF text layer contains raw HTML/JS markup.
 

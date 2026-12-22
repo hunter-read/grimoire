@@ -116,6 +116,22 @@ function makeBookMatch(overrides: Fixture = {}): Fixture {
   }
 }
 
+// One response, whatever is typed: the rule itself is the server's.
+describe('SearchView common words', () => {
+  it.each([[[]], [[makeBookMatch()]]])('explains why no pages were searched', async (matches) => {
+    mockGet.mockResolvedValue({
+      ...makeResponse([], [], [], [], matches),
+      common_words_only: true,
+    })
+    renderView()
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'the' } })
+    const note = 'Common words are only matched in titles. Use quotes to search page text.'
+    expect(await screen.findByText(note)).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent(note)
+    expect(screen.queryByText(/make sure your books are indexed/)).toBeNull()
+  })
+})
+
 function renderView() {
   return render(
     <MemoryRouter>
