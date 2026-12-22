@@ -6,13 +6,16 @@ a handout, or a character. Each service is a **connector add-on**, installed lik
 any other [add-on](addons.md). The first is for [CozyVTT](#cozyvtt).
 
 Each person connects with a key from their own account on the service, so what
-they send lands in their account there, with their permissions.
+they send lands in their account there, with their permissions. A person can
+have a key for this server's own copy of the service and for any servers of
+their own - a friend's virtual tabletop, or one they run - and picks which one
+each time they send.
 
 ## Setting one up
 
 1. **An admin installs the connector** under Settings → Add-ons → Connectors.
 2. **An admin sets the server's address for it** (optional) under Settings →
-   Connections → Other services. This address may be on your local network or a
+   Add-ons → Other services. This address may be on your local network or a
    Docker network, such as `http://cozyvtt-backend:4000`. When people cannot open
    that address in their browser, also give the one they can, such as
    `https://vtt.example.com`: links to what was sent, and to where a key is made,
@@ -26,12 +29,14 @@ they send lands in their account there, with their permissions.
 
    An entry may also be just the address, as in `{"cozyvtt": "http://cozyvtt-backend:4000"}`.
 
-   The admin also decides whether people may connect to **their own** copy of the
-   service somewhere on the internet. That is on unless turned off.
+   The admin also decides whether people may **use a different server** of the
+   service, such as one they run themselves. That is on unless turned off.
 3. **Each person adds their key** under Settings → Connections → Other services:
-   pick the server's address or enter their own, paste a key, and choose **Check
-   and save**. Grimoire tries the key before saving it, so a typo or a key for
-   another server is caught then.
+   paste it under **This server's CozyVTT** and choose **Check and save**.
+   Grimoire tries the key before saving it, so a typo or a key for another server
+   is caught then. **Add a CozyVTT server** adds one of your own, with a name, its
+   address (public and `https://`) and your key for it. Each saved key can be
+   tested, replaced or removed, and one of your own renamed.
 
 ## Sending
 
@@ -43,8 +48,8 @@ they send lands in their account there, with their permissions.
   map to a campaign you only play in - is skipped with the reason, and the rest
   still go.
 
-Pick where it goes (a campaign there, for example) and any options the service
-offers. Sending the same item to the same place again **updates** the earlier
+Pick where it goes - which of your servers, when you have more than one, and a
+campaign there, for example - and any options the service offers. Sending the same item to the same place again **updates** the earlier
 copy when the connector supports it, and the dialog says which will happen.
 
 What goes:

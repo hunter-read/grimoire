@@ -1,7 +1,8 @@
 """connectors: per-user keys for other services, and what was sent to them
 
-Adds ``connector_connections`` (one row per user per connector add-on, holding
-the key sealed under SECRET_KEY and the address it was saved for) and
+Adds ``connector_connections`` (one row per user per server of a connector
+add-on's service - the server's own address, or one of the user's - holding the
+key sealed under SECRET_KEY and the address it was saved for) and
 ``connector_sends`` (what each user sent where, so sending again can update the
 remote copy rather than make another). Both are new and empty; nothing existing
 changes.
@@ -36,6 +37,7 @@ def upgrade() -> None:
             sa.Column("connector_id", sa.String(length=64), nullable=False),
             sa.Column("address", sa.String(length=500), nullable=False),
             sa.Column("uses_instance", sa.Boolean(), nullable=False),
+            sa.Column("label", sa.String(length=100), nullable=False, server_default=""),
             sa.Column("credential_sealed", sa.Text(), nullable=False),
             sa.Column("credential_hint", sa.String(length=8), nullable=False),
             sa.Column("account", sa.String(length=200), nullable=True),
@@ -44,7 +46,9 @@ def upgrade() -> None:
             sa.Column("checked_at", sa.DateTime(), nullable=True),
             sa.ForeignKeyConstraint(["user_id"], ["users.id"]),
             sa.PrimaryKeyConstraint("id"),
-            sa.UniqueConstraint("user_id", "connector_id", name="uq_connector_connection"),
+            sa.UniqueConstraint(
+                "user_id", "connector_id", "address", name="uq_connector_connection"
+            ),
         )
         op.create_index(
             "ix_connector_connections_user_id", "connector_connections", ["user_id"]

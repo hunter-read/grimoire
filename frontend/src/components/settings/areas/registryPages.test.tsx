@@ -100,7 +100,7 @@ const PAGES: Partial<Record<AreaId, (vis: SettingsVisibility) => ReactNode>> = {
   'sign-in': () => <SignInArea />,
   library: () => <LibraryArea />,
   catalogue: (vis) => <CatalogueArea visibility={vis} />,
-  addons: () => <AddonsArea />,
+  addons: (vis) => <AddonsArea visibility={vis} />,
   sidebar: () => <SidebarArea />,
   backups: () => <BackupsArea />,
 }

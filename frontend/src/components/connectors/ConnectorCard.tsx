@@ -1,93 +1,86 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { LuCircleCheck, LuExternalLink, LuTriangleAlert } from 'react-icons/lu'
-import { connectors as connectorsApi, type ConnectorInfo } from '../../api/connectors'
-import Spinner from '../Spinner'
-import { buttonStyle, errorStyle, hintStyle, inputStyle, labelStyle } from './styles'
+import { Link } from 'react-router-dom'
+import { LuPlus } from 'react-icons/lu'
+import type { ConnectorInfo } from '../../api/connectors'
+import ConnectionRow from './ConnectionRow'
+import KeyForm from './KeyForm'
+import { hostOf } from './names'
+import { buttonStyle, hintStyle, subheadingStyle } from './styles'
 
 export interface ConnectorCardProps {
   connector: ConnectorInfo
+  /** An admin is pointed to where this server's own address is set. */
   isAdmin: boolean
-  /** The connector as the server now has it, after a change here. */
   onChanged: () => Promise<void>
 }
 
-type AddressMode = 'instance' | 'own'
-
 /**
- * One service a connector add-on reaches: the user's key for it, and for an
- * admin, the server's own address for it.
+ * One service under Settings → Connections: the person's key for this
+ * server's own copy of it, and any servers of their own they have added.
  *
- * The key is write-only. Once saved it is sealed on the server and only its
- * last characters ever come back, so the field is always empty and pasting a
- * new key replaces the old one.
+ * Keys are write-only. Once saved, each is sealed on the server and only its
+ * last characters come back, so a key field always starts empty.
  */
 export default function ConnectorCard({ connector, isAdmin, onChanged }: ConnectorCardProps) {
   const { t } = useTranslation()
-  const conn = connector.connection
-  const canUseInstance = Boolean(connector.instance_address) || connector.fixed_address
-  const [mode, setMode] = useState<AddressMode>(
-    conn && !conn.uses_instance && !connector.fixed_address
-      ? 'own'
-      : canUseInstance
-        ? 'instance'
-        : 'own'
-  )
-  const [address, setAddress] = useState(conn && !conn.uses_instance ? conn.address : '')
-  const [key, setKey] = useState('')
-  const [busy, setBusy] = useState<'' | 'save' | 'test' | 'remove' | 'admin'>('')
-  const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
-  const [instance, setInstance] = useState(connector.instance_address ?? '')
-  const [allowOwn, setAllowOwn] = useState(connector.user_addresses)
-  const [publicAddress, setPublicAddress] = useState(connector.instance_public_address ?? '')
-  // The server's settings may change under the card (an admin saving them,
-  // or a reload after a save); follow them.
-  useEffect(() => {
-    setInstance(connector.instance_address ?? '')
-    setAllowOwn(connector.user_addresses)
-    setPublicAddress(connector.instance_public_address ?? '')
-  }, [connector.instance_address, connector.user_addresses, connector.instance_public_address])
-  // What people are told the server's address is: the one they can open, not
-  // a Docker address only Grimoire reaches.
-  const shownInstance = connector.instance_public_address || connector.instance_address
-  // Which address a save uses: your own only while own addresses are allowed,
-  // the server's only while it has one. A saved own address the admin has
-  // since turned off is replaced by the server's when the key is saved again.
-  const usesOwn =
-    !connector.fixed_address && connector.user_addresses && (mode === 'own' || !canUseInstance)
+  const [adding, setAdding] = useState(false)
+  const service = { service: connector.name }
+  const server = connector.connections.find((c) => c.uses_instance)
+  const own = connector.connections.filter((c) => !c.uses_instance)
+  const serverAddress = connector.instance_public_address || connector.instance_address
 
-  const run = async (what: typeof busy, action: () => Promise<unknown>, done: string) => {
-    setBusy(what)
-    setError('')
-    setNotice('')
-    try {
-      await action()
-      await onChanged()
-      setNotice(done)
-    } catch (e) {
-      setError((e as Error | undefined)?.message || t('common.error'))
-    } finally {
-      setBusy('')
+  const serverSection = () => {
+    if (connector.fixed_address) {
+      const only = connector.connections[0]
+      return (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <h5 style={subheadingStyle}>{t('connectors.settings.yourKey', service)}</h5>
+          {only ? (
+            <ConnectionRow connector={connector} connection={only} onChanged={onChanged} />
+          ) : (
+            <KeyForm connector={connector} mode="fixed" onSaved={onChanged} />
+          )}
+        </div>
+      )
     }
+    if (!connector.instance_address) {
+      if (isAdmin) {
+        return (
+          <p style={{ ...hintStyle, marginTop: 0 }}>
+            <Link to="/settings/addons#connector-servers">
+              {t('connectors.settings.noServerAdmin', service)}
+            </Link>
+          </p>
+        )
+      }
+      if (!connector.user_addresses) {
+        return (
+          <p style={{ ...hintStyle, marginTop: 0 }}>{t('connectors.settings.noServer', service)}</p>
+        )
+      }
+      return null
+    }
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div>
+          <h5 style={subheadingStyle}>{t('connectors.settings.serverHeading', service)}</h5>
+          {serverAddress && (
+            <div style={{ ...hintStyle, marginTop: 2 }}>{hostOf(serverAddress)}</div>
+          )}
+        </div>
+        {server ? (
+          <ConnectionRow connector={connector} connection={server} onChanged={onChanged} />
+        ) : (
+          <KeyForm connector={connector} mode="server" onSaved={onChanged} />
+        )}
+      </div>
+    )
   }
 
-  const save = () =>
-    run(
-      'save',
-      async () => {
-        await connectorsApi.saveConnection(connector.id, {
-          key,
-          address: usesOwn ? address : null,
-        })
-        setKey('')
-      },
-      t('connectors.settings.saved', { service: connector.name })
-    )
-
-  const name = { service: connector.name }
-  const keyLabel = connector.key_label || t('connectors.settings.key')
-  const showModes = !connector.fixed_address && canUseInstance && connector.user_addresses
+  // Your own servers: offered while the admin allows them, and still listed
+  // after they stop, so a saved one can be removed.
+  const showOwn = !connector.fixed_address && (connector.user_addresses || own.length > 0)
 
   return (
     <section
@@ -98,7 +91,7 @@ export default function ConnectorCard({ connector, isAdmin, onChanged }: Connect
         padding: 16,
         display: 'flex',
         flexDirection: 'column',
-        gap: 12,
+        gap: 18,
       }}
     >
       <div>
@@ -110,254 +103,33 @@ export default function ConnectorCard({ connector, isAdmin, onChanged }: Connect
         )}
       </div>
 
-      {conn && (
-        <div role="status" style={{ fontSize: 13, lineHeight: 1.6 }}>
-          {conn.problem ? (
-            <span
-              style={{
-                display: 'inline-flex',
-                gap: 6,
-                alignItems: 'center',
-                color: 'var(--danger)',
-              }}
-            >
-              <LuTriangleAlert size={14} aria-hidden="true" />
-              {t(`connectors.problems.${conn.problem}`, name)}
-            </span>
-          ) : (
-            <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
-              <LuCircleCheck size={14} aria-hidden="true" style={{ color: 'var(--success)' }} />
-              {t('connectors.settings.connected', { address: conn.address })}
-            </span>
-          )}
-          <div style={{ color: 'var(--text-dim)' }}>
-            {conn.key_hint
-              ? t('connectors.settings.keyEnding', { hint: conn.key_hint })
-              : t('connectors.settings.keySaved')}
-            {conn.account
-              ? ` · ${t('connectors.settings.account', { account: conn.account })}`
-              : ''}
-          </div>
-        </div>
-      )}
+      {serverSection()}
 
-      {showModes && (
-        <fieldset style={{ border: 'none', padding: 0, margin: 0 }}>
-          <legend style={labelStyle}>{t('connectors.settings.where', name)}</legend>
-          <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13 }}>
-            <input
-              type="radio"
-              name={`connector-mode-${connector.id}`}
-              checked={mode === 'instance'}
-              onChange={() => setMode('instance')}
-            />
-            {t('connectors.settings.instance', { address: shownInstance })}
-          </label>
-          <label
-            style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, marginTop: 4 }}
-          >
-            <input
-              type="radio"
-              name={`connector-mode-${connector.id}`}
-              checked={mode === 'own'}
-              onChange={() => setMode('own')}
-            />
-            {t('connectors.settings.own', name)}
-          </label>
-        </fieldset>
-      )}
-      {!connector.fixed_address && !showModes && canUseInstance && (
-        <p style={{ ...hintStyle, marginTop: 0 }}>
-          {t('connectors.settings.instance', { address: shownInstance })}
-        </p>
-      )}
-
-      {usesOwn && (
-        <div>
-          <label htmlFor={`connector-address-${connector.id}`} style={labelStyle}>
-            {connector.address_label || t('connectors.settings.address')}
-          </label>
-          <input
-            id={`connector-address-${connector.id}`}
-            type="url"
-            inputMode="url"
-            autoComplete="url"
-            placeholder={connector.address_placeholder || 'https://'}
-            value={address}
-            onChange={(e) => setAddress(e.target.value)}
-            style={inputStyle}
-          />
-          <p style={hintStyle}>{t('connectors.settings.ownHint')}</p>
-        </div>
-      )}
-      {!canUseInstance && !connector.user_addresses && (
-        <p style={hintStyle}>{t('connectors.settings.noAddress', name)}</p>
-      )}
-
-      <div>
-        <label htmlFor={`connector-key-${connector.id}`} style={labelStyle}>
-          {conn ? t('connectors.settings.replaceKey', { label: keyLabel }) : keyLabel}
-        </label>
-        <input
-          id={`connector-key-${connector.id}`}
-          type="password"
-          autoComplete="off"
-          spellCheck={false}
-          value={key}
-          onChange={(e) => setKey(e.target.value)}
-          style={inputStyle}
-        />
-        {connector.key_help && <p style={hintStyle}>{connector.key_help}</p>}
-        {connector.key_help_url && (
-          <a
-            href={connector.key_help_url}
-            target="_blank"
-            rel="noopener noreferrer"
-            style={{ ...hintStyle, display: 'inline-flex', gap: 4, alignItems: 'center' }}
-          >
-            <LuExternalLink size={12} aria-hidden="true" />
-            {t('connectors.settings.makeKey', name)}
-          </a>
-        )}
-        <p style={hintStyle}>{t('connectors.settings.sealed')}</p>
-      </div>
-
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        <button
-          type="button"
-          onClick={() => void save()}
-          disabled={Boolean(busy) || !key.trim()}
-          style={buttonStyle(true, Boolean(busy) || !key.trim())}
-        >
-          {busy === 'save' && <Spinner size={13} />}
-          {t('connectors.settings.save')}
-        </button>
-        {conn && (
-          <>
-            <button
-              type="button"
-              onClick={() =>
-                void run(
-                  'test',
-                  () => connectorsApi.testConnection(connector.id),
-                  t('connectors.settings.works', name)
-                )
-              }
-              disabled={Boolean(busy)}
-              style={buttonStyle(false, Boolean(busy))}
-            >
-              {busy === 'test' && <Spinner size={13} />}
-              {t('connectors.settings.test')}
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                void run(
-                  'remove',
-                  () => connectorsApi.removeConnection(connector.id),
-                  t('connectors.settings.removed', name)
-                )
-              }
-              disabled={Boolean(busy)}
-              style={buttonStyle(false, Boolean(busy))}
-            >
-              {busy === 'remove' && <Spinner size={13} />}
-              {t('connectors.settings.remove')}
-            </button>
-          </>
-        )}
-      </div>
-      {error && (
-        <p role="alert" style={errorStyle}>
-          {error}
-        </p>
-      )}
-      {notice && !error && (
-        <p role="status" style={hintStyle}>
-          {notice}
-        </p>
-      )}
-
-      {isAdmin && !connector.fixed_address && (
-        <div
-          style={{
-            borderTop: '1px solid var(--border)',
-            paddingTop: 12,
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 10,
-          }}
-        >
-          <div>
-            <label htmlFor={`connector-instance-${connector.id}`} style={labelStyle}>
-              {t('connectors.admin.address', name)}
-            </label>
-            <input
-              id={`connector-instance-${connector.id}`}
-              type="url"
-              placeholder="http://cozyvtt-backend:4000"
-              value={instance}
-              disabled={Boolean(connector.instance_address_pinned)}
-              onChange={(e) => setInstance(e.target.value)}
-              style={inputStyle}
-            />
-            <p style={hintStyle}>
-              {connector.instance_address_pinned
-                ? t('connectors.admin.pinned')
-                : t('connectors.admin.addressHint')}
-            </p>
-          </div>
-          <div>
-            <label htmlFor={`connector-public-${connector.id}`} style={labelStyle}>
-              {t('connectors.admin.publicAddress', name)}
-            </label>
-            <input
-              id={`connector-public-${connector.id}`}
-              type="url"
-              placeholder="https://vtt.example.com"
-              value={publicAddress}
-              disabled={Boolean(connector.instance_public_address_pinned)}
-              onChange={(e) => setPublicAddress(e.target.value)}
-              style={inputStyle}
-            />
-            <p style={hintStyle}>
-              {connector.instance_public_address_pinned
-                ? t('connectors.admin.pinned')
-                : t('connectors.admin.publicAddressHint', name)}
-            </p>
-          </div>
-          <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13 }}>
-            <input
-              type="checkbox"
-              checked={allowOwn}
-              onChange={(e) => setAllowOwn(e.target.checked)}
-            />
-            {t('connectors.admin.allowOwn', name)}
-          </label>
-          <div>
-            <button
-              type="button"
-              onClick={() =>
-                void run(
-                  'admin',
-                  () =>
-                    connectorsApi.updateSettings(connector.id, {
-                      instance_address: connector.instance_address_pinned ? undefined : instance,
-                      instance_public_address: connector.instance_public_address_pinned
-                        ? undefined
-                        : publicAddress,
-                      allow_user_addresses: allowOwn,
-                    }),
-                  t('connectors.admin.saved')
-                )
-              }
-              disabled={Boolean(busy)}
-              style={buttonStyle(false, Boolean(busy))}
-            >
-              {busy === 'admin' && <Spinner size={13} />}
-              {t('connectors.admin.save')}
-            </button>
-          </div>
+      {showOwn && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <h5 style={subheadingStyle}>{t('connectors.settings.ownHeading', service)}</h5>
+          {own.map((c) => (
+            <ConnectionRow key={c.id} connector={connector} connection={c} onChanged={onChanged} />
+          ))}
+          {connector.user_addresses &&
+            (adding ? (
+              <KeyForm
+                connector={connector}
+                mode="own"
+                onSaved={async () => {
+                  setAdding(false)
+                  await onChanged()
+                }}
+                onCancel={() => setAdding(false)}
+              />
+            ) : (
+              <div>
+                <button type="button" onClick={() => setAdding(true)} style={buttonStyle(false)}>
+                  <LuPlus size={13} aria-hidden="true" />
+                  {t('connectors.settings.add', service)}
+                </button>
+              </div>
+            ))}
         </div>
       )}
     </section>

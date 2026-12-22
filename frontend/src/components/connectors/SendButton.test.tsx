@@ -21,7 +21,7 @@ const COZY = {
   id: 'cozy',
   name: 'CozyVTT',
   sends: { character: { label: '', targets: {}, options: {} } },
-  connection: null,
+  connections: [],
 }
 
 function signIn(role: string) {

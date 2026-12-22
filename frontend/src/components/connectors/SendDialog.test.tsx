@@ -2,7 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ConnectorInfo } from '../../api/connectors'
+import type { ConnectorConnection, ConnectorInfo } from '../../api/connectors'
 import SendDialog from './SendDialog'
 import { setConnectors } from './useConnectors'
 
@@ -13,6 +13,29 @@ const api = vi.hoisted(() => ({
   send: vi.fn(),
 }))
 vi.mock('../../api/connectors', () => ({ connectors: api }))
+
+const SERVER: ConnectorConnection = {
+  id: 'c-server',
+  label: '',
+  address: 'http://cozy:4000',
+  open_address: 'http://cozy:4000',
+  uses_instance: true,
+  key_hint: 'abcd',
+  account: null,
+  checked_at: null,
+  updated_at: null,
+  problem: null,
+  key_help_url: '',
+}
+
+const OWN: ConnectorConnection = {
+  ...SERVER,
+  id: 'c-own',
+  label: 'Friday group',
+  address: 'https://friday.example.org',
+  open_address: 'https://friday.example.org',
+  uses_instance: false,
+}
 
 function connector(overrides: Partial<ConnectorInfo> = {}): ConnectorInfo {
   return {
@@ -80,15 +103,7 @@ function connector(overrides: Partial<ConnectorInfo> = {}): ConnectorInfo {
         options: {},
       },
     },
-    connection: {
-      address: 'http://cozy:4000',
-      uses_instance: true,
-      key_hint: 'abcd',
-      account: null,
-      checked_at: null,
-      updated_at: null,
-      problem: null,
-    },
+    connections: [SERVER],
     ...overrides,
   } as ConnectorInfo
 }
@@ -138,6 +153,7 @@ describe('SendDialog', () => {
     expect(api.send).toHaveBeenCalledWith({ kind: 'map', id: 'm1' }, 'cozy', {
       targets: { gm_campaign: 'c1' },
       options: { grid_size: 70, walls: true, layer: 'a' },
+      connection_id: 'c-server',
     })
     expect(screen.getByRole('link', { name: 'Open in CozyVTT' })).toHaveAttribute(
       'href',
@@ -163,6 +179,7 @@ describe('SendDialog', () => {
     expect(api.send).toHaveBeenCalledWith(expect.anything(), 'cozy', {
       targets: { gm_campaign: 'c2' },
       options: { grid_size: 100, walls: false, layer: 'b', note: 'hi' },
+      connection_id: 'c-server',
     })
   })
 
@@ -227,6 +244,7 @@ describe('SendDialog', () => {
       expect(api.send).toHaveBeenCalledWith(expect.anything(), 'cozy', {
         targets: { gm_campaign: 'c1' },
         options: { grid_size: 70, walls: true, layer: 'a' },
+        connection_id: 'c-server',
       })
     )
   })
@@ -237,7 +255,7 @@ describe('SendDialog', () => {
   })
 
   it('points to settings when not connected', async () => {
-    api.list.mockResolvedValue({ connectors: [connector({ connection: null })] })
+    api.list.mockResolvedValue({ connectors: [connector({ connections: [] })] })
     const onClose = open()
     const link = await screen.findByRole('link', { name: 'Open settings' })
     expect(link).toHaveAttribute('href', '/settings/connections#connectors')
@@ -249,7 +267,7 @@ describe('SendDialog', () => {
 
   it('names the problem with a saved connection', async () => {
     const c = connector()
-    c.connection!.problem = 'address_changed'
+    c.connections = [{ ...SERVER, problem: 'address_changed' }]
     api.list.mockResolvedValue({ connectors: [c] })
     open()
     expect(await screen.findByText(/address for CozyVTT changed/)).toBeInTheDocument()
@@ -263,7 +281,11 @@ describe('SendDialog', () => {
     expect((select as HTMLSelectElement).value).toBe('')
     await userEvent.click(screen.getByRole('button', { name: 'Send to CozyVTT' }))
     await waitFor(() =>
-      expect(api.send).toHaveBeenCalledWith(expect.anything(), 'cozy', { targets: {}, options: {} })
+      expect(api.send).toHaveBeenCalledWith(expect.anything(), 'cozy', {
+        targets: {},
+        options: {},
+        connection_id: 'c-server',
+      })
     )
   })
 
@@ -284,9 +306,51 @@ describe('SendDialog', () => {
     const other = connector({ id: 'other', name: 'Other' })
     api.list.mockResolvedValue({ connectors: [connector(), other] })
     open({ connectorId: undefined })
-    const picker = await screen.findByLabelText('Service')
-    await userEvent.selectOptions(picker, 'other')
-    await waitFor(() => expect(api.targets).toHaveBeenCalledWith('other', 'gm_campaign'))
+    const picker = await screen.findByLabelText('Send to')
+    expect(screen.getByRole('option', { name: 'Other' })).toBeInTheDocument()
+    await userEvent.selectOptions(picker, 'other:c-server')
+    await waitFor(() =>
+      expect(api.targets).toHaveBeenCalledWith('other', 'gm_campaign', 'c-server')
+    )
+  })
+
+  it("lets you pick between the server's own and one of yours", async () => {
+    api.list.mockResolvedValue({ connectors: [connector({ connections: [SERVER, OWN] })] })
+    api.sent.mockResolvedValue({
+      sends: [
+        {
+          connector_id: 'cozy',
+          address: OWN.address,
+          targets: { gm_campaign: 'c1' },
+          sent_at: '2026-12-01T00:00:00Z',
+          updates: true,
+        },
+      ],
+    })
+    api.send.mockResolvedValue({ updated: true, remote_id: 'x', link: null })
+    open()
+    const picker = await screen.findByLabelText('Send to')
+    // The menu named the service: its server's own comes first.
+    expect((picker as HTMLSelectElement).value).toBe('cozy:c-server')
+    expect(screen.getByRole('option', { name: "CozyVTT (this server's)" })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'CozyVTT (Friday group)' })).toBeInTheDocument()
+    await waitFor(() => expect(api.targets).toHaveBeenCalledWith('cozy', 'gm_campaign', 'c-server'))
+    // The earlier send went to the other server.
+    expect(screen.queryByTestId('send-before')).not.toBeInTheDocument()
+    await userEvent.selectOptions(picker, 'cozy:c-own')
+    await waitFor(() => expect(api.targets).toHaveBeenCalledWith('cozy', 'gm_campaign', 'c-own'))
+    await waitFor(() =>
+      expect((screen.getByLabelText('Campaign') as HTMLSelectElement).value).toBe('c1')
+    )
+    expect(await screen.findByTestId('send-before')).toHaveTextContent('updates that copy')
+    await userEvent.click(screen.getByRole('button', { name: 'Send to CozyVTT' }))
+    await waitFor(() =>
+      expect(api.send).toHaveBeenCalledWith(
+        expect.anything(),
+        'cozy',
+        expect.objectContaining({ connection_id: 'c-own' })
+      )
+    )
   })
 
   it('says when nothing takes this kind', async () => {

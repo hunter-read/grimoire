@@ -4428,7 +4428,7 @@ export interface paths {
         };
         /**
          * List connectors
-         * @description Every installed, enabled connector add-on (a service Grimoire can send maps, tokens, audio, handouts and characters to), what each takes, and the caller's saved connection to it. A connection reports its address and the key's last few characters, never the key.
+         * @description Every installed, enabled connector add-on (a service Grimoire can send maps, tokens, audio, handouts and characters to), what each takes, and the caller's saved connections to it: the server's own, then any of their own servers. A connection reports its address and the key's last few characters, never the key.
          */
         get: operations["list_connectors_api_connectors_get"];
         put?: never;
@@ -4459,7 +4459,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/connectors/{connector_id}/connection": {
+    "/api/connectors/{connector_id}/connections": {
         parameters: {
             query?: never;
             header?: never;
@@ -4467,23 +4467,43 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
+        put?: never;
         /**
          * Save a key for a service
-         * @description Checks the key against the service, then stores it sealed under the server's secret key. `address` null or empty means the server's own address for the service; an address of your own must be public and https. Signed-in sessions only.
+         * @description Checks the key against the service, then stores it sealed under the server's secret key. `address` null or empty means the server's own address for the service; an address of your own must be public and https, and may carry a `label`. A key for an address you already saved one for replaces it. Signed-in sessions only.
          */
-        put: operations["save_connection_api_connectors__connector_id__connection_put"];
-        post?: never;
-        /**
-         * Forget a key for a service
-         * @description Deletes the caller's saved key for a service. 404 when there is none.
-         */
-        delete: operations["delete_connection_api_connectors__connector_id__connection_delete"];
+        post: operations["save_connection_api_connectors__connector_id__connections_post"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/connectors/{connector_id}/connection/test": {
+    "/api/connectors/{connector_id}/connections/{connection_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Forget a key for a service
+         * @description Deletes one of your saved keys for a service. 404 when there is none.
+         */
+        delete: operations["delete_connection_api_connectors__connector_id__connections__connection_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Rename a saved key, or replace it
+         * @description Renames one of your connections, or replaces its key, which is checked against the service first. Signed-in sessions only.
+         */
+        patch: operations["update_connection_api_connectors__connector_id__connections__connection_id__patch"];
+        trace?: never;
+    };
+    "/api/connectors/{connector_id}/connections/{connection_id}/test": {
         parameters: {
             query?: never;
             header?: never;
@@ -4494,9 +4514,9 @@ export interface paths {
         put?: never;
         /**
          * Test a saved key
-         * @description Tries the caller's saved key against the service again.
+         * @description Tries one of your saved keys against the service again.
          */
-        post: operations["test_connection_api_connectors__connector_id__connection_test_post"];
+        post: operations["test_connection_api_connectors__connector_id__connections__connection_id__test_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4532,7 +4552,7 @@ export interface paths {
         };
         /**
          * List what to send into
-         * @description Asks the service what the caller may send into, such as their campaigns there.
+         * @description Asks the service what the caller may send into, such as their campaigns there. `connection_id` picks which of the caller's servers to ask; without it, the server's own, or their only one.
          */
         get: operations["list_targets_api_connectors__connector_id__targets__target__get"];
         put?: never;
@@ -12677,13 +12697,26 @@ export interface components {
         };
         /**
          * ConnectionSave
-         * @description Save a key. ``address`` null or empty means the server's own address.
+         * @description Save a key. ``address`` null or empty means the server's own address;
+         *     a key for an address already saved replaces that one's.
          */
         ConnectionSave: {
             /** Address */
             address?: string | null;
             /** Key */
             key: string;
+            /** Label */
+            label?: string | null;
+        };
+        /**
+         * ConnectionUpdate
+         * @description Rename a saved connection, or replace its key (checked as on saving).
+         */
+        ConnectionUpdate: {
+            /** Key */
+            key?: string | null;
+            /** Label */
+            label?: string | null;
         };
         /**
          * ConnectorAdminSettings
@@ -12707,7 +12740,7 @@ export interface components {
         };
         /**
          * ConnectorConnectionInfo
-         * @description The caller's saved connection. Never carries the key itself.
+         * @description One of the caller's saved connections. Never carries the key itself.
          */
         ConnectorConnectionInfo: {
             /** Account */
@@ -12716,8 +12749,22 @@ export interface components {
             address: string;
             /** Checked At */
             checked_at?: string | null;
+            /** Id */
+            id: string;
+            /**
+             * Key Help Url
+             * @default
+             */
+            key_help_url?: string;
             /** Key Hint */
             key_hint: string;
+            /**
+             * Label
+             * @default
+             */
+            label?: string;
+            /** Open Address */
+            open_address: string;
             /** Problem */
             problem?: string | null;
             /** Updated At */
@@ -12737,7 +12784,8 @@ export interface components {
              * @default
              */
             address_placeholder?: string;
-            connection?: components["schemas"]["ConnectorConnectionInfo"] | null;
+            /** Connections */
+            connections: components["schemas"]["ConnectorConnectionInfo"][];
             /**
              * Description
              * @default
@@ -12765,6 +12813,11 @@ export interface components {
              * @default
              */
             key_help?: string;
+            /**
+             * Key Help Path
+             * @default
+             */
+            key_help_path?: string;
             /**
              * Key Help Url
              * @default
@@ -12839,6 +12892,8 @@ export interface components {
          * @description Where to send, and the options the connector offers for it.
          */
         ConnectorSendRequest: {
+            /** Connection Id */
+            connection_id?: string | null;
             /** Options */
             options?: {
                 [key: string]: unknown;
@@ -31903,7 +31958,7 @@ export interface operations {
             };
         };
     };
-    save_connection_api_connectors__connector_id__connection_put: {
+    save_connection_api_connectors__connector_id__connections_post: {
         parameters: {
             query?: never;
             header?: {
@@ -31943,7 +31998,7 @@ export interface operations {
             };
         };
     };
-    delete_connection_api_connectors__connector_id__connection_delete: {
+    delete_connection_api_connectors__connector_id__connections__connection_id__delete: {
         parameters: {
             query?: never;
             header?: {
@@ -31952,6 +32007,7 @@ export interface operations {
             };
             path: {
                 connector_id: string;
+                connection_id: string;
             };
             cookie?: {
                 grimoire_session?: string | null;
@@ -31977,7 +32033,7 @@ export interface operations {
             };
         };
     };
-    test_connection_api_connectors__connector_id__connection_test_post: {
+    update_connection_api_connectors__connector_id__connections__connection_id__patch: {
         parameters: {
             query?: never;
             header?: {
@@ -31986,6 +32042,48 @@ export interface operations {
             };
             path: {
                 connector_id: string;
+                connection_id: string;
+            };
+            cookie?: {
+                grimoire_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectionUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectorInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_connection_api_connectors__connector_id__connections__connection_id__test_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description An API key, for external integrations (instead of a session). */
+                "X-API-Key"?: string | null;
+            };
+            path: {
+                connector_id: string;
+                connection_id: string;
             };
             cookie?: {
                 grimoire_session?: string | null;
@@ -32055,7 +32153,9 @@ export interface operations {
     };
     list_targets_api_connectors__connector_id__targets__target__get: {
         parameters: {
-            query?: never;
+            query?: {
+                connection_id?: string | null;
+            };
             header?: {
                 /** @description An API key, for external integrations (instead of a session). */
                 "X-API-Key"?: string | null;

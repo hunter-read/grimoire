@@ -245,8 +245,12 @@ def send(
     *,
     targets: dict[str, Any],
     options: dict[str, Any],
+    connection_id: Optional[str] = None,
 ) -> dict[str, Any]:
     """Send ``item`` through ``manifest``'s connector for ``user_id``. Commits.
+
+    ``connection_id`` names which of the user's servers for it to send to;
+    without it, the server's own, or their only one.
 
     Returns ``{"updated": bool, "remote_id": str|None, "link": str|None}``.
     """
@@ -255,7 +259,7 @@ def send(
     send_spec = spec.sends.get(item.kind)
     if send_spec is None:
         raise ConnectorError(f"{manifest.name} does not take {item.kind}s", status=400)
-    endpoint = connections.endpoint_for(db, user_id, manifest)
+    endpoint = connections.endpoint_for(db, user_id, manifest, connection_id)
     picked = _targets(manifest, send_spec, targets or {})
     chosen = _options(send_spec, options or {})
 
@@ -332,6 +336,6 @@ def send(
                 remote_id=new_remote_id,
             )
         )
-    connections.touch(db, user_id, manifest.id)
+    connections.touch(db, endpoint.connection_id)
     db.commit()
     return {"updated": updated, "remote_id": new_remote_id, "link": link}

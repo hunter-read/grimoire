@@ -14,7 +14,11 @@ from .base import Base, _utcnow, _uuid
 
 
 class ConnectorConnection(Base):
-    """One user's key for one connector.
+    """One user's key for one server of a connector's service.
+
+    A user may have several for one connector: one for the server's own
+    address, set by an admin, and any number of their own (a friend's virtual
+    tabletop, one they run themselves), one per address.
 
     The key is stored only sealed under SECRET_KEY (``token_vault.seal_secret``),
     which backups do not hold, so a copy of the database cannot use it. Nothing
@@ -27,13 +31,17 @@ class ConnectorConnection(Base):
     """
 
     __tablename__ = "connector_connections"
-    __table_args__ = (UniqueConstraint("user_id", "connector_id", name="uq_connector_connection"),)
+    __table_args__ = (
+        UniqueConstraint("user_id", "connector_id", "address", name="uq_connector_connection"),
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
     user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False, index=True)
     connector_id: Mapped[str] = mapped_column(String(64), nullable=False)
     address: Mapped[str] = mapped_column(String(500), nullable=False)
     uses_instance: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # The user's own name for it ("Mira's table"); empty for the server's own.
+    label: Mapped[str] = mapped_column(String(100), nullable=False, default="", server_default="")
     credential_sealed: Mapped[str] = mapped_column(Text, nullable=False)
     credential_hint: Mapped[str] = mapped_column(String(8), nullable=False, default="")
     # Who the key belongs to on the other side, when the service says.

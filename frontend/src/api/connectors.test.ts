@@ -17,21 +17,35 @@ describe('connectors', () => {
     await connectors.list()
     expect(client.get).toHaveBeenCalledWith('/connectors')
     await connectors.saveConnection('cozy', { key: 'k', address: null })
-    expect(client.put).toHaveBeenCalledWith('/connectors/{connector_id}/connection', {
+    expect(client.post).toHaveBeenCalledWith('/connectors/{connector_id}/connections', {
       path: { connector_id: 'cozy' },
       body: { key: 'k', address: null },
     })
-    await connectors.removeConnection('cozy')
-    expect(client.delete).toHaveBeenCalledWith('/connectors/{connector_id}/connection', {
-      path: { connector_id: 'cozy' },
-    })
-    await connectors.testConnection('cozy')
-    expect(client.post).toHaveBeenCalledWith('/connectors/{connector_id}/connection/test', {
-      path: { connector_id: 'cozy' },
-    })
+    const one = { connector_id: 'cozy', connection_id: 'c1' }
+    await connectors.updateConnection('cozy', 'c1', { label: 'Friday' })
+    expect(client.patch).toHaveBeenCalledWith(
+      '/connectors/{connector_id}/connections/{connection_id}',
+      { path: one, body: { label: 'Friday' } }
+    )
+    await connectors.removeConnection('cozy', 'c1')
+    expect(client.delete).toHaveBeenCalledWith(
+      '/connectors/{connector_id}/connections/{connection_id}',
+      { path: one }
+    )
+    await connectors.testConnection('cozy', 'c1')
+    expect(client.post).toHaveBeenCalledWith(
+      '/connectors/{connector_id}/connections/{connection_id}/test',
+      { path: one }
+    )
     await connectors.targets('cozy', 'campaign')
     expect(client.get).toHaveBeenCalledWith('/connectors/{connector_id}/targets/{target}', {
       path: { connector_id: 'cozy', target: 'campaign' },
+      query: {},
+    })
+    await connectors.targets('cozy', 'campaign', 'c1')
+    expect(client.get).toHaveBeenLastCalledWith('/connectors/{connector_id}/targets/{target}', {
+      path: { connector_id: 'cozy', target: 'campaign' },
+      query: { connection_id: 'c1' },
     })
     await connectors.updateSettings('cozy', { allow_user_addresses: false })
     expect(client.patch).toHaveBeenCalledWith('/connectors/{connector_id}/settings', {

@@ -10,6 +10,7 @@ from .core import (
     list_targets,
     save_connection,
     test_connection,
+    update_connection,
     update_settings,
 )
 
@@ -25,8 +26,9 @@ router.add_api_route(
     description=(
         "Every installed, enabled connector add-on (a service Grimoire can send "
         "maps, tokens, audio, handouts and characters to), what each takes, and "
-        "the caller's saved connection to it. A connection reports its address "
-        "and the key's last few characters, never the key."
+        "the caller's saved connections to it: the server's own, then any of "
+        "their own servers. A connection reports its address and the key's "
+        "last few characters, never the key."
     ),
     response_model=ConnectorList,
 )
@@ -39,33 +41,46 @@ router.add_api_route(
     response_model=SentList,
 )
 router.add_api_route(
-    "/{connector_id}/connection",
+    "/{connector_id}/connections",
     save_connection,
-    methods=["PUT"],
+    methods=["POST"],
     summary="Save a key for a service",
     description=(
         "Checks the key against the service, then stores it sealed under the "
         "server's secret key. `address` null or empty means the server's own "
         "address for the service; an address of your own must be public and "
-        "https. Signed-in sessions only."
+        "https, and may carry a `label`. A key for an address you already saved "
+        "one for replaces it. Signed-in sessions only."
     ),
     response_model=ConnectorInfo,
     openapi_extra=api_keys.EXCLUDED,
 )
 router.add_api_route(
-    "/{connector_id}/connection",
+    "/{connector_id}/connections/{connection_id}",
+    update_connection,
+    methods=["PATCH"],
+    summary="Rename a saved key, or replace it",
+    description=(
+        "Renames one of your connections, or replaces its key, which is checked "
+        "against the service first. Signed-in sessions only."
+    ),
+    response_model=ConnectorInfo,
+    openapi_extra=api_keys.EXCLUDED,
+)
+router.add_api_route(
+    "/{connector_id}/connections/{connection_id}",
     delete_connection,
     methods=["DELETE"],
     summary="Forget a key for a service",
-    description="Deletes the caller's saved key for a service. 404 when there is none.",
+    description="Deletes one of your saved keys for a service. 404 when there is none.",
     status_code=204,
 )
 router.add_api_route(
-    "/{connector_id}/connection/test",
+    "/{connector_id}/connections/{connection_id}/test",
     test_connection,
     methods=["POST"],
     summary="Test a saved key",
-    description="Tries the caller's saved key against the service again.",
+    description="Tries one of your saved keys against the service again.",
     response_model=ConnectorInfo,
     openapi_extra=api_keys.READ_ONLY,
 )
@@ -74,7 +89,11 @@ router.add_api_route(
     list_targets,
     methods=["GET"],
     summary="List what to send into",
-    description="Asks the service what the caller may send into, such as their campaigns there.",
+    description=(
+        "Asks the service what the caller may send into, such as their campaigns "
+        "there. `connection_id` picks which of the caller's servers to ask; "
+        "without it, the server's own, or their only one."
+    ),
     response_model=TargetList,
 )
 router.add_api_route(

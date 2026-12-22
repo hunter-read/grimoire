@@ -49,3 +49,21 @@ export function buttonStyle(primary: boolean, busy = false): CSSProperties {
     opacity: busy ? 0.6 : 1,
   }
 }
+
+/** A heading inside a connector card: "This server's CozyVTT", "Your own servers". */
+export const subheadingStyle: CSSProperties = {
+  margin: 0,
+  fontSize: 13,
+  fontWeight: 600,
+  color: 'var(--text)',
+}
+
+/** One saved connection, or a form, inside a connector card. */
+export const panelStyle: CSSProperties = {
+  border: '1px solid var(--border)',
+  borderRadius: 6,
+  padding: 12,
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 10,
+}

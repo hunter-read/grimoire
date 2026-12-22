@@ -2,14 +2,16 @@
  * Connectors: other services (a virtual tabletop, a chat bot) that connector
  * add-ons let Grimoire send maps, tokens, audio, handouts and characters to.
  *
- * Each user saves their own key for a service; the server keeps it sealed and
- * only ever reports its last few characters. Sending goes through the item's
+ * Each user saves their own key for a service - for the server's own address,
+ * and for any servers of their own - and the server keeps each sealed, only
+ * ever reporting its last few characters. Sending goes through the item's
  * own route (`/maps/{id}/send/{connector}` and so on), which `send` picks by
  * kind.
  */
 import { client, type BodyOf, type Schema } from './client'
 
 export type ConnectorInfo = Schema<'ConnectorInfo'>
+export type ConnectorConnection = Schema<'ConnectorConnectionInfo'>
 export type ConnectorSendKind = Schema<'ConnectorSendKind'>
 export type ConnectorSendRequest = Schema<'ConnectorSendRequest'>
 export type ConnectorSendResult = Schema<'ConnectorSendResult'>
@@ -32,15 +34,31 @@ export const connectors = {
   list: () => client.get('/connectors'),
   saveConnection: (
     connectorId: string,
-    body: BodyOf<'/connectors/{connector_id}/connection', 'put'>
-  ) => client.put('/connectors/{connector_id}/connection', { path: connector(connectorId), body }),
-  removeConnection: (connectorId: string) =>
-    client.delete('/connectors/{connector_id}/connection', { path: connector(connectorId) }),
-  testConnection: (connectorId: string) =>
-    client.post('/connectors/{connector_id}/connection/test', { path: connector(connectorId) }),
-  targets: (connectorId: string, target: string) =>
+    body: BodyOf<'/connectors/{connector_id}/connections', 'post'>
+  ) =>
+    client.post('/connectors/{connector_id}/connections', { path: connector(connectorId), body }),
+  updateConnection: (
+    connectorId: string,
+    connectionId: string,
+    body: BodyOf<'/connectors/{connector_id}/connections/{connection_id}', 'patch'>
+  ) =>
+    client.patch('/connectors/{connector_id}/connections/{connection_id}', {
+      path: { connector_id: connectorId, connection_id: connectionId },
+      body,
+    }),
+  removeConnection: (connectorId: string, connectionId: string) =>
+    client.delete('/connectors/{connector_id}/connections/{connection_id}', {
+      path: { connector_id: connectorId, connection_id: connectionId },
+    }),
+  testConnection: (connectorId: string, connectionId: string) =>
+    client.post('/connectors/{connector_id}/connections/{connection_id}/test', {
+      path: { connector_id: connectorId, connection_id: connectionId },
+    }),
+  /** What can be sent into on one of the caller's servers (the server's own by default). */
+  targets: (connectorId: string, target: string, connectionId?: string | null) =>
     client.get('/connectors/{connector_id}/targets/{target}', {
       path: { connector_id: connectorId, target },
+      query: connectionId ? { connection_id: connectionId } : {},
     }),
   updateSettings: (
     connectorId: string,

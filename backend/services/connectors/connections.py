@@ -66,12 +66,41 @@ def installed(db: Session) -> list[AddonManifest]:
     return sorted(found, key=lambda m: m.name.lower())
 
 
-def connection_for(db: Session, user_id: str, connector_id: str) -> Optional[ConnectorConnection]:
-    return (
+#: How many servers of one service a user may add of their own.
+MAX_OWN_CONNECTIONS = 20
+MAX_LABEL_LENGTH = 100
+_CONTROL = re.compile(r"[\x00-\x1f\x7f]+")
+
+
+def connections_for(db: Session, user_id: str, connector_id: str) -> list[ConnectorConnection]:
+    """A user's connections for one connector: the server's own first, then
+    their own by name and address."""
+    rows = (
         db.query(ConnectorConnection)
         .filter_by(user_id=user_id, connector_id=connector_id)
+        .all()
+    )
+    return sorted(
+        rows, key=lambda r: (not r.uses_instance, (r.label or "").lower(), r.address)
+    )
+
+
+def connection_by_id(
+    db: Session, user_id: str, connector_id: str, connection_id: str
+) -> ConnectorConnection:
+    """One of the user's connections. 404 when it is not theirs, or gone."""
+    row = (
+        db.query(ConnectorConnection)
+        .filter_by(id=connection_id, user_id=user_id, connector_id=connector_id)
         .first()
     )
+    if row is None:
+        raise ConnectorError("That connection is not saved any more", status=404)
+    return row
+
+
+def _clean_label(label: Optional[str]) -> str:
+    return _CONTROL.sub(" ", label or "").strip()[:MAX_LABEL_LENGTH]
 
 
 def _clean_key(manifest: AddonManifest, key: str) -> str:
@@ -101,7 +130,9 @@ def _choose_address(
             raise ConnectorError(f"Enter the address of your {manifest.name}")
         return instance, True, False
     chosen = addresses.normalize(address)
-    if instance and chosen == instance:
+    public, _ = addresses.instance_public_address(db, manifest)
+    # The server's own, typed in: by its address, or the one people open it at.
+    if instance and chosen in (instance, public):
         return instance, True, False
     if not addresses.user_addresses_allowed(db, manifest):
         raise ConnectorError(
@@ -118,6 +149,7 @@ def _endpoint(
     key: str,
     public_only: bool,
     public_address: Optional[str] = None,
+    connection_id: Optional[str] = None,
 ) -> Endpoint:
     spec = manifest.connector
     assert spec is not None
@@ -130,6 +162,7 @@ def _endpoint(
         public_only=public_only,
         error_message=spec.error_message,
         public_address=public_address if public_address != address else None,
+        connection_id=connection_id,
     )
 
 
@@ -154,26 +187,66 @@ def check(manifest: AddonManifest, endpoint: Endpoint) -> Optional[str]:
     return None
 
 
+def _row_for(
+    db: Session, user_id: str, connector_id: str, address: str, uses_instance: bool
+) -> Optional[ConnectorConnection]:
+    """The row a key saved for ``address`` goes in, if there is one already.
+
+    The server's own connection is one row whatever its address, so saving
+    again after an admin moved it updates that row. A key saved for the
+    server's own address that was one of the user's moves into it.
+    """
+    rows = connections_for(db, user_id, connector_id)
+    same = next((r for r in rows if r.address == address), None)
+    if not uses_instance:
+        return same
+    current = next((r for r in rows if r.uses_instance), None)
+    if current is not None and same is not None and same is not current:
+        db.delete(same)
+        db.flush()
+    return current or same
+
+
 def save(
-    db: Session, user_id: str, manifest: AddonManifest, *, address: Optional[str], key: str
+    db: Session,
+    user_id: str,
+    manifest: AddonManifest,
+    *,
+    address: Optional[str],
+    key: str,
+    label: Optional[str] = None,
 ) -> ConnectorConnection:
     """Check ``key`` against the service, then keep it sealed. Commits.
 
-    Nothing is saved unless the service accepts the key, so a typo or a key
-    for another server is caught now rather than at the first send.
+    ``address`` None or empty is the server's own. A key for an address the
+    user already saved one for replaces it. Nothing is saved unless the
+    service accepts the key, so a typo or a key for another server is caught
+    now rather than at the first send.
     """
     key = _clean_key(manifest, key)
     chosen, uses_instance, public_only = _choose_address(db, manifest, address)
+    if not uses_instance and _row_for(db, user_id, manifest.id, chosen, False) is None:
+        own = [r for r in connections_for(db, user_id, manifest.id) if not r.uses_instance]
+        if len(own) >= MAX_OWN_CONNECTIONS:
+            raise ConnectorError(
+                f"You have {MAX_OWN_CONNECTIONS} {manifest.name} servers saved already. "
+                "Remove one first."
+            )
     # The service may take a while to answer; don't hold a pooled connection.
     release_connection(db)
-    account = check(manifest, _endpoint(manifest, chosen, key, public_only))
+    public = addresses.link_address(db, manifest, chosen, uses_instance)
+    account = check(manifest, _endpoint(manifest, chosen, key, public_only, public))
 
-    row = connection_for(db, user_id, manifest.id)
+    row = _row_for(db, user_id, manifest.id, chosen, uses_instance)
     if row is None:
         row = ConnectorConnection(user_id=user_id, connector_id=manifest.id)
         db.add(row)
     row.address = chosen
     row.uses_instance = uses_instance
+    if uses_instance:
+        row.label = ""
+    elif label is not None:
+        row.label = _clean_label(label)
     row.credential_sealed = token_vault.seal_secret(key)
     row.credential_hint = key[-HINT_LENGTH:] if len(key) >= 3 * HINT_LENGTH else ""
     row.account = account
@@ -183,9 +256,38 @@ def save(
     return row
 
 
-def remove(db: Session, user_id: str, connector_id: str) -> bool:
-    """Forget a user's key for a connector. Commits. True if there was one."""
-    row = connection_for(db, user_id, connector_id)
+def update(
+    db: Session,
+    user_id: str,
+    manifest: AddonManifest,
+    connection_id: str,
+    *,
+    key: Optional[str] = None,
+    label: Optional[str] = None,
+) -> ConnectorConnection:
+    """Rename one of the user's connections, or replace its key. Commits.
+
+    A new key is checked as on saving, for the same server: the server's own
+    goes to wherever it is now.
+    """
+    row = connection_by_id(db, user_id, manifest.id, connection_id)
+    if key is not None and key.strip():
+        address = None if row.uses_instance else row.address
+        return save(db, user_id, manifest, address=address, key=key, label=label)
+    if label is not None and not row.uses_instance:
+        row.label = _clean_label(label)
+        row.updated_at = _utcnow()
+        db.commit()
+    return row
+
+
+def remove(db: Session, user_id: str, connector_id: str, connection_id: str) -> bool:
+    """Forget one of a user's keys for a connector. Commits. True if there was one."""
+    row = (
+        db.query(ConnectorConnection)
+        .filter_by(id=connection_id, user_id=user_id, connector_id=connector_id)
+        .first()
+    )
     if row is None:
         return False
     db.delete(row)
@@ -218,11 +320,35 @@ _PROBLEMS = {
 }
 
 
-def endpoint_for(db: Session, user_id: str, manifest: AddonManifest) -> Endpoint:
-    """Where and how to send for this user, or a ``ConnectorError`` saying why not."""
-    row = connection_for(db, user_id, manifest.id)
-    if row is None:
+def _pick(
+    db: Session, user_id: str, manifest: AddonManifest, connection_id: Optional[str]
+) -> ConnectorConnection:
+    """The connection a request uses: the one named, else the server's own,
+    else the user's only one."""
+    if connection_id:
+        return connection_by_id(db, user_id, manifest.id, connection_id)
+    rows = connections_for(db, user_id, manifest.id)
+    if not rows:
         raise ConnectorError(f"Connect your {manifest.name} account first, in Settings")
+    instance = next((r for r in rows if r.uses_instance), None)
+    if instance is not None:
+        return instance
+    if len(rows) == 1:
+        return rows[0]
+    raise ConnectorError(
+        f"You have more than one {manifest.name} connected. Say which one to use."
+    )
+
+
+def endpoint_for(
+    db: Session, user_id: str, manifest: AddonManifest, connection_id: Optional[str] = None
+) -> Endpoint:
+    """Where and how to send for this user, or a ``ConnectorError`` saying why not.
+
+    ``connection_id`` names which of the user's connections to use; without
+    it, the server's own, or their only one.
+    """
+    row = _pick(db, user_id, manifest, connection_id)
     problem = _problem(db, manifest, row)
     if problem is not None:
         if problem == "key_unreadable":
@@ -234,12 +360,14 @@ def endpoint_for(db: Session, user_id: str, manifest: AddonManifest) -> Endpoint
     key = token_vault.unseal_secret(row.credential_sealed)
     assert key is not None
     public = addresses.link_address(db, manifest, row.address, bool(row.uses_instance))
-    return _endpoint(manifest, row.address, key, not row.uses_instance, public)
+    return _endpoint(manifest, row.address, key, not row.uses_instance, public, row.id)
 
 
-def touch(db: Session, user_id: str, connector_id: str) -> None:
+def touch(db: Session, connection_id: Optional[str]) -> None:
     """Record that a connection just worked. Does not commit."""
-    row = connection_for(db, user_id, connector_id)
+    if not connection_id:
+        return
+    row = db.get(ConnectorConnection, connection_id)
     if row is not None:
         row.checked_at = _utcnow()
 
@@ -254,28 +382,33 @@ def describe(db: Session, user_id: str, manifest: AddonManifest, *, is_admin: bo
     assert spec is not None
     instance, pinned = addresses.instance_address(db, manifest)
     public, public_pinned = addresses.instance_public_address(db, manifest)
-    row = connection_for(db, user_id, manifest.id)
-    connection = None
-    if row is not None:
-        connection = {
-            "address": row.address,
-            "uses_instance": bool(row.uses_instance),
-            "key_hint": row.credential_hint or "",
-            "account": row.account,
-            "checked_at": _iso(row.checked_at),
-            "updated_at": _iso(row.updated_at),
-            "problem": _problem(db, manifest, row),
-        }
     help_url = spec.auth.help_url
-    if help_url.startswith("/"):
+    relative = help_url.startswith("/")
+
+    def help_for(base: Optional[str]) -> str:
+        if not relative:
+            return help_url
+        return f"{base}{help_url}" if base else ""
+
+    listed = []
+    for row in connections_for(db, user_id, manifest.id):
         # The page a person opens: the public address, never a Docker one.
-        if row is not None:
-            base: Optional[str] = addresses.link_address(
-                db, manifest, row.address, bool(row.uses_instance)
-            )
-        else:
-            base = (public or instance) if instance else None
-        help_url = f"{base}{help_url}" if base else ""
+        base = addresses.link_address(db, manifest, row.address, bool(row.uses_instance))
+        listed.append(
+            {
+                "id": row.id,
+                "label": row.label or "",
+                "address": row.address,
+                "open_address": base,
+                "uses_instance": bool(row.uses_instance),
+                "key_hint": row.credential_hint or "",
+                "account": row.account,
+                "checked_at": _iso(row.checked_at),
+                "updated_at": _iso(row.updated_at),
+                "problem": _problem(db, manifest, row),
+                "key_help_url": help_for(base),
+            }
+        )
     described: dict[str, Any] = {
         "id": manifest.id,
         "name": manifest.name,
@@ -289,7 +422,10 @@ def describe(db: Session, user_id: str, manifest: AddonManifest, *, is_admin: bo
         "user_addresses": addresses.user_addresses_allowed(db, manifest),
         "key_label": spec.auth.label,
         "key_help": spec.auth.help,
-        "key_help_url": help_url,
+        # Where to make a key for the server's own address; for one of the
+        # user's own, ``key_help_path`` joined onto it.
+        "key_help_url": help_for((public or instance) if instance else None),
+        "key_help_path": help_url if relative else "",
         "sends": {
             kind: {
                 "label": send_spec.label,
@@ -307,7 +443,7 @@ def describe(db: Session, user_id: str, manifest: AddonManifest, *, is_admin: bo
             }
             for kind, send_spec in spec.sends.items()
         },
-        "connection": connection,
+        "connections": listed,
     }
     if is_admin:
         described["instance_address_pinned"] = pinned

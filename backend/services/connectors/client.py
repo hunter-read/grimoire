@@ -48,6 +48,8 @@ class Endpoint:
     #: Where people open the service in a browser, when not ``address`` (a
     #: Docker address only Grimoire can reach). Links use it; requests never do.
     public_address: Optional[str] = None
+    #: The user's saved connection this signs with, to note when it last worked.
+    connection_id: Optional[str] = None
 
     @property
     def link_base(self) -> str:

@@ -4,10 +4,11 @@ import { Link } from 'react-router-dom'
 import { LuCircleCheck, LuExternalLink, LuSend, LuX } from 'react-icons/lu'
 import { connectors as connectorsApi } from '../../api/connectors'
 import type { Schema } from '../../api/client'
-import type { ConnectorInfo, SendSubject, SentRecord, TargetOption } from '../../api/connectors'
+import type { SendSubject, SentRecord, TargetOption } from '../../api/connectors'
 import useDialogFocus from '../../hooks/useDialogFocus'
 import Spinner from '../Spinner'
 import useConnectors from './useConnectors'
+import { listDestinations, type Destination } from './destinations'
 import { buttonStyle, errorStyle, hintStyle, inputStyle, labelStyle } from './styles'
 
 type OptionValue = string | number | boolean | null
@@ -17,7 +18,7 @@ export interface SendDialogProps {
   subject: SendSubject
   /** What is being sent, shown under the title. */
   title: string
-  /** The connector to start on, when the menu named one. */
+  /** The connector to start on, when the menu named one: its server's own, or first. */
   connectorId?: string
   /** A caution shown above the send button, such as for a private page. */
   notice?: string
@@ -25,9 +26,9 @@ export interface SendDialogProps {
 }
 
 /** Where a connection needs fixing, or null when it can send. */
-function connectionProblem(connector: ConnectorInfo): string | null {
-  if (!connector.connection) return 'notConnected'
-  return connector.connection.problem ?? null
+function connectionProblem(destination: Destination): string | null {
+  if (!destination.connection) return 'notConnected'
+  return destination.connection.problem ?? null
 }
 
 function initialOptions(defs: Record<string, OptionDef>): Record<string, OptionValue> {
@@ -64,10 +65,24 @@ export default function SendDialog({
     () => (connectors ?? []).filter((c) => subject.kind in c.sends),
     [connectors, subject.kind]
   )
-  const [chosenId, setChosenId] = useState(connectorId ?? '')
-  const connector = usable.find((c) => c.id === chosenId) ?? usable[0] ?? null
+  const destinations = useMemo(() => listDestinations(usable), [usable])
+  const [chosenKey, setChosenKey] = useState('')
+  const destination =
+    destinations.find((d) => d.key === chosenKey) ??
+    destinations.find((d) => d.connector.id === connectorId) ??
+    destinations[0] ??
+    null
+  const connector = destination?.connector ?? null
+  const connection = destination?.connection ?? null
   const send = connector ? connector.sends[subject.kind] : null
-  const problem = connector ? connectionProblem(connector) : null
+  const problem = destination ? connectionProblem(destination) : null
+  const destinationName = (d: Destination) =>
+    d.server === null
+      ? d.connector.name
+      : t('connectors.send.destinationName', {
+          service: d.connector.name,
+          server: d.server || t('connectors.send.serverOwn'),
+        })
 
   const optionDefs: Record<string, OptionDef> = send?.options ?? {}
   const [options, setOptions] = useState<Record<string, OptionValue>>({})
@@ -80,9 +95,9 @@ export default function SendDialog({
 
   const targetNames = useMemo(() => Object.keys(send?.targets ?? {}), [send])
 
-  // A different connector starts from its own defaults and targets.
+  // A different destination starts from its own defaults and targets.
   useEffect(() => {
-    if (!connector || !send) return undefined
+    if (!destination || !send) return undefined
     setOptions(initialOptions(send.options ?? {}))
     setTargets({})
     setChoices({})
@@ -92,7 +107,7 @@ export default function SendDialog({
     let live = true
     for (const name of targetNames) {
       connectorsApi
-        .targets(connector.id, name)
+        .targets(destination.connector.id, name, destination.connection?.id)
         .then((res) => {
           if (!live) return
           setChoices((prev) => ({ ...prev, [name]: res.items }))
@@ -106,7 +121,7 @@ export default function SendDialog({
     return () => {
       live = false
     }
-  }, [connector, send, problem, targetNames])
+  }, [destination, send, problem, targetNames])
 
   useEffect(() => {
     let live = true
@@ -125,7 +140,7 @@ export default function SendDialog({
           s.connector_id === connector.id &&
           // The server matches the address too: a send to another address is
           // a fresh copy there.
-          s.address === connector.connection?.address &&
+          s.address === connection?.address &&
           targetNames.every((name) => (s.targets[name] ?? '') === (targets[name] ?? ''))
       )
     : undefined
@@ -142,6 +157,7 @@ export default function SendDialog({
       const res = await connectorsApi.send(subject, connector.id, {
         targets: picked,
         options: chosen,
+        connection_id: connection?.id ?? null,
       })
       setResult({ updated: res.updated, link: res.link })
     } catch (e) {
@@ -289,20 +305,20 @@ export default function SendDialog({
     }
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-        {usable.length > 1 && (
+        {destinations.length > 1 && destination && (
           <div>
             <label htmlFor="send-connector" style={labelStyle}>
-              {t('connectors.send.service')}
+              {t('connectors.send.destination')}
             </label>
             <select
               id="send-connector"
-              value={connector.id}
-              onChange={(e) => setChosenId(e.target.value)}
+              value={destination.key}
+              onChange={(e) => setChosenKey(e.target.value)}
               style={inputStyle}
             >
-              {usable.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
+              {destinations.map((d) => (
+                <option key={d.key} value={d.key}>
+                  {destinationName(d)}
                 </option>
               ))}
             </select>

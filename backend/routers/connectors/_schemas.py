@@ -35,9 +35,15 @@ class ConnectorSendKind(BaseModel):
 
 
 class ConnectorConnectionInfo(BaseModel):
-    """The caller's saved connection. Never carries the key itself."""
+    """One of the caller's saved connections. Never carries the key itself."""
 
+    id: str
+    # The caller's name for one of their own servers; "" for the server's own.
+    label: str = ""
     address: str
+    # Where it opens in a browser: the server's public address for its own,
+    # else ``address``.
+    open_address: str
     uses_instance: bool
     # The key's last few characters, or "" for a short key.
     key_hint: str
@@ -47,6 +53,8 @@ class ConnectorConnectionInfo(BaseModel):
     # Why the connection cannot be used now: "address_changed", "own_address_off"
     # or "key_unreadable". Null when it can.
     problem: Optional[str] = None
+    # Where to make a key on this server.
+    key_help_url: str = ""
 
 
 class ConnectorInfo(BaseModel):
@@ -67,9 +75,14 @@ class ConnectorInfo(BaseModel):
     user_addresses: bool
     key_label: str = ""
     key_help: str = ""
+    # Where to make a key on the server's own address.
     key_help_url: str = ""
+    # The same page on any server of the service, such as "/profile", to join
+    # onto an address being added. "" when the add-on gives a full URL.
+    key_help_path: str = ""
     sends: dict[str, ConnectorSendKind]
-    connection: Optional[ConnectorConnectionInfo] = None
+    # The server's own first, then the caller's own servers.
+    connections: list[ConnectorConnectionInfo]
     # Admins only: the instance address is pinned by CONNECTOR_ADDRESSES.
     instance_address_pinned: Optional[bool] = None
     # Admins only: the public address is pinned by CONNECTOR_ADDRESSES.
@@ -81,10 +94,20 @@ class ConnectorList(BaseModel):
 
 
 class ConnectionSave(BaseModel):
-    """Save a key. ``address`` null or empty means the server's own address."""
+    """Save a key. ``address`` null or empty means the server's own address;
+    a key for an address already saved replaces that one's."""
 
     address: Optional[str] = Field(default=None, max_length=500)
     key: str = Field(max_length=1000)
+    # A name for one of your own servers, such as "Mira's table".
+    label: Optional[str] = Field(default=None, max_length=100)
+
+
+class ConnectionUpdate(BaseModel):
+    """Rename a saved connection, or replace its key (checked as on saving)."""
+
+    key: Optional[str] = Field(default=None, max_length=1000)
+    label: Optional[str] = Field(default=None, max_length=100)
 
 
 class ConnectorAdminSettings(BaseModel):

@@ -5,6 +5,7 @@ and so on, see ``routers/_connector_send.py``); these routes manage the
 connections they use.
 """
 import json
+from typing import Optional
 
 from fastapi import Depends, HTTPException, Query
 from sqlalchemy.orm import Session
@@ -18,6 +19,7 @@ from ...services.connectors import ConnectorError, addresses, connections, engin
 from .._connector_send import http_error
 from ._schemas import (
     ConnectionSave,
+    ConnectionUpdate,
     ConnectorAdminSettings,
     ConnectorInfo,
     ConnectorList,
@@ -66,7 +68,28 @@ def save_connection(
     api_keys.assert_session(current_user, "Save a key for another service while signed in")
     try:
         manifest = connections.load_usable(db, connector_id)
-        connections.save(db, current_user.id, manifest, address=data.address, key=data.key)
+        connections.save(
+            db, current_user.id, manifest, address=data.address, key=data.key, label=data.label
+        )
+        return _describe(db, current_user, connector_id)
+    except ConnectorError as exc:
+        raise http_error(exc) from None
+
+
+def update_connection(
+    connector_id: str,
+    connection_id: str,
+    data: ConnectionUpdate,
+    current_user: CurrentUser = Depends(require_not_guest),
+    db: Session = Depends(get_db),
+):
+    """Rename one of the caller's connections, or replace its key."""
+    api_keys.assert_session(current_user, "Change a key for another service while signed in")
+    try:
+        manifest = connections.load_usable(db, connector_id)
+        connections.update(
+            db, current_user.id, manifest, connection_id, key=data.key, label=data.label
+        )
         return _describe(db, current_user, connector_id)
     except ConnectorError as exc:
         raise http_error(exc) from None
@@ -74,29 +97,30 @@ def save_connection(
 
 def delete_connection(
     connector_id: str,
+    connection_id: str,
     current_user: CurrentUser = Depends(require_not_guest),
     db: Session = Depends(get_db),
 ):
-    """Forget the caller's key for a connector. Works even if it is uninstalled."""
-    if not connections.remove(db, current_user.id, connector_id):
-        raise HTTPException(404, "No key is saved for that service")
+    """Forget one of the caller's keys. Works even if the connector is uninstalled."""
+    if not connections.remove(db, current_user.id, connector_id, connection_id):
+        raise HTTPException(404, "No such key is saved")
 
 
 def test_connection(
     connector_id: str,
+    connection_id: str,
     current_user: CurrentUser = Depends(require_not_guest),
     db: Session = Depends(get_db),
 ):
-    """Try the caller's saved key again."""
+    """Try one of the caller's saved keys again."""
     try:
         manifest = connections.load_usable(db, connector_id)
-        endpoint = connections.endpoint_for(db, current_user.id, manifest)
+        endpoint = connections.endpoint_for(db, current_user.id, manifest, connection_id)
         release_connection(db)
         account = connections.check(manifest, endpoint)
-        row = connections.connection_for(db, current_user.id, connector_id)
-        if row is not None:
-            row.account = account
-        connections.touch(db, current_user.id, connector_id)
+        row = connections.connection_by_id(db, current_user.id, connector_id, connection_id)
+        row.account = account
+        connections.touch(db, connection_id)
         db.commit()
         return _describe(db, current_user, connector_id)
     except ConnectorError as exc:
@@ -106,13 +130,18 @@ def test_connection(
 def list_targets(
     connector_id: str,
     target: str,
+    connection_id: Optional[str] = Query(None, max_length=36),
     current_user: CurrentUser = Depends(require_not_guest),
     db: Session = Depends(get_db),
 ):
-    """What the caller may send into on the service, such as their campaigns there."""
+    """What the caller may send into on the service, such as their campaigns there.
+
+    ``connection_id`` names which of the caller's servers to ask; without it,
+    the server's own, or their only one.
+    """
     try:
         manifest = connections.load_usable(db, connector_id)
-        endpoint = connections.endpoint_for(db, current_user.id, manifest)
+        endpoint = connections.endpoint_for(db, current_user.id, manifest, connection_id)
         release_connection(db)
         items = engine.list_targets(manifest, endpoint, target)
     except ConnectorError as exc:

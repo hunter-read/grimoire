@@ -18,7 +18,11 @@ vi.mock('../../api/connectors', () => ({ connectors: api }))
 vi.mock('../../api/campaigns', () => ({ campaigns: campaignsApi }))
 
 const CONNECTED = {
+  id: 'c-server',
+  label: '',
   address: 'http://cozy',
+  open_address: 'http://cozy',
+  key_help_url: '',
   uses_instance: true,
   key_hint: 'abcd',
   account: null,
@@ -47,7 +51,7 @@ const COZY = {
       options: {},
     },
   },
-  connection: CONNECTED,
+  connections: [CONNECTED],
 }
 
 function open() {
@@ -115,10 +119,12 @@ describe('CampaignSendDialog', () => {
     expect(api.send).toHaveBeenCalledWith({ kind: 'map', id: 'm1', campaignId: 'camp' }, 'cozy', {
       targets: { gm_campaign: 'gm' },
       options: {},
+      connection_id: 'c-server',
     })
     expect(api.send).toHaveBeenCalledWith({ kind: 'token', id: 't1', campaignId: 'camp' }, 'cozy', {
       targets: { campaign: 'gm' },
       options: {},
+      connection_id: 'c-server',
     })
     expect(api.send).toHaveBeenCalledWith(
       { kind: 'handout', id: 'p1', campaignId: 'camp' },
@@ -126,6 +132,7 @@ describe('CampaignSendDialog', () => {
       {
         targets: { gm_campaign: 'gm' },
         options: {},
+        connection_id: 'c-server',
       }
     )
   })
@@ -163,7 +170,7 @@ describe('CampaignSendDialog', () => {
   })
 
   it('needs a connection first', async () => {
-    api.list.mockResolvedValue({ connectors: [{ ...COZY, connection: null }] })
+    api.list.mockResolvedValue({ connectors: [{ ...COZY, connections: [] }] })
     const onClose = open()
     const link = await screen.findByRole('link', { name: 'Open settings' })
     await userEvent.click(link)
@@ -189,8 +196,29 @@ describe('CampaignSendDialog', () => {
   it('lets you pick between services', async () => {
     api.list.mockResolvedValue({ connectors: [COZY, { ...COZY, id: 'b', name: 'Other' }] })
     open()
-    await userEvent.selectOptions(await screen.findByLabelText('Service'), 'b')
-    await waitFor(() => expect(api.targets).toHaveBeenCalledWith('b', 'gm_campaign'))
+    await userEvent.selectOptions(await screen.findByLabelText('Send to'), 'b:c-server')
+    await waitFor(() => expect(api.targets).toHaveBeenCalledWith('b', 'gm_campaign', 'c-server'))
+  })
+
+  it('offers each working server, and leaves out one that needs fixing', async () => {
+    const own = { ...CONNECTED, id: 'c-own', label: 'Friday', uses_instance: false }
+    const broken = {
+      ...CONNECTED,
+      id: 'c-old',
+      label: 'Old',
+      uses_instance: false,
+      problem: 'own_address_off',
+    }
+    api.list.mockResolvedValue({ connectors: [{ ...COZY, connections: [CONNECTED, own, broken] }] })
+    open()
+    const picker = await screen.findByLabelText('Send to')
+    expect(
+      within(picker)
+        .getAllByRole('option')
+        .map((o) => o.textContent)
+    ).toEqual(["CozyVTT (this server's)", 'CozyVTT (Friday)'])
+    await userEvent.selectOptions(picker, 'cozy:c-own')
+    await waitFor(() => expect(api.targets).toHaveBeenCalledWith('cozy', 'gm_campaign', 'c-own'))
   })
 
   it('closes', async () => {

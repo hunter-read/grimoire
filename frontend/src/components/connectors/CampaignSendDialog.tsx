@@ -8,6 +8,7 @@ import type { ConnectorInfo, SendKind, TargetOption } from '../../api/connectors
 import useDialogFocus from '../../hooks/useDialogFocus'
 import Spinner from '../Spinner'
 import useConnectors from './useConnectors'
+import { listDestinations, type Destination } from './destinations'
 import { buttonStyle, errorStyle, hintStyle, inputStyle, labelStyle } from './styles'
 
 /** One thing in the campaign that could be sent. */
@@ -61,7 +62,7 @@ export default function CampaignSendDialog({
   const [candidates, setCandidates] = useState<Candidate[] | null>(null)
   const [loadFailed, setLoadFailed] = useState(false)
   const [chosen, setChosen] = useState<Set<string>>(new Set())
-  const [connectorId, setConnectorId] = useState('')
+  const [destinationKey, setDestinationKey] = useState('')
   const [lists, setLists] = useState<Record<string, TargetOption[] | 'error'>>({})
   const [picked, setPicked] = useState<Record<string, string>>({})
   const [outcomes, setOutcomes] = useState<Record<string, Outcome>>({})
@@ -102,13 +103,22 @@ export default function CampaignSendDialog({
     }
   }, [campaignId])
 
-  // Connected services; one that takes none of this campaign's items still
-  // shows, so the dialog can say there is nothing for it rather than nothing set up.
+  // Servers with a working key; one whose service takes none of this
+  // campaign's items still shows, so the dialog can say there is nothing for
+  // it rather than nothing set up.
   const usable = useMemo(
-    () => (connectors ?? []).filter((c) => c.connection && !c.connection.problem),
+    () => listDestinations(connectors ?? []).filter((d) => d.connection && !d.connection.problem),
     [connectors]
   )
-  const connector = usable.find((c) => c.id === connectorId) ?? usable[0] ?? null
+  const destination = usable.find((d) => d.key === destinationKey) ?? usable[0] ?? null
+  const connector = destination?.connector ?? null
+  const destinationName = (d: Destination) =>
+    d.server === null
+      ? d.connector.name
+      : t('connectors.send.destinationName', {
+          service: d.connector.name,
+          server: d.server || t('connectors.send.serverOwn'),
+        })
   const sendable = useMemo(
     () => (candidates ?? []).filter((c) => connector && c.kind in connector.sends),
     [candidates, connector]
@@ -121,21 +131,21 @@ export default function CampaignSendDialog({
 
   // Ask the service for every target the chosen items need.
   useEffect(() => {
-    if (!connector) return undefined
+    if (!destination) return undefined
     let live = true
     setLists({})
     setPicked({})
     const names = [...new Set([...groups.values()].flat())]
     for (const name of names) {
       connectorsApi
-        .targets(connector.id, name)
+        .targets(destination.connector.id, name, destination.connection?.id)
         .then((res) => live && setLists((prev) => ({ ...prev, [name]: res.items })))
         .catch(() => live && setLists((prev) => ({ ...prev, [name]: 'error' })))
     }
     return () => {
       live = false
     }
-  }, [connector, groups])
+  }, [destination, groups])
 
   /** The choices for one label: every target with it, merged by id. */
   const choicesFor = (names: string[]): TargetOption[] | null => {
@@ -176,7 +186,7 @@ export default function CampaignSendDialog({
         const res = await connectorsApi.send(
           { kind: item.kind, id: item.id, campaignId },
           connector.id,
-          { targets, options: {} }
+          { targets, options: {}, connection_id: destination?.connection?.id ?? null }
         )
         setOutcomes((prev) => ({
           ...prev,
@@ -255,21 +265,21 @@ export default function CampaignSendDialog({
     const count = sendable.filter((c) => chosen.has(c.key)).length
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-        {usable.length > 1 && (
+        {usable.length > 1 && destination && (
           <div>
             <label htmlFor="bulk-connector" style={labelStyle}>
-              {t('connectors.send.service')}
+              {t('connectors.send.destination')}
             </label>
             <select
               id="bulk-connector"
-              value={connector.id}
-              onChange={(e) => setConnectorId(e.target.value)}
+              value={destination.key}
+              onChange={(e) => setDestinationKey(e.target.value)}
               style={inputStyle}
               disabled={running}
             >
-              {usable.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
+              {usable.map((d) => (
+                <option key={d.key} value={d.key}>
+                  {destinationName(d)}
                 </option>
               ))}
             </select>

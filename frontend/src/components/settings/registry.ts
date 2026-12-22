@@ -430,6 +430,13 @@ export const SETTINGS_ENTRIES: readonly SettingsEntry[] = [
     description: 'addons.description',
   },
   {
+    id: 'connector-servers',
+    area: 'addons',
+    title: 'connectors.admin.title',
+    description: 'connectors.admin.entry',
+    requires: 'connectors',
+  },
+  {
     id: 'content-packs',
     area: 'addons',
     title: 'contentPacks.title',

@@ -227,10 +227,20 @@ def cozy(tmp_path, monkeypatch):
     db.close()
 
 
-def _connect(client, headers, key=KEY, address=None):
-    return client.put(
-        "/api/connectors/cozy/connection", json={"key": key, "address": address}, headers=headers
-    )
+def _connect(client, headers, key=KEY, address=None, label=None):
+    body = {"key": key, "address": address}
+    if label is not None:
+        body["label"] = label
+    return client.post("/api/connectors/cozy/connections", json=body, headers=headers)
+
+
+def _first(info):
+    """The first of a connector's connections: the server's own, when there is one."""
+    return info["connections"][0]
+
+
+def _own(info, address):
+    return next(c for c in info["connections"] if c["address"] == address)
 
 
 @pytest.fixture
@@ -252,7 +262,7 @@ class TestConnections:
         resp = client.get("/api/connectors", headers=player_headers)
         assert resp.status_code == 200
         (info,) = resp.json()["connectors"]
-        assert info["id"] == "cozy" and info["connection"] is None
+        assert info["id"] == "cozy" and info["connections"] == []
         assert info["instance_address"] == INSTANCE
         assert info["key_help_url"] == f"{INSTANCE}/profile"
         assert set(info["sends"]) == {"map", "token", "audio", "handout", "character"}
@@ -265,7 +275,7 @@ class TestConnections:
         resp = _connect(client, admin_headers)
         assert resp.status_code == 200, resp.text
         assert KEY not in resp.text
-        conn = resp.json()["connection"]
+        conn = _first(resp.json())
         assert conn["key_hint"] == KEY[-4:]
         assert conn["uses_instance"] is True and conn["address"] == INSTANCE
         assert conn["account"] == "cozy-user"
@@ -317,13 +327,13 @@ class TestConnections:
         monkeypatch.setattr(addresses, "resolve", lambda h, p: [ipaddress.ip_address("93.184.216.34")])
         resp = _connect(client, player_headers, address="https://vtt.example.com/")
         assert resp.status_code == 200, resp.text
-        conn = resp.json()["connection"]
+        conn = _first(resp.json())
         assert conn["address"] == "https://vtt.example.com" and conn["uses_instance"] is False
         assert str(cozy.last("GET", "/api/campaigns")[0].url).startswith("https://vtt.example.com/")
 
     def test_instance_address_typed_in_counts_as_instance(self, client, admin_headers, cozy):
         resp = _connect(client, admin_headers, address=INSTANCE + "/")
-        assert resp.json()["connection"]["uses_instance"] is True
+        assert _first(resp.json())["uses_instance"] is True
 
     def test_own_addresses_can_be_turned_off(self, client, admin_headers, player_headers, cozy):
         resp = client.patch(
@@ -345,7 +355,7 @@ class TestConnections:
             headers=admin_headers,
         )
         assert resp.status_code == 200
-        assert resp.json()["connection"]["problem"] == "address_changed"
+        assert _first(resp.json())["problem"] == "address_changed"
         assert resp.json()["instance_address_pinned"] is False
         token = make_token(filepath=_png_tmp())
         sent = client.post(f"/api/tokens/{token.id}/send/cozy", json={}, headers=admin_headers)
@@ -370,7 +380,7 @@ class TestConnections:
         assert resp.status_code == 200, resp.text
         info = resp.json()
         # Saving it strands no key: requests still go to the internal address.
-        assert info["connection"]["problem"] is None
+        assert _first(info)["problem"] is None
         assert info["instance_public_address"] == "https://vtt.example.com"
         assert info["instance_public_address_pinned"] is False
         assert info["key_help_url"] == "https://vtt.example.com/profile"
@@ -404,7 +414,12 @@ class TestConnections:
         )
         monkeypatch.setattr(addresses, "resolve", lambda h, p: [ipaddress.ip_address("93.184.216.34")])
         resp = _connect(client, player_headers, address="https://mine.example.org")
-        assert resp.json()["key_help_url"] == "https://mine.example.org/profile"
+        own = _own(resp.json(), "https://mine.example.org")
+        assert own["key_help_url"] == "https://mine.example.org/profile"
+        assert own["open_address"] == "https://mine.example.org"
+        # The server's own page still opens at its public address.
+        assert resp.json()["key_help_url"] == "https://vtt.example.com/profile"
+        assert resp.json()["key_help_path"] == "/profile"
         token = make_token(filepath=_png_tmp())
         sent = client.post(f"/api/tokens/{token.id}/send/cozy", json={}, headers=player_headers)
         assert sent.status_code == 200, sent.text
@@ -460,15 +475,20 @@ class TestConnections:
         assert resp.status_code == 403
 
     def test_test_and_delete(self, client, admin_headers, connected):
-        resp = client.post("/api/connectors/cozy/connection/test", headers=admin_headers)
-        assert resp.status_code == 200 and resp.json()["connection"]["checked_at"]
-        assert client.delete("/api/connectors/cozy/connection", headers=admin_headers).status_code == 204
-        assert client.delete("/api/connectors/cozy/connection", headers=admin_headers).status_code == 404
-        resp = client.post("/api/connectors/cozy/connection/test", headers=admin_headers)
-        assert resp.status_code == 400 and "Connect your Cozy account" in resp.json()["detail"]
+        info = client.get("/api/connectors", headers=admin_headers).json()["connectors"][0]
+        base = f"/api/connectors/cozy/connections/{_first(info)['id']}"
+        resp = client.post(f"{base}/test", headers=admin_headers)
+        assert resp.status_code == 200 and _first(resp.json())["checked_at"]
+        assert client.delete(base, headers=admin_headers).status_code == 204
+        assert client.delete(base, headers=admin_headers).status_code == 404
+        resp = client.post(f"{base}/test", headers=admin_headers)
+        assert resp.status_code == 404
+        token = make_token(filepath=_png_tmp())
+        sent = client.post(f"/api/tokens/{token.id}/send/cozy", json={}, headers=admin_headers)
+        assert sent.status_code == 400 and "Connect your Cozy account" in sent.json()["detail"]
 
     def test_unknown_connector(self, client, admin_headers, cozy):
-        resp = client.put("/api/connectors/nope/connection", json={"key": KEY}, headers=admin_headers)
+        resp = client.post("/api/connectors/nope/connections", json={"key": KEY}, headers=admin_headers)
         assert resp.status_code == 404
 
     def test_disabled_connector_is_hidden(self, client, admin_headers, cozy):
@@ -485,7 +505,7 @@ class TestConnections:
         db.commit()
         db.close()
         (info,) = client.get("/api/connectors", headers=admin_headers).json()["connectors"]
-        assert info["connection"]["problem"] == "key_unreadable"
+        assert _first(info)["problem"] == "key_unreadable"
 
     def test_uninstall_forgets_keys(self, client, admin_headers, connected):
         from backend.addons import install
@@ -1086,3 +1106,174 @@ class TestSecondRound:
             f"/api/maps/{m.id}/send/cozy", json={"targets": {"gm_campaign": "c-gm"}}, headers=admin_headers
         )
         assert resp.status_code == 200, resp.text
+
+
+OWN = "https://mira.example.org"
+OTHER_OWN = "https://second.example.org"
+
+
+@pytest.fixture
+def public_dns(monkeypatch):
+    """Every own address resolves somewhere public."""
+    monkeypatch.setattr(addresses, "resolve", lambda h, p: [ipaddress.ip_address("93.184.216.34")])
+
+
+class TestSeveralServers:
+    """A person may hold a key for the server's own address and for servers of their own."""
+
+    def _both(self, client, headers):
+        assert _connect(client, headers).status_code == 200
+        resp = _connect(client, headers, key=OTHER_KEY, address=OWN + "/", label="  Mira's\ttable ")
+        assert resp.status_code == 200, resp.text
+        return resp.json()
+
+    def test_the_servers_own_and_one_of_yours(self, client, player_headers, cozy, public_dns):
+        info = self._both(client, player_headers)
+        server, own = info["connections"]
+        assert server["uses_instance"] is True and server["address"] == INSTANCE and server["label"] == ""
+        assert own["uses_instance"] is False and own["address"] == OWN
+        assert own["label"] == "Mira's table"
+        assert own["key_hint"] == OTHER_KEY[-4:]
+
+    def test_each_key_goes_to_its_own_server(self, client, player_headers, cozy, public_dns):
+        info = self._both(client, player_headers)
+        server, own = info["connections"]
+        cozy.requests.clear()
+        client.get(
+            f"/api/connectors/cozy/targets/campaign?connection_id={own['id']}", headers=player_headers
+        )
+        (request,) = cozy.requests
+        assert str(request.url).startswith(OWN) and request.headers["X-API-Key"] == OTHER_KEY
+
+        token = make_token(filepath=_png_tmp())
+        sent = client.post(
+            f"/api/tokens/{token.id}/send/cozy", json={"connection_id": own["id"]}, headers=player_headers
+        )
+        assert sent.status_code == 200, sent.text
+        request, _ = cozy.last("POST", UPLOAD)
+        assert str(request.url).startswith(OWN) and request.headers["X-API-Key"] == OTHER_KEY
+
+        # Without one named, the server's own.
+        again = client.post(f"/api/tokens/{token.id}/send/cozy", json={}, headers=player_headers)
+        assert again.status_code == 200
+        request, _ = cozy.last("POST", UPLOAD)
+        assert str(request.url).startswith(INSTANCE) and request.headers["X-API-Key"] == KEY
+
+        sends = client.get(
+            f"/api/connectors/sent?kind=token&item_id={token.id}", headers=player_headers
+        ).json()["sends"]
+        assert {s["address"] for s in sends} == {INSTANCE, OWN}
+
+    def test_two_of_your_own_need_one_named(self, client, player_headers, cozy, public_dns):
+        assert _connect(client, player_headers, address=OWN).status_code == 200
+        assert _connect(client, player_headers, key=OTHER_KEY, address=OTHER_OWN).status_code == 200
+        token = make_token(filepath=_png_tmp())
+        sent = client.post(f"/api/tokens/{token.id}/send/cozy", json={}, headers=player_headers)
+        assert sent.status_code == 400 and "more than one" in sent.json()["detail"]
+
+    def test_your_only_one_needs_no_name(self, client, player_headers, cozy, public_dns):
+        assert _connect(client, player_headers, address=OWN).status_code == 200
+        token = make_token(filepath=_png_tmp())
+        sent = client.post(f"/api/tokens/{token.id}/send/cozy", json={}, headers=player_headers)
+        assert sent.status_code == 200, sent.text
+        assert str(cozy.last("POST", UPLOAD)[0].url).startswith(OWN)
+
+    def test_someone_elses_connection_is_not_found(
+        self, client, player_headers, admin_headers, cozy, public_dns
+    ):
+        mine = _first(_connect(client, admin_headers).json())
+        token = make_token(filepath=_png_tmp())
+        sent = client.post(
+            f"/api/tokens/{token.id}/send/cozy", json={"connection_id": mine["id"]}, headers=player_headers
+        )
+        assert sent.status_code == 404
+        path = f"/api/connectors/cozy/connections/{mine['id']}"
+        assert client.delete(path, headers=player_headers).status_code == 404
+        assert client.patch(path, json={"label": "x"}, headers=player_headers).status_code == 404
+        assert client.post(f"{path}/test", headers=player_headers).status_code == 404
+
+    def test_saving_an_address_again_replaces_its_key(self, client, player_headers, cozy, public_dns):
+        _connect(client, player_headers, address=OWN, label="Mira")
+        info = _connect(client, player_headers, key=OTHER_KEY, address=OWN).json()
+        (own,) = info["connections"]
+        # The name stays when a new key comes without one.
+        assert own["label"] == "Mira" and own["key_hint"] == OTHER_KEY[-4:]
+
+    def test_rename_and_replace_a_key(self, client, player_headers, cozy, public_dns):
+        own = _first(_connect(client, player_headers, address=OWN).json())
+        path = f"/api/connectors/cozy/connections/{own['id']}"
+        renamed = client.patch(path, json={"label": "Friday group"}, headers=player_headers)
+        assert renamed.status_code == 200 and _first(renamed.json())["label"] == "Friday group"
+        cozy.requests.clear()
+        replaced = client.patch(path, json={"key": OTHER_KEY}, headers=player_headers)
+        assert replaced.status_code == 200
+        (request,) = cozy.requests
+        assert str(request.url).startswith(OWN) and request.headers["X-API-Key"] == OTHER_KEY
+        (still,) = replaced.json()["connections"]
+        assert still["id"] == own["id"] and still["label"] == "Friday group"
+
+    def test_the_servers_own_keeps_no_name(self, client, player_headers, cozy):
+        server = _first(_connect(client, player_headers).json())
+        path = f"/api/connectors/cozy/connections/{server['id']}"
+        resp = client.patch(path, json={"label": "Mine"}, headers=player_headers)
+        assert resp.status_code == 200 and _first(resp.json())["label"] == ""
+
+    def test_changing_a_key_needs_a_session(self, client, admin_headers, cozy):
+        server = _first(_connect(client, admin_headers).json())
+        made = client.post(
+            "/api/api-keys",
+            json={"name": f"k-{uuid.uuid4().hex[:6]}", "permissions": {"*": "write"}},
+            headers=admin_headers,
+        )
+        resp = client.patch(
+            f"/api/connectors/cozy/connections/{server['id']}",
+            json={"key": OTHER_KEY},
+            headers={"X-API-Key": made.json()["key"]},
+        )
+        assert resp.status_code == 403
+
+    def test_a_moved_server_address_updates_the_same_key(self, client, admin_headers, player_headers, cozy):
+        before = _first(_connect(client, player_headers).json())
+        client.patch(
+            "/api/connectors/cozy/settings", json={"instance_address": "http://moved:4000"}, headers=admin_headers
+        )
+        after = _connect(client, player_headers).json()
+        (server,) = after["connections"]
+        assert server["id"] == before["id"] and server["address"] == "http://moved:4000"
+        assert server["problem"] is None
+
+    def test_your_own_at_the_servers_new_address_merges(self, client, admin_headers, player_headers, cozy, public_dns):
+        _connect(client, player_headers)
+        _connect(client, player_headers, address=OWN)
+        client.patch(
+            "/api/connectors/cozy/settings", json={"instance_address": OWN}, headers=admin_headers
+        )
+        (server,) = _connect(client, player_headers, key=OTHER_KEY).json()["connections"]
+        assert server["uses_instance"] is True and server["address"] == OWN
+
+    def test_the_servers_public_address_counts_as_its_own(self, client, admin_headers, player_headers, cozy):
+        client.patch(
+            "/api/connectors/cozy/settings",
+            json={"instance_public_address": "https://vtt.example.com"},
+            headers=admin_headers,
+        )
+        (server,) = _connect(client, player_headers, address="https://vtt.example.com/").json()["connections"]
+        assert server["uses_instance"] is True and server["address"] == INSTANCE
+        assert server["open_address"] == "https://vtt.example.com"
+
+    def test_there_is_a_limit_on_your_own(self, client, player_headers, cozy, public_dns, monkeypatch):
+        monkeypatch.setattr(connections, "MAX_OWN_CONNECTIONS", 1)
+        assert _connect(client, player_headers, address=OWN).status_code == 200
+        resp = _connect(client, player_headers, address=OTHER_OWN)
+        assert resp.status_code == 400 and "Remove one first" in resp.json()["detail"]
+        # Replacing the key of one you have is not another.
+        assert _connect(client, player_headers, key=OTHER_KEY, address=OWN).status_code == 200
+        # Nor is the server's own.
+        assert _connect(client, player_headers).status_code == 200
+
+    def test_removing_one_leaves_the_other(self, client, player_headers, cozy, public_dns):
+        info = self._both(client, player_headers)
+        server, own = info["connections"]
+        assert client.delete(f"/api/connectors/cozy/connections/{own['id']}", headers=player_headers).status_code == 204
+        (left,) = client.get("/api/connectors", headers=player_headers).json()["connectors"][0]["connections"]
+        assert left["id"] == server["id"]

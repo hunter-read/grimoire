@@ -175,7 +175,7 @@ export default function SettingsView({ user, onLogout }: SettingsViewProps) {
     'sign-in': () => <SignInArea />,
     library: () => <LibraryArea />,
     catalogue: () => <CatalogueArea visibility={visibility} />,
-    addons: () => <AddonsArea />,
+    addons: () => <AddonsArea visibility={visibility} />,
     sidebar: () => <SidebarArea />,
     backups: () => <BackupsArea />,
     logs: () => <LogsTab />,

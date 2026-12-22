@@ -21,6 +21,9 @@ class ConnectorSendRequest(BaseModel):
 
     targets: dict[str, str] = Field(default_factory=dict)
     options: dict[str, Any] = Field(default_factory=dict)
+    # Which of the caller's servers for the service to send to (a connection
+    # id from GET /api/connectors). Omitted: the server's own, or the only one.
+    connection_id: Optional[str] = Field(default=None, max_length=36)
 
 
 class ConnectorSendResult(BaseModel):
@@ -50,7 +53,13 @@ def run_send(
         # take a while, and a pooled connection should not wait with it.
         release_connection(db)
         result = engine.send(
-            db, user.id, manifest, item, targets=body.targets, options=body.options
+            db,
+            user.id,
+            manifest,
+            item,
+            targets=body.targets,
+            options=body.options,
+            connection_id=body.connection_id,
         )
     except ConnectorError as exc:
         raise http_error(exc) from None

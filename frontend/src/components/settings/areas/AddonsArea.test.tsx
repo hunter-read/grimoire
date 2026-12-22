@@ -9,6 +9,10 @@ vi.mock('react-i18next', () => ({
 
 // Content packs has its own tests (and is being reworked alongside this page).
 vi.mock('../ContentPacksSection', () => ({ default: () => <div>content-packs</div> }))
+// The connector server settings have their own tests.
+vi.mock('../../connectors/ConnectorServersSection', () => ({
+  default: () => <div>connector-servers</div>,
+}))
 
 vi.mock('../../../api', () => ({
   default: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), put: vi.fn(), delete: vi.fn() },
@@ -47,6 +51,15 @@ describe('AddonsArea', () => {
     await screen.findByText('addons.categories.metadata')
     expect(screen.queryByText('codex.settings.title')).toBeNull()
     expect(api.get).not.toHaveBeenCalledWith('/codex/settings')
+  })
+
+  it("shows the connectors' server settings once one is installed", async () => {
+    const { unmount } = render(<AddonsArea visibility={{ connectors: false }} />)
+    expect(screen.queryByText('connector-servers')).toBeNull()
+    unmount()
+    render(<AddonsArea visibility={{ connectors: true }} />)
+    expect(screen.getByText('connector-servers')).toBeInTheDocument()
+    expect(document.getElementById('connector-servers')).not.toBeNull()
   })
 
   it('keeps content packs in a group that remembers being closed', async () => {
