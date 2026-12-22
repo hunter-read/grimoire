@@ -8,6 +8,7 @@ from .core import (
     get_system,
     list_book_folders,
     list_systems,
+    read_systems,
     update_book_folder,
     update_system,
     bulk_update_systems,
@@ -191,6 +192,20 @@ router.add_api_route(
         "clashes are reported in `errors` and skipped. GM or admin role required."
     ),
     response_model=BulkResult,
+)
+router.add_api_route(
+    "/bulk/read",
+    read_systems,
+    methods=["POST"],
+    summary="Read game systems whole",
+    description=(
+        "The `GET /systems` rows for the given ids, with whole descriptions, for "
+        "bulk edit. Body: {ids: [...]}. An id the caller cannot see is left out. "
+        "GM or admin role required."
+    ),
+    response_model=list[SystemSummary],
+    # POST only to carry a body; changes nothing, so an API key's Read covers it.
+    openapi_extra=api_keys.READ_ONLY,
 )
 router.add_api_route(
     "/bulk/tags",

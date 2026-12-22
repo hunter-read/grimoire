@@ -26,6 +26,7 @@ vi.mock('../api', () => ({
     addTags: vi.fn(() => Promise.resolve({ updated: [], errors: [], tags: {} })),
     update: vi.fn(() => Promise.resolve({ updated: [], errors: [] })),
     setFolderTags: vi.fn(() => Promise.resolve({ folders: [] })),
+    readSystems: vi.fn(),
   },
   tags: { list: vi.fn(() => Promise.resolve({ tags: [] })) },
   mediaUrl: (path: string) => `http://localhost${path}`,
@@ -102,6 +103,14 @@ function renderView(props: LibraryViewProps = {}) {
 describe('LibraryView', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    // Bulk edit reads the selection whole. By default it answers with the rows
+    // the listing was served, whatever the test served; a test of a cut
+    // description serves the whole ones itself.
+    vi.mocked(bulk.readSystems).mockImplementation(async (ids: string[]) => {
+      const call = mockGet.mock.calls.findIndex(([url]) => String(url).startsWith('/systems?'))
+      const listed = call < 0 ? [] : ((await mockGet.mock.results[call].value) as Fixture[])
+      return listed.filter((s) => ids.includes(s.id as string)) as never
+    })
     resetVirtualizer()
     clearRowSnapshots()
     mockIsFavorite.mockReturnValue(false)
@@ -423,7 +432,164 @@ describe('LibraryView', () => {
       await userEvent.click(screen.getByRole('button', { name: /bulk edit/i }))
 
       expect(screen.getByRole('dialog')).toBeInTheDocument()
-      expect(screen.getByText(/edit 1 item/i)).toBeInTheDocument()
+      expect(await screen.findByText(/edit 1 item/i)).toBeInTheDocument()
+    })
+
+    describe('reads the selection whole before editing it', () => {
+      // The listing carries the first 400 characters; the real text is far longer.
+      const WHOLE = 'A long history of the realm. '.repeat(50).trim()
+      const CUT = `${WHOLE.slice(0, 400).trimEnd()}…`
+      const listed = (id: string, name: string, description = CUT) =>
+        makeSystem({ id, name, description })
+      // The editor's form is open once its Save all button is.
+      const openBulkEdit = async (names: string[]) => {
+        await userEvent.click(screen.getByRole('button', { name: /select/i }))
+        for (const name of names) {
+          await userEvent.click(screen.getByRole('button', { name: `Select ${name}` }))
+        }
+        await userEvent.click(screen.getByRole('button', { name: /bulk edit/i }))
+        return screen.findByText('Save all')
+      }
+      const sent = () => vi.mocked(bulk.update).mock.calls[0]?.[1] as Record<string, unknown>[]
+
+      beforeEach(() => {
+        vi.mocked(bulk.readSystems).mockImplementation(
+          async (ids: string[]) =>
+            ids.map((id) => ({ ...listed(id, id), description: WHOLE })) as never
+        )
+      })
+
+      it('shows the whole description, and saves an edit to it whole', async () => {
+        mockGet.mockResolvedValue([listed('s1', 'Alpha')])
+        renderView()
+        await screen.findByText('Alpha')
+        await openBulkEdit(['Alpha'])
+        expect(bulk.readSystems).toHaveBeenCalledWith(['s1'])
+        const box = screen.getByLabelText('Description') as HTMLTextAreaElement
+        expect(box.value).toBe(WHOLE)
+
+        fireEvent.change(box, { target: { value: `${WHOLE} And then it ended.` } })
+        fireEvent.click(screen.getByText('Save all'))
+        await waitFor(() => expect(bulk.update).toHaveBeenCalledTimes(1))
+        expect(sent()).toEqual([{ id: 's1', description: `${WHOLE} And then it ended.` }])
+      })
+
+      it('applies the whole description to every selected system', async () => {
+        mockGet.mockResolvedValue([listed('s1', 'Alpha'), listed('s2', 'Beta', 'Short.')])
+        vi.mocked(bulk.readSystems).mockImplementation(
+          async () =>
+            [
+              { ...listed('s1', 'Alpha'), description: WHOLE },
+              { ...listed('s2', 'Beta'), description: 'Short.' },
+            ] as never
+        )
+        renderView()
+        await screen.findByText('Alpha')
+        await openBulkEdit(['Alpha', 'Beta'])
+        fireEvent.click(screen.getByRole('button', { name: /^Apply to all \d+$/ }))
+        fireEvent.click(screen.getByRole('checkbox', { name: 'Description' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Apply 1 field' }))
+        fireEvent.click(screen.getByText('Save all'))
+        await waitFor(() => expect(bulk.update).toHaveBeenCalledTimes(1))
+        expect(sent()).toEqual([{ id: 's2', description: WHOLE }])
+      })
+
+      it('sends nothing when nothing was changed', async () => {
+        mockGet.mockResolvedValue([listed('s1', 'Alpha')])
+        renderView()
+        await screen.findByText('Alpha')
+        await openBulkEdit(['Alpha'])
+        fireEvent.click(screen.getByText('Save all'))
+        await waitFor(() => expect(screen.queryByText('Save all')).not.toBeInTheDocument())
+        expect(bulk.update).not.toHaveBeenCalled()
+      })
+
+      it('offers nothing to save when the selection cannot be read', async () => {
+        mockGet.mockResolvedValue([listed('s1', 'Alpha')])
+        vi.mocked(bulk.readSystems)
+          .mockRejectedValueOnce(new Error('offline'))
+          .mockImplementation(
+            async () => [{ ...listed('s1', 'Alpha'), description: WHOLE }] as never
+          )
+        renderView()
+        await screen.findByText('Alpha')
+        await userEvent.click(screen.getByRole('button', { name: /select/i }))
+        await userEvent.click(screen.getByRole('button', { name: 'Select Alpha' }))
+        await userEvent.click(screen.getByRole('button', { name: /bulk edit/i }))
+        // An error and a retry, never a form seeded from the cut rows.
+        const retry = await screen.findByRole('button', { name: /retry|try again/i })
+        expect(screen.queryByText('Save all')).not.toBeInTheDocument()
+        expect(screen.queryByLabelText('Description')).not.toBeInTheDocument()
+        await userEvent.click(retry)
+        expect(await screen.findByText('Save all')).toBeInTheDocument()
+        expect((screen.getByLabelText('Description') as HTMLTextAreaElement).value).toBe(WHOLE)
+      })
+
+      it('offers nothing to save when none of the selection comes back', async () => {
+        mockGet.mockResolvedValue([listed('s1', 'Alpha')])
+        vi.mocked(bulk.readSystems).mockResolvedValue([] as never)
+        renderView()
+        await screen.findByText('Alpha')
+        await userEvent.click(screen.getByRole('button', { name: /select/i }))
+        await userEvent.click(screen.getByRole('button', { name: 'Select Alpha' }))
+        await userEvent.click(screen.getByRole('button', { name: /bulk edit/i }))
+        expect(await screen.findByRole('button', { name: /retry|try again/i })).toBeInTheDocument()
+        expect(screen.queryByText('Save all')).not.toBeInTheDocument()
+      })
+
+      it('keeps focus in the dialog while it tries again', async () => {
+        mockGet.mockResolvedValue([listed('s1', 'Alpha')])
+        vi.mocked(bulk.readSystems)
+          .mockRejectedValueOnce(new Error('offline'))
+          .mockReturnValue(new Promise(() => {}) as never)
+        renderView()
+        await screen.findByText('Alpha')
+        await userEvent.click(screen.getByRole('button', { name: /select/i }))
+        await userEvent.click(screen.getByRole('button', { name: 'Select Alpha' }))
+        await userEvent.click(screen.getByRole('button', { name: /bulk edit/i }))
+        await userEvent.click(await screen.findByRole('button', { name: /retry|try again/i }))
+        // The retry button is gone; focus is on a control still inside.
+        const dialog = screen.getByRole('dialog', { name: 'Edit 1 item' })
+        expect(dialog.contains(document.activeElement)).toBe(true)
+        // Backwards too: the trap takes Shift+Tab rather than letting it reach
+        // the page. (Dispatched by hand and checked for being cancelled, which
+        // is what keeps a browser's focus in place: here user-event's own Tab
+        // moved focus even though the trap had cancelled the keydown.)
+        const shiftTab = new KeyboardEvent('keydown', {
+          key: 'Tab',
+          shiftKey: true,
+          bubbles: true,
+          cancelable: true,
+        })
+        document.activeElement!.dispatchEvent(shiftTab)
+        expect(shiftTab.defaultPrevented).toBe(true)
+        expect(dialog.contains(document.activeElement)).toBe(true)
+        await userEvent.keyboard('{Escape}')
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+      })
+
+      it('can be closed while the selection is still being read', async () => {
+        mockGet.mockResolvedValue([listed('s1', 'Alpha')])
+        vi.mocked(bulk.readSystems).mockReturnValue(new Promise(() => {}) as never)
+        renderView()
+        await screen.findByText('Alpha')
+        await userEvent.click(screen.getByRole('button', { name: /select/i }))
+        await userEvent.click(screen.getByRole('button', { name: 'Select Alpha' }))
+        await userEvent.click(screen.getByRole('button', { name: /bulk edit/i }))
+        const dialog = screen.getByRole('dialog', { name: 'Edit 1 item' })
+        expect(within(dialog).getByRole('status')).toHaveTextContent('Loading…')
+        await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+      })
+
+      it('does the same in the Armory', async () => {
+        mockGet.mockResolvedValue([listed('w1', 'Warfare')])
+        renderView({ gameType: 'wargame' })
+        await screen.findByText('Warfare')
+        await openBulkEdit(['Warfare'])
+        expect(bulk.readSystems).toHaveBeenCalledWith(['w1'])
+        expect((screen.getByLabelText('Description') as HTMLTextAreaElement).value).toBe(WHOLE)
+      })
     })
 
     // Bulk tag/edit are undefined for a container (it holds systems, not books).
@@ -453,7 +619,7 @@ describe('LibraryView', () => {
       await userEvent.click(screen.getByRole('button', { name: /bulk edit/i }))
 
       // Both ordinary systems, and only those two.
-      expect(screen.getByText(/edit 2 items/i)).toBeInTheDocument()
+      expect(await screen.findByText(/edit 2 items/i)).toBeInTheDocument()
     })
 
     it('leaves a parent container clickable as a link in bulk mode', async () => {
@@ -1053,7 +1219,7 @@ describe('LibraryView', () => {
       await userEvent.click(screen.getByRole('button', { name: /bulk edit/i }))
       // Every system from the first to the last, none of them mounted together,
       // and the container left out.
-      expect(screen.getByText(/edit 36 items/i)).toBeInTheDocument()
+      expect(await screen.findByText(/edit 36 items/i)).toBeInTheDocument()
     })
 
     it('letters a large library and indexes it', async () => {

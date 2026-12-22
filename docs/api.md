@@ -169,7 +169,7 @@ and change nothing; they count as Read. They are marked in the OpenAPI schema
 with `x-api-key-access: read`: `POST /api/books/{book_id}/metadata-search`,
 `/api/books/{book_id}/metadata-fetch`, `/api/books/{book_id}/export`,
 `/api/systems/{system_id}/metadata-search`, `/api/systems/{system_id}/metadata-fetch`,
-`/api/maps/{map_id}/export`, `/api/naming/preview` and
+`/api/systems/bulk/read`, `/api/maps/{map_id}/export`, `/api/naming/preview` and
 `/api/connectors/{connector_id}/connections/{connection_id}/test`.
 
 **Never available to a key**, whatever its permissions (these return `403`):
@@ -645,6 +645,7 @@ must be non-empty (`422` otherwise).
 | `/api/systems/:id` | DELETE | gm/admin | Delete an empty system, with its metadata, uploaded cover, tags, favorites, pins, folder tags, access grants and compendium links. Books marked missing go with it, as long as you can see each of them; a variant of one filed in another system is unlinked to stand on its own. `409` saying what is left while it holds a present book, a book linked onto its shelf from another system (whether or not you can see it), a missing book you cannot see, another system, or a campaign. For a GM it is also `409` while the system is restricted (`gm` or `admin`) or a missing book has its own restricted level or is explicit - an admin can delete those. An explicit system hidden by your explicit-content setting is `404`. A system whose folder is still in the library is registered again by the next scan. See [Deleting a system yourself](file-management.md#renamed-and-deleted-folders) |
 | `/api/systems/bulk` | POST | gm/admin | Bulk update. Body: `{items: [{id, ...PATCH fields}]}`. A name clash fails only that item |
 | `/api/systems/bulk/tags` | POST | gm/admin | Bulk **add** tags. Body: `{ids, tags}` |
+| `/api/systems/bulk/read` | POST | gm/admin | The `GET /api/systems` rows for `{ids}` (at most 20,000), with whole descriptions, in name order - for bulk edit, which must not work from the listing's `description_chars` excerpts. An id the caller cannot see is left out, under the listing's own rules |
 | `/api/systems/:id/cover` | GET | any (not guest) | Serves the system's folder cover art or uploaded cover image. 404 when it has neither |
 | `/api/systems/:id/cover` | POST | gm/admin | Upload a cover image (multipart `file`). PNG/JPEG/WebP/GIF, max 10 MB |
 | `/api/systems/:id/cover/from-source` | POST | gm/admin | Set the cover from an image Grimoire already holds. Body: `{source_type, source_id}` - see [Setting an image from an existing asset](#setting-an-image-from-an-existing-asset) |

@@ -22,6 +22,8 @@ Release candidates are omitted; their contents are rolled into the stable releas
 
 ### Fixed
 
+- Bulk editing systems from the Library or Armory no longer cuts their descriptions down to the few hundred characters the grid shows
+- Bulk editing or tagging more than 1,000 items at once no longer fails; the selection is saved in batches
 - Going from one system to another, such as back from a system to its container, no longer carries over the first system's search, grouping and filters
 - A first OIDC sign-in no longer fails with a server error when the username it would get is already taken
 - A malformed entry in `users.json` is skipped with a line in the log instead of stopping the server from starting

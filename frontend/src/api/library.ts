@@ -283,6 +283,48 @@ const BULK_FOLDER_PATHS = {
   model: '/model-folders/bulk',
 } as const satisfies Record<FolderTagType, PathsFor<'post'>>
 
+// The most items a bulk endpoint takes in one request: the server's
+// MAX_BULK_ITEMS. A larger selection goes in batches of this many.
+export const BULK_BATCH_SIZE = 1000
+
+/**
+ * Several batches' answers to one bulk call, as one answer: their lists joined
+ * (`updated`, `errors`, `folders`) and their maps merged (`tags`).
+ */
+export function mergeBulkAnswers<R extends object>(answers: R[]): R {
+  const out: Record<string, unknown> = {}
+  for (const answer of answers) {
+    for (const [key, value] of Object.entries(answer)) {
+      const seen = out[key]
+      if (Array.isArray(value)) out[key] = [...((seen as unknown[]) || []), ...value]
+      else if (value && typeof value === 'object')
+        out[key] = { ...((seen as object) || {}), ...value }
+      else out[key] = value
+    }
+  }
+  return out as R
+}
+
+/**
+ * Send `items` through `send` at most BULK_BATCH_SIZE at a time, one batch after
+ * another, and answer as one call would have. A selection over the server's
+ * limit used to be refused whole; now it is split. Each batch is its own
+ * transaction, so if a later batch fails the earlier ones have been applied -
+ * every bulk write here sets values or adds tags, so sending it all again is
+ * safe. An empty list is still sent once, so the server answers as it always has.
+ */
+export async function inBulkBatches<T, R extends object>(
+  items: readonly T[],
+  send: (batch: T[]) => Promise<R>
+): Promise<R> {
+  if (items.length <= BULK_BATCH_SIZE) return send([...items])
+  const answers: R[] = []
+  for (let start = 0; start < items.length; start += BULK_BATCH_SIZE) {
+    answers.push(await send(items.slice(start, start + BULK_BATCH_SIZE)))
+  }
+  return mergeBulkAnswers(answers)
+}
+
 /**
  * Bulk operations (issue #270).
  *
@@ -296,14 +338,24 @@ const BULK_FOLDER_PATHS = {
 export const bulk = {
   // Additively apply `tags` to every id — never removes existing tags.
   addTags: (type: BulkType, ids: string[], tags: string[]) =>
-    client.post(BULK_TAG_PATHS[type], { body: { ids, tags } }),
+    inBulkBatches(ids, (batch) =>
+      client.post(BULK_TAG_PATHS[type], { body: { ids: batch, tags } })
+    ),
   // Apply per-item field edits. `items` is [{id, ...fields}]; a per-item `tags`
   // list replaces that item's tags outright.
   update: (type: BulkType, items: BodyOf<(typeof BULK_UPDATE_PATHS)[BulkType], 'post'>['items']) =>
-    client.post(BULK_UPDATE_PATHS[type], { body: { items } } as RequestOptions<
-      Operation<(typeof BULK_UPDATE_PATHS)[BulkType], 'post'>
-    >),
+    inBulkBatches(items, (batch) =>
+      client.post(BULK_UPDATE_PATHS[type], { body: { items: batch } } as RequestOptions<
+        Operation<(typeof BULK_UPDATE_PATHS)[BulkType], 'post'>
+      >)
+    ),
   // Set tags on many folders at once. `folders` is [{path, tags}].
   setFolderTags: (type: FolderTagType, folders: { path: string; tags: string[] }[]) =>
-    client.post(BULK_FOLDER_PATHS[type], { body: { folders } }),
+    inBulkBatches(folders, (batch) =>
+      client.post(BULK_FOLDER_PATHS[type], { body: { folders: batch } })
+    ),
+  // The listing's rows for these systems, whole: the Library's own rows carry
+  // only the start of each description, which bulk edit must never save back.
+  // One request however many are selected; ids the user cannot see are left out.
+  readSystems: (ids: string[]) => client.post('/systems/bulk/read', { body: { ids } }),
 }

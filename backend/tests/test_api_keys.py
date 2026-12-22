@@ -164,6 +164,7 @@ class TestPermissionTable:
             "/api/books/{book_id}/metadata-fetch",
             "/api/systems/{system_id}/metadata-search",
             "/api/systems/{system_id}/metadata-fetch",
+            "/api/systems/bulk/read",
         ],
     )
     def test_read_only_posts_count_as_read(self, path):

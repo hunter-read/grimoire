@@ -27,7 +27,7 @@ import PinnedStrip from '../components/pins/PinnedStrip'
 import { DEFAULT_SORT_FILTER } from '../hooks/useSortFilterState'
 import { queryTags } from '../components/library/tagQuery'
 import BulkActionBar from '../components/BulkActionBar'
-import BulkEditModal from '../components/BulkEditModal'
+import SystemBulkEdit from '../components/library/SystemBulkEdit'
 import LazyImg from '../components/LazyImg'
 import { libraryBase, savedFilterScope, type GameType } from '../utils/armory'
 
@@ -539,9 +539,10 @@ export default function LibraryView({ gameType = 'ttrpg' }: LibraryViewProps) {
       )}
 
       {showBulkEdit && (
-        <BulkEditModal
-          type="system"
-          items={library.selectedSystems}
+        // Read whole first: the rows above hold only the start of each
+        // description, and saving one of those would cut the real text.
+        <SystemBulkEdit
+          ids={library.selectedSystems.map((s) => s.id)}
           onClose={() => setShowBulkEdit(false)}
           onSaved={(edited) => {
             library.applyEdits(edited)
