@@ -33,6 +33,11 @@ export interface Shelf {
   loadedBooks: ShelfBook[]
   updateBooks: (fn: (book: ShelfBook) => ShelfBook) => void
   reload: () => void
+  /**
+   * Fetch the filter menus' options again, and nothing else: after a book's
+   * tags change, so a new tag - spelt as it was written - is in the menu.
+   */
+  refreshFacets: () => void
   flatBooks: ShelfBook[]
   flatHasMore: boolean
   flatLoading: boolean
@@ -88,6 +93,8 @@ export default function useShelf(
   const [facets, setFacets] = useState<ShelfFacets>(EMPTY_FACETS)
   const [groups, setGroups] = useState<ShelfGroups | null>(null)
   const [version, setVersion] = useState(0)
+  // Bumped to refetch the facets alone (see refreshFacets).
+  const [facetsVersion, setFacetsVersion] = useState(0)
 
   const filters = bookFilter.filters || {}
   const { sort = 'title', order = 'asc' } = bookFilter
@@ -115,16 +122,26 @@ export default function useShelf(
     void reloadSystem()
   }, [reloadSystem, version])
 
+  // Whose facets are showing. Fetched again for the same system (a reload, or a
+  // refresh after a tag changed), a failure keeps the menus as they were rather
+  // than emptying them; only another system's start from nothing.
+  const facetsFor = useRef<string | undefined>(undefined)
   useEffect(() => {
     let cancelled = false
     api
       .get(`/systems/${systemId}/book-facets`)
-      .then((f) => !cancelled && setFacets({ ...EMPTY_FACETS, ...(f as Partial<ShelfFacets>) }))
-      .catch(() => !cancelled && setFacets(EMPTY_FACETS))
+      .then((f) => {
+        if (cancelled) return
+        facetsFor.current = systemId
+        setFacets({ ...EMPTY_FACETS, ...(f as Partial<ShelfFacets>) })
+      })
+      .catch(() => {
+        if (!cancelled && facetsFor.current !== systemId) setFacets(EMPTY_FACETS)
+      })
     return () => {
       cancelled = true
     }
-  }, [systemId, version])
+  }, [systemId, version, facetsVersion])
 
   // The tree depends on the sort too: a folder's stand-in is its first book
   // under the active sort.
@@ -189,6 +206,7 @@ export default function useShelf(
   }, [pages.lists])
 
   const reload = useCallback(() => setVersion((v) => v + 1), [])
+  const refreshFacets = useCallback(() => setFacetsVersion((v) => v + 1), [])
 
   const flatList = getList(FLAT)
   // Matching books, for the subtitle and the empty state.
@@ -206,6 +224,7 @@ export default function useShelf(
     loadedBooks,
     updateBooks: pages.mapItems,
     reload,
+    refreshFacets,
     flatBooks: flatList ? flatList.items : [],
     flatHasMore: flatList ? flatList.hasMore : false,
     flatLoading: flatList ? flatList.loading : false,

@@ -3,7 +3,7 @@ import { render, screen, waitFor, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import SystemDetailView from './SystemDetailView'
-import api, { bulk } from '../api'
+import api, { bulk, tags as tagsApi } from '../api'
 import { fakeShelfGet } from '../test/fakeBrowseApi'
 
 type Fixture = Record<string, unknown>
@@ -851,6 +851,75 @@ describe('SystemDetailView — header, tag filter, and bulk actions', () => {
     await userEvent.click(screen.getByRole('checkbox', { name: /^spooky$/i }))
     expect(screen.getByText('Tagged')).toBeInTheDocument()
     expect(screen.queryByText('Untagged')).not.toBeInTheDocument()
+  })
+
+  it('spells tag options as the shelf does, without fetching every tag', async () => {
+    serveSystem(
+      makeSystem([
+        makeBook({ id: 'b1', title: 'Rogues', tags: ['NPC', 'iOS Games'] }),
+        makeBook({ id: 'b2', title: 'Fens', tags: ['swamp'] }),
+      ])
+    )
+    renderView()
+    await waitFor(() => expect(screen.getByText('Rogues')).toBeInTheDocument())
+    await userEvent.click(screen.getByRole('button', { name: 'Filters' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Group 1 tags' }))
+    // As written, not title-cased from the key ("Npc", "Ios Games").
+    for (const name of ['NPC', 'iOS Games', 'swamp']) {
+      expect(screen.getByRole('checkbox', { name })).toBeInTheDocument()
+    }
+    // The page labels them from its own shelf's facets: the library-wide tag
+    // list, with every tag's count, is not asked for.
+    expect(tagsApi.list).not.toHaveBeenCalled()
+  })
+
+  it('adds a tag applied in bulk to the menu, spelt as the server has it', async () => {
+    const books = [makeBook({ id: 'b1', title: 'PHB', tags: ['old'] })]
+    serveSystem(makeSystem(books))
+    vi.mocked(bulk.addTags as unknown as Mock).mockImplementation(async () => {
+      // The server keeps the spelling it was given the first time.
+      books[0].tags = ['old', 'FRESH']
+      return { updated: ['b1'], errors: [], tags: { b1: ['old', 'FRESH'] } }
+    })
+    renderView()
+    await waitFor(() => expect(screen.getByText('PHB')).toBeInTheDocument())
+    const facetCalls = () =>
+      mockGet.mock.calls.filter(([url]) => String(url).endsWith('/book-facets')).length
+    const before = facetCalls()
+
+    fireEvent.click(screen.getByRole('button', { name: /select/i }))
+    fireEvent.click(screen.getByRole('button', { name: /select phb/i }))
+    fireEvent.click(screen.getByText('bulk-apply-tags'))
+    await waitFor(() => expect(facetCalls()).toBe(before + 1))
+
+    fireEvent.click(screen.getByRole('button', { name: /done|cancel/i }))
+    await userEvent.click(screen.getByRole('button', { name: 'Filters' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Group 1 tags' }))
+    expect(await screen.findByRole('checkbox', { name: 'FRESH' })).toBeInTheDocument()
+  })
+
+  it('keeps the tag menu when refreshing it fails', async () => {
+    serveSystem(makeSystem([makeBook({ id: 'b1', title: 'PHB', tags: ['NPC'] })]))
+    renderView()
+    await waitFor(() => expect(screen.getByText('PHB')).toBeInTheDocument())
+    const facetCalls = () =>
+      mockGet.mock.calls.filter(([url]) => String(url).endsWith('/book-facets')).length
+    const before = facetCalls()
+    // The refresh after the bulk add fails; the menu keeps what it had.
+    const served = mockGet.getMockImplementation()!
+    mockGet.mockImplementation((url: string, ...rest: unknown[]) =>
+      String(url).endsWith('/book-facets')
+        ? Promise.reject(new Error('Server error'))
+        : served(url, ...rest)
+    )
+    fireEvent.click(screen.getByRole('button', { name: /select/i }))
+    fireEvent.click(screen.getByRole('button', { name: /select phb/i }))
+    fireEvent.click(screen.getByText('bulk-apply-tags'))
+    await waitFor(() => expect(facetCalls()).toBe(before + 1))
+    fireEvent.click(screen.getByRole('button', { name: /done|cancel/i }))
+    await userEvent.click(screen.getByRole('button', { name: 'Filters' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Group 1 tags' }))
+    expect(screen.getByRole('checkbox', { name: 'NPC' })).toBeInTheDocument()
   })
 
   it('lists all system tags as filter options in the modal', async () => {
