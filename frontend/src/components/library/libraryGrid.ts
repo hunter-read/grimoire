@@ -2,24 +2,22 @@
 // per change rather than on every render: with a few thousand systems the sort
 // alone is felt, and a render happens for every card selected.
 
-import type { Schema } from '../../api'
+import type { SystemRow } from '../../utils/systemRows'
 import type { SortFilterState } from './FilterModal'
 import { applySystemSortFilter } from './applySystemSortFilter'
-
-type SystemSummary = Schema<'SystemSummary'>
 
 /** The library's systems, split into what each part of the page draws. */
 export interface LibraryGrid {
   /** Every regular system this user can see, before the bar narrows it. */
-  gridSystems: SystemSummary[]
+  gridSystems: SystemRow[]
   /** The grid itself: `gridSystems` filtered and sorted by the bar. */
-  normalSystems: SystemSummary[]
+  normalSystems: SystemRow[]
   /** The ids a selection range runs over, in display order (no containers). */
   selectableIds: string[]
   /** Whether a container exists to flatten, so the group toggle means something. */
   hasContainers: boolean
   /** The special collections strip (system-agnostic and one-page), A-Z. */
-  specialSystems: SystemSummary[]
+  specialSystems: SystemRow[]
   /** Whether the library holds any browsable regular system at all. */
   hasNormalSystems: boolean
   /** Whether the library has no browsable systems of any kind. */
@@ -35,25 +33,24 @@ export interface LibraryGridOptions {
 
 // A container folder holds systems rather than books of its own, so it stays
 // visible on the strength of its children (issues #261, #262).
-const visible = (s: SystemSummary) =>
-  s.book_count > 0 || Boolean(s.container_kind && s.child_count > 0)
+const visible = (s: SystemRow) => s.book_count > 0 || Boolean(s.container_kind && s.child_count > 0)
 
 // "Special" collections (system-agnostic + one-page/small RPGs) are grouped
 // together above the regular game systems and shown as compact chips.
 // Container folders ("Dungeons & Dragons" holding its editions, "d20 System"
 // holding its family members) are ordinary library entries in the main grid.
-const isSpecial = (s: SystemSummary) => Boolean(s.is_system_agnostic || s.is_one_page)
+const isSpecial = (s: SystemRow) => Boolean(s.is_system_agnostic || s.is_one_page)
 
 // One-page collections are the exception to flattening. Their whole purpose
 // is to keep a pile of tiny one-book games out of the main grid, so spilling
 // dozens of them into it is exactly what the collection exists to prevent -
 // the container keeps its chip in the Special Collections strip and its
 // children stay reachable by drilling in, grouped or not.
-const isOnePageChild = (s: SystemSummary) => Boolean(s.parent_id && s.parent_is_one_page)
+const isOnePageChild = (s: SystemRow) => Boolean(s.parent_id && s.parent_is_one_page)
 
 /** Split `systems` into the page's sections, filtered and sorted. */
 export function buildLibraryGrid(
-  systems: SystemSummary[],
+  systems: SystemRow[],
   { sortFilter, grouped, isFavorite }: LibraryGridOptions
 ): LibraryGrid {
   // Grouped (default): containers show as one card and their children are
@@ -63,7 +60,7 @@ export function buildLibraryGrid(
   // same games twice). A container holding books of its own - its shared shelf
   // (issue #446) - keeps a card even then, since those books are on no child's.
   // Special collections keep their own chip strip either way.
-  const inGrid = (s: SystemSummary) =>
+  const inGrid = (s: SystemRow) =>
     visible(s) &&
     !isSpecial(s) &&
     !isOnePageChild(s) &&

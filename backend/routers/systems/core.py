@@ -1,7 +1,8 @@
 """Game system endpoint handlers."""
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Literal, Optional
 
 from fastapi import Depends, HTTPException, Query
+from fastapi.responses import JSONResponse
 from sqlalchemy import func
 from sqlalchemy.orm import Query as OrmQuery, Session
 
@@ -23,6 +24,7 @@ from ...services.systems import (
     resolve_cover_book_ids,
     visible_cover_id,
 )
+from ._cards import CARD_COLUMNS, serialize_system_card
 from ._schemas import BookFolderUpdate, GameSystemBulkUpdate, GameSystemUpdate, SystemReadRequest
 from ._serializers import _category_depth, serialize_book, serialize_system_summary
 from ._totals import descendants, direct_child_counts, link_counts, subtree_totals
@@ -73,6 +75,19 @@ def list_systems(
             "of a large library's response. The whole description when omitted."
         ),
     ),
+    fields: Optional[Literal["card"]] = Query(
+        None,
+        description=(
+            "`card` returns only what a grid of cards shows, sorts and filters by, "
+            "about half of each row, and is much quicker for a large library: `id`, "
+            "`name`, `description`, `publishers` (names only), `tags`, `genres`, "
+            "`dice_materials`, `system_family`, `parent_system`, `edition`, `year`, "
+            "the four counts, `child_count`, `cover_book_id`, `has_cover`, "
+            "`is_explicit`, `is_system_agnostic`, `is_one_page`, `container_kind`, "
+            "`parent_id` and `parent_is_one_page`. A field that is empty, false, zero "
+            "or null is left out of its row. Every field when omitted."
+        ),
+    ),
     current_user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -103,7 +118,8 @@ def list_systems(
         agg[gsid] = (count, pages)
         auto_covers[gsid] = cover_from_key(cover_key)
 
-    system_q = db.query(GameSystem)
+    card = fields == "card"
+    system_q: OrmQuery[Any] = db.query(*CARD_COLUMNS) if card else db.query(GameSystem)
     if game_type:
         system_q = system_q.filter(GameSystem.game_type == game_type)
     systems = access_control.visible_systems(db, system_q, user).all()
@@ -125,6 +141,12 @@ def list_systems(
     totals = subtree_totals(home_agg, tree, links)
     system_tags = tag_service.display_tags_for_resources(db, "system", [s.id for s in systems])
     covers = resolve_cover_book_ids(db, systems, user, firsts=auto_covers)
+    # Asked for on its own: a card row has no ``parent`` to read it from.
+    one_page_ids = (
+        {sid for (sid,) in db.query(GameSystem.id).filter(GameSystem.is_one_page.is_(True))}
+        if card
+        else set()
+    )
     result = []
     for s in systems:
         # Container children are browsed through their container, so they stay
@@ -153,22 +175,40 @@ def list_systems(
         if license and not _has_value(s.license, license):
             continue
         book_count, total_pages = agg.get(s.id, (0, 0))
-        row = serialize_system_summary(
-            s,
-            book_count,
-            int(total_pages or 0),
-            covers[s.id],
-            tags=system_tags.get(s.id, []),
-            child_count=child_counts.get(s.id, 0),
-            paths=paths,
-            collection=totals.get(s.id),
-        )
+        description = s.description
         if description_chars is not None:
-            row["description"] = _excerpt(row["description"], description_chars)
+            description = _excerpt(description, description_chars)
+        if card:
+            row = serialize_system_card(
+                s,
+                description,
+                book_count,
+                int(total_pages or 0),
+                covers[s.id],
+                tags=system_tags.get(s.id, []),
+                child_count=child_counts.get(s.id, 0),
+                parent_id=shown_parent,
+                parent_is_one_page=shown_parent in one_page_ids,
+                collection=totals.get(s.id),
+            )
+        else:
+            row = serialize_system_summary(
+                s,
+                book_count,
+                int(total_pages or 0),
+                covers[s.id],
+                tags=system_tags.get(s.id, []),
+                child_count=child_counts.get(s.id, 0),
+                paths=paths,
+                collection=totals.get(s.id),
+            )
+            row["description"] = description
         result.append(row)
 
     result = _sort_systems(result, sort, order)
-    return result
+    # Sent as built: the response model is the whole row's, and checking a few
+    # thousand rows against one costs more than the queries.
+    return JSONResponse(result) if card else result
 
 
 def read_systems(
@@ -201,6 +241,7 @@ def read_systems(
         include_children=True,
         game_type=None,
         description_chars=None,
+        fields=None,
         current_user=current_user,
         db=db,
     )
@@ -231,14 +272,14 @@ def _sort_systems(rows: list[dict], sort: str, order: str) -> list[dict]:
         return sorted(rows, key=lambda r: r["name"].lower(), reverse=reverse)
     # A container ranks by what it holds, its nested systems' books included.
     if key == "book_count":
-        return sorted(rows, key=lambda r: r["collection_book_count"], reverse=reverse)
+        return sorted(rows, key=lambda r: r.get("collection_book_count", 0), reverse=reverse)
     if key == "page_count":
-        return sorted(rows, key=lambda r: r["collection_page_count"], reverse=reverse)
+        return sorted(rows, key=lambda r: r.get("collection_page_count", 0), reverse=reverse)
     if key == "year":
         # Systems with no year sort last regardless of direction.
         return sorted(
             rows,
-            key=lambda r: (r["year"] is None, r["year"] or 0),
+            key=lambda r: (r.get("year") is None, r.get("year") or 0),
             reverse=reverse,
         )
     return sorted(rows, key=lambda r: r[key], reverse=reverse)

@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom'
 import LibraryView, { type LibraryViewProps } from './LibraryView'
 import api, { bulk } from '../api'
 import { resetVirtualizer, rowsFrom, scrolledTo, showRows } from '../test/virtualizerMock'
+import { forgetSystems } from '../utils/systemsListCache'
 import { clearRowSnapshots } from '../components/media/VirtualGridRows'
 
 type Fixture = Record<string, unknown>
@@ -113,6 +114,7 @@ describe('LibraryView', () => {
     })
     resetVirtualizer()
     clearRowSnapshots()
+    forgetSystems()
     mockIsFavorite.mockReturnValue(false)
     sessionStorage.clear()
     mockUserPrefs = { cardSize: 'comfortable', librarySort: 'az' }
@@ -869,7 +871,7 @@ describe('LibraryView', () => {
       await waitFor(() => expect(screen.getByText('Standalone')).toBeInTheDocument())
 
       expect(api.get).toHaveBeenCalledWith(
-        '/systems?include_children=true&game_type=ttrpg&description_chars=400'
+        '/systems?include_children=true&game_type=ttrpg&description_chars=280&fields=card'
       )
     })
   })
@@ -1302,7 +1304,7 @@ describe('LibraryView', () => {
       const link = await screen.findByRole('link', { name: /Warhammer 40,000/ })
       expect(link).toHaveAttribute('href', '/armory/system/w1')
       expect(api.get).toHaveBeenCalledWith(
-        '/systems?include_children=true&game_type=wargame&description_chars=400'
+        '/systems?include_children=true&game_type=wargame&description_chars=280&fields=card'
       )
       expect(screen.getByRole('heading', { level: 2, name: 'Your Armory' })).toBeInTheDocument()
       expect(screen.getByPlaceholderText('Find a wargame…')).toBeInTheDocument()

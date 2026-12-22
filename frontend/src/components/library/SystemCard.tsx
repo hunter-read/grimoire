@@ -8,7 +8,7 @@ import LazyImg from '../LazyImg'
 import CardLink from '../CardLink'
 import { systemDisplayName } from '../../utils/systemDisplayName'
 import { systemCoverUrl } from '../../utils/systemCoverUrl'
-import type { Schema } from '../../api'
+import type { SystemRow } from '../../utils/systemRows'
 
 // Eyebrow badge per container kind (issues #261, #262, #301). One-page
 // collections are absent on purpose: they render as chips in the Special
@@ -50,7 +50,7 @@ export interface SelectModifiers {
 }
 
 export interface SystemCardProps {
-  system: Schema<'SystemSummary'>
+  system: SystemRow
   to: string
   compact?: boolean
   list?: boolean

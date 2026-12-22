@@ -1,8 +1,8 @@
-import { useState, useEffect, useMemo, useRef } from 'react'
+import { useState, useMemo, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { LuLibrary, LuChevronDown, LuChevronRight } from 'react-icons/lu'
-import api, { mediaUrl, type Schema } from '../api'
+import { mediaUrl } from '../api'
 import PageLoader from '../components/PageLoader'
 import LoadError from '../components/LoadError'
 import useViewMode from '../hooks/useViewMode'
@@ -11,6 +11,7 @@ import { getRecentBooks, getBookPrefs, removeRecentBook } from '../hooks/useBook
 import { useFavorites } from '../context/FavoritesContext'
 import { useAuth } from '../context/AuthContext'
 import useSystemLibrary from '../hooks/useSystemLibrary'
+import useSystemsList from '../hooks/useSystemsList'
 import usePageTitle from '../hooks/usePageTitle'
 import useSavedFilters from '../hooks/useSavedFilters'
 import useUrlSortFilterState from '../hooks/useUrlSortFilterState'
@@ -31,8 +32,6 @@ import SystemBulkEdit from '../components/library/SystemBulkEdit'
 import LazyImg from '../components/LazyImg'
 import { libraryBase, savedFilterScope, type GameType } from '../utils/armory'
 
-type SystemSummary = Schema<'SystemSummary'>
-
 export interface LibraryViewProps {
   /**
    * Which shelves to show: the role-playing library (`books/`) or the Armory,
@@ -41,10 +40,6 @@ export interface LibraryViewProps {
    */
   gameType?: GameType
 }
-
-// How much of each description the grid asks for: enough to fill the three
-// lines a card shows at its widest.
-const CARD_DESCRIPTION_CHARS = 400
 
 export default function LibraryView({ gameType = 'ttrpg' }: LibraryViewProps) {
   const { t } = useTranslation()
@@ -55,9 +50,7 @@ export default function LibraryView({ gameType = 'ttrpg' }: LibraryViewProps) {
   const { isFavorite } = useFavorites()
   const { user } = useAuth()!
   const canEdit = user?.role === 'admin' || user?.role === 'gm'
-  const [systems, setSystems] = useState<SystemSummary[] | null>(null)
-  const [loadFailed, setLoadFailed] = useState(false)
-  const [attempt, setAttempt] = useState(0)
+  const { systems, setSystems, failed: loadFailed, retry } = useSystemsList(gameType)
   const [viewMode, cycleViewMode] = useViewMode('system')
   const [recentBooks, setRecentBooks] = useState(() => getRecentBooks())
   const [recentCollapsed, setRecentCollapsed] = useState(
@@ -100,29 +93,7 @@ export default function LibraryView({ gameType = 'ttrpg' }: LibraryViewProps) {
 
   usePageTitle(t(isArmory ? 'nav.armory' : 'nav.library'))
 
-  // Children are fetched up front so the group toggle can flatten containers
-  // without a second round trip; the grouped view filters them back out.
-  // A card shows three lines of the description, and whole descriptions are
-  // most of a large library's response, so only the start of each is asked for.
-  useEffect(() => {
-    let current = true
-    setLoadFailed(false)
-    api
-      .get(
-        `/systems?include_children=true&game_type=${gameType}&description_chars=${CARD_DESCRIPTION_CHARS}`
-      )
-      .then((list) => {
-        if (current) setSystems(list)
-      })
-      .catch(() => {
-        if (current) setLoadFailed(true)
-      })
-    return () => {
-      current = false
-    }
-  }, [attempt, gameType])
-
-  if (!systems && loadFailed) return <LoadError onRetry={() => setAttempt((n) => n + 1)} />
+  if (!systems && loadFailed) return <LoadError onRetry={retry} />
 
   if (!systems || !grid) return <PageLoader variant={gameType === 'wargame' ? 'swords' : 'spell'} />
 

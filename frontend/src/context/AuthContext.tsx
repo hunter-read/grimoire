@@ -17,6 +17,7 @@ import {
 import { rememberAuthStatus } from '../hooks/usePasswordRules'
 import { clearRecentBooks, setRecentAccount } from '../hooks/useBookPrefs'
 import { clearAllDrafts } from '../utils/noteDrafts'
+import { forgetSystems } from '../utils/systemsListCache'
 
 export type AuthStatus = 'loading' | 'uninitialized' | 'unauthenticated' | 'authenticated'
 
@@ -38,13 +39,14 @@ const AuthContext = createContext<AuthContextValue | null>(null)
 
 /**
  * Drop what this browser remembers about the account that just signed out, so
- * the next person to sign in here starts clean: the recently-opened list, and
- * the per-tab view state (audio queue, searches, scroll positions...) kept in
- * sessionStorage under the `grimoire:` prefix.
+ * the next person to sign in here starts clean: the recently-opened list, the
+ * Library's list of systems, and the per-tab view state (audio queue, searches,
+ * scroll positions...) kept in sessionStorage under the `grimoire:` prefix.
  */
 function forgetAccount(): void {
   clearRecentBooks()
   setRecentAccount(null)
+  forgetSystems()
   try {
     const keys: string[] = []
     for (let i = 0; i < sessionStorage.length; i++) {
