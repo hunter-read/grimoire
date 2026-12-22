@@ -23,6 +23,7 @@ Release candidates are omitted; their contents are rolled into the stable releas
 
 ### Fixed
 
+- In select mode, focus no longer jumps to the add-tags box whenever the page updates, such as when a dialog opens or a card is selected
 - Bulk editing systems from the Library or Armory no longer cuts their descriptions down to the few hundred characters the grid shows
 - Bulk editing or tagging more than 1,000 items at once no longer fails; the selection is saved in batches
 - Going from one system to another, such as back from a system to its container, no longer carries over the first system's search, grouping and filters
