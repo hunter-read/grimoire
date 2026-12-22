@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.testclient import TestClient
 
 from backend import compression
-from backend.compression import CompressionMiddleware, accepts_gzip, may_compress
+from backend.compression import CompressionMiddleware, accepts_gzip, add_compression, may_compress
 from backend.main import app as grimoire
 
 from .conftest import make_game_system
@@ -104,6 +104,8 @@ class TestCompressed:
         )
         assert again.status_code == 304
         assert again.headers["vary"] == "Accept-Encoding"
+        # The compressed copy is not relabelled with the original's strong tag.
+        assert again.headers["etag"] == first.headers["etag"]
 
 
 class TestLeftAlone:
@@ -127,6 +129,10 @@ class TestLeftAlone:
     def test_what_is_already_encoded(self, small):
         resp, body = raw(small, "/api/books/encoded", GZIP)
         assert resp.headers["content-encoding"] == "br" and body == BIG
+
+    def test_a_streaming_response(self, small):
+        resp, body = raw(small, "/api/books/stream", GZIP)
+        assert "content-encoding" not in resp.headers and body == BIG + BIG
 
     def test_a_small_response(self, small):
         assert "content-encoding" not in raw(small, "/api/books/tiny", GZIP)[0].headers
@@ -220,6 +226,8 @@ class TestAcceptEncoding:
             ("gzip;q=0.000, br", False),
             ("gzip;q=1.2.3", False),
             ("br", False),
+            # Allows gzip without naming it; no browser sends this, so it is not read.
+            ("*", False),
             ("notgzip", False),
             ("", False),
         ],
@@ -254,10 +262,17 @@ class TestWhere:
             "/mcp/x",
             "/opds/abc",
             "/token",
+            "//api/auth/me",
+            "/API/auth/me",
         ],
     )
     def test_not_allowed(self, path):
         assert not may_compress(path)
+
+    def test_every_area_is_a_real_one(self):
+        """A name left behind would let a later area of that name in unreviewed."""
+        real = {path.split("/")[2] for path in grimoire.openapi()["paths"] if path.count("/") > 1}
+        assert compression._API_AREAS <= real
 
     def test_no_compressed_area_returns_a_secret(self):
         """An area here whose response model gains a secret must leave the list."""
@@ -311,3 +326,9 @@ class TestInGrimoire:
         resp, _ = raw(client, path, {**admin_headers, **GZIP})
         assert resp.status_code == 200
         assert "content-encoding" not in resp.headers
+
+    @pytest.mark.parametrize("enabled", [True, False])
+    def test_the_setting(self, enabled):
+        app = FastAPI()
+        add_compression(app, enabled)
+        assert [m.cls for m in app.user_middleware] == [CompressionMiddleware] * enabled

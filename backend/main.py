@@ -24,7 +24,7 @@ from . import (
 )
 from ._health_schemas import HealthResponse
 from .auth import get_current_user, require_not_guest
-from .compression import CompressionMiddleware
+from .compression import add_compression
 from .log_context import LogUserMiddleware
 from .query_limits import QueryLengthMiddleware
 from .unicode_guard import JsonTextMiddleware
@@ -414,8 +414,7 @@ app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)  # type: ignore[arg-type]
 app.add_exception_handler(RequestValidationError, request_validation_handler)
 # Added first, so it is innermost and sees each response as its route wrote it.
-if COMPRESS_RESPONSES:
-    app.add_middleware(CompressionMiddleware)
+add_compression(app, COMPRESS_RESPONSES)
 # A JSON body with a lone surrogate ("\ud800") is a 422 before any handler
 # reads it, rather than a UnicodeEncodeError wherever the text is used. Added
 # before the security headers so its answer carries them too.

@@ -6,13 +6,14 @@ none. A proxy passes on a response that already has a ``Content-Encoding``, so
 the two together compress once; ``COMPRESS_RESPONSES=false`` leaves it to the
 proxy.
 
-Everything here is an allow-list, so what nobody thought about is sent as it is:
+What nobody thought about is sent as it is:
 
 * **Where.** Only the API areas in ``_API_AREAS`` and paths outside the API (the
   built frontend). Compressing a response that holds both a secret and text
   someone else chose can give the secret away by its length (BREACH), and
   sign-in, API keys, guest codes, feed links and the like are spread over many
-  areas. ``tests/test_compression.py`` checks that none of these returns one.
+  areas. ``tests/test_compression.py`` checks these areas' response models for
+  fields that look like one.
 * **What.** Only the types in ``_TYPES``. Images, audio, PDFs, archives and
   models are already compressed.
 * **How.** Only a whole ``200`` with a ``Content-Length``, and no download. A
@@ -26,33 +27,36 @@ import re
 import zlib
 
 import anyio.to_thread
+from starlette.applications import Starlette
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+from backend.spa_fallback import is_reserved
 
 #: The API areas (``/api/<area>/...``) whose responses may be compressed: the
 #: library itself. Add one only if nothing it returns is a secret.
 _API_AREAS = frozenset(
     {
         "audio",
+        "audio-folders",
         "books",
         "compendium",
         "content",
         "duplicates",
         "favorites",
         "files",
-        "lookups",
+        "map-folders",
         "maps",
+        "model-folders",
         "models",
         "rulesets",
         "search",
         "systems",
         "tags",
+        "token-folders",
         "tokens",
     }
 )
-
-#: Paths outside ``/api`` that are not the frontend's files.
-_NOT_FRONTEND = ("/mcp", "/opds", "/.well-known", "/authorize", "/token", "/register", "/revoke")
 
 _TYPES = frozenset(
     {
@@ -68,7 +72,8 @@ _TYPES = frozenset(
 MINIMUM_SIZE = 1024
 #: Close to the best ratio for JSON at a fraction of the highest levels' time.
 _LEVEL = 4
-#: Bodies from this size are compressed on a thread, not the event loop.
+#: A body handed over in one piece of this size is compressed on a thread, not the
+#: event loop. A file is read in smaller pieces, each a millisecond or so.
 _THREAD_SIZE = 128 * 1024
 
 _GZIP = re.compile(r"(?:^|,)\s*(?:x-)?gzip\s*(?:;\s*q=([0-9.]+)\s*)?(?=,|$)", re.IGNORECASE)
@@ -87,10 +92,11 @@ def accepts_gzip(accept_encoding: str) -> bool:
 
 def may_compress(path: str) -> bool:
     """Whether responses at ``path`` may be compressed at all."""
-    if path == "/api" or path.startswith("/api/"):
-        area = path.removeprefix("/api").removeprefix("/").partition("/")[0]
-        return area in _API_AREAS
-    return not any(path == p or path.startswith(p + "/") for p in _NOT_FRONTEND)
+    if path.startswith("/api/"):
+        return path.split("/")[2] in _API_AREAS
+    # Every other path the server keeps for itself is left out; the rest are
+    # the frontend's files.
+    return not is_reserved(path)
 
 
 def _compressible(status: int, headers: Headers) -> bool:
@@ -115,18 +121,32 @@ class CompressionMiddleware:
             await self.app(scope, receive, send)
             return
         # A HEAD has the headers of a body and no body to compress.
-        gzip = scope["method"] != "HEAD" and accepts_gzip(
-            Headers(scope=scope).get("accept-encoding", "")
-        )
-        await self.app(scope, receive, _Responder(send, gzip).send)
+        headers = Headers(scope=scope)
+        gzip = scope["method"] != "HEAD" and accepts_gzip(headers.get("accept-encoding", ""))
+        held = headers.get("if-none-match", "")
+        await self.app(scope, receive, _Responder(send, gzip, held).send)
+
+
+def _weaken(headers: MutableHeaders) -> None:
+    etag = headers.get("etag")
+    if etag and not etag.startswith("W/"):
+        headers["ETag"] = f"W/{etag}"
+
+
+def add_compression(app: Starlette, enabled: bool) -> None:
+    """Compress ``app``'s responses, unless ``COMPRESS_RESPONSES`` is off."""
+    if enabled:
+        app.add_middleware(CompressionMiddleware)
 
 
 class _Responder:
     """One response's ``send``: passes it on, or compresses it."""
 
-    def __init__(self, send: Send, gzip: bool):
+    def __init__(self, send: Send, gzip: bool, held: str):
         self._send = send
         self._gzip = gzip
+        # The tags of the copies the client already has.
+        self._held = held
         # The response's start, held until its first body says whether that is all.
         self._start: Message | None = None
         self._compressor: "zlib._Compress | None" = None
@@ -150,6 +170,10 @@ class _Responder:
         # repeats the header, and does not say what type it stands for.
         if compressible or message["status"] == 304:
             headers.add_vary_header("Accept-Encoding")
+        # The client updates its copy's headers from a 304, so a compressed copy
+        # must not be given the original's strong tag.
+        if message["status"] == 304 and f"W/{headers.get('etag')}" in self._held:
+            _weaken(headers)
         if not (compressible and self._gzip):
             await self._send(message)
             return
@@ -174,9 +198,7 @@ class _Responder:
                 headers["Content-Length"] = str(len(packed))
             # Ranges are of the original's bytes, and a strong ETag promises them.
             del headers["Accept-Ranges"]
-            etag = headers.get("etag")
-            if etag and not etag.startswith("W/"):
-                headers["ETag"] = f"W/{etag}"
+            _weaken(headers)
             await self._send(start)
         await self._send({**message, "body": packed})
 
