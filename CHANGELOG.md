@@ -20,6 +20,7 @@ Release candidates are omitted; their contents are rolled into the stable releas
 - A large Library or Armory no longer freezes when you clear a filter, search, re-sort or select systems, as only the cards on screen are drawn
 - Favorited tags no longer slow down loading the app on a large library, and returning to the tab refreshes favorites at most once a minute
 - System pages no longer ask for every book tag in the library just to spell their own shelf's tags
+- Searching page text is faster on a large library
 
 ### Fixed
 

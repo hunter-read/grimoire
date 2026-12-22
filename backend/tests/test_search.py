@@ -227,6 +227,66 @@ class TestSearch:
         assert resp.json()["results"] == []
 
 
+def _add_pages(book_id, contents):
+    db = SessionLocal()
+    try:
+        for number, content in enumerate(contents, start=1):
+            db.execute(
+                text(
+                    "INSERT INTO book_pages (book_id, page_number, content) "
+                    "VALUES (:bid, :pn, :content)"
+                ),
+                {"bid": book_id, "pn": number, "content": content},
+            )
+        db.commit()
+    finally:
+        db.close()
+
+
+@pytest.fixture(scope="module")
+def hidden_better_matches():
+    """A book whose pages are outranked by a variant's and a deleted book's.
+
+    The hidden pages repeat the words in less text, so without the filter they
+    fill the first places of any LIMIT.
+    """
+    system = make_game_system()
+    book = make_book(system_id=system.id, title="Quillon Primer")
+    variant = make_book(
+        system_id=system.id, title="Quillon Primer (print)", variant_parent_id=book.id
+    )
+    filler = "and then a good deal of other text about the road and the weather"
+    _add_pages(book.id, [f"quillon marrow {filler} page {n}" for n in range(3)])
+    better = ["quillon marrow quillon marrow quillon marrow"] * 4
+    _add_pages(variant.id, better)
+    # Nothing ties book_pages to books, so a page can outlive its book.
+    _add_pages("no-such-book", better)
+    yield book
+    db = SessionLocal()
+    try:
+        db.execute(text("DELETE FROM book_pages WHERE book_id = 'no-such-book'"))
+        db.commit()
+    finally:
+        db.close()
+
+
+class TestHiddenPages:
+    """Variants and pages of deleted books are left out before the LIMIT."""
+
+    @pytest.mark.parametrize("query", ["quillon", "quillon marrow", '"quillon marrow"', "quillo*"])
+    @pytest.mark.parametrize("limit", [2, 50])
+    def test_only_the_visible_book_is_found(
+        self, client, admin_headers, hidden_better_matches, query, limit
+    ):
+        resp = client.get(
+            "/api/search", params={"q": query, "limit": limit}, headers=admin_headers
+        )
+        assert resp.status_code == 200
+        results = resp.json()["results"]
+        assert {r["id"] for r in results} == {hidden_better_matches.id}
+        assert len(results) == min(limit, 3)
+
+
 @pytest.fixture(scope="module")
 def booby_trapped_book():
     """A book whose PDF text layer contains raw HTML/JS markup.

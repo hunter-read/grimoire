@@ -66,7 +66,15 @@ _SNIPPET_CLOSE = "\ue001"
 # result. Applied in SQL rather than in the Python enrichment loop below because
 # the FTS LIMIT runs first: filtering afterwards would silently shrink a full
 # page of results (issues #304, #306).
-VISIBLE_BOOKS_SQL = "book_id IN (SELECT id FROM books WHERE variant_parent_id IS NULL)"
+#
+# A lookup per matching page, not ``IN (SELECT id ...)``: nearly every book is
+# visible, so SQLite would list the whole library's ids for each search. It is
+# not ``NOT IN (variants)`` either, which would let a page whose book is gone
+# use up a place in the LIMIT.
+VISIBLE_BOOKS_SQL = (
+    "EXISTS (SELECT 1 FROM books "
+    "WHERE books.id = book_pages.book_id AND books.variant_parent_id IS NULL)"
+)
 
 
 # Appended to an FTS query when the user has explicit content off. A subquery
@@ -112,9 +120,10 @@ def page_search_sql(db: Any, fts_query: str, where_sql: str, params: dict) -> Op
     """The ranked page-text query: ``book_id, page_number, snippet, rank`` rows.
 
     ``fts_query`` comes from ``search_query.to_fts_query``; ``where_sql`` holds
-    the scope and access clauses (``AND ...``, naming ``book_id`` unqualified),
-    applied before the LIMIT so a page never comes back short. ``rank`` is lower
-    for a better match on both databases. Values are added to ``params``.
+    the scope and access clauses (``AND ...``, naming ``book_id`` unqualified or
+    as ``book_pages.book_id``), applied before the LIMIT so a page never comes
+    back short. ``rank`` is lower for a better match on both databases. Values
+    are added to ``params``.
 
     SQLite runs it on the FTS5 index; PostgreSQL on ``book_pages.search``
     (``services.pg_search``), building the snippet only for the rows that
