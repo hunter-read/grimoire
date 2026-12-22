@@ -6,7 +6,7 @@ folder JSON columns that reference a tag by its internal key.
 """
 from __future__ import annotations
 
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Collection, Optional
 
 from sqlalchemy.orm import Session
 
@@ -24,7 +24,13 @@ from ._folders import _FOLDER_SOURCES, folder_types_for_tag
 from ._queries import live_link_counts
 
 
-def tag_totals(db: Session, *, user: Any = None, folders: bool = True) -> dict[str, int]:
+def tag_totals(
+    db: Session,
+    *,
+    user: Any = None,
+    folders: bool = True,
+    internals: Optional[Collection[str]] = None,
+) -> dict[str, int]:
     """``{internal: items covered}`` over the whole library, shared links plus folders.
 
     What a tag covers before any viewer's access is applied, so a listing can
@@ -34,31 +40,52 @@ def tag_totals(db: Session, *, user: Any = None, folders: bool = True) -> dict[s
     by a restricted variant is still in use, not unused.
 
     With ``user``, only what that user can see; ``folders=False`` leaves out the
-    folder-derived half (see :func:`keep_for_viewer`).
+    folder-derived half (see :func:`keep_for_viewer`). ``internals`` totals only
+    those tags.
     """
-    names = {t.id: t.internal for t in db.query(Tag.id, Tag.internal).all()}
+    q = db.query(Tag.id, Tag.internal)
+    if internals is not None:
+        q = q.filter(Tag.internal.in_({normalize_internal(i) for i in internals}))
+    names = {t.id: t.internal for t in q.all()}
     totals: dict[str, int] = {}
-    for tag_id, n in live_link_counts(db, user=user, parents_only=False).items():
+    counts = live_link_counts(
+        db,
+        user=user,
+        parents_only=False,
+        tag_ids=None if internals is None else set(names),
+    )
+    for tag_id, n in counts.items():
         if tag_id in names:
             totals[names[tag_id]] = totals.get(names[tag_id], 0) + n
     if folders:
-        for internal, info in folder_tag_counts(db, user=user).items():
+        for internal, info in folder_tag_counts(db, user=user, internals=internals).items():
             totals[internal] = totals.get(internal, 0) + info["count"]
     return totals
 
 
-def keep_for_viewer(db: Session, user: Any) -> Callable[[str, int], bool]:
+def keep_for_viewer(
+    db: Session, user: Any, internals: Optional[Collection[str]] = None
+) -> Callable[[str, int], bool]:
     """Whether a tag listed to ``user`` with a visible count stays in the list.
 
     A tag stays when ``user`` sees something carrying it - counted in the list,
     or a variant behind its parent, which the list does not count - or when
     nothing carries it at all. One carried only by things ``user`` cannot see
     is left out. The visible count already holds the folder-derived items, so
-    only the shared links are looked up again, variants included.
+    only the shared links are looked up again, variants included. With
+    ``internals``, only those tags are looked up; any other tag is answered
+    with "leave it out", since nothing was learned about who carries it.
     """
-    totals = tag_totals(db)
-    seen = tag_totals(db, user=user, folders=False)
-    return lambda internal, count: bool(count or seen.get(internal) or not totals.get(internal))
+    totals = tag_totals(db, internals=internals)
+    seen = tag_totals(db, user=user, folders=False, internals=internals)
+    asked = None if internals is None else {normalize_internal(i) for i in internals}
+
+    def keep(internal: str, count: int) -> bool:
+        if asked is not None and internal not in asked:
+            return False
+        return bool(count or seen.get(internal) or not totals.get(internal))
+
+    return keep
 
 
 def tags_meta_for_internals(
@@ -85,17 +112,19 @@ def tags_meta_for_internals(
     if shared:
         # The same live-resource resolution the tags view counts with, so a
         # favorited tag does not report a total the tags page disagrees with
-        # (issue #445).
-        by_tag_id = live_link_counts(db, user=user)
+        # (issue #445) - for these tags only, not every tag in the library.
+        by_tag_id = live_link_counts(
+            db, user=user, tag_ids={meta["id"] for meta in shared.values()}
+        )
         for internal, meta in shared.items():
             count = by_tag_id.get(meta["id"], 0)
             if count:
                 link_counts[internal] = count
 
     # Folder-derived coverage for the same keys.
-    folder = folder_tag_counts(db, user=user)
+    folder = folder_tag_counts(db, user=user, internals=keys)
     limited = user is not None and not access_control.sees_everything(user)
-    keep = keep_for_viewer(db, user) if limited else None
+    keep = keep_for_viewer(db, user, keys) if limited else None
 
     out: dict[str, dict] = {}
     for key in keys:

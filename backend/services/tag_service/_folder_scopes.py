@@ -19,7 +19,7 @@ from __future__ import annotations
 from bisect import bisect_left
 from dataclasses import dataclass
 from itertools import accumulate
-from typing import Any, Optional
+from typing import Any, Collection, Optional
 
 from sqlalchemy import func
 from sqlalchemy.orm import Query, Session
@@ -289,7 +289,11 @@ def _group_by_tag(
 
 
 def folder_tag_counts(
-    db: Session, resource_type: Optional[str] = None, *, user: Any = None
+    db: Session,
+    resource_type: Optional[str] = None,
+    *,
+    user: Any = None,
+    internals: Optional[Collection[str]] = None,
 ) -> dict[str, dict]:
     """Folder-derived tags keyed by internal, with how many items each covers.
 
@@ -304,10 +308,15 @@ def folder_tag_counts(
     The counts come from one GROUP BY per collection (see
     :meth:`FolderResolver.count`), so a library with hundreds of tagged folders
     still costs a handful of queries. With ``user``, only what that user can see
-    is counted.
+    is counted. ``internals`` counts only those tags; the histograms are built
+    only for the collections their folders are in, so a tag on no folder costs
+    no counting query at all.
     """
     resolver = FolderResolver(db, user)
     by_tag, display = _group_by_tag(tagged_folders(db, resource_type))
+    if internals is not None:
+        wanted = {normalize_internal(i) for i in internals}
+        by_tag = {k: v for k, v in by_tag.items() if k in wanted}
     out: dict[str, dict] = {}
     for internal, per_type in by_tag.items():
         by_type: dict[str, int] = {}

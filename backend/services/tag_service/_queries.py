@@ -7,11 +7,9 @@ still refer to something real before counting or listing them.
 """
 from __future__ import annotations
 
-from typing import Optional
+from typing import Any, Collection, Optional
 
-from typing import Any
-
-from sqlalchemy import exists, func
+from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session
 
 from .. import access_control, variants
@@ -34,14 +32,26 @@ def _taggable_types() -> list[str]:
     return [*COLLECTIONS, "system"]
 
 
-def _visible_ids(db: Session, resource_type: str, user: Any) -> Any:
-    """A select of the ``resource_type`` ids ``user`` may see; None when nothing is hidden."""
+def _visible_ids(db: Session, resource_type: str, user: Any, among: Any = None) -> Any:
+    """A select of the ``resource_type`` ids ``user`` may see; None when nothing is hidden.
+
+    ``among`` (a select of ids) limits it to those candidates. Counting a few
+    tags then checks the access of the items those tags are on, rather than
+    building the list of every book the user may see - most of the cost of a
+    favorited tag's count for anyone with restricted shelves.
+    """
     if user is None or access_control.sees_everything(user):
         return None
     if resource_type == "book":
-        return access_control.visible_books(db, db.query(Book.id), user).statement
+        q = db.query(Book.id)
+        if among is not None:
+            q = q.filter(Book.id.in_(among))
+        return access_control.visible_books(db, q, user).statement
     if resource_type == "system":
-        return access_control.visible_systems(db, db.query(GameSystem.id), user).statement
+        q = db.query(GameSystem.id)
+        if among is not None:
+            q = q.filter(GameSystem.id.in_(among))
+        return access_control.visible_systems(db, q, user).statement
     from ..media import book_folders
 
     model = book_folders.MODELS.get(resource_type)
@@ -50,12 +60,22 @@ def _visible_ids(db: Session, resource_type: str, user: Any) -> Any:
         # can see that shelf (issue #1008). Explicit content is not filtered
         # here, as it is not for books.
         clause = book_folders.visible_clause(db, user, model, hide_explicit=False)
-        return None if clause is None else db.query(model.id).filter(clause).statement
+        if clause is None:
+            return None
+        q = db.query(model.id).filter(clause)
+        if among is not None:
+            q = q.filter(model.id.in_(among))
+        return q.statement
     return None
 
 
 def live_links(
-    db: Session, resource_type: str, user: Any = None, *, parents_only: bool = True
+    db: Session,
+    resource_type: str,
+    user: Any = None,
+    *,
+    parents_only: bool = True,
+    tag_ids: Optional[Collection[str]] = None,
 ) -> Any:
     """A query over ``resource_type``'s links whose resource is live and shows.
 
@@ -73,7 +93,8 @@ def live_links(
 
     With ``user``, only links to items that user can see count: books,
     systems, and gallery rows read from a book shelf. ``parents_only=False``
-    keeps the links to variant children too.
+    keeps the links to variant children too. ``tag_ids`` keeps only those tags'
+    links, and checks access only for the items they are on.
     """
     model, has_variants = _resource_model(resource_type)
     if model is None:
@@ -82,7 +103,14 @@ def live_links(
     if has_variants and parents_only:
         live = live.where(variants.parent_filter(model))
     q = db.query(ResourceTag).filter(ResourceTag.resource_type == resource_type, live)
-    visible = _visible_ids(db, resource_type, user)
+    among = None
+    if tag_ids is not None:
+        ids = list(tag_ids)
+        q = q.filter(ResourceTag.tag_id.in_(ids))
+        among = select(ResourceTag.resource_id).where(
+            ResourceTag.resource_type == resource_type, ResourceTag.tag_id.in_(ids)
+        )
+    visible = _visible_ids(db, resource_type, user, among)
     if visible is not None:
         q = q.filter(ResourceTag.resource_id.in_(visible))
     return q
@@ -150,6 +178,7 @@ def live_link_counts(
     *,
     user: Any = None,
     parents_only: bool = True,
+    tag_ids: Optional[Collection[str]] = None,
 ) -> dict[str, int]:
     """``{tag_id: live link count}`` — links whose resource still exists and shows.
 
@@ -166,11 +195,15 @@ def live_link_counts(
     (issue #221).
 
     With ``user``, counts only what that user can see. ``parents_only=False``
-    counts variant children too.
+    counts variant children too. ``tag_ids`` counts only those tags: a caller
+    after a few (the favorited ones) then pays for their links, not for every
+    link in the library - the same counts, a fraction of the rows.
     """
     counts: dict[str, int] = {}
+    if tag_ids is not None and not tag_ids:
+        return counts
     for rtype in [resource_type] if resource_type else _taggable_types():
-        q = live_links(db, rtype, user, parents_only=parents_only)
+        q = live_links(db, rtype, user, parents_only=parents_only, tag_ids=tag_ids)
         if q is None:
             continue
         rows = q.with_entities(ResourceTag.tag_id, func.count()).group_by(ResourceTag.tag_id)
