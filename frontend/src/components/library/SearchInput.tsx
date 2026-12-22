@@ -6,6 +6,8 @@ import { LuSearch, LuX } from 'react-icons/lu'
 export interface SearchInputProps {
   value: string
   onChange: (value: string) => void
+  /** Enter was pressed, for a box whose search waits for typing to pause. */
+  onEnter?: () => void
   placeholder?: string
   ariaLabel?: string
   style?: CSSProperties
@@ -23,6 +25,7 @@ export interface SearchInputProps {
 export default function SearchInput({
   value,
   onChange,
+  onEnter,
   placeholder,
   ariaLabel,
   style,
@@ -51,6 +54,8 @@ export default function SearchInput({
         aria-keyshortcuts={shortcut}
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        // Not the Enter that accepts a word from an input method.
+        onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && onEnter?.()}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         placeholder={placeholder}

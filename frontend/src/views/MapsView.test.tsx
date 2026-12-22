@@ -374,8 +374,10 @@ describe('MapsView', () => {
 
     // The text search now lives in a standalone search box outside the modal.
     await userEvent.type(screen.getByPlaceholderText(/filter maps/i), 'dragon')
-    await waitFor(() => expect(screen.queryByText('dungeon.png')).not.toBeInTheDocument())
-    expect(screen.getByText('dragon.png')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(screen.queryByText('dungeon.png')).not.toBeInTheDocument()
+      expect(screen.getByText('dragon.png')).toBeInTheDocument()
+    })
   })
   describe('subtitle count (filtered vs total)', () => {
     it('shows the plain total when nothing is filtered out', async () => {
