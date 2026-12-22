@@ -15,10 +15,10 @@ Release candidates are omitted; their contents are rolled into the stable releas
 ### Changed
 
 - Character sheets with many formulas recalculate faster, as each formula is read once rather than on every update
+- Lists and the app itself load faster without a reverse proxy, as Grimoire now compresses them itself. Set `COMPRESS_RESPONSES=false` to leave that to your proxy
 - **Loading animations now suit the page**: a spell for the library, clashing swords for the armory, a map being charted, a d20 for campaigns and characters, d6s for armies and leagues, and their own for tokens, audio and models. Everything else turns the pages of a book
 - Wiki diagrams load faster, and their labels can use simple formatting such as bold and italic
 - A large Library or Armory no longer freezes when you clear a filter, search, re-sort or select systems, as only the cards on screen are drawn
-- Lists and the app itself load faster without a reverse proxy, as Grimoire now compresses them itself. Set `COMPRESS_RESPONSES=false` to leave that to your proxy
 - Favorited tags no longer slow down loading the app on a large library, and returning to the tab refreshes favorites at most once a minute
 - System pages no longer ask for every book tag in the library just to spell their own shelf's tags
 - Searching page text is faster on a large library
