@@ -172,7 +172,8 @@ def update_settings(
     current_user: CurrentUser = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
-    """Set the server's own address for a service, and whether users may use theirs.
+    """Set the server's own address for a service, the public address people
+    open it at, and whether users may use their own.
 
     The server's address may be on the local network; it decides where every
     user's key may go, so only a signed-in admin may set it.
@@ -185,6 +186,7 @@ def update_settings(
             manifest,
             address=data.instance_address,
             allow_user_addresses=data.allow_user_addresses,
+            public_address=data.instance_public_address,
         )
         db.commit()
         return _describe(db, current_user, connector_id)

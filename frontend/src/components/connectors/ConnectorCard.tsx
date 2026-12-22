@@ -40,12 +40,17 @@ export default function ConnectorCard({ connector, isAdmin, onChanged }: Connect
   const [notice, setNotice] = useState('')
   const [instance, setInstance] = useState(connector.instance_address ?? '')
   const [allowOwn, setAllowOwn] = useState(connector.user_addresses)
+  const [publicAddress, setPublicAddress] = useState(connector.instance_public_address ?? '')
   // The server's settings may change under the card (an admin saving them,
   // or a reload after a save); follow them.
   useEffect(() => {
     setInstance(connector.instance_address ?? '')
     setAllowOwn(connector.user_addresses)
-  }, [connector.instance_address, connector.user_addresses])
+    setPublicAddress(connector.instance_public_address ?? '')
+  }, [connector.instance_address, connector.user_addresses, connector.instance_public_address])
+  // What people are told the server's address is: the one they can open, not
+  // a Docker address only Grimoire reaches.
+  const shownInstance = connector.instance_public_address || connector.instance_address
   // Which address a save uses: your own only while own addresses are allowed,
   // the server's only while it has one. A saved own address the admin has
   // since turned off is replaced by the server's when the key is saved again.
@@ -146,7 +151,7 @@ export default function ConnectorCard({ connector, isAdmin, onChanged }: Connect
               checked={mode === 'instance'}
               onChange={() => setMode('instance')}
             />
-            {t('connectors.settings.instance', { address: connector.instance_address })}
+            {t('connectors.settings.instance', { address: shownInstance })}
           </label>
           <label
             style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, marginTop: 4 }}
@@ -163,7 +168,7 @@ export default function ConnectorCard({ connector, isAdmin, onChanged }: Connect
       )}
       {!connector.fixed_address && !showModes && canUseInstance && (
         <p style={{ ...hintStyle, marginTop: 0 }}>
-          {t('connectors.settings.instance', { address: connector.instance_address })}
+          {t('connectors.settings.instance', { address: shownInstance })}
         </p>
       )}
 
@@ -302,6 +307,25 @@ export default function ConnectorCard({ connector, isAdmin, onChanged }: Connect
                 : t('connectors.admin.addressHint')}
             </p>
           </div>
+          <div>
+            <label htmlFor={`connector-public-${connector.id}`} style={labelStyle}>
+              {t('connectors.admin.publicAddress', name)}
+            </label>
+            <input
+              id={`connector-public-${connector.id}`}
+              type="url"
+              placeholder="https://vtt.example.com"
+              value={publicAddress}
+              disabled={Boolean(connector.instance_public_address_pinned)}
+              onChange={(e) => setPublicAddress(e.target.value)}
+              style={inputStyle}
+            />
+            <p style={hintStyle}>
+              {connector.instance_public_address_pinned
+                ? t('connectors.admin.pinned')
+                : t('connectors.admin.publicAddressHint', name)}
+            </p>
+          </div>
           <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13 }}>
             <input
               type="checkbox"
@@ -319,6 +343,9 @@ export default function ConnectorCard({ connector, isAdmin, onChanged }: Connect
                   () =>
                     connectorsApi.updateSettings(connector.id, {
                       instance_address: connector.instance_address_pinned ? undefined : instance,
+                      instance_public_address: connector.instance_public_address_pinned
+                        ? undefined
+                        : publicAddress,
                       allow_user_addresses: allowOwn,
                     }),
                   t('connectors.admin.saved')

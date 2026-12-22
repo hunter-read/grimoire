@@ -45,6 +45,13 @@ class Endpoint:
     key: str
     public_only: bool
     error_message: Optional[str] = None
+    #: Where people open the service in a browser, when not ``address`` (a
+    #: Docker address only Grimoire can reach). Links use it; requests never do.
+    public_address: Optional[str] = None
+
+    @property
+    def link_base(self) -> str:
+        return self.public_address or self.address
 
 
 @dataclass

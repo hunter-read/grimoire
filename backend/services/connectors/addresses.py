@@ -5,7 +5,9 @@ Three kinds of address:
 * **fixed** - the connector names one public service (a chat platform's API).
 * **instance** - an admin set one address for the whole server, in Settings or
   with ``CONNECTOR_ADDRESSES``. It may be on the local network or a Docker
-  network: only an admin can choose it.
+  network: only an admin can choose it. Such an address is often one only
+  Grimoire can reach, so the admin may also give the address people open in
+  their browser: links to what was sent, and to where a key is made, use it.
 * **user** - a user entered their own. It must be https and public, so nobody
   can use Grimoire to reach machines on its own network. The address is
   checked when it is saved, and every request to it goes through
@@ -82,8 +84,12 @@ def assert_public(address: str) -> None:
         )
 
 
-def _pinned() -> dict[str, str]:
-    """``CONNECTOR_ADDRESSES``, parsed. Bad entries are logged and skipped."""
+def _pinned() -> dict[str, tuple[str, Optional[str]]]:
+    """``CONNECTOR_ADDRESSES``, parsed: connector id to (address, public address).
+
+    An entry is an address, or ``{"address": ..., "public_address": ...}``.
+    Bad entries are logged and skipped.
+    """
     raw = (config.CONNECTOR_ADDRESSES or "").strip()
     if not raw:
         return {}
@@ -95,10 +101,17 @@ def _pinned() -> dict[str, str]:
     if not isinstance(data, dict):
         logger.warning("CONNECTOR_ADDRESSES must be a JSON object; ignoring it")
         return {}
-    out: dict[str, str] = {}
-    for connector_id, address in data.items():
+    out: dict[str, tuple[str, Optional[str]]] = {}
+    for connector_id, entry in data.items():
         try:
-            out[str(connector_id)] = normalize(str(address))
+            if isinstance(entry, dict):
+                public = entry.get("public_address")
+                out[str(connector_id)] = (
+                    normalize(str(entry.get("address") or "")),
+                    normalize(str(public)) if public else None,
+                )
+            else:
+                out[str(connector_id)] = (normalize(str(entry)), None)
         except ConnectorError as exc:
             logger.warning("Ignoring CONNECTOR_ADDRESSES entry for %s: %s", connector_id, exc)
     return out
@@ -118,9 +131,33 @@ def instance_address(db: Session, manifest: AddonManifest) -> tuple[Optional[str
         return fixed, True
     pinned = _pinned().get(manifest.id)
     if pinned:
-        return pinned, True
+        return pinned[0], True
     stored = registry.get_state_for(db, manifest.id).get("instance_address") or None
     return stored, False
+
+
+def instance_public_address(db: Session, manifest: AddonManifest) -> tuple[Optional[str], bool]:
+    """Where people open the server's own service in a browser, if an admin
+    said, and whether ``CONNECTOR_ADDRESSES`` sets it. Never requested."""
+    if fixed_address(manifest) is not None:
+        return None, True
+    pinned = _pinned().get(manifest.id)
+    if pinned and pinned[1]:
+        return pinned[1], True
+    stored = registry.get_state_for(db, manifest.id).get("instance_public_address") or None
+    return stored, False
+
+
+def link_address(
+    db: Session, manifest: AddonManifest, address: str, uses_instance: bool
+) -> str:
+    """The address links are built on for a connection to ``address``: the
+    public one an admin gave for the server's own address, else ``address``."""
+    if uses_instance:
+        public, _ = instance_public_address(db, manifest)
+        if public:
+            return public
+    return address
 
 
 def user_addresses_allowed(db: Session, manifest: AddonManifest) -> bool:
@@ -136,11 +173,12 @@ def set_instance_settings(
     *,
     address: Optional[str],
     allow_user_addresses: Optional[bool],
+    public_address: Optional[str] = None,
 ) -> None:
     """Save the admin's settings for a connector. Does not commit.
 
-    ``address`` None leaves it as it is and "" clears it. A pinned or fixed
-    address cannot be changed here.
+    ``address`` and ``public_address``: None leaves it as it is and "" clears
+    it. A pinned or fixed address cannot be changed here.
     """
     changes: dict[str, object] = {}
     if address is not None:
@@ -152,6 +190,15 @@ def set_instance_settings(
             )
         if not locked:
             changes["instance_address"] = new
+    if public_address is not None:
+        current_public, public_locked = instance_public_address(db, manifest)
+        new_public = normalize(public_address) if public_address.strip() else ""
+        if public_locked and new_public != (current_public or ""):
+            raise ConnectorError(
+                "This address is set by the server's configuration and cannot be changed here"
+            )
+        if not public_locked:
+            changes["instance_public_address"] = new_public
     if allow_user_addresses is not None:
         if fixed_address(manifest) is not None and allow_user_addresses:
             raise ConnectorError("This service has one fixed address")

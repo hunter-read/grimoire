@@ -1,5 +1,6 @@
 """Connector add-ons: the manifest, templates, files and addresses, without HTTP."""
 import io
+import json
 import ipaddress
 import os
 import socket
@@ -318,7 +319,31 @@ class TestAddresses:
             "CONNECTOR_ADDRESSES",
             '{"vtt": "http://cozy:4000/", "bad": "ftp://x", "other": "https://o"}',
         )
-        assert addresses._pinned() == {"vtt": "http://cozy:4000", "other": "https://o"}
+        assert addresses._pinned() == {
+            "vtt": ("http://cozy:4000", None),
+            "other": ("https://o", None),
+        }
+
+    def test_pinned_addresses_with_a_public_one(self, monkeypatch):
+        monkeypatch.setattr(
+            config,
+            "CONNECTOR_ADDRESSES",
+            json.dumps(
+                {
+                    "vtt": {"address": "http://cozy:4000", "public_address": "https://vtt.example.com/"},
+                    "plain": {"address": "http://cozy:5000"},
+                    "bad": {"public_address": "https://x"},
+                }
+            ),
+        )
+        assert addresses._pinned() == {
+            "vtt": ("http://cozy:4000", "https://vtt.example.com"),
+            "plain": ("http://cozy:5000", None),
+        }
+
+    def test_fixed_service_has_no_separate_public_address(self):
+        manifest = _load(_manifest(address={"fixed": "https://api.example.com"}))
+        assert addresses.instance_public_address(None, manifest) == (None, True)  # type: ignore[arg-type]
 
     @pytest.mark.parametrize("raw", ["not json", "[1, 2]"])
     def test_pinned_addresses_ignore_bad_values(self, monkeypatch, raw):

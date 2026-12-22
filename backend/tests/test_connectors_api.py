@@ -361,6 +361,88 @@ class TestConnections:
         )
         assert resp.status_code == 400 and "server's configuration" in resp.json()["detail"]
 
+    def test_public_address_carries_the_links(self, client, admin_headers, player_headers, connected, tmp_path):
+        resp = client.patch(
+            "/api/connectors/cozy/settings",
+            json={"instance_public_address": "https://vtt.example.com/"},
+            headers=admin_headers,
+        )
+        assert resp.status_code == 200, resp.text
+        info = resp.json()
+        # Saving it strands no key: requests still go to the internal address.
+        assert info["connection"]["problem"] is None
+        assert info["instance_public_address"] == "https://vtt.example.com"
+        assert info["instance_public_address_pinned"] is False
+        assert info["key_help_url"] == "https://vtt.example.com/profile"
+        listed = client.get("/api/connectors", headers=player_headers).json()["connectors"][0]
+        assert listed["instance_public_address"] == "https://vtt.example.com"
+        assert listed["key_help_url"] == "https://vtt.example.com/profile"
+        assert listed.get("instance_public_address_pinned") is None
+
+        m = make_map(filename="cave.png", filepath=_png(tmp_path / "cave.png", (140, 140)))
+        sent = client.post(
+            f"/api/maps/{m.id}/send/cozy",
+            json={"targets": {"gm_campaign": "c-gm"}},
+            headers=admin_headers,
+        )
+        assert sent.status_code == 200, sent.text
+        assert sent.json()["link"] == "https://vtt.example.com/campaigns/c-gm"
+        request, _ = connected.last("POST", "/api/campaigns/c-gm/maps/import-uvtt")
+        assert str(request.url).startswith(INSTANCE)
+
+        cleared = client.patch(
+            "/api/connectors/cozy/settings", json={"instance_public_address": ""}, headers=admin_headers
+        )
+        assert cleared.json()["instance_public_address"] is None
+        assert cleared.json()["key_help_url"] == f"{INSTANCE}/profile"
+
+    def test_public_address_is_not_for_own_addresses(self, client, admin_headers, player_headers, cozy, monkeypatch):
+        client.patch(
+            "/api/connectors/cozy/settings",
+            json={"instance_public_address": "https://vtt.example.com"},
+            headers=admin_headers,
+        )
+        monkeypatch.setattr(addresses, "resolve", lambda h, p: [ipaddress.ip_address("93.184.216.34")])
+        resp = _connect(client, player_headers, address="https://mine.example.org")
+        assert resp.json()["key_help_url"] == "https://mine.example.org/profile"
+        token = make_token(filepath=_png_tmp())
+        sent = client.post(f"/api/tokens/{token.id}/send/cozy", json={}, headers=player_headers)
+        assert sent.status_code == 200, sent.text
+
+    def test_public_address_must_be_an_address(self, client, admin_headers, cozy):
+        resp = client.patch(
+            "/api/connectors/cozy/settings",
+            json={"instance_public_address": "vtt.example.com"},
+            headers=admin_headers,
+        )
+        assert resp.status_code == 400 and "http" in resp.json()["detail"]
+
+    def test_pinned_public_address(self, client, admin_headers, cozy, monkeypatch):
+        from backend import config
+
+        monkeypatch.setattr(
+            config,
+            "CONNECTOR_ADDRESSES",
+            json.dumps({"cozy": {"address": INSTANCE, "public_address": "https://vtt.example.com"}}),
+        )
+        info = client.get("/api/connectors", headers=admin_headers).json()["connectors"][0]
+        assert info["instance_address_pinned"] is True
+        assert info["instance_public_address"] == "https://vtt.example.com"
+        assert info["instance_public_address_pinned"] is True
+        resp = client.patch(
+            "/api/connectors/cozy/settings",
+            json={"instance_public_address": "https://other.example.com"},
+            headers=admin_headers,
+        )
+        assert resp.status_code == 400 and "server's configuration" in resp.json()["detail"]
+        # Sending the value it already has is not a change.
+        same = client.patch(
+            "/api/connectors/cozy/settings",
+            json={"instance_address": INSTANCE, "instance_public_address": "https://vtt.example.com"},
+            headers=admin_headers,
+        )
+        assert same.status_code == 200, same.text
+
     def test_settings_are_admin_only(self, client, player_headers, cozy):
         resp = client.patch(
             "/api/connectors/cozy/settings", json={"instance_address": "http://x"}, headers=player_headers

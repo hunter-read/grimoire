@@ -310,7 +310,10 @@ def send(
     if send_spec.remember:
         remembered = render_text(send_spec.remember, find)
         new_remote_id = remembered[:200] or new_remote_id
-    link = render_text(send_spec.link, find) if send_spec.link else None
+    # A link is opened in a browser: built on the public address, so a Docker
+    # address only Grimoire can reach never ends up in one.
+    link_find = lookup_in({**ctx, "address": endpoint.link_base})
+    link = render_text(send_spec.link, link_find) if send_spec.link else None
     if link is not None and not link.startswith(("http://", "https://")):
         link = None
 

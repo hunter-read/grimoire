@@ -32,6 +32,8 @@ function connector(overrides: Partial<ConnectorInfo> = {}): ConnectorInfo {
     sends: {},
     connection: null,
     instance_address_pinned: false,
+    instance_public_address: null,
+    instance_public_address_pinned: false,
     ...overrides,
   } as ConnectorInfo
 }
@@ -187,6 +189,7 @@ describe('ConnectorCard', () => {
     await waitFor(() =>
       expect(api.updateSettings).toHaveBeenCalledWith('cozy', {
         instance_address: 'http://cozyvtt-backend:4000',
+        instance_public_address: '',
         allow_user_addresses: false,
       })
     )
@@ -201,9 +204,52 @@ describe('ConnectorCard', () => {
     await waitFor(() =>
       expect(api.updateSettings).toHaveBeenCalledWith('cozy', {
         instance_address: undefined,
+        instance_public_address: '',
         allow_user_addresses: true,
       })
     )
+  })
+
+  it('lets an admin give the address people open, for links', async () => {
+    renderCard(connector(), true)
+    await userEvent.type(
+      screen.getByLabelText('Where people open CozyVTT in a browser'),
+      'https://vtt.example.com'
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Save server settings' }))
+    await waitFor(() =>
+      expect(api.updateSettings).toHaveBeenCalledWith('cozy', {
+        instance_address: 'http://cozy:4000',
+        instance_public_address: 'https://vtt.example.com',
+        allow_user_addresses: true,
+      })
+    )
+  })
+
+  it('leaves a pinned public address alone', async () => {
+    renderCard(
+      connector({
+        instance_public_address: 'https://vtt.example.com',
+        instance_public_address_pinned: true,
+      }),
+      true
+    )
+    const field = screen.getByLabelText('Where people open CozyVTT in a browser')
+    expect(field).toBeDisabled()
+    expect(field).toHaveValue('https://vtt.example.com')
+    await userEvent.click(screen.getByRole('button', { name: 'Save server settings' }))
+    await waitFor(() =>
+      expect(api.updateSettings).toHaveBeenCalledWith(
+        'cozy',
+        expect.objectContaining({ instance_public_address: undefined })
+      )
+    )
+  })
+
+  it("names the server's public address, not its internal one", () => {
+    renderCard(connector({ instance_public_address: 'https://vtt.example.com' }))
+    expect(screen.getByText(/https:\/\/vtt\.example\.com/)).toBeInTheDocument()
+    expect(screen.queryByText(/http:\/\/cozy:4000/)).not.toBeInTheDocument()
   })
 })
 

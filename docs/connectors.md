@@ -13,13 +13,18 @@ they send lands in their account there, with their permissions.
 1. **An admin installs the connector** under Settings → Add-ons → Connectors.
 2. **An admin sets the server's address for it** (optional) under Settings →
    Connections → Other services. This address may be on your local network or a
-   Docker network, such as `http://cozyvtt-backend:4000`. Pin it instead with
-   [`CONNECTOR_ADDRESSES`](configuration.md), which makes it read-only in Settings:
+   Docker network, such as `http://cozyvtt-backend:4000`. When people cannot open
+   that address in their browser, also give the one they can, such as
+   `https://vtt.example.com`: links to what was sent, and to where a key is made,
+   use it, while requests still go to the first. Pin both instead with
+   [`CONNECTOR_ADDRESSES`](configuration.md), which makes them read-only in Settings:
 
    ```yaml
    environment:
-     CONNECTOR_ADDRESSES: '{"cozyvtt": "http://cozyvtt-backend:4000"}'
+     CONNECTOR_ADDRESSES: '{"cozyvtt": {"address": "http://cozyvtt-backend:4000", "public_address": "https://vtt.example.com"}}'
    ```
+
+   An entry may also be just the address, as in `{"cozyvtt": "http://cozyvtt-backend:4000"}`.
 
    The admin also decides whether people may connect to **their own** copy of the
    service somewhere on the internet. That is on unless turned off.
@@ -68,7 +73,8 @@ CozyVTT 1.8 or later, for its API keys. Before anyone can connect:
 
 If Grimoire and CozyVTT run in one Docker Compose project, set the server's
 address to CozyVTT's backend service on the shared network. Requests then never
-leave the host.
+leave the host. Set the public address too, to where people open CozyVTT, or the
+"Open in CozyVTT" link after a send points at the Docker address.
 
 What it does with each item:
 

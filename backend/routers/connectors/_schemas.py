@@ -60,6 +60,9 @@ class ConnectorInfo(BaseModel):
     fixed_address: bool
     # The server's own address for this service, set by an admin, if any.
     instance_address: Optional[str] = None
+    # Where people open the server's own service in a browser, when it differs
+    # (the address above may be a Docker one). Links are built on it.
+    instance_public_address: Optional[str] = None
     # Whether users may enter their own (public, https) address.
     user_addresses: bool
     key_label: str = ""
@@ -69,6 +72,8 @@ class ConnectorInfo(BaseModel):
     connection: Optional[ConnectorConnectionInfo] = None
     # Admins only: the instance address is pinned by CONNECTOR_ADDRESSES.
     instance_address_pinned: Optional[bool] = None
+    # Admins only: the public address is pinned by CONNECTOR_ADDRESSES.
+    instance_public_address_pinned: Optional[bool] = None
 
 
 class ConnectorList(BaseModel):
@@ -84,9 +89,10 @@ class ConnectionSave(BaseModel):
 
 class ConnectorAdminSettings(BaseModel):
     """An admin's settings for a connector. An omitted field is left as it is;
-    an empty ``instance_address`` clears it."""
+    an empty ``instance_address`` or ``instance_public_address`` clears it."""
 
     instance_address: Optional[str] = Field(default=None, max_length=500)
+    instance_public_address: Optional[str] = Field(default=None, max_length=500)
     allow_user_addresses: Optional[bool] = None
 
 

@@ -112,7 +112,13 @@ def _choose_address(
     return chosen, False, True
 
 
-def _endpoint(manifest: AddonManifest, address: str, key: str, public_only: bool) -> Endpoint:
+def _endpoint(
+    manifest: AddonManifest,
+    address: str,
+    key: str,
+    public_only: bool,
+    public_address: Optional[str] = None,
+) -> Endpoint:
     spec = manifest.connector
     assert spec is not None
     return Endpoint(
@@ -123,6 +129,7 @@ def _endpoint(manifest: AddonManifest, address: str, key: str, public_only: bool
         key=key,
         public_only=public_only,
         error_message=spec.error_message,
+        public_address=public_address if public_address != address else None,
     )
 
 
@@ -226,7 +233,8 @@ def endpoint_for(db: Session, user_id: str, manifest: AddonManifest) -> Endpoint
         raise ConnectorError(_PROBLEMS[problem].format(name=manifest.name))
     key = token_vault.unseal_secret(row.credential_sealed)
     assert key is not None
-    return _endpoint(manifest, row.address, key, not row.uses_instance)
+    public = addresses.link_address(db, manifest, row.address, bool(row.uses_instance))
+    return _endpoint(manifest, row.address, key, not row.uses_instance, public)
 
 
 def touch(db: Session, user_id: str, connector_id: str) -> None:
@@ -245,6 +253,7 @@ def describe(db: Session, user_id: str, manifest: AddonManifest, *, is_admin: bo
     spec = manifest.connector
     assert spec is not None
     instance, pinned = addresses.instance_address(db, manifest)
+    public, public_pinned = addresses.instance_public_address(db, manifest)
     row = connection_for(db, user_id, manifest.id)
     connection = None
     if row is not None:
@@ -259,7 +268,13 @@ def describe(db: Session, user_id: str, manifest: AddonManifest, *, is_admin: bo
         }
     help_url = spec.auth.help_url
     if help_url.startswith("/"):
-        base = (row.address if row is not None else None) or instance
+        # The page a person opens: the public address, never a Docker one.
+        if row is not None:
+            base: Optional[str] = addresses.link_address(
+                db, manifest, row.address, bool(row.uses_instance)
+            )
+        else:
+            base = (public or instance) if instance else None
         help_url = f"{base}{help_url}" if base else ""
     described: dict[str, Any] = {
         "id": manifest.id,
@@ -270,6 +285,7 @@ def describe(db: Session, user_id: str, manifest: AddonManifest, *, is_admin: bo
         "address_placeholder": spec.address.placeholder,
         "fixed_address": addresses.fixed_address(manifest) is not None,
         "instance_address": instance,
+        "instance_public_address": public if instance else None,
         "user_addresses": addresses.user_addresses_allowed(db, manifest),
         "key_label": spec.auth.label,
         "key_help": spec.auth.help,
@@ -295,4 +311,7 @@ def describe(db: Session, user_id: str, manifest: AddonManifest, *, is_admin: bo
     }
     if is_admin:
         described["instance_address_pinned"] = pinned
+        described["instance_public_address_pinned"] = public_pinned
+        # Admins see what is saved even before the internal address is set.
+        described["instance_public_address"] = public
     return described

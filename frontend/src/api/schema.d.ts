@@ -12688,13 +12688,15 @@ export interface components {
         /**
          * ConnectorAdminSettings
          * @description An admin's settings for a connector. An omitted field is left as it is;
-         *     an empty ``instance_address`` clears it.
+         *     an empty ``instance_address`` or ``instance_public_address`` clears it.
          */
         ConnectorAdminSettings: {
             /** Allow User Addresses */
             allow_user_addresses?: boolean | null;
             /** Instance Address */
             instance_address?: string | null;
+            /** Instance Public Address */
+            instance_public_address?: string | null;
         };
         /** ConnectorChoice */
         ConnectorChoice: {
@@ -12754,6 +12756,10 @@ export interface components {
             instance_address?: string | null;
             /** Instance Address Pinned */
             instance_address_pinned?: boolean | null;
+            /** Instance Public Address */
+            instance_public_address?: string | null;
+            /** Instance Public Address Pinned */
+            instance_public_address_pinned?: boolean | null;
             /**
              * Key Help
              * @default

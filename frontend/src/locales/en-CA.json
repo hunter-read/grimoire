@@ -5325,6 +5325,8 @@
       "address": "This server's {{service}} address",
       "addressHint": "May be on your local network or a Docker network, such as http://cozyvtt-backend:4000. Only admins can set an address like that.",
       "pinned": "Set by CONNECTOR_ADDRESSES in the server's configuration.",
+      "publicAddress": "Where people open {{service}} in a browser",
+      "publicAddressHint": "Links to what you send, and to where people make a key, use this address. Leave it empty when the address above is one people can open.",
       "allowOwn": "Let people connect to their own {{service}} on the internet",
       "save": "Save server settings",
       "saved": "Server settings saved."
