@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAuth } from '../../context/AuthContext'
 import SendButton from './SendButton'
 import useSendMenuItems from './useSendMenuItems'
-import { setConnectors } from './useConnectors'
+import { refreshConnectors, setConnectors } from './useConnectors'
 
 const api = vi.hoisted(() => ({
   list: vi.fn(),
@@ -88,6 +88,28 @@ describe('useConnectors', () => {
     expect(second.result.current).toEqual([])
     await waitFor(() => expect(api.list).toHaveBeenCalledTimes(2))
     expect(second.result.current).toEqual([])
+  })
+})
+
+describe('refreshConnectors', () => {
+  it('shows a connector installed after the page loaded, without a reload', async () => {
+    api.list.mockResolvedValue({ connectors: [] })
+    const { result } = renderHook(() => useSendMenuItems({ kind: 'character', id: 'c1' }, 'Mira'))
+    await waitFor(() => expect(api.list).toHaveBeenCalledTimes(1))
+    expect(result.current).toEqual([])
+    api.list.mockResolvedValue({ connectors: [COZY] })
+    refreshConnectors()
+    await waitFor(() => expect(result.current).toHaveLength(1))
+  })
+
+  it('keeps the list on screen when the new one cannot be had', async () => {
+    const { result } = renderHook(() => useSendMenuItems({ kind: 'character', id: 'c1' }, 'Mira'))
+    await waitFor(() => expect(result.current).toHaveLength(1))
+    api.list.mockRejectedValue(new Error('offline'))
+    refreshConnectors()
+    await waitFor(() => expect(api.list).toHaveBeenCalledTimes(2))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(result.current).toHaveLength(1)
   })
 })
 

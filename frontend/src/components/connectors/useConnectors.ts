@@ -19,6 +19,17 @@ export function setConnectors(list: ConnectorInfo[] | null): void {
   if (list) listeners.forEach((listen) => listen(list))
 }
 
+/**
+ * Fetch the list again and hand it to every mounted hook: for a change made
+ * elsewhere, such as an add-on installed or removed, that adds or takes away a
+ * connector the open pages should show at once.
+ */
+export function refreshConnectors(): void {
+  setConnectors(null)
+  // A failure leaves the old list on screen; the next page to mount retries.
+  load().catch(() => undefined)
+}
+
 function load(): Promise<ConnectorInfo[]> {
   if (!pending) {
     // Whose list this is: an answer that arrives after someone else signed

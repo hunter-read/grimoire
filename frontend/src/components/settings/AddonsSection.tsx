@@ -16,6 +16,7 @@ import CollapsibleSection from './CollapsibleSection'
 import ConfirmModal from './ConfirmModal'
 import SettingsLoadError from './SettingsLoadError'
 import { failureMessage } from './useInstantSettings'
+import { refreshConnectors } from '../connectors/useConnectors'
 
 interface Status {
   scope: string
@@ -101,6 +102,9 @@ export default function AddonsSection() {
         if (notice || error) setStatus({ scope, notice, error })
         if (onSuccess) onSuccess()
         load()
+        // Installing, updating, enabling or removing a connector changes what
+        // Settings and the "Send to" menus offer; an update-all may too.
+        if (scope === 'connectors' || scope === 'shared') refreshConnectors()
       })
       .catch((e) => (onError ? onError(e.message) : setStatus({ scope, error: e.message })))
       .finally(() => setBusy(false))

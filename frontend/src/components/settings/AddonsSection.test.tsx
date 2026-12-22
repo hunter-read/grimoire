@@ -20,7 +20,10 @@ vi.mock('../../api', () => ({
   default: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() },
 }))
 
+vi.mock('../connectors/useConnectors', () => ({ refreshConnectors: vi.fn() }))
+
 const api = (await import('../../api')).default
+const { refreshConnectors } = await import('../connectors/useConnectors')
 
 const YAML_ADDON = {
   id: 'ttrpg-wiki',
@@ -121,6 +124,25 @@ describe('AddonsSection', () => {
     // Listed once, under Connectors, and not among the metadata scrapers.
     expect(screen.getAllByText('CozyVTT')).toHaveLength(1)
     expect(screen.getByText('addons.categories.connectors')).toBeInTheDocument()
+  })
+
+  it('tells the rest of the app when a connector is installed', async () => {
+    const user = userEvent.setup()
+    mockState({
+      available: [{ ...YAML_ADDON, id: 'cozyvtt', name: 'CozyVTT', kind: 'connector' }],
+    })
+    render(<AddonsSection />)
+    await user.click(await screen.findByRole('button', { name: /addons.install/i }))
+    await waitFor(() => expect(refreshConnectors).toHaveBeenCalledTimes(1))
+  })
+
+  it('leaves the connector list alone for a metadata add-on', async () => {
+    const user = userEvent.setup()
+    mockState({ available: [YAML_ADDON] })
+    render(<AddonsSection />)
+    await user.click(await screen.findByRole('button', { name: /addons.install/i }))
+    await screen.findByText('addons.installed:TTRPG Wiki')
+    expect(refreshConnectors).not.toHaveBeenCalled()
   })
 
   it('files character importers under their own heading', async () => {
