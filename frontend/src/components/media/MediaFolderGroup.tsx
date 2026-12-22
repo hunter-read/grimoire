@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { memo, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
@@ -22,6 +22,7 @@ import PinButton from '../pins/PinButton'
 import Spinner from '../Spinner'
 import { toTitleCase } from '../../utils'
 import { useAudioPlayer } from '../../context/AudioPlayerContext'
+import { FOLDER_HEIGHT } from '../../hooks/useFolderHeight'
 import useIsMobile from '../../hooks/useIsMobile'
 import useAsyncAction from '../../hooks/useAsyncAction'
 import { libraryPathOf, shelfOf } from './mediaConfig'
@@ -75,6 +76,13 @@ export interface MediaFolderGroupProps {
   /** Pinning: whether a folder path is pinned, and the toggle. */
   isPinned?: (path: string) => boolean
   onTogglePin?: (path: string) => void
+  /**
+   * Draw only the folder's heading, at the height of the whole: for a
+   * folder far from view in a long list (see MediaFolderRow).
+   */
+  brief?: boolean
+  /** Told when the folder's own tags start and stop being edited. */
+  onEditingTags?: (editing: boolean) => void
 }
 
 // A small action beside a folder name (play, download, open).
@@ -105,6 +113,12 @@ const folderHeading: CSSProperties = {
   letterSpacing: 'normal',
 }
 
+// About how tall an open folder drawn only in brief is below its header: the
+// padding and a line for each subfolder. It takes its real height before it is
+// reached.
+const OPEN_PADDING = 32
+const OPEN_SUBFOLDER = 48
+
 // Audio queued from a folder: playable tracks only, in the shape the player takes.
 const toTracks = (items: MediaItem[]) =>
   items
@@ -123,7 +137,7 @@ const toTracks = (items: MediaItem[]) =>
  * loaded is what selection acts on, while downloads and rescans work on the
  * folder itself server-side.
  */
-export default function MediaFolderGroup({
+function MediaFolderGroup({
   config,
   folder,
   subfolders,
@@ -150,12 +164,18 @@ export default function MediaFolderGroup({
   folderHref,
   isPinned,
   onTogglePin,
+  brief = false,
+  onEditingTags,
 }: MediaFolderGroupProps) {
   const { t } = useTranslation()
   const isMobilePhone = useIsMobile(640)
   const { i18n, archiveType, countKey, type } = config
   const { playQueue } = useAudioPlayer()
-  const [editingRoot, setEditingRoot] = useState(false)
+  const [editingRoot, setEditingRootState] = useState(false)
+  const setEditingRoot = (editing: boolean) => {
+    setEditingRootState(editing)
+    onEditingTags?.(editing)
+  }
   // Only the token gallery is ever handed a frame-folder set; every other
   // collection leaves it undefined, and this then answers false for all of them.
   const isFrameFolder = (path: string) => !!frameFolders && frameFolders.has(path)
@@ -196,6 +216,8 @@ export default function MediaFolderGroup({
     return a.localeCompare(b)
   })
 
+  const showActions = !bulkMode && !brief
+
   const archiveTitle = (suffix: string) => toTitleCase(i18n) + ' — ' + suffix
 
   return (
@@ -213,11 +235,13 @@ export default function MediaFolderGroup({
           padding: '12px 20px',
           background: 'var(--bg-panel)',
           borderBottom: isCollapsed ? 'none' : '1px solid var(--border)',
+          // The group's own border is part of the measured height.
+          minHeight: brief ? `calc(${FOLDER_HEIGHT} - 2px)` : undefined,
         }}
       >
         {/* Top row: chevron + icon + name + dot leader + count */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          {bulkMode && (
+          {bulkMode && !brief && (
             <FolderCheckbox
               checked={groupFolderChecked}
               indeterminate={groupFolderIndeterminate}
@@ -254,12 +278,12 @@ export default function MediaFolderGroup({
                 overflow: 'hidden',
               }}
             >
-              {isCollapsed ? (
+              {brief ? null : isCollapsed ? (
                 <LuChevronRight size={16} color="var(--gold-dim)" style={{ flexShrink: 0 }} />
               ) : (
                 <LuChevronDown size={16} color="var(--gold-dim)" style={{ flexShrink: 0 }} />
               )}
-              <LuFolder size={16} color="var(--gold-dim)" style={{ flexShrink: 0 }} />
+              {!brief && <LuFolder size={16} color="var(--gold-dim)" style={{ flexShrink: 0 }} />}
               <span
                 style={{
                   fontSize: 18,
@@ -271,9 +295,9 @@ export default function MediaFolderGroup({
               >
                 {name}
               </span>
-              {isFrameFolder(folder) && <FramesBadge label={t('tokens.framesFolder')} />}
-              {shelf && <ShelfBadge shelf={shelf} />}
-              {!isMobilePhone && (
+              {!brief && isFrameFolder(folder) && <FramesBadge label={t('tokens.framesFolder')} />}
+              {!brief && shelf && <ShelfBadge shelf={shelf} />}
+              {!brief && !isMobilePhone && (
                 <span
                   style={{
                     flex: 1,
@@ -288,7 +312,7 @@ export default function MediaFolderGroup({
               {t(`${i18n}.${countKey}`, { count: total })}
             </span>
           </Heading>
-          {!bulkMode && folderHref && realFolder && (
+          {showActions && folderHref && realFolder && (
             <Link
               to={folderHref(folder)}
               style={zipBtnStyle as LinkStyle}
@@ -297,14 +321,14 @@ export default function MediaFolderGroup({
               <LuFolderOpen size={11} aria-hidden="true" /> {t('folderNav.openShort')}
             </Link>
           )}
-          {!bulkMode && onTogglePin && realFolder && (
+          {showActions && onTogglePin && realFolder && (
             <PinButton
               name={name}
               pinned={!!isPinned?.(folder)}
               onToggle={() => onTogglePin(folder)}
             />
           )}
-          {!bulkMode && isAudio && (
+          {showActions && isAudio && (
             <button
               onClick={(e) => {
                 e.stopPropagation()
@@ -317,7 +341,7 @@ export default function MediaFolderGroup({
               <LuPlay size={11} /> {t('audio.player.play')}
             </button>
           )}
-          {!bulkMode && (
+          {showActions && (
             <button
               onClick={(e) => {
                 e.stopPropagation()
@@ -333,7 +357,7 @@ export default function MediaFolderGroup({
               <LuDownload size={11} /> {t(`${i18n}.download`)}
             </button>
           )}
-          {!bulkMode && canTag && <RescanButton scope={libraryPathOf(i18n, folder)} />}
+          {showActions && canTag && <RescanButton scope={libraryPathOf(i18n, folder)} />}
         </div>
         {playError && (
           <p
@@ -345,7 +369,7 @@ export default function MediaFolderGroup({
         )}
 
         {/* Tags row (desktop only — mobile shows tags below when expanded) */}
-        {!bulkMode && !isMobilePhone && (
+        {showActions && !isMobilePhone && (
           <div
             style={{
               display: 'flex',
@@ -371,7 +395,10 @@ export default function MediaFolderGroup({
       </div>
 
       {/* Subfolders + items */}
-      {!isCollapsed && (
+      {!isCollapsed && brief && (
+        <div style={{ height: OPEN_PADDING + subfolderEntries.length * OPEN_SUBFOLDER }} />
+      )}
+      {!isCollapsed && !brief && (
         <div style={{ padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: 24 }}>
           {isMobilePhone && !bulkMode && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
@@ -605,3 +632,7 @@ export default function MediaFolderGroup({
     </div>
   )
 }
+
+// The galleries list hundreds of these: one is redrawn only when its own props
+// change, not whenever another folder opens.
+export default memo(MediaFolderGroup)

@@ -1,4 +1,12 @@
-import { isValidElement, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import {
+  isValidElement,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useReducer,
+  useRef,
+  useState,
+} from 'react'
 import type { HTMLAttributes, MutableRefObject, ReactNode, RefObject } from 'react'
 import { useVirtualizer, type VirtualItem } from '@tanstack/react-virtual'
 
@@ -186,6 +194,22 @@ export default function VirtualGridRows<T>({
     // sticky sort/filter bar rather than underneath it.
     scrollPaddingStart: STICKY_TOP,
   })
+
+  // Something above opening, closing or loading moves the grid without a scroll
+  // and without a render here, leaving the rows worked out for where it was. Any
+  // such change resizes a box the two share, so those are what is watched.
+  const [, moved] = useReducer((n: number) => n + 1, 0)
+  useEffect(() => {
+    const el = containerRef.current
+    if (!el || typeof ResizeObserver === 'undefined') return undefined
+    const ro = new ResizeObserver(() => {
+      if (el.offsetTop !== virtualizer.options.scrollMargin) moved()
+    })
+    for (let box = el.parentElement; box && box !== scrollEl; box = box.parentElement) {
+      ro.observe(box)
+    }
+    return () => ro.disconnect()
+  }, [containerRef, scrollEl, virtualizer])
 
   // A column-count change moves every item to a different row, so the measured
   // heights no longer describe the rows they were taken from. Not on mount: the

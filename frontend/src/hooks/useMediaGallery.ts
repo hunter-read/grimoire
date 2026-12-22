@@ -120,6 +120,27 @@ function collapseKeysOf(paths: readonly string[]): string[] {
   return keys
 }
 
+/** Whether two builds of a folder's subfolders hold the same things. */
+function sameSubfolders<T extends GalleryItem>(
+  a: Record<string, SubfolderEntry<T>>,
+  b: Record<string, SubfolderEntry<T>>
+): boolean {
+  const keys = Object.keys(b)
+  if (keys.length !== Object.keys(a).length) return false
+  return keys.every((key) => {
+    const before = a[key]
+    const now = b[key]
+    return (
+      !!before &&
+      before.count === now.count &&
+      before.items === now.items &&
+      before.loading === now.loading &&
+      before.hasMore === now.hasMore &&
+      before.started === now.started
+    )
+  })
+}
+
 /**
  * A server folder path ("Pack/Sub/Deep") as the gallery's two-level grouping:
  * `[top folder, path below it]`, with items at the collection root under
@@ -344,8 +365,14 @@ export default function useMediaGallery<T extends GalleryItem = GalleryItem>(
 
   const { ensure, loadMore, get: getList } = pages
   const loadFolder = useCallback(
-    (key: string) => (getList(key) ? loadMore(key) : ensure(key)),
-    [getList, loadMore, ensure]
+    (key: string) => {
+      // Whichever does not apply does nothing: one needs the list to have
+      // started, the other that it has not. Asking here instead would give
+      // every folder a new callback each time any folder loads a page.
+      loadMore(key)
+      ensure(key)
+    },
+    [loadMore, ensure]
   )
 
   // Ungrouped, the one flat list loads its first page straight away.
@@ -353,18 +380,24 @@ export default function useMediaGallery<T extends GalleryItem = GalleryItem>(
     if (!grouped) ensure(FLAT)
   }, [grouped, ensure, pages.lists])
 
-  const toggleCollapse = (key: string) =>
-    setCollapsed((prev: Set<string>) => {
-      const next = new Set(prev)
-      if (next.has(key)) next.delete(key)
-      else next.add(key)
-      return next
-    })
+  const toggleCollapse = useCallback(
+    (key: string) =>
+      setCollapsed((prev: Set<string>) => {
+        const next = new Set(prev)
+        if (next.has(key)) next.delete(key)
+        else next.add(key)
+        return next
+      }),
+    [setCollapsed]
+  )
 
-  const saveFolderTags = async (path: string, tags: string[]) => {
-    await api.patch(foldersUrl, { path, tags })
-    setFolderTags((prev) => ({ ...prev, [path]: tags }))
-  }
+  const saveFolderTags = useCallback(
+    async (path: string, tags: string[]) => {
+      await api.patch(foldersUrl, { path, tags })
+      setFolderTags((prev) => ({ ...prev, [path]: tags }))
+    },
+    [foldersUrl]
+  )
 
   // Every item loaded so far, across the open folders (or the flat list),
   // de-duplicated - what bulk selection and edits act on.
@@ -469,6 +502,10 @@ export default function useMediaGallery<T extends GalleryItem = GalleryItem>(
   // gallery is opened (the top level, or `base`), in name order, each with the
   // folders below it that hold items ('' for its own items). Opened at a
   // folder, that folder's own items come separately, as `ownFolder`.
+  //
+  // A folder nothing changed in keeps the very entry it had, so opening one
+  // folder, or loading a page of it, redraws that folder and not all of them.
+  const drawnEntries = useRef(new Map<string, FolderEntry<T>>())
   const [folderEntries, ownFolder] = useMemo((): [FolderEntry<T>[], FolderEntry<T> | null] => {
     if (!groups) return [[], null]
     const byFolder: Record<string, Record<string, SubfolderEntry<T>>> = {}
@@ -476,17 +513,15 @@ export default function useMediaGallery<T extends GalleryItem = GalleryItem>(
     let own: Record<string, SubfolderEntry<T>> | null = null
     const prefix = base ? `${base}/` : ''
     for (const g of groups.groups) {
-      const entry: SubfolderEntry<T> = (() => {
-        const list = getList(g.path)
-        return {
-          path: g.path,
-          count: g.count,
-          items: list ? list.items : [],
-          loading: list ? list.loading : false,
-          hasMore: list ? list.hasMore : true,
-          started: !!list,
-        }
-      })()
+      const list = pages.lists[g.path]
+      const entry: SubfolderEntry<T> = {
+        path: g.path,
+        count: g.count,
+        items: list ? list.items : (EMPTY_ITEMS as T[]),
+        loading: list ? list.loading : false,
+        hasMore: list ? list.total === null || list.items.length < list.total : true,
+        started: !!list,
+      }
       if (base && g.path === base) {
         own = { '': entry }
         continue
@@ -498,11 +533,21 @@ export default function useMediaGallery<T extends GalleryItem = GalleryItem>(
       if (!byFolder[folder]) byFolder[folder] = {}
       byFolder[folder][sub] = entry
     }
+    const kept = new Map<string, FolderEntry<T>>()
     const entries = Object.entries(byFolder)
-      .map(([folder, subs]): FolderEntry<T> => [folder, subs, names[folder]])
+      .map(([folder, subs]): FolderEntry<T> => {
+        const before = drawnEntries.current.get(folder)
+        const entry: FolderEntry<T> =
+          before && before[2] === names[folder] && sameSubfolders(before[1], subs)
+            ? before
+            : [folder, subs, names[folder]]
+        kept.set(folder, entry)
+        return entry
+      })
       .sort((a, b) => dir * collator.compare(a[2], b[2]))
+    drawnEntries.current = kept
     return [entries, own && base ? [base, own, base.split('/').pop() || base] : null]
-  }, [groups, getList, dir, collator, base])
+  }, [groups, pages.lists, dir, collator, base])
 
   // Every folder level the current filters reach, for the path bar's
   // neighbouring-folder lists.
@@ -533,8 +578,15 @@ export default function useMediaGallery<T extends GalleryItem = GalleryItem>(
         : flatItems.map((i) => i.id),
     [grouped, folderEntries, ownFolder, flatItems]
   )
-  const toggleSelect = (id: string, mods: Record<string, unknown> = {}) =>
-    bulk.toggleItem(id, { ...mods, orderedIds })
+  // Read when an item is clicked, so the callback itself never changes.
+  const orderedIdsRef = useRef(orderedIds)
+  orderedIdsRef.current = orderedIds
+  const { toggleItem } = bulk
+  const toggleSelect = useCallback(
+    (id: string, mods: Record<string, unknown> = {}) =>
+      toggleItem(id, { ...mods, orderedIds: orderedIdsRef.current }),
+    [toggleItem]
+  )
 
   // Collapse/expand-all affordance state.
   const allKeys = useMemo(() => {

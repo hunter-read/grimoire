@@ -175,6 +175,21 @@ describe('useMediaGallery (grouped)', () => {
     expect(params(request)).toMatchObject({ sort: 'name', order: 'asc', offset: '0' })
   })
 
+  it('hands back the same entry for a folder nothing changed in', async () => {
+    setup(library)
+    const { result } = renderGallery()
+    await waitFor(() => expect(result.current.folderEntries).toHaveLength(2))
+    const entry = (name: string) => result.current.folderEntries.find(([f]) => f === name)
+    const { loadFolder, toggleCollapse, toggleSelect } = result.current
+    const [root, caves] = [entry('(Root)'), entry('Caves')]
+    act(() => result.current.loadFolder('Caves/Deep'))
+    await waitFor(() => expect(entry('Caves')![1].Deep.items).toHaveLength(1))
+    expect(entry('Caves')).not.toBe(caves)
+    expect(entry('(Root)')).toBe(root)
+    // Nor do the callbacks change, which every folder is given.
+    expect(result.current).toMatchObject({ loadFolder, toggleCollapse, toggleSelect })
+  })
+
   it("opens in the collection's own default sort", async () => {
     // Audio opens in album order (issue #494); the config says so.
     setup(library)

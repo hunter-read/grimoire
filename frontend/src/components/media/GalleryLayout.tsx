@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useLocation, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import GalleryToolbar from './GalleryToolbar'
 import MediaFolderGroup from './MediaFolderGroup'
+import MediaFolderRow from './MediaFolderRow'
 import type { FolderDownload } from './MediaFolderGroup'
 import MediaCard from './MediaCard'
 import ShelfBadge from './ShelfBadge'
@@ -24,7 +25,7 @@ import PinnedStrip from '../pins/PinnedStrip'
 import PinButton from '../pins/PinButton'
 import usePins, { type PinCollection } from '../../hooks/usePins'
 import useSlashToSearch from '../../hooks/useSlashToSearch'
-import { ROOT_FOLDER, type FolderEntry } from '../../hooks/useMediaGallery'
+import { ROOT_FOLDER } from '../../hooks/useMediaGallery'
 import { indexLetter, type RailTab } from '../../utils/thumbIndex'
 import { toTitleCase } from '../../utils'
 import scrollParent from '../../utils/scrollParent'
@@ -37,9 +38,13 @@ import { shelfOf } from './mediaConfig'
 import type { MediaConfig, MediaItem } from './mediaConfig'
 import { RECENTLY_ADDED_DAYS } from '../../utils/recentlyAdded'
 import usePageTitle from '../../hooks/usePageTitle'
+import useOwnCollapsed from '../../hooks/useOwnCollapsed'
 
 // The flat list gets a rail once it is this long.
 const MIN_FLAT_INDEXED = 30
+
+// Players cannot edit a folder's tags.
+const noEditing = () => {}
 
 /** A month key ("2026-11") as a short rail label ("Nov 26"). */
 function monthLabel(key: string, locale: string): string {
@@ -106,13 +111,16 @@ export default function GalleryLayout({
   // whole collection) and the sort and filters kept.
   const [searchParams] = useSearchParams()
   const { pathname } = useLocation()
-  const folderHref = (path: string | null) => {
-    const next = new URLSearchParams(searchParams)
-    if (path) next.set('folder', path)
-    else next.delete('folder')
-    const query = next.toString()
-    return query ? `${pathname}?${query}` : pathname
-  }
+  const folderHref = useCallback(
+    (path: string | null) => {
+      const next = new URLSearchParams(searchParams)
+      if (path) next.set('folder', path)
+      else next.delete('folder')
+      const query = next.toString()
+      return query ? `${pathname}?${query}` : pathname
+    },
+    [searchParams, pathname]
+  )
 
   // Opening a folder is a new page in all but address: start at its top and
   // put focus on its heading, so a screen reader announces where it landed.
@@ -189,46 +197,38 @@ export default function GalleryLayout({
         : t('thumbIndex.undated')
       : label
 
-  const renderGroup = (
-    [folder, subfolders, name]: FolderEntry<MediaItem>,
-    level: 2 | 3,
-    own = false
-  ) => (
-    <MediaFolderGroup
-      key={folder}
-      config={config}
-      folder={folder}
-      label={own ? t('folderNav.here', { folder: toTitleCase(name) }) : name}
-      headingLevel={level}
-      folderHref={own ? undefined : (path: string) => folderHref(path)}
-      isPinned={pins.isPinned}
-      onTogglePin={own ? undefined : (path: string) => void pins.toggle(path)}
-      subfolders={subfolders}
-      cardSize={gallery.cardSize}
-      list={gallery.list}
-      collapsed={gallery.collapsed}
-      onToggle={gallery.toggleCollapse}
-      folderTags={gallery.folderTags}
-      frameFolders={gallery.frameFolders}
-      editingFolder={isPlayer ? null : gallery.editingFolder}
-      onSetEditingFolder={isPlayer ? () => {} : gallery.setEditingFolder}
-      onSaveFolderTags={
-        isPlayer
-          ? () => {}
-          : (path: string, tags: string[]) =>
-              void runFolderTags(() => gallery.saveFolderTags(path, tags))
-      }
-      canTag={!isPlayer}
-      bulkMode={bulkMode}
-      selectedIds={gallery.selectedIds}
-      selectedFolderPaths={gallery.selectedFolderPaths}
-      onToggleItem={gallery.toggleSelect}
-      onToggleFolder={gallery.bulk.toggleFolder}
-      onDownload={onDownload}
-      onLoadFolder={gallery.loadFolder}
-      onFetchFolderItems={gallery.fetchFolderItems as (paths: string[]) => Promise<MediaItem[]>}
-    />
+  const { toggle: togglePin } = pins
+  const onTogglePin = useCallback((path: string) => void togglePin(path), [togglePin])
+  const { saveFolderTags } = gallery
+  const onSaveFolderTags = useCallback(
+    (path: string, tags: string[]) => {
+      if (!isPlayer) void runFolderTags(() => saveFolderTags(path, tags))
+    },
+    [isPlayer, runFolderTags, saveFolderTags]
   )
+  const ownCollapsed = useOwnCollapsed(gallery.collapsed, gallery.folderEntries)
+  // What every folder is given. All of it keeps its identity from one render to
+  // the next, or each folder in the list would be drawn again on any change.
+  const groupProps = {
+    config,
+    cardSize: gallery.cardSize,
+    list: gallery.list,
+    onToggle: gallery.toggleCollapse,
+    folderTags: gallery.folderTags,
+    frameFolders: gallery.frameFolders,
+    editingFolder: isPlayer ? null : gallery.editingFolder,
+    onSetEditingFolder: isPlayer ? noEditing : gallery.setEditingFolder,
+    onSaveFolderTags,
+    canTag: !isPlayer,
+    bulkMode,
+    selectedIds: gallery.selectedIds,
+    selectedFolderPaths: gallery.selectedFolderPaths,
+    onToggleItem: gallery.toggleSelect,
+    onToggleFolder: gallery.bulk.toggleFolder,
+    onDownload,
+    onLoadFolder: gallery.loadFolder,
+    onFetchFolderItems: gallery.fetchFolderItems as (paths: string[]) => Promise<MediaItem[]>,
+  }
   // Merge (issue #589): every selected item here is one collection, so the
   // only rules left are the count and the admin check inside the hook.
   const merge = useBulkMerge(
@@ -438,7 +438,16 @@ export default function GalleryLayout({
             opened at a folder, that folder's own items come first. */}
         {gallery.grouped ? (
           <>
-            {gallery.ownFolder && renderGroup(gallery.ownFolder, 2, true)}
+            {gallery.ownFolder && (
+              <MediaFolderGroup
+                key={gallery.ownFolder[0]}
+                {...groupProps}
+                folder={gallery.ownFolder[0]}
+                subfolders={gallery.ownFolder[1]}
+                label={t('folderNav.here', { folder: toTitleCase(gallery.ownFolder[2]) })}
+                collapsed={gallery.collapsed}
+              />
+            )}
             <IndexedLayout
               items={folderEntries}
               enabled
@@ -451,11 +460,25 @@ export default function GalleryLayout({
               railLabel={t('thumbIndex.jumpFolders')}
               describe={describeFolders}
               renderItems={(entries, anchorOf) =>
-                entries.map((entry) => (
-                  <div key={entry[0]} {...anchorOf(entry)}>
-                    {renderGroup(entry, 2)}
-                  </div>
-                ))
+                entries.map((entry) => {
+                  const [folder, subfolders, name] = entry
+                  const anchor = anchorOf(entry)
+                  return (
+                    <MediaFolderRow
+                      key={folder}
+                      {...groupProps}
+                      anchorId={anchor?.id}
+                      anchorKey={anchor?.['data-index-key']}
+                      folder={folder}
+                      subfolders={subfolders}
+                      label={name}
+                      collapsed={ownCollapsed.get(folder) ?? gallery.collapsed}
+                      folderHref={folderHref}
+                      isPinned={pins.isPinned}
+                      onTogglePin={onTogglePin}
+                    />
+                  )
+                })
               }
               version={gallery.collapsed}
             />
