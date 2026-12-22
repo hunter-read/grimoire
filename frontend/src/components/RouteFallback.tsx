@@ -1,10 +1,8 @@
-import Spinner from './Spinner'
+import { useLocation } from 'react-router-dom'
+import PageLoader from './PageLoader'
+import { spinnerForPath } from './spinnerVariants'
 
 /** What a route shows while its view's chunk is still downloading. */
 export default function RouteFallback() {
-  return (
-    <div style={{ display: 'flex', justifyContent: 'center', padding: '64px 16px' }}>
-      <Spinner size={28} />
-    </div>
-  )
+  return <PageLoader variant={spinnerForPath(useLocation().pathname)} />
 }

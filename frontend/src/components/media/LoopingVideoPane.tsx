@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { mediaUrl } from '../../api'
 import Spinner from '../Spinner'
+import { PAGE_SPINNER_SIZE } from '../spinnerVariants'
 import useMediaLoadState from '../../hooks/useMediaLoadState'
 import { mediaDisplayName } from '../../utils/mediaDisplayName'
 
@@ -46,7 +47,7 @@ export default function LoopingVideoPane({
             gap: 10,
           }}
         >
-          <Spinner size={32} />
+          <Spinner size={PAGE_SPINNER_SIZE} variant={isToken ? 'token' : 'map'} />
           <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
             {isToken ? t('tokens.detail.loading') : t('maps.detail.loading')}
           </span>

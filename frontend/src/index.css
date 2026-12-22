@@ -700,16 +700,6 @@ summary:focus-visible {
   }
 }
 
-@keyframes pulse {
-  0%,
-  100% {
-    opacity: 0.4;
-  }
-  50% {
-    opacity: 0.8;
-  }
-}
-
 /* Root layout: sidebar(s) + main, exactly as tall as the visible viewport.
    On mobile, `100vh` is the height with the browser toolbar *hidden*, so while
    the toolbar shows the bottom of the layout sits under the fixed nav bar and

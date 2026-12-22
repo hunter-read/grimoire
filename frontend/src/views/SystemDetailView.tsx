@@ -11,6 +11,8 @@ import SystemCompendium from '../components/compendium/SystemCompendium'
 import { compendiumPath } from '../components/compendium/compendiumPaths'
 
 import { useAuth } from '../context/AuthContext'
+import PageLoader from '../components/PageLoader'
+import { spinnerForPath } from '../components/spinnerVariants'
 import Spinner from '../components/Spinner'
 import LoadError from '../components/LoadError'
 import SystemEditor from '../components/system/SystemEditor'
@@ -49,7 +51,8 @@ export default function SystemDetailView() {
   const { systemId, contentType, entryId } = useParams()
   const navigate = useNavigate()
   // The Compendium tab (issue #835) shares the system's route, one level down.
-  const onCompendium = /\/compendium(\/|$)/.test(useLocation().pathname)
+  const { pathname } = useLocation()
+  const onCompendium = /\/compendium(\/|$)/.test(pathname)
   const [searchParams] = useSearchParams()
   const user = useAuth()?.user
   const isEditor = user?.role === 'admin' || user?.role === 'gm'
@@ -151,12 +154,7 @@ export default function SystemDetailView() {
   if (shelfData.systemError)
     return <LoadError notFound={shelfData.systemError.notFound} onRetry={reload} />
 
-  if (!system)
-    return (
-      <div style={{ padding: 40, textAlign: 'center' }}>
-        <Spinner size={32} />
-      </div>
-    )
+  if (!system) return <PageLoader variant={spinnerForPath(pathname)} />
 
   // A system nested in a container (issues #261, #262) was reached *through* that
   // container, so going "back" returns there rather than skipping to the library

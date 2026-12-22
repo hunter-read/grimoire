@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { LuPlus, LuTrophy } from 'react-icons/lu'
 import { leagues as leaguesApi, type BodyOf, type Schema } from '../api'
 import { useAuth } from '../context/AuthContext'
-import Spinner from '../components/Spinner'
+import PageLoader from '../components/PageLoader'
 import LeagueCard from '../components/leagues/LeagueCard'
 import NewLeagueForm from '../components/leagues/NewLeagueForm'
 import {
@@ -68,7 +68,7 @@ export default function LeaguesView() {
         </div>
       )}
       {list === null ? (
-        !error && <Spinner size={24} />
+        !error && <PageLoader variant="d6" />
       ) : list.length ? (
         <div style={grid}>
           {list.map((league) => (

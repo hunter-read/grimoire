@@ -23,6 +23,7 @@ import {
 import api, { compendium as compendiumApi, type Schema } from '../api'
 import CompendiumSection from '../components/search/CompendiumSection'
 import Spinner from '../components/Spinner'
+import { PAGE_SPINNER_SIZE } from '../components/spinnerVariants'
 import BulkActionBar from '../components/BulkActionBar'
 import BulkToggleButton from '../components/BulkToggleButton'
 import SelectableCard from '../components/SelectableCard'
@@ -511,6 +512,13 @@ export default function SearchView() {
             </div>
           )
         })()}
+
+      {/* Decorative: the search box and the live region already say so. */}
+      {!results && searching && (
+        <div style={{ textAlign: 'center', padding: 40 }}>
+          <Spinner size={PAGE_SPINNER_SIZE} decorative />
+        </div>
+      )}
 
       {!results && !searching && (
         <div style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>

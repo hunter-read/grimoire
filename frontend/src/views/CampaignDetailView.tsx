@@ -20,7 +20,7 @@ import type { ResponseOf } from '../api'
 import { useAuth } from '../context/AuthContext'
 import { useUISettings } from '../context/UISettingsContext'
 import BetaBadge from '../components/BetaBadge'
-import Spinner from '../components/Spinner'
+import PageLoader from '../components/PageLoader'
 import CampaignEditor from '../components/campaigns/CampaignEditor'
 import CampaignActionsMenu from '../components/campaigns/CampaignActionsMenu'
 import WikiMarkdown from '../components/campaigns/WikiMarkdown'
@@ -236,11 +236,7 @@ export default function CampaignDetailView() {
   }
 
   if (!campaign) {
-    return (
-      <div style={{ display: 'flex', justifyContent: 'center', padding: 60 }}>
-        <Spinner size={28} />
-      </div>
-    )
+    return <PageLoader variant="d20" />
   }
 
   // Only the owner runs the campaign. An admin who joined it is a player here,

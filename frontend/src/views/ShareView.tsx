@@ -2,6 +2,7 @@ import { useEffect, useState, type CSSProperties, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LuDownload, LuExternalLink, LuLock, LuFile, LuLink2Off } from 'react-icons/lu'
 import Spinner from '../components/Spinner'
+import { PAGE_SPINNER_SIZE } from '../components/spinnerVariants'
 import { formatSize } from '../utils'
 import { formatWhen } from '../components/share/shareLinkUtils'
 import type { Schema } from '../api'
@@ -108,7 +109,7 @@ export default function ShareView({ token }: ShareViewProps) {
   if (status === 'loading') {
     body = (
       <div style={{ textAlign: 'center', padding: 24 }}>
-        <Spinner size={28} />
+        <Spinner size={PAGE_SPINNER_SIZE} />
       </div>
     )
   } else if (status === 'missing' || status === 'throttled') {

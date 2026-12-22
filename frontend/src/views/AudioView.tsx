@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LuBookmark } from 'react-icons/lu'
-import Spinner from '../components/Spinner'
+import PageLoader from '../components/PageLoader'
 import DownloadArchiveModal, {
   type DownloadArchiveModalProps,
 } from '../components/DownloadArchiveModal'
@@ -32,12 +32,7 @@ export default function AudioView() {
   const [showBulkEdit, setShowBulkEdit] = useState(false)
   const [showSavedSets, setShowSavedSets] = useState(false)
 
-  if (!gallery.data)
-    return (
-      <div style={{ padding: 40, textAlign: 'center' }}>
-        <Spinner size={32} />
-      </div>
-    )
+  if (!gallery.data) return <PageLoader variant="audio" />
 
   return (
     <>

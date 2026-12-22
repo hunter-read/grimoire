@@ -5,7 +5,7 @@ import { LuArrowLeft, LuPlus, LuTrophy } from 'react-icons/lu'
 import { leagues as leaguesApi, type Schema } from '../api'
 import { useAuth } from '../context/AuthContext'
 import { useUISettings } from '../context/UISettingsContext'
-import Spinner from '../components/Spinner'
+import PageLoader from '../components/PageLoader'
 import StandingsTable from '../components/leagues/StandingsTable'
 import LeagueMembers from '../components/leagues/LeagueMembers'
 import GameForm from '../components/leagues/GameForm'
@@ -55,7 +55,7 @@ export default function LeagueDetailView() {
   }, [load])
 
   if (error) return <p style={{ ...page, color: 'var(--danger)' }}>{error}</p>
-  if (!league) return <Spinner size={28} />
+  if (!league) return <PageLoader variant="d6" />
 
   const members = league.members ?? []
 

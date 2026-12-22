@@ -5,6 +5,7 @@ import { LuDownload, LuSave, LuTriangleAlert, LuUsers } from 'react-icons/lu'
 import api, { campaigns as campaignsApi, mediaUrl } from '../../../api'
 import type { Schema } from '../../../api'
 import { useAuth } from '../../../context/AuthContext'
+import PageLoader from '../../PageLoader'
 import Spinner from '../../Spinner'
 import GridCalibrator from './GridCalibrator'
 import VttCanvas from './VttCanvas'
@@ -555,12 +556,7 @@ export default function VttEditorView() {
       </div>
     )
 
-  if (mapId && !meta)
-    return (
-      <div style={{ padding: 40, textAlign: 'center' }}>
-        <Spinner size={32} />
-      </div>
-    )
+  if (mapId && !meta) return <PageLoader variant="map" />
 
   // One shape for both modes, so everything below reads from a single source
   // rather than branching on `mapId` at every use.
