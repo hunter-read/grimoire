@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import 'pdfjs-dist/web/pdf_viewer.css'
 import './pdfDocumentViewer.css'
 import Spinner from '../Spinner'
+import { PAGE_SPINNER_SIZE, type SpinnerVariant } from '../spinnerVariants'
 import PdfViewerToolbar from './PdfViewerToolbar'
 import usePdfJsViewer from './usePdfJsViewer'
 
@@ -12,6 +13,8 @@ export interface PdfDocumentViewerProps {
   title: string
   /** What a saved, annotated copy is called. */
   filename: string
+  /** Drawn while the file loads: the page around it decides what it is. */
+  spinner?: SpinnerVariant
   page: number
   onPageChange?: (page: number) => void
   onDirtyChange?: (dirty: boolean) => void
@@ -27,6 +30,7 @@ export default function PdfDocumentViewer({
   url,
   title,
   filename,
+  spinner,
   page,
   onPageChange,
   onDirtyChange,
@@ -79,7 +83,7 @@ export default function PdfDocumentViewer({
         </div>
         {pdf.status === 'loading' && (
           <div className="pdf-viewer-overlay">
-            <Spinner />
+            <Spinner size={PAGE_SPINNER_SIZE} variant={spinner} />
           </div>
         )}
         {pdf.status === 'error' && (

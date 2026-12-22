@@ -8,6 +8,7 @@ import api, { mediaUrl } from '../../api'
 import type { Schema } from '../../api'
 import { useFavorites } from '../../context/FavoritesContext'
 import Spinner from '../Spinner'
+import { PAGE_SPINNER_SIZE } from '../spinnerVariants'
 import ShareLinkButton from '../share/ShareLinkButton'
 import BookSystemCrumb from './BookSystemCrumb'
 
@@ -183,7 +184,7 @@ export default function TextBookViewer({ book, bookId, backPath }: TextBookViewe
       <div ref={contentRef} style={{ flex: 1, overflow: 'auto', padding: '32px 20px' }}>
         {text === null && !failed ? (
           <div style={{ textAlign: 'center', padding: 40 }}>
-            <Spinner size={28} />
+            <Spinner size={PAGE_SPINNER_SIZE} />
           </div>
         ) : (
           <pre

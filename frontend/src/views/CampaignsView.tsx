@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { LuScroll, LuPlus, LuMailOpen, LuArchive } from 'react-icons/lu'
 import { campaigns, type Schema } from '../api'
 import { useAuth } from '../context/AuthContext'
-import Spinner from '../components/Spinner'
+import PageLoader from '../components/PageLoader'
 import CampaignEditor from '../components/campaigns/CampaignEditor'
 import CampaignCard from '../components/campaigns/CampaignCard'
 import CalendarMenu from '../components/campaigns/CalendarMenu'
@@ -198,9 +198,7 @@ export default function CampaignsView() {
       )}
 
       {list === null ? (
-        <div style={{ display: 'flex', justifyContent: 'center', padding: 60 }}>
-          <Spinner size={28} />
-        </div>
+        <PageLoader variant="d20" />
       ) : list.length === 0 ? (
         <div style={{ textAlign: 'center', padding: 60, color: 'var(--text-muted)' }}>
           <LuScroll size={40} style={{ marginBottom: 16, opacity: 0.3 }} />

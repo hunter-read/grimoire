@@ -7,7 +7,7 @@ import { useAuth } from '../../context/AuthContext'
 import useIsMobile from '../../hooks/useIsMobile'
 import useKeepAwake from '../../hooks/useKeepAwake'
 import useCollapsedSet from '../../hooks/useCollapsedSet'
-import Spinner from '../Spinner'
+import PageLoader from '../PageLoader'
 import LoadError from '../LoadError'
 import WikiImportModal from './WikiImportModal'
 import WikiTemplateModal from './WikiTemplateModal'
@@ -187,13 +187,7 @@ export default function WikiView({ campaign, isOwner, onViewingNoteChange }: Wik
     })
 
   if (pages === null)
-    return listFailed ? (
-      <LoadError onRetry={() => loadList()} />
-    ) : (
-      <div style={{ display: 'flex', justifyContent: 'center', padding: 40 }}>
-        <Spinner size={24} />
-      </div>
-    )
+    return listFailed ? <LoadError onRetry={() => loadList()} /> : <PageLoader variant="d20" />
 
   // On phones the tree and note can't share a row (the note ends up ~50px wide),
   // so we swap between them full-screen: show the tree until a page is opened

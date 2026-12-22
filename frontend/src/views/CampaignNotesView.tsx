@@ -5,7 +5,7 @@ import { LuChevronLeft } from 'react-icons/lu'
 import { campaigns, type Schema } from '../api'
 import { useAuth } from '../context/AuthContext'
 import usePageTitle from '../hooks/usePageTitle'
-import Spinner from '../components/Spinner'
+import PageLoader from '../components/PageLoader'
 import WikiView from '../components/campaigns/WikiView'
 
 // Full-page campaign notes/worldbuilding wiki — no banner, maximum space for notes.
@@ -36,11 +36,7 @@ export default function CampaignNotesView() {
     )
   }
   if (!campaign) {
-    return (
-      <div style={{ display: 'flex', justifyContent: 'center', padding: 60 }}>
-        <Spinner size={28} />
-      </div>
-    )
+    return <PageLoader variant="d20" />
   }
 
   // Only the owner runs the wiki; an admin who joined is a player here.

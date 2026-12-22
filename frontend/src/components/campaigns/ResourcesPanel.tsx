@@ -21,7 +21,7 @@ import { campaigns, type Schema } from '../../api'
 import { useAuth } from '../../context/AuthContext'
 import { useUISettings } from '../../context/UISettingsContext'
 import { useAudioPlayer } from '../../context/AudioPlayerContext'
-import Spinner from '../Spinner'
+import PageLoader from '../PageLoader'
 import CategoryManager from './CategoryManager'
 import { CampaignIcon } from './campaignIcons'
 import { resolveIconColor } from './iconColors'
@@ -266,12 +266,7 @@ export default function ResourcesPanel({ campaign, isOwner, onRefresh }: Resourc
     load()
   }
 
-  if (!resources)
-    return (
-      <div style={{ display: 'flex', justifyContent: 'center', padding: 40 }}>
-        <Spinner size={24} />
-      </div>
-    )
+  if (!resources) return <PageLoader variant="d20" />
 
   const linkedIds = new Set(resources.map((r) => `${r.resource_type}:${r.resource_id}`))
   const catById = new Map(categories.map((c) => [c.id, c]))

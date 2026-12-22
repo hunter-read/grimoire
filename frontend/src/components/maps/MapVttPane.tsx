@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import api, { mediaUrl, type ResponseOf } from '../../api'
 import Spinner from '../Spinner'
+import { PAGE_SPINNER_SIZE } from '../spinnerVariants'
 import useMediaLoadState from '../../hooks/useMediaLoadState'
 import { mediaDisplayName } from '../../utils/mediaDisplayName'
 
@@ -59,7 +60,7 @@ export default function MapVttPane({ mapId, filename, isMobilePhone, onData }: M
             gap: 10,
           }}
         >
-          <Spinner size={32} />
+          <Spinner size={PAGE_SPINNER_SIZE} variant="map" />
           <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
             {t('maps.detail.loading')}
           </span>

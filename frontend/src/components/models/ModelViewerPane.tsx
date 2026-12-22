@@ -3,6 +3,7 @@ import type { CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LuRotateCcw, LuBox, LuDownload, LuTriangleAlert } from 'react-icons/lu'
 import Spinner from '../Spinner'
+import { PAGE_SPINNER_SIZE } from '../spinnerVariants'
 import { mediaUrl } from '../../api'
 import type { Schema } from '../../api'
 import type { createViewer } from '../../lib/three'
@@ -198,7 +199,7 @@ export default function ModelViewerPane({ model, height = 420 }: Props) {
           role="status"
           style={{ position: 'relative', textAlign: 'center', color: 'var(--text-muted)' }}
         >
-          <Spinner size={28} />
+          <Spinner size={PAGE_SPINNER_SIZE} variant="model" />
           <p style={{ marginTop: 10, fontSize: 13 }}>{t('models.viewerLoading')}</p>
         </div>
       )}

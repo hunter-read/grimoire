@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { LuArrowLeft, LuDownload, LuPencil, LuShield, LuTrash2 } from 'react-icons/lu'
 import { armies as armiesApi, type BodyOf, type Schema } from '../api'
 import { useAuth } from '../context/AuthContext'
-import Spinner from '../components/Spinner'
+import PageLoader from '../components/PageLoader'
 import ArmyDetailsForm from '../components/armies/ArmyDetailsForm'
 import ArmyUnit from '../components/armies/ArmyUnit'
 import ManualUnitsEditor from '../components/armies/ManualUnitsEditor'
@@ -55,7 +55,7 @@ export default function ArmyDetailView() {
   }, [load])
 
   if (loadError) return <p style={{ ...page, color: 'var(--danger)' }}>{loadError}</p>
-  if (!army) return <Spinner size={28} />
+  if (!army) return <PageLoader variant="d6" />
 
   const canLink = user?.role === 'admin' || user?.role === 'gm'
   const forces = flattenForces(army.data?.forces)

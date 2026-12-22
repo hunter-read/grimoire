@@ -3,6 +3,7 @@ import type { CSSProperties, KeyboardEvent, PointerEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { renderWidthFor } from '../../../hooks/useReaderZoom'
 import Spinner from '../../Spinner'
+import { PAGE_SPINNER_SIZE } from '../../spinnerVariants'
 import { PAGE_WIDTH } from '../pageRender'
 import CutoutBox from './CutoutBox'
 import { boxFromDrag, fromStage, isTiny, moveBox, resizeBox, toStage } from './cutoutGeometry'
@@ -104,7 +105,7 @@ export default function CutoutStage({ exporter, pageUrl, zoom = 1, getAlt }: Cut
         data-testid="cutout-stage"
         style={{ ...containerStyle, alignItems: 'center', justifyContent: 'center' }}
       >
-        <Spinner size={28} />
+        <Spinner size={PAGE_SPINNER_SIZE} />
       </div>
     )
   }

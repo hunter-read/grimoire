@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { LuLibrary, LuChevronDown, LuChevronRight } from 'react-icons/lu'
 import api, { mediaUrl, type Schema } from '../api'
-import Spinner from '../components/Spinner'
+import PageLoader from '../components/PageLoader'
 import LoadError from '../components/LoadError'
 import useViewMode from '../hooks/useViewMode'
 import { getUserPrefs, saveUserPref } from '../hooks/useUserPrefs'
@@ -121,12 +121,7 @@ export default function LibraryView({ gameType = 'ttrpg' }: LibraryViewProps) {
 
   if (!systems && loadFailed) return <LoadError onRetry={() => setAttempt((n) => n + 1)} />
 
-  if (!systems)
-    return (
-      <div style={{ padding: 40, textAlign: 'center' }}>
-        <Spinner size={32} />
-      </div>
-    )
+  if (!systems) return <PageLoader variant={gameType === 'wargame' ? 'swords' : 'spell'} />
 
   // Favorites and tags now live in the SortFilterBar filter section.
   const activeFilters = sortFilter.filters || {}

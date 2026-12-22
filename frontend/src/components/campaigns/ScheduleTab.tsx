@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { LuCalendar } from 'react-icons/lu'
 import { campaigns, type Schema } from '../../api'
 import type { ScheduleData } from './_scheduleShared'
-import Spinner from '../Spinner'
+import PageLoader from '../PageLoader'
 import LoadError from '../LoadError'
 import ScheduleEditor from './ScheduleEditor'
 import AvailabilityChart from './AvailabilityChart'
@@ -51,12 +51,7 @@ export default function ScheduleTab({ campaign, isOwner, userId }: ScheduleTabPr
 
   if (loadFailed) return <LoadError onRetry={() => void loadSchedule()} />
 
-  if (!data)
-    return (
-      <div style={{ display: 'flex', justifyContent: 'center', padding: 40 }}>
-        <Spinner size={24} />
-      </div>
-    )
+  if (!data) return <PageLoader variant="d20" />
 
   const def = data.definition
 
