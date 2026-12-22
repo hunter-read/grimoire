@@ -10,6 +10,7 @@ album's tracks share one, and a cover that changes gets a new one. They are kept
 with the rendered pages and previews, whose size limit removes the ones no
 longer used (``content_cache.sweep_page_cache``).
 """
+import errno
 import hashlib
 import io
 import os
@@ -45,6 +46,8 @@ class SmallArtwork:
     #: What it is made from and how large, in a name safe for a file.
     name: str
     _pixels: int
+    #: The file it is made from.
+    _of: str
     _source: Callable[[], Any]
 
     @property
@@ -63,7 +66,7 @@ class SmallArtwork:
                         self._source(), (self._pixels, self._pixels), as_shown=True
                     )
             except Exception as e:
-                logger.warning("Could not make a small copy of audio artwork: %s", e)
+                logger.warning("Could not make a small copy of the artwork of %s: %s", self._of, e)
                 # A disk or memory error may pass, and says nothing about the image.
                 if not getattr(e, "errno", None) and not isinstance(e, MemoryError):
                     if len(_unreadable) >= _UNREADABLE_LIMIT:
@@ -73,13 +76,15 @@ class SmallArtwork:
 
         if self.name in _unreadable:
             return None
-        file = f"art_{self.name}.webp"
+        key = f"audioart:{self.name}"
+        path = os.path.join(PAGE_CACHE_DIR, f"art_{self.name}.webp")
         try:
             # Not counted against the page render limit: a refused cover would
             # show as no cover, where one that waits its turn just comes later.
-            return get_or_render(
-                f"audioart:{self.name}", os.path.join(PAGE_CACHE_DIR, file), make, limited=False
-            ).read()
+            try:
+                return get_or_render(key, path, make, limited=False).read()
+            except FileNotFoundError:  # swept away between being found and read
+                return get_or_render(key, path, make, limited=False).read()
         except _Unreadable:
             return None
 
@@ -92,9 +97,11 @@ class _NoArt(Exception):
     """There is no picture in the audio file, or none to shrink."""
 
 
-def _artwork(key: str, size: ArtworkSize, source: Callable[[], Any]) -> SmallArtwork:
+def _artwork(
+    key: str, size: ArtworkSize, path: str, source: Callable[[], Any]
+) -> SmallArtwork:
     pixels = _PIXELS[size]
-    return SmallArtwork(name=f"{key}_{pixels}", _pixels=pixels, _source=source)
+    return SmallArtwork(name=f"{key}_{pixels}", _pixels=pixels, _of=path, _source=source)
 
 
 def small_cover(path: str, size: ArtworkSize) -> Optional[SmallArtwork]:
@@ -104,7 +111,7 @@ def small_cover(path: str, size: ArtworkSize) -> Optional[SmallArtwork]:
     except OSError:
         return None
     key = hashlib.sha1(f"{path}:{st.st_size}:{st.st_mtime_ns}".encode("utf-8", "surrogateescape"))
-    return _artwork(key.hexdigest()[:16], size, lambda: path)
+    return _artwork(key.hexdigest()[:16], size, path, lambda: path)
 
 
 @lru_cache(maxsize=20_000)
@@ -136,6 +143,8 @@ def small_embedded(filepath: str, size: ArtworkSize) -> Optional[SmallArtwork]:
 
     def source() -> io.BytesIO:
         art = _extract_embedded_art(filepath)
-        return io.BytesIO(art[0] if art else b"")
+        if art is None:  # there a moment ago: a read that failed, not a bad picture
+            raise OSError(errno.EIO, "could not read the picture in the file")
+        return io.BytesIO(art[0])
 
-    return _artwork(key, size, source)
+    return _artwork(key, size, filepath, source)

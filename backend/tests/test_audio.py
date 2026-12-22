@@ -430,6 +430,33 @@ class TestSmallArtwork:
             assert self._get(client, admin_headers, a).status_code == 404
         assert self._get(client, admin_headers, a).status_code == 200
 
+    def test_a_failed_read_of_embedded_art_is_not_remembered(self, album, monkeypatch):
+        a = album()
+        art = (_jpeg(), "image/jpeg")
+        answers = [art, None, art]
+        monkeypatch.setattr(audio_artwork, "_extract_embedded_art", lambda _: answers.pop(0))
+        small = audio_artwork.small_embedded(a.filepath, "thumb")
+        assert small.render() is None
+        assert small.render()
+
+    def test_a_copy_swept_away_as_it_is_read_is_made_again(self, album, monkeypatch):
+        cover = album.folder / "cover.jpg"
+        _photo(cover)
+        small = audio_artwork.small_cover(str(cover), "thumb")
+        made = small.render()
+        real = audio_artwork.get_or_render
+        found = []
+
+        def swept(*args, **how):
+            found.append(real(*args, **how))
+            if len(found) == 1:
+                os.remove(found[0].path)
+            return found[-1]
+
+        monkeypatch.setattr(audio_artwork, "get_or_render", swept)
+        assert small.render() == made
+        assert len(found) == 2
+
     def test_a_photo_is_shown_the_right_way_up(self, client, admin_headers, album):
         a = album()
         exif = Image.Exif()
