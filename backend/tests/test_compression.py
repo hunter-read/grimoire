@@ -107,6 +107,15 @@ class TestCompressed:
         # The compressed copy is not relabelled with the original's strong tag.
         assert again.headers["etag"] == first.headers["etag"]
 
+    @pytest.mark.parametrize(
+        ("held", "answer"), [('"zzz", W/{}', "W/{}"), ("W/{}", "W/{}"), ("{}", "{}")]
+    )
+    def test_a_304_names_the_copy_the_client_holds(self, small, held, answer):
+        tag = small.get("/assets/app.js", headers=PLAIN).headers["etag"]
+        headers = {**GZIP, "If-None-Match": held.format(tag)}
+        resp = small.get("/assets/app.js", headers=headers)
+        assert resp.status_code == 304 and resp.headers["etag"] == answer.format(tag)
+
 
 class TestLeftAlone:
     @pytest.mark.parametrize(
@@ -271,8 +280,17 @@ class TestWhere:
 
     def test_every_area_is_a_real_one(self):
         """A name left behind would let a later area of that name in unreviewed."""
-        real = {path.split("/")[2] for path in grimoire.openapi()["paths"] if path.count("/") > 1}
+        paths = grimoire.openapi()["paths"]
+        real = {path.split("/")[2] for path in paths if path.startswith("/api/")}
         assert compression._API_AREAS <= real
+
+    def test_outside_the_api_only_the_frontend_is_let_in(self):
+        """A route added at the root must be reserved, or it is taken for a file."""
+        paths = {route.path for route in grimoire.routes if hasattr(route, "path")}
+        assert {p for p in paths if not p.startswith("/api/") and may_compress(p)} <= {
+            "/assets",
+            "/{full_path:path}",
+        }
 
     def test_no_compressed_area_returns_a_secret(self):
         """An area here whose response model gains a secret must leave the list."""
