@@ -1,13 +1,15 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import VirtualGrid from './VirtualGrid'
-import { columnsFor, type VirtualGridHandle } from './VirtualGridRows'
+import { clearRowSnapshots, columnsFor, type VirtualGridHandle } from './VirtualGridRows'
 import type { ReactElement } from 'react'
 
 interface VirtualizerOpts {
   count: number
   getScrollElement: () => Element | null
   initialOffset?: number | (() => number)
+  estimateSize: (index: number) => number
+  initialMeasurementsCache?: unknown[]
 }
 interface Item {
   id: string
@@ -27,9 +29,18 @@ let scrollElementsSeen: (Element | null)[] = []
 let initialOffsetsSeen: (number | undefined)[] = []
 // Rows the grid was asked to scroll to.
 const scrolledTo: number[] = []
+// Every virtualizer's options, in order.
+let optionsSeen: VirtualizerOpts[] = []
+// What the next grid to unmount reports it measured.
+let snapshot: unknown[] = []
+// How many times a grid threw its measured heights away.
+let measures = 0
+// Where the scroller is, in the virtualizer's terms.
+let scrollOffset = 0
 
 vi.mock('@tanstack/react-virtual', () => ({
   useVirtualizer: (opts: VirtualizerOpts) => {
+    optionsSeen.push(opts)
     scrollElementsSeen.push(opts.getScrollElement())
     initialOffsetsSeen.push(
       typeof opts.initialOffset === 'function' ? opts.initialOffset() : opts.initialOffset
@@ -40,10 +51,14 @@ vi.mock('@tanstack/react-virtual', () => ({
       getVirtualItems: () =>
         virtualRows
           .filter((i) => i < opts.count)
-          .map((index) => ({ index, key: index, start: index * 240 })),
-      measure: () => {},
+          .map((index) => ({ index, key: index, start: index * 240, end: (index + 1) * 240 })),
+      measure: () => {
+        measures += 1
+      },
       measureElement: () => {},
+      takeSnapshot: () => snapshot,
       range: { startIndex: virtualRows[0] ?? 0, endIndex: virtualRows.at(-1) ?? 0 },
+      scrollOffset,
       scrollToIndex: (row: number) => scrolledTo.push(row),
     }
   },
@@ -54,6 +69,11 @@ beforeEach(() => {
   scrolledTo.length = 0
   scrollElementsSeen = []
   initialOffsetsSeen = []
+  optionsSeen = []
+  snapshot = []
+  measures = 0
+  scrollOffset = 0
+  clearRowSnapshots()
   globalThis.ResizeObserver = class {
     observe() {}
     disconnect() {}
@@ -240,10 +260,130 @@ describe('scroll offset seeding (issue #531: expanding a folder jumped to the to
         handleRef={handleRef}
       />
     )
-    expect(onFirstVisible).toHaveBeenLastCalledWith(2)
+    expect(onFirstVisible).toHaveBeenLastCalledWith(2, 1)
     handleRef.current!.scrollToItem(4)
     expect(scrolledTo).toEqual([4])
     unmount()
     expect(handleRef.current).toBeNull()
+  })
+})
+
+describe('row heights', () => {
+  // jsdom has no layout, so the container's width is stubbed where it matters.
+  const withWidth = (width: number) =>
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(width)
+
+  it('estimates unmeasured rows from the caller, plus the gap between rows', () => {
+    const width = withWidth(472)
+    render(
+      <VirtualGrid
+        items={items(9)}
+        renderItem={renderItem}
+        minColumn={150}
+        gap={11}
+        estimateRowHeight={(columnWidth) => columnWidth * 2}
+      />
+    )
+    // 472px holds three 150px columns and two 11px gutters: each 150 wide.
+    expect(optionsSeen.at(-1)!.estimateSize(0)).toBe(311)
+    width.mockRestore()
+  })
+
+  it('falls back to a fixed estimate with no width to go on', () => {
+    render(
+      <VirtualGrid
+        items={items(3)}
+        renderItem={renderItem}
+        minColumn={150}
+        estimateRowHeight={() => 99}
+      />
+    )
+    expect(optionsSeen.at(-1)!.estimateSize(0)).toBe(240)
+  })
+
+  it('starts with the real column count, and keeps measurements until it changes', () => {
+    const width = withWidth(472)
+    render(<VirtualGrid items={items(9)} renderItem={renderItem} minColumn={150} gap={11} />)
+    // Three rows of three from the first render, not nine rows of one.
+    expect(optionsSeen.map((o) => o.count)).not.toContain(9)
+    expect(measures).toBe(0)
+    width.mockRestore()
+  })
+
+  it('gives a grid mounted again the heights it measured before', () => {
+    const width = withWidth(472)
+    const grid = (n: number) => (
+      <VirtualGrid items={items(n)} renderItem={renderItem} minColumn={150} gap={11} cacheKey="k" />
+    )
+    snapshot = [{ index: 0, key: 0, start: 0, end: 333, size: 333, lane: 0 }]
+    render(grid(9)).unmount()
+    // Back with the same rows: the measured heights come with it.
+    render(grid(9))
+    expect(optionsSeen.at(-1)!.initialMeasurementsCache).toEqual(snapshot)
+    width.mockRestore()
+  })
+
+  it('starts afresh when the rows are not the ones measured', () => {
+    const width = withWidth(472)
+    const grid = (n: number) => (
+      <VirtualGrid items={items(n)} renderItem={renderItem} minColumn={150} gap={11} cacheKey="k" />
+    )
+    snapshot = [{ index: 0, key: 0, start: 0, end: 333, size: 333, lane: 0 }]
+    render(grid(9)).unmount()
+    // A filter left a different number of rows: row 0 is not the row it was.
+    render(grid(30))
+    expect(optionsSeen.at(-1)!.initialMeasurementsCache).toEqual([])
+    width.mockRestore()
+  })
+
+  it('puts the caller attributes on each item', () => {
+    virtualRows = [0]
+    render(
+      <VirtualGrid
+        items={items(2)}
+        renderItem={renderItem}
+        minColumn={130}
+        list
+        itemProps={(item) => (item.id === 'i0' ? { id: 'first' } : undefined)}
+      />
+    )
+    expect(screen.getByRole('listitem')).toHaveAttribute('id', 'first')
+  })
+})
+
+describe('the first item in view', () => {
+  it('skips a row left under the sticky toolbar', () => {
+    // Rows are 240px. Scrolled to 400, row 1 (240-480) shows only its last
+    // 80px - the strip the toolbar covers - so row 2 is the first seen. So too
+    // a pixel short of that, where rounding leaves a sliver of row 1 showing.
+    virtualRows = [1, 2, 3]
+    scrollOffset = 399
+    const onFirstVisible = vi.fn()
+    render(
+      <VirtualGrid
+        items={items(6)}
+        renderItem={renderItem}
+        minColumn={130}
+        list
+        onFirstVisible={onFirstVisible}
+      />
+    )
+    expect(onFirstVisible).toHaveBeenLastCalledWith(2, 1)
+  })
+
+  it('counts a row that reaches below the toolbar', () => {
+    virtualRows = [1, 2, 3]
+    scrollOffset = 398
+    const onFirstVisible = vi.fn()
+    render(
+      <VirtualGrid
+        items={items(6)}
+        renderItem={renderItem}
+        minColumn={130}
+        list
+        onFirstVisible={onFirstVisible}
+      />
+    )
+    expect(onFirstVisible).toHaveBeenLastCalledWith(1, 1)
   })
 })

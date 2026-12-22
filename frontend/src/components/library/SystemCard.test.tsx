@@ -92,7 +92,7 @@ describe('SystemCard', () => {
         />
       )
       await userEvent.click(screen.getByRole('button', { name: 'Select Dungeons & Dragons' }))
-      expect(onToggleSelect).toHaveBeenCalledWith({ shift: false, meta: false })
+      expect(onToggleSelect).toHaveBeenCalledWith({ shift: false, meta: false }, 'sys-1')
     })
 
     it('passes shift/meta modifiers from the click', async () => {
@@ -109,7 +109,7 @@ describe('SystemCard', () => {
       await user.keyboard('{Shift>}')
       await user.click(screen.getByRole('button', { name: 'Select Dungeons & Dragons' }))
       await user.keyboard('{/Shift}')
-      expect(onToggleSelect).toHaveBeenCalledWith({ shift: true, meta: false })
+      expect(onToggleSelect).toHaveBeenCalledWith({ shift: true, meta: false }, 'sys-1')
     })
 
     it('does not render the favorite button while selectable', () => {

@@ -16,6 +16,7 @@ Release candidates are omitted; their contents are rolled into the stable releas
 
 - Character sheets with many formulas recalculate faster, as each formula is read once rather than on every update
 - Wiki diagrams load faster, and their labels can use simple formatting such as bold and italic
+- A large Library or Armory no longer freezes when you clear a filter, search, re-sort or select systems, as only the cards on screen are drawn
 
 ### Fixed
 
