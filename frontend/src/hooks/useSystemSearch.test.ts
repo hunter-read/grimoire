@@ -221,8 +221,8 @@ describe('useSystemSearch', () => {
     })
 
     it("never shows one system's results under the next, even for a render", async () => {
-      // The view stays mounted from one system to the next: every render is
-      // recorded, so a single stale frame would show up here.
+      // The same hook given a new system: every render is recorded, so a
+      // single stale frame would show up here.
       const renders: [string, unknown][] = []
       const { result, rerender } = renderHook(
         ({ id }) => {
@@ -239,9 +239,8 @@ describe('useSystemSearch', () => {
       expect(renders.filter(([id, r]) => id === 'sys2' && r !== null)).toEqual([])
     })
 
-    // The view stays mounted from system to system, and the restore flag is
-    // how the mount began: after a return from the reader it stays set, but a
-    // later click to another system is still a fresh arrival.
+    // The restore flag is how the mount began: a hook that started as a return
+    // and is then given another system has no reason to restore that one.
     it('starts another system empty, even in a mount that was a return', () => {
       sessionStorage.setItem('grimoire:system:sys1:search-query', JSON.stringify('drag'))
       sessionStorage.setItem('grimoire:system:sys2:search-query', JSON.stringify('wyrm'))

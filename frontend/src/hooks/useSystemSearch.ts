@@ -34,10 +34,11 @@ export default function useSystemSearch(
     '',
     { restore: restoreView }
   )
-  // Kept with the system they came from: the view stays mounted when moving
-  // from one system to another, and for the render before the reset below
-  // runs, the last system's results would otherwise show - and be searched
-  // for - under the new one.
+  // Kept with the system they came from, so a hook given a new `systemId`
+  // never shows - or has searched for - the last system's results under it,
+  // not even for the render before the reset below. SystemDetailRoute remounts
+  // the view for each system, so in the app a new system is a new hook; this
+  // and the reset keep the hook right for a caller that does not.
   const [answer, setAnswer] = useState<{
     systemId: typeof systemId
     results: SystemSearchResults
@@ -79,12 +80,11 @@ export default function useSystemSearch(
     [systemId, setSearchResults]
   )
 
-  // Another system's answer must not land in this one's results, and a move
-  // to another system starts with an empty box. The view stays mounted from
-  // one system to the next, but `restoreView` describes how this mount began,
-  // not how the reader got to the new system, so a later click is a fresh
-  // arrival even after a return from the reader. Searching that system's
-  // stored query here opened it on an old search the reader never asked back.
+  // Another system's answer must not land in this one's results, and a new
+  // `systemId` starts with an empty box. `restoreView` says how this mount
+  // began, not how the reader reached the new system, so it cannot be trusted
+  // to restore that system's query; a return to a system remounts the view
+  // (SystemDetailRoute), which is where its query is restored.
   const previousSystem = useRef(systemId)
   useEffect(() => {
     if (previousSystem.current === systemId) return
