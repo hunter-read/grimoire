@@ -177,7 +177,7 @@ describe('TagsView', () => {
     expect(screen.getByText('Strahd')).toBeInTheDocument()
     // Expanding again brings it back.
     await userEvent.click(screen.getByRole('button', { name: /^map/i }))
-    expect(screen.getByText('Forest')).toBeInTheDocument()
+    expect(await screen.findByText('Forest')).toBeInTheDocument()
   })
 
   it('favorites a tag from the list heart', async () => {
@@ -378,7 +378,7 @@ describe('TagsView — long tag lists start collapsed', () => {
 
     // Opening one is remembered as the user's choice.
     await userEvent.click(screen.getByRole('button', { name: /^map/i }))
-    expect(screen.getByText('Map Tag 0')).toBeInTheDocument()
+    expect(await screen.findByText('Map Tag 0')).toBeInTheDocument()
     expect(JSON.parse(localStorage.getItem('grimoire:user-prefs')!).tagsCategoryCollapsed).toEqual({
       shared: true,
       system: true,
@@ -400,13 +400,31 @@ describe('TagsView — long tag lists start collapsed', () => {
     renderView()
     await screen.findByRole('button', { name: /^map/i })
     await userEvent.type(screen.getByLabelText(/filter tags/i), 'tag 1')
-    expect(screen.getByText('Map Tag 1')).toBeInTheDocument()
-    expect(screen.getByText('Shared Tag 1')).toBeInTheDocument()
+    expect(await screen.findByText('Map Tag 1')).toBeInTheDocument()
+    expect(await screen.findByText('Shared Tag 1')).toBeInTheDocument()
   })
 })
 
 describe('TagsView - what redraws', () => {
-  const click = (name: RegExp) => userEvent.click(screen.getByRole('link', { name }))
+  const row = (name: RegExp) => screen.findByRole('link', { name })
+
+  // The rows are drawn a moment after the rest of the page, so the detail pane
+  // being there does not mean they are: each is waited for.
+  const open = async () => {
+    renderView('/tags?tag=ash')
+    await screen.findByRole('heading', { name: 'ASH' })
+    for (const name of [/ash/i, /bone/i, /cave/i, /dusk/i]) await row(name)
+    drawn.length = 0
+  }
+
+  const choose = async (name: RegExp, heading: string) => {
+    drawn.length = 0
+    await userEvent.click(await row(name))
+    await screen.findByRole('heading', { name: heading })
+    await waitFor(() =>
+      expect(screen.getByRole('link', { name })).toHaveAttribute('aria-current', 'true')
+    )
+  }
 
   beforeEach(() => {
     localStorage.clear()
@@ -425,28 +443,19 @@ describe('TagsView - what redraws', () => {
   })
 
   it('redraws only the two rows a choice changes, and keeps the focus on the chosen one', async () => {
-    renderView('/tags?tag=ash')
-    await screen.findByRole('heading', { name: 'ASH' })
-    drawn.length = 0
-    await click(/bone/i)
-    await screen.findByRole('heading', { name: 'BONE' })
+    await open()
+    await choose(/bone/i, 'BONE')
     expect([...drawn].sort()).toEqual(['ash', 'bone'])
-    const bone = screen.getByRole('link', { name: /bone/i })
-    expect(bone).toHaveFocus()
-    expect(bone).toHaveAttribute('aria-current', 'true')
+    expect(screen.getByRole('link', { name: /bone/i })).toHaveFocus()
 
     // Into another category.
-    drawn.length = 0
-    await click(/dusk/i)
-    await screen.findByRole('heading', { name: 'DUSK' })
+    await choose(/dusk/i, 'DUSK')
     expect([...drawn].sort()).toEqual(['bone', 'dusk'])
   })
 
   it('redraws only the row whose heart is pressed', async () => {
     mockToggleFavorite.mockResolvedValue(undefined)
-    renderView('/tags?tag=ash')
-    await screen.findByRole('heading', { name: 'ASH' })
-    drawn.length = 0
+    await open()
     await userEvent.click(screen.getByRole('button', { name: /add cave/i }))
     await screen.findByRole('button', { name: /remove cave/i })
     expect(new Set(drawn)).toEqual(new Set(['cave']))
