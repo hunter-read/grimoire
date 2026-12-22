@@ -6,8 +6,12 @@ from pydantic import BaseModel, field_validator
 
 from ...services import untrusted_yaml
 
-# Browsable content areas a saved filter can belong to.
-VALID_SCOPES = {"systems", "books", "maps", "tokens", "audio", "models"}
+# Browsable content areas a saved filter can belong to. The Armory's systems
+# and books have scopes of their own, so a default set in the Library is not
+# applied to the Armory, nor the other way round.
+VALID_SCOPES = {
+    "systems", "books", "armory-systems", "armory-books", "maps", "tokens", "audio", "models",
+}
 
 # A filter's state is a page's handful of filter values. These bound what one
 # can hold, so a state that could not be sent back is never stored: nested too

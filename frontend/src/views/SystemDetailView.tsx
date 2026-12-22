@@ -1,5 +1,12 @@
 import { useState, useCallback } from 'react'
-import { Link, useParams, useNavigate, useLocation, useSearchParams } from 'react-router-dom'
+import {
+  Link,
+  Navigate,
+  useParams,
+  useNavigate,
+  useLocation,
+  useSearchParams,
+} from 'react-router-dom'
 import useSessionState from '../hooks/useSessionState'
 import useSystemSearch from '../hooks/useSystemSearch'
 import useRestoredView from '../hooks/useRestoredView'
@@ -41,7 +48,7 @@ import type { SortFilterState } from '../components/library/SortFilterBar'
 import type { ShelfDownload } from '../components/system/BookFolderGroup'
 import { systemDisplayName } from '../utils/systemDisplayName'
 import useTagLabels from '../hooks/useTagLabels'
-import { libraryBase, systemPath } from '../utils/armory'
+import { gameTypeForPath, libraryBase, systemPath } from '../utils/armory'
 
 type System = Schema<'SystemDetail'>
 type Book = Schema<'BookOut'>
@@ -51,7 +58,7 @@ export default function SystemDetailView() {
   const { systemId, contentType, entryId } = useParams()
   const navigate = useNavigate()
   // The Compendium tab (issue #835) shares the system's route, one level down.
-  const { pathname } = useLocation()
+  const { pathname, search, hash } = useLocation()
   const onCompendium = /\/compendium(\/|$)/.test(pathname)
   const [searchParams] = useSearchParams()
   const user = useAuth()?.user
@@ -127,6 +134,7 @@ export default function SystemDetailView() {
     removeBookPreset,
   } = useSystemDetailData({
     systemId,
+    gameType: gameTypeForPath(pathname),
     searchResults,
     bookFilter,
     setBookFilter,
@@ -155,6 +163,17 @@ export default function SystemDetailView() {
     return <LoadError notFound={shelfData.systemError.notFound} onRetry={reload} />
 
   if (!system) return <PageLoader variant={spinnerForPath(pathname)} />
+
+  // A link that knew only the system's id (a favourite, a campaign, a gallery
+  // item's shelf) opens it under /library. A wargame belongs under /armory, and
+  // the section decides which saved filters and default the shelf uses, so move
+  // it there; SystemDetailRoute then starts the view over in that section.
+  const home = libraryBase(system.game_type)
+  const section = /^\/(library|armory)(?=\/|$)/.exec(pathname)?.[0]
+  if (section && section !== home)
+    return (
+      <Navigate replace to={{ pathname: home + pathname.slice(section.length), search, hash }} />
+    )
 
   // A system nested in a container (issues #261, #262) was reached *through* that
   // container, so going "back" returns there rather than skipping to the library

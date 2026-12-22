@@ -1,7 +1,29 @@
 import { describe, expect, it } from 'vitest'
-import { homePath, libraryBase, showArmoryNav, systemPath } from './armory'
+import {
+  gameTypeForPath,
+  homePath,
+  libraryBase,
+  savedFilterScope,
+  showArmoryNav,
+  systemPath,
+} from './armory'
 
 describe('armory helpers', () => {
+  it('reads the game type from the route', () => {
+    expect(gameTypeForPath('/armory')).toBe('wargame')
+    expect(gameTypeForPath('/armory/system/s1')).toBe('wargame')
+    expect(gameTypeForPath('/library/system/s1')).toBe('ttrpg')
+    // Only the section itself: a path merely starting with the word is not it.
+    expect(gameTypeForPath('/armoryish')).toBe('ttrpg')
+  })
+
+  it('gives the Armory saved-filter scopes of its own', () => {
+    expect(savedFilterScope('systems', 'wargame')).toBe('armory-systems')
+    expect(savedFilterScope('books', 'wargame')).toBe('armory-books')
+    expect(savedFilterScope('systems', 'ttrpg')).toBe('systems')
+    expect(savedFilterScope('books', undefined)).toBe('books')
+  })
+
   it('opens wargames under /armory and everything else under /library', () => {
     expect(libraryBase('wargame')).toBe('/armory')
     expect(libraryBase('ttrpg')).toBe('/library')

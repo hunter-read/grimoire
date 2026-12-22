@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import api, { compendium as compendiumApi, type Schema } from '../api'
 import type { SavedPreset } from '../components/library/SortFilterBar'
 import useSavedFilters from './useSavedFilters'
+import { savedFilterScope, type GameType } from '../utils/armory'
 import type { SystemSearchResults } from './useSystemSearch'
 import { bookFilterParams, withQuery } from '../utils/browseParams'
 import {
@@ -14,6 +15,12 @@ type Book = Schema<'BookOut'>
 
 export interface SystemDetailDataOptions {
   systemId: string | undefined
+  /**
+   * Which section the shelf is in, from the route: the system itself is not
+   * loaded yet when its default preset is picked, and the Armory's presets are
+   * its own.
+   */
+  gameType: GameType
   searchResults: SystemSearchResults | null
   bookFilter: BookFilter
   setBookFilter: SetState<BookFilter>
@@ -28,6 +35,7 @@ export interface SystemDetailDataOptions {
  */
 export default function useSystemDetailData({
   systemId,
+  gameType,
   searchResults,
   bookFilter,
   setBookFilter,
@@ -97,7 +105,7 @@ export default function useSystemDetailData({
     save: saveBookPreset,
     setDefault: setBookPresetDefault,
     remove: removeBookPreset,
-  } = useSavedFilters('books') as {
+  } = useSavedFilters(savedFilterScope('books', gameType)) as {
     saved: SavedPreset[]
     loaded: boolean
     defaultFilter: { state?: BookFilter } | null

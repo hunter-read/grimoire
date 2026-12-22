@@ -72,4 +72,31 @@ describe('SystemDetailRoute', () => {
     expect(screen.getByTestId('system')).toHaveTextContent('system 1')
     expect(mounts).toHaveBeenCalledTimes(1)
   })
+
+  it('remounts the view when the same system moves to another section', async () => {
+    // A wargame opened under /library is moved to /armory: it starts over
+    // there, with the Armory's saved filters.
+    mounts.mockClear()
+    render(
+      <MemoryRouter initialEntries={['/library/system/1']}>
+        <Routes>
+          {['/library/system/:systemId', '/armory/system/:systemId'].map((path) => (
+            <Route
+              key={path}
+              path={path}
+              element={
+                <>
+                  <Go to="/armory/system/1" label="to the armory" />
+                  <SystemDetailRoute />
+                </>
+              }
+            />
+          ))}
+        </Routes>
+      </MemoryRouter>
+    )
+    expect(mounts).toHaveBeenCalledTimes(1)
+    await userEvent.click(screen.getByRole('button', { name: 'to the armory' }))
+    await waitFor(() => expect(mounts).toHaveBeenCalledTimes(2))
+  })
 })

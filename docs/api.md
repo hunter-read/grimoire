@@ -1574,7 +1574,9 @@ preset default clears the flag on any sibling in the same scope.
 | `/api/saved-filters/:id` | PATCH | any | Rename, replace `state`, and/or set as the scope default. Body `{name?, state?, is_default?}` |
 | `/api/saved-filters/:id` | DELETE | any | Delete one of the user's saved filters |
 
-Scopes: `systems`, `books`, `maps`, `tokens`, `audio`, `models`. `state` is an opaque
+Scopes: `systems`, `books`, `armory-systems`, `armory-books`, `maps`, `tokens`, `audio`,
+`models`. The Armory's systems and books use the `armory-` scopes, so each section has
+presets and a default of its own. `state` is an opaque
 sort/filter object the client interprets (e.g. `{sort, order, filters}`).
 
 ### Pins

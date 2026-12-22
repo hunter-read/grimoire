@@ -250,3 +250,82 @@ describe('SystemDetailView - moving between systems on the same route', () => {
     expect(stored('sys-b', 'grouped')).toBeNull()
   })
 })
+
+describe('SystemDetailView - a system opened in the wrong section', () => {
+  // Favourites, campaigns and a gallery item's shelf link know only the
+  // system's id, so they open a wargame under /library.
+  const WAR = system({ id: 'sys-w', name: 'Warfare', game_type: 'wargame', books: ALPHA_BOOKS })
+  const renderBoth = (path: string) =>
+    render(
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          {['/library', '/armory'].flatMap((base) => [
+            <Route key={base} path={`${base}/system/:systemId`} element={<SystemDetailRoute />} />,
+            <Route
+              key={`${base}-compendium`}
+              path={`${base}/system/:systemId/compendium/:contentType?/:entryId?`}
+              element={<SystemDetailRoute />}
+            />,
+          ])}
+        </Routes>
+        <LocationProbe />
+      </MemoryRouter>
+    )
+
+  it("moves a wargame to the Armory, with the Armory's saved filters", async () => {
+    mockGet.mockImplementation(shelfGet(WAR, ALPHA_BOOKS, () => Promise.resolve({ filters: [] })))
+    renderBoth('/library/system/sys-w')
+    await waitFor(() =>
+      expect(screen.getByTestId('location')).toHaveTextContent('/armory/system/sys-w')
+    )
+    expect(await screen.findByText('Alpha Atlas')).toBeInTheDocument()
+    expect(mockGet).toHaveBeenCalledWith('/saved-filters?scope=armory-books')
+  })
+
+  it('drops a Library default the first visit applied once it moves', async () => {
+    // The Library's default shows explicit books only; the Armory has none. The
+    // visit under /library may apply the Library's, but the move starts over.
+    const books = [
+      { ...book('w1', 'Clean Codex', 'armory/Warfare/core/clean.pdf', 2001), is_explicit: false },
+      { ...book('w2', 'Spicy Codex', 'armory/Warfare/core/spicy.pdf', 2002), is_explicit: true },
+    ]
+    const libraryDefault = {
+      filters: [
+        {
+          id: 'd1',
+          scope: 'books',
+          name: 'Explicit only',
+          is_default: true,
+          state: { sort: 'title', order: 'asc', filters: { explicit: true } },
+        },
+      ],
+    }
+    mockGet.mockImplementation(
+      shelfGet({ ...WAR, books } as typeof ALPHA, books as typeof ALPHA_BOOKS, (url) =>
+        Promise.resolve(url === '/saved-filters?scope=books' ? libraryDefault : { filters: [] })
+      )
+    )
+    renderBoth('/library/system/sys-w')
+    await waitFor(() =>
+      expect(screen.getByTestId('location')).toHaveTextContent('/armory/system/sys-w')
+    )
+    expect(await screen.findByText('Clean Codex')).toBeInTheDocument()
+    expect(screen.getByText('Spicy Codex')).toBeInTheDocument()
+  })
+
+  it('keeps the rest of the address when it moves', async () => {
+    mockGet.mockImplementation(shelfGet(WAR, ALPHA_BOOKS, () => Promise.resolve({ filters: [] })))
+    renderBoth('/library/system/sys-w/compendium/spells')
+    await waitFor(() =>
+      expect(screen.getByTestId('location')).toHaveTextContent(
+        '/armory/system/sys-w/compendium/spells'
+      )
+    )
+  })
+
+  it('leaves a system already in its own section where it is', async () => {
+    renderAt('/library/system/sys-a')
+    expect(await screen.findByText('Alpha Atlas')).toBeInTheDocument()
+    expect(screen.getByTestId('location')).toHaveTextContent('/library/system/sys-a')
+  })
+})
