@@ -87,26 +87,36 @@ export default function SearchView() {
     </li>
   )
 
+  // Every search is numbered, and only the newest one's answers are kept. A
+  // query on a common word can take seconds while a field search takes
+  // milliseconds, so an older search often answers last; left unchecked, its
+  // results replaced the newer ones under a box that no longer asked for them.
   const doSearch = useCallback((q: string) => {
     const current = ++searchId.current
+    const latest = () => current === searchId.current
     if (q.length < 2) {
       setResults(null)
       setCompendiumResults([])
+      // The search still running will not answer now, so nothing else stops it.
+      setSearching(false)
       return
     }
     setSearching(true)
     compendiumApi
       .search(q)
-      .then((r) => current === searchId.current && setCompendiumResults(r.results || []))
-      .catch(() => current === searchId.current && setCompendiumResults([]))
+      .then((r) => latest() && setCompendiumResults(r.results || []))
+      .catch(() => latest() && setCompendiumResults([]))
     api
       .get(`/search?q=${encodeURIComponent(q)}`)
       .then((r) => {
+        if (!latest()) return
         setResults(r)
         setSystemFilter('')
         setSearching(false)
       })
-      .catch(() => setSearching(false))
+      .catch(() => {
+        if (latest()) setSearching(false)
+      })
   }, [])
 
   // Run the search immediately on mount if the URL already has a query (e.g. back navigation).
@@ -119,7 +129,10 @@ export default function SearchView() {
     setQuery(v)
     setSearchParams(v ? { q: v } : {}, { replace: true })
     clearTimeout(timerRef.current)
-    timerRef.current = setTimeout(() => doSearch(v), 350)
+    // Too short to search: clear now rather than after the debounce, so a
+    // search still running cannot land its results under the emptied box.
+    if (v.length < 2) doSearch(v)
+    else timerRef.current = setTimeout(() => doSearch(v), 350)
   }
 
   const handleInput = (e: ChangeEvent<HTMLInputElement>) => runQuery(e.target.value)
