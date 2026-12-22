@@ -201,7 +201,7 @@ def tag_items(
     if tag is None or display == key:
         # Folder-only tag: the folder JSON's casing (or the catalog's) reads
         # better than the bare key.
-        meta = tag_service.folder_tag_counts(db).get(key)
+        meta = tag_service.folder_tag_counts(db, internals={key}).get(key)
         if meta:
             display = meta["display"]
     # Effective category: the stored category reconciled with every folder type

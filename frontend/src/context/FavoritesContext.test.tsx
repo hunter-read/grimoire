@@ -1,6 +1,6 @@
-import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest'
 import { render, screen, waitFor, act } from '@testing-library/react'
-import { FavoritesProvider, useFavorites } from './FavoritesContext'
+import { FOCUS_RELOAD_INTERVAL_MS, FavoritesProvider, useFavorites } from './FavoritesContext'
 import api from '../api'
 
 vi.mock('../api', () => ({
@@ -71,6 +71,8 @@ describe('FavoritesContext', () => {
 
     expect(api.post).toHaveBeenCalledWith('/favorites', { item_type: 'book', item_id: 'b2' })
     await waitFor(() => expect(screen.getByTestId('is-fav').textContent).toBe('yes'))
+    // Refetched for the new item's details, though the list was seconds old.
+    await waitFor(() => expect(mockGet).toHaveBeenCalledTimes(2))
   })
 
   it('toggleFavorite calls DELETE and removes from local state when already favorited', async () => {
@@ -122,5 +124,110 @@ describe('FavoritesContext', () => {
     const before = seen[seen.length - 1]
     rerender(tree())
     expect(seen[seen.length - 1]).toBe(before)
+  })
+})
+
+describe('FavoritesContext - returning to the tab', () => {
+  let now = 1_000_000
+  const LIST = { favorites: [{ item_type: 'book', item_id: 'b1' }], items: [] }
+
+  // Hide the tab, then show it again, as switching away and back does.
+  const switchBack = () =>
+    act(() => {
+      for (const state of ['hidden', 'visible']) {
+        Object.defineProperty(document, 'visibilityState', { value: state, configurable: true })
+        document.dispatchEvent(new Event('visibilitychange'))
+      }
+    })
+
+  function ReloadButton() {
+    const { reload } = useFavorites()
+    return <button onClick={reload}>Reload</button>
+  }
+
+  const mount = () =>
+    render(
+      <FavoritesProvider>
+        <FavDisplay type="book" id="b1" />
+        <ReloadButton />
+      </FavoritesProvider>
+    )
+
+  beforeEach(() => {
+    vi.resetAllMocks()
+    now = 1_000_000
+    vi.spyOn(Date, 'now').mockImplementation(() => now)
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
+  })
+
+  it('sends at most one request for many switches within the interval', async () => {
+    mockGet.mockResolvedValue(LIST)
+    mount()
+    await waitFor(() => expect(screen.getByTestId('is-fav').textContent).toBe('yes'))
+    for (let i = 0; i < 5; i++) {
+      now += 10_000
+      switchBack()
+    }
+    // Only the load on mount: every switch came back within a minute of it.
+    expect(mockGet).toHaveBeenCalledTimes(1)
+  })
+
+  it('fetches again once the list is older than the interval', async () => {
+    mockGet.mockResolvedValueOnce({ favorites: [], items: [] }).mockResolvedValue(LIST)
+    mount()
+    await waitFor(() => expect(mockGet).toHaveBeenCalledTimes(1))
+    // A favorite added in another tab shows once the interval has passed.
+    now += FOCUS_RELOAD_INTERVAL_MS
+    switchBack()
+    await waitFor(() => expect(screen.getByTestId('is-fav').textContent).toBe('yes'))
+    expect(mockGet).toHaveBeenCalledTimes(2)
+  })
+
+  it('always fetches on an explicit reload', async () => {
+    mockGet.mockResolvedValue(LIST)
+    mount()
+    await waitFor(() => expect(mockGet).toHaveBeenCalledTimes(1))
+    act(() => screen.getByRole('button', { name: 'Reload' }).click())
+    await waitFor(() => expect(mockGet).toHaveBeenCalledTimes(2))
+  })
+
+  it('tries again on the next return after a failed fetch', async () => {
+    mockGet.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(LIST)
+    mount()
+    await waitFor(() => expect(mockGet).toHaveBeenCalledTimes(1))
+    // Give the failure time to settle; the list never arrived, so it is not fresh.
+    await act(async () => {})
+    now += 1_000
+    switchBack()
+    await waitFor(() => expect(screen.getByTestId('is-fav').textContent).toBe('yes'))
+  })
+
+  it('still counts a fetch under way when an overlapping one finishes first', async () => {
+    // The load on mount hangs; an explicit reload overlaps it and fails.
+    let failSecond!: (reason: unknown) => void
+    mockGet
+      .mockReturnValueOnce(new Promise(() => {}))
+      .mockReturnValueOnce(new Promise((_, reject) => (failSecond = reject)))
+      .mockResolvedValue(LIST)
+    mount()
+    act(() => screen.getByRole('button', { name: 'Reload' }).click())
+    await act(async () => failSecond(new Error('offline')))
+    // The first is still running, so a return to the tab does not add a third.
+    now += FOCUS_RELOAD_INTERVAL_MS * 2
+    switchBack()
+    expect(mockGet).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not start a second fetch while one is under way', async () => {
+    mockGet.mockReturnValue(new Promise(() => {}))
+    mount()
+    now += FOCUS_RELOAD_INTERVAL_MS * 2
+    switchBack()
+    switchBack()
+    expect(mockGet).toHaveBeenCalledTimes(1)
   })
 })
