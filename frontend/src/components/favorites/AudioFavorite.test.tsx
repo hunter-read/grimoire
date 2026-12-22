@@ -5,7 +5,10 @@ import type { ComponentProps } from 'react'
 import AudioFavorite from './AudioFavorite'
 import type { Schema } from '../../api'
 
-vi.mock('../../api', () => ({ mediaUrl: (p: string) => `http://localhost${p}` }))
+vi.mock('../../api', () => ({
+  mediaUrl: (p: string, q?: Record<string, string>) =>
+    `http://localhost${p}${q ? `?${new URLSearchParams(q)}` : ''}`,
+}))
 vi.mock('../FavoriteButton', () => ({ default: () => <button>fav</button> }))
 
 beforeEach(() => vi.clearAllMocks())
@@ -48,7 +51,7 @@ describe('AudioFavorite', () => {
     const { container } = renderAudio({ item: track({ has_artwork: true }), grid: true })
     const img = container.querySelector('img')
     expect(img).toBeTruthy()
-    expect(img!.getAttribute('src')).toContain('/audio/a1/artwork')
+    expect(img!.getAttribute('src')).toContain('/audio/a1/artwork?size=thumb')
   })
 
   it('renders in row mode (no grid) as a real link', () => {

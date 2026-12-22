@@ -40,7 +40,8 @@ export default function AudioFavorite({ item, grid }: AudioFavoriteProps) {
         >
           {item.has_artwork ? (
             <LazyImg
-              src={mediaUrl(`/audio/${item.item_id}/artwork`)}
+              src={mediaUrl(`/audio/${item.item_id}/artwork`, { size: 'thumb' })}
+              fallback={<LuMusic size={16} color="var(--text-muted)" style={{ opacity: 0.4 }} />}
               alt=""
               style={{ width: '100%', height: '100%', objectFit: 'cover' }}
             />
@@ -85,7 +86,8 @@ export default function AudioFavorite({ item, grid }: AudioFavoriteProps) {
       >
         {item.has_artwork ? (
           <LazyImg
-            src={mediaUrl(`/audio/${item.item_id}/artwork`)}
+            src={mediaUrl(`/audio/${item.item_id}/artwork`, { size: 'thumb' })}
+            fallback={<LuMusic size={28} color="var(--text-muted)" style={{ opacity: 0.4 }} />}
             alt=""
             style={{ width: '100%', height: '100%', objectFit: 'cover' }}
           />

@@ -723,7 +723,7 @@ export interface paths {
         };
         /**
          * Audio artwork
-         * @description Returns a track's artwork, resolving a cover set through the UI first, then folder cover art, then embedded album art. 404 if none.
+         * @description Returns a track's artwork, resolving a cover set through the UI first, then folder cover art, then embedded album art. 404 if none. `size=thumb` returns a small WebP copy, cached and revalidated by `ETag`.
          */
         get: operations["serve_audio_artwork_api_audio__audio_id__artwork_get"];
         put?: never;
@@ -23549,7 +23549,10 @@ export interface operations {
     };
     serve_audio_artwork_api_audio__audio_id__artwork_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description `thumb` for a small WebP copy; the original without it */
+                size?: "thumb" | null;
+            };
             header?: {
                 /** @description An API key, for external integrations (instead of a session). */
                 "X-API-Key"?: string | null;

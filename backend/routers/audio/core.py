@@ -1,13 +1,15 @@
 """Audio CRUD, file-serving, and folder-tagging endpoints."""
 import os
 from pathlib import Path
+from typing import Optional
 
-from fastapi import Depends, HTTPException, Query
+from fastapi import Depends, HTTPException, Query, Request
 from sqlalchemy.orm import Session
 from fastapi.responses import Response
 
 from .._user_files import serve_user_file
-from ...config import get_db, release_connection
+from ...config import _THUMBNAIL_CACHE_HEADERS, get_db, release_connection
+from ...file_cache import etag_matches
 from ...models import Audio, AudioFolder
 from ...security import inert_svg_headers
 from ...models.base import utc_iso
@@ -25,6 +27,12 @@ from ...indexer import (
 from .._browse import MAX_MEDIA_LIMIT, MAX_OFFSET, media_browse_params
 from .._bulk_schemas import BulkAddTags, BulkFolderTags
 from ...services.media.audio import AUDIO_MIME
+from ...services.media.audio_artwork import (
+    ArtworkSize,
+    SmallArtwork,
+    small_cover,
+    small_embedded,
+)
 from ...services.media.access import (
     assert_media_access,
     assert_shelf_readable,
@@ -204,8 +212,22 @@ def serve_audio_file(
     return serve_user_file(a.filepath, media, filename=a.filename)
 
 
+def _serve_small_artwork(request: Request, art: SmallArtwork) -> Response:
+    headers = {**_THUMBNAIL_CACHE_HEADERS, "ETag": art.etag}
+    if etag_matches(request, art.etag):
+        return Response(status_code=304, headers=headers)
+    image = art.render()
+    if image is None:
+        raise HTTPException(404)
+    return Response(image, media_type="image/webp", headers=headers)
+
+
 def serve_audio_artwork(
     audio_id: str,
+    request: Request,
+    size: Optional[ArtworkSize] = Query(
+        None, description="`thumb` for a small WebP copy; the original without it"
+    ),
     current_user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -218,14 +240,20 @@ def serve_audio_artwork(
     from .covers import resolve_cover_file
 
     chosen = resolve_cover_file(a)
-    if chosen:
-        ext = Path(chosen).suffix.lower().lstrip(".")
-        return serve_user_file(chosen, f"image/{'jpeg' if ext == 'jpg' else ext}")
-    cover = _find_folder_artwork(os.path.dirname(a.filepath))
+    filepath = a.filepath
+    # The rest is file work: reading, and shrinking, an image.
+    release_connection(db)
+    cover = chosen or _find_folder_artwork(os.path.dirname(filepath))
     if cover and os.path.exists(cover):
         ext = Path(cover).suffix.lower().lstrip(".")
-        return serve_user_file(cover, f"image/{ext}")
-    embedded = _extract_embedded_art(a.filepath)
+        # An SVG is already small and scales itself: it is served as it is, with
+        # the headers that keep it inert.
+        if size and ext != "svg" and (art := small_cover(cover, size)):
+            return _serve_small_artwork(request, art)
+        return serve_user_file(cover, f"image/{'jpeg' if ext == 'jpg' else ext}")
+    if size and (art := small_embedded(filepath, size)):
+        return _serve_small_artwork(request, art)
+    embedded = _extract_embedded_art(filepath)
     if embedded:
         data, mime = embedded
         return Response(

@@ -16,6 +16,7 @@ import { formatDuration } from '../../utils'
 import { useAudioPlayer } from '../../context/AudioPlayerContext'
 import { useAudioPosition } from '../../context/AudioPositionContext'
 import useTrackChapters, { chapterIndexAt, chapterLabel } from '../../hooks/useTrackChapters'
+import LazyImg from '../LazyImg'
 import AudioQueuePanel from './AudioQueuePanel'
 import AudioChaptersPanel from './AudioChaptersPanel'
 import { spokenDuration } from './spokenDuration'
@@ -225,9 +226,11 @@ export default function GlobalAudioPlayer({
             }}
           >
             {currentTrack.artwork ? (
-              <img
-                src={mediaUrl(`/audio/${currentTrack.id}/artwork`)}
+              <LazyImg
+                eager
+                src={mediaUrl(`/audio/${currentTrack.id}/artwork`, { size: 'thumb' })}
                 alt=""
+                fallback={<LuMusic size={20} color="var(--text-muted)" style={{ opacity: 0.5 }} />}
                 style={{ width: '100%', height: '100%', objectFit: 'cover' }}
               />
             ) : (

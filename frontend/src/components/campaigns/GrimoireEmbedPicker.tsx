@@ -400,7 +400,7 @@ function thumbnailUrl(campaignId: string, item: Resource): string | null {
   if (!item.has_thumbnail) return null
   // Audio has no thumbnail endpoint — it serves folder/embedded artwork instead.
   if (item.resource_type === 'audio') {
-    return mediaUrl(`/audio/${item.resource_id}/artwork`)
+    return mediaUrl(`/audio/${item.resource_id}/artwork`, { size: 'thumb' })
   }
   const seg = item.resource_type === 'book' ? 'books' : `${item.resource_type}s`
   return mediaUrl(`/${seg}/${item.resource_id}/thumbnail`)

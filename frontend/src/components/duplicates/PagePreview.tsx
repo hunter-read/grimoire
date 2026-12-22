@@ -1,4 +1,4 @@
-import { bookPageUrl, imageSources } from '../../api'
+import { bookPageUrl, imageSources, mediaUrl } from '../../api'
 import type { Schema } from '../../api'
 
 interface Props {
@@ -20,7 +20,10 @@ export default function PagePreview({ resourceType, item, page }: Props) {
   const src =
     resourceType === 'book' && item.page_count
       ? bookPageUrl(item.id, page, 400, item.content_hash)
-      : imageSources.thumbUrl(resourceType, item.id)
+      : resourceType === 'audio'
+        ? // The original: the list's copy is too small to compare at this size.
+          mediaUrl(`/audio/${item.id}/artwork`)
+        : imageSources.thumbUrl(resourceType, item.id)
 
   if (!src) return null
   return (

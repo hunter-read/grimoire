@@ -188,6 +188,15 @@ export default function MediaCard({
             <LazyImg
               src={mediaUrl(config.thumbnailUrl(item.id))}
               alt=""
+              fallback={
+                <PlaceholderIcon
+                  size={18}
+                  color="var(--text-muted)"
+                  aria-hidden="true"
+                  data-testid={isVideoItem ? 'video-placeholder' : 'media-placeholder'}
+                  style={{ opacity: 0.4 }}
+                />
+              }
               style={{ width: '100%', height: '100%', objectFit: 'cover' }}
             />
           ) : (
@@ -377,6 +386,15 @@ export default function MediaCard({
           <LazyImg
             src={mediaUrl(config.thumbnailUrl(item.id))}
             alt=""
+            fallback={
+              <PlaceholderIcon
+                size={32}
+                color="var(--text-muted)"
+                aria-hidden="true"
+                data-testid={isVideoItem ? 'video-placeholder' : 'media-placeholder'}
+                style={{ opacity: 0.4 }}
+              />
+            }
             style={{ width: '100%', height: '100%', objectFit: 'cover' }}
           />
         ) : (

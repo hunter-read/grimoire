@@ -76,7 +76,7 @@ export default function ResourceRow({
   const thumbUrl = isImage
     ? campaigns.fileUrl(campaignId, resource.resource_id)
     : resource.has_thumbnail && isAudio
-      ? mediaUrl(`/audio/${resource.resource_id}/artwork`)
+      ? mediaUrl(`/audio/${resource.resource_id}/artwork`, { size: 'thumb' })
       : resource.has_thumbnail && !isFile
         ? mediaUrl(
             `/${isBook ? 'books' : resource.resource_type + 's'}/${resource.resource_id}/thumbnail`
@@ -185,6 +185,7 @@ export default function ResourceRow({
           <LazyImg
             src={thumbUrl}
             alt=""
+            fallback={<Icon size={16} color="var(--text-muted)" />}
             style={{ width: '100%', height: '100%', objectFit: 'cover' }}
           />
         ) : (

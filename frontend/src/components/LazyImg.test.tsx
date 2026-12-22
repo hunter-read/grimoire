@@ -1,4 +1,4 @@
-import { render, fireEvent } from '@testing-library/react'
+import { render, fireEvent, screen } from '@testing-library/react'
 import { describe, it, expect, vi } from 'vitest'
 import LazyImg from './LazyImg'
 
@@ -113,5 +113,22 @@ describe('LazyImg', () => {
       fireEvent.error(container.querySelector('img')!)
       expect(onError).toHaveBeenCalled()
     })
+  })
+
+  it('shows the fallback for an image that cannot be loaded, until there is another', () => {
+    const icon = <span data-testid="icon" />
+    const { container, rerender } = render(<LazyImg src="/broken" alt="" fallback={icon} />)
+    expect(screen.queryByTestId('icon')).toBeNull()
+    fireEvent.error(container.querySelector('img')!)
+    expect(screen.getByTestId('icon')).toBeInTheDocument()
+    expect(container.querySelector('img')).toBeNull()
+    rerender(<LazyImg src="/other" alt="" fallback={icon} />)
+    expect(container.querySelector('img')).toHaveAttribute('src', '/other')
+  })
+
+  it('keeps an image that cannot be loaded when there is no fallback', () => {
+    const { container } = render(<LazyImg src="/broken" alt="" />)
+    fireEvent.error(container.querySelector('img')!)
+    expect(container.querySelector('img')).toBeInTheDocument()
   })
 })

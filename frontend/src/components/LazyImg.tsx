@@ -1,10 +1,12 @@
-import { useState, type ImgHTMLAttributes } from 'react'
+import { useState, type ImgHTMLAttributes, type ReactNode } from 'react'
 
 export interface LazyImgProps extends ImgHTMLAttributes<HTMLImageElement> {
   /** Load and decode straight away instead of lazily. */
   eager?: boolean
   /** Hold the image's space with a tinted block until it loads (needs a known size). */
   placeholder?: boolean
+  /** Shown in the image's place when it cannot be loaded. */
+  fallback?: ReactNode
 }
 
 /**
@@ -24,6 +26,9 @@ export interface LazyImgProps extends ImgHTMLAttributes<HTMLImageElement> {
  * is otherwise ignored, since a placeholder of unknown size can't reserve
  * anything and would only add a wrapper element.
  *
+ * Pass `fallback` for what to show when the image cannot be loaded: the icon an
+ * item without a cover gets, say. A new `src` is tried afresh.
+ *
  * All other props (src, alt, style, className, …) pass straight through to the
  * underlying <img>. Callers may still override `loading`/`decoding` explicitly.
  */
@@ -32,12 +37,16 @@ export default function LazyImg({
   loading,
   decoding,
   placeholder = false,
+  fallback,
   style,
   onLoad,
   onError,
   ...props
 }: LazyImgProps) {
   const [settled, setSettled] = useState(false)
+  const [failedSrc, setFailedSrc] = useState<string>()
+
+  if (fallback != null && failedSrc !== undefined && failedSrc === props.src) return fallback
 
   const img = (
     <img
@@ -52,6 +61,7 @@ export default function LazyImg({
       // forever looking like an image that never finished loading.
       onError={(e) => {
         setSettled(true)
+        setFailedSrc(props.src)
         onError?.(e)
       }}
       {...props}

@@ -131,7 +131,8 @@ router.add_api_route(
     summary="Audio artwork",
     description=(
         "Returns a track's artwork, resolving a cover set through the UI first, "
-        "then folder cover art, then embedded album art. 404 if none."
+        "then folder cover art, then embedded album art. 404 if none. "
+        "`size=thumb` returns a small WebP copy, cached and revalidated by `ETag`."
     ),
 )
 # Cover art set through the UI (issue #286). Distinct from `/artwork` above:

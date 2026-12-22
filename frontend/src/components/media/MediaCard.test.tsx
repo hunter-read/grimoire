@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { render as rtlRender, screen } from '@testing-library/react'
+import { fireEvent, render as rtlRender, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import userEvent from '@testing-library/user-event'
 import MediaCard from './MediaCard'
@@ -121,7 +121,16 @@ describe('MediaCard — audio', () => {
       <MediaCard config={MEDIA_CONFIGS.audio} item={audioItem({ has_artwork: true })} />
     )
     const img = container.querySelector('img')
-    expect(img?.getAttribute('src')).toContain('/audio/a1/artwork')
+    expect(img?.getAttribute('src')).toContain('/audio/a1/artwork?size=thumb')
+  })
+
+  it.each([true, false])('shows the icon when the artwork cannot be loaded (list: %s)', (list) => {
+    const { container } = render(
+      <MediaCard config={MEDIA_CONFIGS.audio} item={audioItem({ has_artwork: true })} list={list} />
+    )
+    fireEvent.error(container.querySelector('img')!)
+    expect(container.querySelector('img')).toBeNull()
+    expect(screen.getByTestId('media-placeholder')).toBeInTheDocument()
   })
 
   it('renders a real link to the audio detail page', () => {
