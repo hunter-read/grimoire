@@ -567,12 +567,20 @@ describe('SystemDetailView — subfolder grouping', () => {
 })
 
 describe('SystemDetailView — a search of only common words', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockIsFavorite.mockReturnValue(false)
+    sessionStorage.clear()
+  })
+
   it('announces the note, not that nothing was found', async () => {
-    const base = vi.mocked(api.get).getMockImplementation()
-    vi.mocked(api.get).mockImplementation(((url: string, ...rest: unknown[]) =>
-      url.startsWith('/search')
-        ? Promise.resolve({ query: 'the', total: 0, results: [], common_words_only: true })
-        : (base as unknown as (...a: unknown[]) => unknown)?.(url, ...rest)) as typeof api.get)
+    serveSystem(makeSystem([makeBook({ title: 'PHB' })]), (url: string) =>
+      Promise.resolve(
+        url.includes('/search')
+          ? { query: 'the', total: 0, results: [], common_words_only: true }
+          : {}
+      )
+    )
     renderView()
     await userEvent.type(await screen.findByLabelText(/search within/i), 'zz')
     await waitFor(() =>
