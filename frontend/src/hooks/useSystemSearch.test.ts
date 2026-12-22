@@ -130,4 +130,91 @@ describe('useSystemSearch', () => {
     act(() => vi.advanceTimersByTime(350))
     expect(api.get).not.toHaveBeenCalled()
   })
+
+  describe('an older search answering after a newer one', () => {
+    // A request resolved by hand, so the test decides which answers first.
+    const deferred = () => {
+      let resolve!: (value: unknown) => void
+      let reject!: (reason: unknown) => void
+      const promise = new Promise((res, rej) => {
+        resolve = res
+        reject = rej
+      })
+      return { promise, resolve, reject }
+    }
+    const search = (result: { current: SystemSearch }, value: string) => {
+      typeInto(result, value)
+      act(() => vi.advanceTimersByTime(350))
+    }
+
+    it('keeps the newer results', async () => {
+      const older = deferred()
+      const newer = deferred()
+      mockGet.mockReturnValueOnce(older.promise).mockReturnValueOnce(newer.promise)
+      const { result } = renderHook(() => useSystemSearch('sys1', false))
+      search(result, 'the attack')
+      search(result, 'title:strahd')
+      await act(async () => newer.resolve({ query: 'title:strahd' }))
+      await act(async () => older.resolve({ query: 'the attack' }))
+      expect(result.current.searchResults).toEqual({ query: 'title:strahd' })
+      expect(result.current.searching).toBe(false)
+    })
+
+    it('lets a failed older search leave the newer one running', async () => {
+      const older = deferred()
+      mockGet.mockReturnValueOnce(older.promise).mockReturnValueOnce(new Promise(() => {}))
+      const { result } = renderHook(() => useSystemSearch('sys1', false))
+      search(result, 'the attack')
+      search(result, 'title:strahd')
+      await act(async () => older.reject(new Error('timed out')))
+      expect(result.current.searching).toBe(true)
+    })
+
+    it('stays empty when the box was cleared while it ran', async () => {
+      const older = deferred()
+      mockGet.mockReturnValueOnce(older.promise)
+      const { result } = renderHook(() => useSystemSearch('sys1', false))
+      search(result, 'the attack')
+      act(() => result.current.clearSearch())
+      expect(result.current.searching).toBe(false)
+      await act(async () => older.resolve({ query: 'the attack' }))
+      expect(result.current.searchResults).toBe(null)
+      expect(result.current.searching).toBe(false)
+    })
+
+    it('stays empty when the box was emptied by typing while it ran', async () => {
+      const older = deferred()
+      mockGet.mockReturnValueOnce(older.promise)
+      const { result } = renderHook(() => useSystemSearch('sys1', false))
+      search(result, 'the attack')
+      search(result, '')
+      expect(result.current.searching).toBe(false)
+      await act(async () => older.resolve({ query: 'the attack' }))
+      expect(result.current.searchResults).toBe(null)
+    })
+
+    it("drops another system's answer", async () => {
+      const older = deferred()
+      mockGet.mockReturnValueOnce(older.promise)
+      const { result, rerender } = renderHook(({ id }) => useSystemSearch(id, false), {
+        initialProps: { id: 'sys1' },
+      })
+      search(result, 'the attack')
+      rerender({ id: 'sys2' })
+      expect(result.current.searching).toBe(false)
+      await act(async () => older.resolve({ query: 'the attack' }))
+      expect(result.current.searchResults).toBe(null)
+      expect(result.current.searching).toBe(false)
+    })
+
+    it('drops a search still waiting to fire when the system changes', () => {
+      const { result, rerender } = renderHook(({ id }) => useSystemSearch(id, false), {
+        initialProps: { id: 'sys1' },
+      })
+      typeInto(result, 'drag')
+      rerender({ id: 'sys2' })
+      act(() => vi.advanceTimersByTime(350))
+      expect(api.get).not.toHaveBeenCalled()
+    })
+  })
 })

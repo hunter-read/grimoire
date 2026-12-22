@@ -821,4 +821,71 @@ describe('SearchView - compendium', () => {
     expect(await screen.findByText('PHB')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Compendium/ })).toBeNull()
   })
+
+  // A query on a common word can take seconds, a field search milliseconds, so
+  // an older search often answers after the one typed in its place.
+  describe('an older search answering after a newer one', () => {
+    const deferred = () => {
+      let resolve!: (value: unknown) => void
+      let reject!: (reason: unknown) => void
+      const promise = new Promise((res, rej) => {
+        resolve = res
+        reject = rej
+      })
+      return { promise, resolve, reject }
+    }
+    const answer = (query: string, title: string) => ({
+      ...makeResponse([makeBookResult({ id: title, title })]),
+      query,
+    })
+    // Type into the box and wait for the debounced request to go out.
+    const search = async (value: string, calls: number) => {
+      fireEvent.change(screen.getByRole('textbox'), { target: { value } })
+      await waitFor(() => expect(mockGet).toHaveBeenCalledTimes(calls))
+    }
+    // The page's own live region; a spinner is a status too while it shows.
+    const status = () => document.querySelector<HTMLElement>('div.sr-only[role="status"]')!
+
+    beforeEach(() => {
+      mockCompendiumSearch.mockResolvedValue({ results: [] })
+    })
+
+    it('keeps the newer results and their count', async () => {
+      const older = deferred()
+      const newer = deferred()
+      mockGet.mockReturnValueOnce(older.promise).mockReturnValueOnce(newer.promise)
+      renderView()
+      await search('the attack', 1)
+      await search('title:strahd', 2)
+      await act(async () => newer.resolve(answer('title:strahd', 'Curse of Strahd')))
+      expect(await screen.findByText('Curse of Strahd')).toBeInTheDocument()
+      await act(async () => older.resolve(answer('the attack', 'Attack Manual')))
+      expect(screen.queryByText('Attack Manual')).not.toBeInTheDocument()
+      expect(screen.getByText('Curse of Strahd')).toBeInTheDocument()
+      expect(status()).toHaveTextContent('1 result for "title:strahd"')
+    })
+
+    it('leaves the page empty, with no spinner, when the box is cleared', async () => {
+      const older = deferred()
+      mockGet.mockReturnValueOnce(older.promise)
+      renderView()
+      await search('the attack', 1)
+      expect(status()).toHaveTextContent('Searching…')
+      fireEvent.change(screen.getByRole('textbox'), { target: { value: '' } })
+      await waitFor(() => expect(status()).toHaveTextContent(''))
+      await act(async () => older.resolve(answer('the attack', 'Attack Manual')))
+      expect(screen.queryByText('Attack Manual')).not.toBeInTheDocument()
+      expect(status()).toHaveTextContent('')
+    })
+
+    it('keeps the spinner of a newer search when an older one fails', async () => {
+      const older = deferred()
+      mockGet.mockReturnValueOnce(older.promise).mockReturnValueOnce(new Promise(() => {}))
+      renderView()
+      await search('the attack', 1)
+      await search('title:strahd', 2)
+      await act(async () => older.reject(new Error('timed out')))
+      expect(status()).toHaveTextContent('Searching…')
+    })
+  })
 })

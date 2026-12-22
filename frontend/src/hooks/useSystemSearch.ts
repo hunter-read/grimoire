@@ -37,24 +37,46 @@ export default function useSystemSearch(
   const [searchResults, setSearchResults] = useState<SystemSearchResults | null>(null)
   const [searching, setSearching] = useState(false)
   const searchTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  // Each search is numbered, and only the newest one's answer is kept: a query
+  // on a common word can answer after a quicker one typed later, and would
+  // otherwise replace its results. Clearing the box or leaving the system
+  // retires whatever is still running the same way.
+  const searchId = useRef(0)
 
   const doSearch = useCallback(
     (q: string) => {
+      const current = ++searchId.current
+      const latest = () => current === searchId.current
       if (q.length < 2) {
         setSearchResults(null)
+        setSearching(false)
         return
       }
       setSearching(true)
       api
         .get(`/search?q=${encodeURIComponent(q)}&system_id=${systemId}`)
         .then((r) => {
+          if (!latest()) return
           setSearchResults(r as SystemSearchResults)
           setSearching(false)
         })
-        .catch(() => setSearching(false))
+        .catch(() => {
+          if (latest()) setSearching(false)
+        })
     },
     [systemId]
   )
+
+  // Another system's answer must not land in this one's results.
+  const previousSystem = useRef(systemId)
+  useEffect(() => {
+    if (previousSystem.current === systemId) return
+    previousSystem.current = systemId
+    searchId.current += 1
+    clearTimeout(searchTimer.current)
+    setSearchResults(null)
+    setSearching(false)
+  }, [systemId])
 
   // Re-run the search on mount only when returning to the view (e.g. back from
   // the reader); a fresh navigation starts with an empty box.
@@ -74,8 +96,10 @@ export default function useSystemSearch(
 
   const clearSearch = () => {
     clearTimeout(searchTimer.current)
+    searchId.current += 1
     setSearchQuery('')
     setSearchResults(null)
+    setSearching(false)
   }
 
   return {
