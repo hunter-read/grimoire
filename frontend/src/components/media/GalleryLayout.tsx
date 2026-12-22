@@ -28,6 +28,7 @@ import { ROOT_FOLDER, type FolderEntry } from '../../hooks/useMediaGallery'
 import { indexLetter, type RailTab } from '../../utils/thumbIndex'
 import { toTitleCase } from '../../utils'
 import scrollParent from '../../utils/scrollParent'
+import focusItemAt from '../../utils/focusItemAt'
 import { titleCaseTag } from '../../hooks/useTagLabels'
 import useBulkMerge from '../../hooks/useBulkMerge'
 import useAsyncAction from '../../hooks/useAsyncAction'
@@ -47,18 +48,6 @@ function monthLabel(key: string, locale: string): string {
   return new Intl.DateTimeFormat(locale, { month: 'short', year: '2-digit' }).format(
     new Date(Date.UTC(year, month - 1, 15))
   )
-}
-
-/** Focus the card at whole-list position `offset` once the grid has drawn it. */
-function focusItemAt(container: HTMLElement | null, offset: number): void {
-  let tries = 0
-  const tick = () => {
-    const cell = container?.querySelector(`[aria-posinset="${offset + 1}"]`)
-    const target = cell?.querySelector<HTMLElement>('a[href], button')
-    if (target) target.focus({ preventScroll: true })
-    else if (tries++ < 30) requestAnimationFrame(tick)
-  }
-  requestAnimationFrame(tick)
 }
 
 interface Props {

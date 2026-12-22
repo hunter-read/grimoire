@@ -17,6 +17,7 @@ Release candidates are omitted; their contents are rolled into the stable releas
 - Character sheets with many formulas recalculate faster, as each formula is read once rather than on every update
 - **Loading animations now suit the page**: a spell for the library, clashing swords for the armory, a map being charted, a d20 for campaigns and characters, d6s for armies and leagues, and their own for tokens, audio and models. Everything else turns the pages of a book
 - Wiki diagrams load faster, and their labels can use simple formatting such as bold and italic
+- A large Library or Armory no longer freezes when you clear a filter, search, re-sort or select systems, as only the cards on screen are drawn
 
 ### Fixed
 

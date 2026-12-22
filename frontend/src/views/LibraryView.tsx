@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { LuLibrary, LuChevronDown, LuChevronRight } from 'react-icons/lu'
@@ -11,23 +11,20 @@ import { getRecentBooks, getBookPrefs, removeRecentBook } from '../hooks/useBook
 import { useFavorites } from '../context/FavoritesContext'
 import { useAuth } from '../context/AuthContext'
 import useSystemLibrary from '../hooks/useSystemLibrary'
-import useRenderBatches from '../hooks/useRenderBatches'
 import usePageTitle from '../hooks/usePageTitle'
 import useSavedFilters from '../hooks/useSavedFilters'
 import useUrlSortFilterState from '../hooks/useUrlSortFilterState'
 import useSlashToSearch from '../hooks/useSlashToSearch'
 import usePins from '../hooks/usePins'
-import SystemCard from '../components/library/SystemCard'
+import SystemGrid from '../components/library/SystemGrid'
+import { buildLibraryGrid } from '../components/library/libraryGrid'
 import SystemGroupToggle from '../components/library/SystemGroupToggle'
 import AgnosticChip from '../components/library/AgnosticChip'
 import SystemSortFilterBar from '../components/library/SystemSortFilterBar'
 import type { SortFilterState } from '../components/library/FilterModal'
 import SearchInput from '../components/library/SearchInput'
-import IndexedLayout from '../components/thumbIndex/IndexedLayout'
 import PinnedStrip from '../components/pins/PinnedStrip'
 import { DEFAULT_SORT_FILTER } from '../hooks/useSortFilterState'
-import { decadeKey, indexLetter } from '../utils/thumbIndex'
-import { applySystemSortFilter } from '../components/library/applySystemSortFilter'
 import { queryTags } from '../components/library/tagQuery'
 import BulkActionBar from '../components/BulkActionBar'
 import BulkEditModal from '../components/BulkEditModal'
@@ -35,12 +32,6 @@ import LazyImg from '../components/LazyImg'
 import { libraryBase, type GameType } from '../utils/armory'
 
 type SystemSummary = Schema<'SystemSummary'>
-
-/** The modifier keys a card's selection click carries. */
-interface SelectMods {
-  shift?: boolean
-  meta?: boolean
-}
 
 export interface LibraryViewProps {
   /**
@@ -56,7 +47,7 @@ export interface LibraryViewProps {
 const CARD_DESCRIPTION_CHARS = 400
 
 export default function LibraryView({ gameType = 'ttrpg' }: LibraryViewProps) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const isArmory = gameType === 'wargame'
   // Copy keys: the Armory has its own title, subtitle and search wording.
   const copy = isArmory ? 'armory' : 'library'
@@ -91,9 +82,20 @@ export default function LibraryView({ gameType = 'ttrpg' }: LibraryViewProps) {
   const searchRef = useRef<HTMLInputElement>(null)
   useSlashToSearch(searchRef)
   const pins = usePins('systems')
-  // A large library's grid is built a few hundred cards at a time, so the first
-  // screenful shows without waiting for every card (see useRenderBatches).
-  const rendered = useRenderBatches(systems?.length ?? 0)
+
+  // Worked out once per change to the list, the filters or the grouping, not
+  // on every render: a selection click re-renders the page, and re-sorting a
+  // few thousand systems for it was most of the cost.
+  const grid = useMemo(
+    () =>
+      systems &&
+      buildLibraryGrid(systems, {
+        sortFilter,
+        grouped,
+        isFavorite: (id: string) => isFavorite('system', id),
+      }),
+    [systems, sortFilter, grouped, isFavorite]
+  )
 
   usePageTitle(t(isArmory ? 'nav.armory' : 'nav.library'))
 
@@ -121,7 +123,7 @@ export default function LibraryView({ gameType = 'ttrpg' }: LibraryViewProps) {
 
   if (!systems && loadFailed) return <LoadError onRetry={() => setAttempt((n) => n + 1)} />
 
-  if (!systems) return <PageLoader variant={gameType === 'wargame' ? 'swords' : 'spell'} />
+  if (!systems || !grid) return <PageLoader variant={gameType === 'wargame' ? 'swords' : 'spell'} />
 
   // Favorites and tags now live in the SortFilterBar filter section.
   const activeFilters = sortFilter.filters || {}
@@ -129,82 +131,17 @@ export default function LibraryView({ gameType = 'ttrpg' }: LibraryViewProps) {
   // dropdown). Presence sentinels aren't tags, so they stay out of this set.
   const selectedTags = new Set(queryTags(activeFilters.tags).map((tg) => tg.toLowerCase()))
   const favOnly = activeFilters.favorites === true
-  const isFavSystem = (id: string) => isFavorite('system', id)
-
-  // A container folder holds systems rather than books of its own, so it stays
-  // visible on the strength of its children (issues #261, #262).
-  const visible = (s: SystemSummary) => s.book_count > 0 || (s.container_kind && s.child_count > 0)
-
-  // "Special" collections (system-agnostic + one-page/small RPGs) are grouped
-  // together above the regular game systems and shown as compact chips.
-  // Container folders ("Dungeons & Dragons" holding its editions, "d20 System"
-  // holding its family members) are ordinary library entries in the main grid.
-  const isSpecial = (s: SystemSummary) => s.is_system_agnostic || s.is_one_page
-
-  // One-page collections are the exception to flattening. Their whole purpose
-  // is to keep a pile of tiny one-book games out of the main grid, so spilling
-  // dozens of them into it is exactly what the collection exists to prevent —
-  // the container keeps its chip in the Special Collections strip and its
-  // children stay reachable by drilling in, grouped or not.
-  const isOnePageChild = (s: SystemSummary) => s.parent_id && s.parent_is_one_page
-
-  // Grouped (default): containers show as one card and their children are
-  // reached by drilling in, so the children stay out of the grid. Flattened:
-  // the containers themselves drop out and their children take their place, so
-  // the grid is a plain list of real systems (never both, which would show the
-  // same games twice). A container holding books of its own - its shared shelf
-  // (issue #446) - keeps a card even then, since those books are on no child's.
-  // Special collections keep their own chip strip either way.
-  const inGrid = (s: SystemSummary) =>
-    visible(s) &&
-    !isSpecial(s) &&
-    !isOnePageChild(s) &&
-    (grouped ? !s.parent_id : !s.container_kind || s.book_count > 0)
-
-  // Every regular system this user can see, before the sort/filter bar narrows
-  // it. The subtitle's denominator, so it only ever counts systems already
-  // scoped to the user by /systems.
-  const gridSystems = systems.filter(inGrid)
-
-  // The bar filters (genre/family/explicit/favorites/tags), then sorts. A
-  // grouped container's card stands for everything in it, so it ranks by that;
-  // flattened, its children sit beside it and its card is its own shelf only.
-  const normalSystems = applySystemSortFilter(gridSystems, sortFilter, {
-    isFavorite: isFavSystem,
-    collectionTotals: grouped,
-  })
-
-  // Bulk tagging and bulk edit are undefined for a container (it holds systems,
-  // not books of its own), so it never takes part in a selection — including as
-  // a member of a shift-click range. One-page containers live in the special
-  // strip, so in practice this covers parent/family/publisher shelves.
-  const selectableSystems = normalSystems.filter((s) => !s.container_kind)
-
-  // The toggle only means something once a container exists to flatten, so a
-  // library of plain systems doesn't carry a control that changes nothing.
-  const hasContainers = systems.some((s) => s.container_kind && !isSpecial(s) && s.child_count > 0)
-
-  // Special collections keep a simple A–Z ordering.
-  const specialSystems = systems
-    .filter((s) => visible(s) && isSpecial(s))
-    .sort((a, b) => a.name.localeCompare(b.name))
-
+  const {
+    gridSystems,
+    normalSystems,
+    selectableIds,
+    hasContainers,
+    specialSystems,
+    hasNormalSystems,
+    isEmptyLibrary,
+  } = grid
   const tagFiltered = selectedTags.size > 0
-  // Whether the library holds any browsable regular (non-special) systems at
-  // all, ignoring the favorites/tag filters — drives the "Game Systems" section
-  // (its toolbar, tag filter, and empty states). Special-only libraries skip it
-  // and rely on the special-collection chips section above.
-  const hasNormalSystems = systems.some(inGrid)
-  // Whether the library is completely empty (no browsable systems of any kind).
-  // Container children count here even while grouped: a library holding only a
-  // container is not empty, it just needs drilling into.
-  const isEmptyLibrary = !systems.some(visible)
-
   const sortKey = sortFilter.sort || 'name'
-
-  const compact = viewMode === 'compact'
-  const list = viewMode === 'list'
-  const minCard = compact ? '130px' : '220px'
 
   return (
     <div
@@ -547,54 +484,13 @@ export default function LibraryView({ gameType = 'ttrpg' }: LibraryViewProps) {
             />
 
             {normalSystems.length > 0 ? (
-              <IndexedLayout
-                items={normalSystems}
-                enabled={sortKey === 'name' || sortKey === 'year'}
-                keyOf={(s) =>
-                  sortKey === 'year' ? decadeKey(s.year) : indexLetter(s.name, i18n?.language)
-                }
-                nameOf={(s) => s.name}
-                scope="systems"
-                railLabel={t('thumbIndex.jumpSystems')}
-                describe={(run) => t('thumbIndex.systems', { count: run.count })}
-                formatLabel={(label) => (label === '#' && sortKey === 'year' ? '?' : label)}
-                renderItems={(rows, anchorOf) => (
-                  <ul
-                    role="list"
-                    className="card-list"
-                    style={
-                      list
-                        ? { display: 'flex', flexDirection: 'column', gap: 8 }
-                        : {
-                            display: 'grid',
-                            gridTemplateColumns: `repeat(auto-fill, minmax(${minCard}, 1fr))`,
-                            gap: compact ? 12 : 20,
-                          }
-                    }
-                  >
-                    {rows.slice(0, rendered).map((system) => (
-                      <li key={system.id} {...anchorOf(system)}>
-                        <SystemCard
-                          system={system}
-                          to={`${base}/system/${system.id}`}
-                          compact={compact}
-                          list={list}
-                          selectable={bulk.bulkMode}
-                          selected={bulk.selectedIds.has(system.id)}
-                          onToggleSelect={(mods: SelectMods) =>
-                            bulk.toggleItem(system.id, {
-                              ...mods,
-                              // Parent containers are excluded from bulk actions, so
-                              // they're left out of the range list too — a shift-drag
-                              // across one must not sweep it into the selection.
-                              orderedIds: selectableSystems.map((s) => s.id),
-                            })
-                          }
-                        />
-                      </li>
-                    ))}
-                  </ul>
-                )}
+              <SystemGrid
+                systems={normalSystems}
+                selectableIds={selectableIds}
+                sortKey={sortKey}
+                viewMode={viewMode}
+                base={base}
+                bulk={bulk}
               />
             ) : tagFiltered ? (
               <p style={{ color: 'var(--text-muted)', fontStyle: 'italic', marginBottom: 32 }}>

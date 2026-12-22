@@ -67,6 +67,42 @@ describe('IndexedLayout', () => {
     expect(document.activeElement).toBe(screen.getByRole('link', { name: first }))
   })
 
+  describe('windowed', () => {
+    // Each letter holds 6 of the 30 names, so its run starts at a multiple of 6.
+    it('jumps by index rather than looking the row up in the DOM', () => {
+      const onJumpTo = vi.fn()
+      renderLayout({ onJumpTo, renderItems: () => <ul /> })
+      fireEvent.click(screen.getByRole('link', { name: 'D, 6 names' }))
+      expect(onJumpTo).toHaveBeenCalledWith(18)
+    })
+
+    it('lights the last run the first row in view has reached', () => {
+      const { rerender } = renderLayout({ onJumpTo: vi.fn(), reached: 0 })
+      const lit = () =>
+        screen
+          .getAllByRole('link')
+          .filter((l) => l.getAttribute('aria-current') === 'location')
+          .map((l) => l.textContent)
+      expect(lit()).toEqual(['A'])
+      const props = {
+        items: NAMES,
+        enabled: true,
+        keyOf: (n: string) => indexLetter(n),
+        nameOf: (n: string) => n,
+        scope: 'test',
+        railLabel: 'Jump to names by letter',
+        describe: (run: { count: number }) => `${run.count} names`,
+        renderItems: () => <ul />,
+        onJumpTo: vi.fn(),
+      }
+      // Part-way through the C's, and on the first B.
+      rerender(<IndexedLayout {...props} reached={15} />)
+      expect(lit()).toEqual(['C'])
+      rerender(<IndexedLayout {...props} reached={6} />)
+      expect(lit()).toEqual(['B'])
+    })
+  })
+
   it('renders a short list plainly, with no anchors', () => {
     const { container, renderItems } = renderLayout({ items: NAMES.slice(0, 5) })
     expect(renderItems.mock.calls[0][0]).toEqual(NAMES.slice(0, 5))

@@ -46,6 +46,21 @@ export interface IndexedLayoutProps<T> {
   renderItems: (items: T[], anchorOf: AnchorOf<T>) => ReactNode
   /** Changes when the rows move without a scroll (a folder opened). */
   version?: unknown
+  /**
+   * For a windowed list (see `onJumpTo`): the index of the last item on the
+   * first row in view. Every run starting at or before it has had its first
+   * row scrolled past the toolbar, so the last of them is the current one -
+   * worked out here because the anchors of rows off screen are not in the DOM
+   * to be read. On a grid a run can start part-way along a row, which is why
+   * this is the row's last item rather than its first.
+   */
+  reached?: number
+  /**
+   * Makes the list windowed: only the rows near the viewport are mounted, so a
+   * jump cannot look its row up in the DOM. Called instead with the index of
+   * the run's first row, to scroll there and focus it.
+   */
+  onJumpTo?: (index: number) => void
 }
 
 const noAnchor = () => undefined
@@ -71,7 +86,10 @@ export default function IndexedLayout<T>({
   formatLabel = (l) => l,
   renderItems,
   version,
+  reached = 0,
+  onJumpTo,
 }: IndexedLayoutProps<T>) {
+  const windowed = onJumpTo !== undefined
   const listRef = useRef<HTMLDivElement>(null)
   const runs: IndexRun<T>[] = useMemo(
     () => (enabled ? buildRuns(items, keyOf, { nameOf, unitsOf }) : []),
@@ -88,10 +106,29 @@ export default function IndexedLayout<T>({
     }
     return map
   }, [runs, scope])
+  // Where each run starts in the list, for a windowed list's jumps and spy.
+  const starts = useMemo(() => {
+    const map = new Map<string, number>()
+    let at = 0
+    for (const run of runs) {
+      map.set(run.key, at)
+      at += run.count
+    }
+    return map
+  }, [runs])
   // The runs as a stable string: callers rebuild their sorted rows on every
   // render, and the scroll listener should not be re-attached for that.
   const shape = runs.map((r) => `${r.key}:${r.count}`).join('|')
-  const current = useScrollSpy(listRef, indexed, version ?? shape)
+  const spied = useScrollSpy(listRef, indexed && !windowed, version ?? shape)
+  const current = useMemo(() => {
+    if (!windowed) return spied
+    let key: string | null = null
+    for (const [run, start] of starts) {
+      if (start > reached) break
+      key = run
+    }
+    return key
+  }, [windowed, spied, starts, reached])
 
   if (!indexed) return <>{renderItems([...items], noAnchor)}</>
 
@@ -103,7 +140,9 @@ export default function IndexedLayout<T>({
       <ThumbIndex
         entries={runs}
         current={current}
-        onJump={(tab) => jumpToSection(listRef.current, tab.key)}
+        onJump={(tab) =>
+          windowed ? onJumpTo(starts.get(tab.key) ?? 0) : jumpToSection(listRef.current, tab.key)
+        }
         label={railLabel}
         describe={describe}
         formatLabel={formatLabel}

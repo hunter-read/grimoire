@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from 'react'
+import { memo, useState, type CSSProperties } from 'react'
 import type { IconType } from 'react-icons'
 import { useTranslation } from 'react-i18next'
 import { LuLibrary, LuCheck, LuFolderTree, LuNetwork, LuBuilding2, LuFolder } from 'react-icons/lu'
@@ -56,10 +56,18 @@ export interface SystemCardProps {
   list?: boolean
   selectable?: boolean
   selected?: boolean
-  onToggleSelect?: (modifiers: SelectModifiers) => void
+  /**
+   * A selection click, with its modifiers and the card's system id - so one
+   * handler can serve every card in a grid and leave the memoised cards alone.
+   */
+  onToggleSelect?: (modifiers: SelectModifiers, systemId: string) => void
 }
 
-export default function SystemCard({
+// Memoised: a library grid holds hundreds of these, and selecting one card
+// should re-render that card, not all of them.
+export default memo(SystemCard)
+
+function SystemCard({
   system,
   to,
   compact,
@@ -105,7 +113,9 @@ export default function SystemCard({
       type="button"
       aria-pressed={selected}
       aria-label={t('bulk.selectItem', { name: displayName })}
-      onClick={(e) => onToggleSelect?.({ shift: e.shiftKey, meta: e.metaKey || e.ctrlKey })}
+      onClick={(e) =>
+        onToggleSelect?.({ shift: e.shiftKey, meta: e.metaKey || e.ctrlKey }, system.id)
+      }
       className="stretched-control"
       style={{
         position: 'absolute',

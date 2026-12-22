@@ -1,13 +1,19 @@
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import LibraryView, { type LibraryViewProps } from './LibraryView'
 import api, { bulk } from '../api'
+import { resetVirtualizer, rowsFrom, scrolledTo, showRows } from '../test/virtualizerMock'
+import { clearRowSnapshots } from '../components/media/VirtualGridRows'
 
 type Fixture = Record<string, unknown>
 
 const mockGet = vi.mocked(api.get) as unknown as Mock
+
+// jsdom lays nothing out, so the real virtualizer would mount no cards. This one
+// mounts every row unless a test narrows the window (see virtualizerMock).
+vi.mock('@tanstack/react-virtual', () => import('../test/virtualizerMock'))
 
 vi.mock('../api', () => ({
   default: {
@@ -96,6 +102,8 @@ function renderView(props: LibraryViewProps = {}) {
 describe('LibraryView', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    resetVirtualizer()
+    clearRowSnapshots()
     mockIsFavorite.mockReturnValue(false)
     sessionStorage.clear()
     mockUserPrefs = { cardSize: 'comfortable', librarySort: 'az' }
@@ -956,21 +964,96 @@ describe('LibraryView', () => {
       expect(screen.getByText('Dragonbane')).toBeInTheDocument()
     })
 
-    it('draws a library bigger than one batch in batches, ending with every card', async () => {
-      // Just past the first batch (120), so the second is small and quick to draw.
+    it('mounts only the rows in view of a large library', async () => {
       mockGet.mockResolvedValue(
-        Array.from({ length: 130 }, (_, i) =>
-          makeSystem({ id: `b${i}`, name: `Game ${String(i).padStart(3, '0')}` })
+        Array.from({ length: 3800 }, (_, i) =>
+          makeSystem({ id: `b${i}`, name: `Game ${String(i).padStart(4, '0')}` })
         )
       )
+      showRows(rowsFrom(0, 4))
       renderView()
-      await screen.findByText('Game 000')
-      // The first batch is drawn on its own, before the rest.
-      expect(screen.queryByText('Game 129')).not.toBeInTheDocument()
-      // The next batch waits for a frame and renders as a transition, which a
-      // slow, coverage-instrumented CI runner can take past findBy's 1 s default.
-      expect(await screen.findByText('Game 129', {}, { timeout: 3000 })).toBeInTheDocument()
-      expect(screen.getByText('130 game systems in your library')).toBeInTheDocument()
+      await screen.findByText('Game 0000')
+      // jsdom measures no width, so each row is one card: four rows, four cards.
+      expect(screen.getAllByRole('listitem')).toHaveLength(4)
+      expect(screen.queryByText('Game 0004')).not.toBeInTheDocument()
+      // Each card still says where it sits in the whole library.
+      expect(screen.getAllByRole('listitem')[3]).toHaveAttribute('aria-setsize', '3800')
+      expect(screen.getByText('3800 game systems in your library')).toBeInTheDocument()
+    })
+
+    it('jumps to a letter whose cards are not mounted, then lights it', async () => {
+      mockGet.mockResolvedValue(many())
+      // Only the A's are in view: the D's start at row 18 and are not in the DOM.
+      showRows(rowsFrom(0, 4))
+      renderView()
+      const rail = await screen.findByRole('navigation', { name: 'Jump to systems by letter' })
+      expect(screen.queryByText('Dsystem 03')).not.toBeInTheDocument()
+      expect(within(rail).getByRole('link', { name: 'A, 6 systems' })).toHaveAttribute(
+        'aria-current',
+        'location'
+      )
+      fireEvent.click(within(rail).getByRole('link', { name: 'D, 6 systems' }))
+      // The grid is asked to scroll to the first D, which mounts it...
+      expect(scrolledTo).toEqual([18])
+      // ...focus follows once it draws, and the rail lights D from the new window.
+      await waitFor(() =>
+        expect(document.activeElement?.closest('[data-index-key]')).toHaveAttribute(
+          'data-index-key',
+          'D'
+        )
+      )
+      expect(within(rail).getByRole('link', { name: 'D, 6 systems' })).toHaveAttribute(
+        'aria-current',
+        'location'
+      )
+    })
+
+    it('lights a letter whose first card shares a row with the one before', async () => {
+      // Four cards a row: row 1 holds the last two A's and the first two B's.
+      const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1000)
+      mockGet.mockResolvedValue(many())
+      showRows(rowsFrom(1, 3))
+      renderView()
+      const rail = await screen.findByRole('navigation', { name: 'Jump to systems by letter' })
+      // Row 1 is at the top, so the B's have been reached, not just the A's.
+      expect(within(rail).getByRole('link', { name: 'B, 6 systems' })).toHaveAttribute(
+        'aria-current',
+        'location'
+      )
+      width.mockRestore()
+    })
+
+    it('selects a shift-click range across cards that are not mounted', async () => {
+      const systems = many()
+      // A container in the middle of the range: it must not be swept in.
+      systems.splice(
+        20,
+        0,
+        makeSystem({
+          id: 'ctr',
+          name: 'Dcontainer',
+          container_kind: 'parent',
+          book_count: 0,
+          child_count: 2,
+        })
+      )
+      mockGet.mockResolvedValue(systems)
+      showRows(rowsFrom(0, 2))
+      renderView()
+      await screen.findByText('Asystem 00')
+      await userEvent.click(screen.getByRole('button', { name: /select/i }))
+      await userEvent.click(screen.getByRole('button', { name: 'Select Asystem 00' }))
+      // Scroll to the far end: the first card unmounts, the last one mounts.
+      act(() => showRows(rowsFrom(33, 4)))
+      expect(screen.queryByText('Asystem 00')).not.toBeInTheDocument()
+      const user = userEvent.setup()
+      await user.keyboard('{Shift>}')
+      await user.click(screen.getByRole('button', { name: 'Select Fsystem 35' }))
+      await user.keyboard('{/Shift}')
+      await userEvent.click(screen.getByRole('button', { name: /bulk edit/i }))
+      // Every system from the first to the last, none of them mounted together,
+      // and the container left out.
+      expect(screen.getByText(/edit 36 items/i)).toBeInTheDocument()
     })
 
     it('letters a large library and indexes it', async () => {
@@ -985,10 +1068,12 @@ describe('LibraryView', () => {
       // One continuous grid: no letter headings break it up.
       expect(screen.queryByRole('heading', { name: 'D6 systems' })).not.toBeInTheDocument()
       fireEvent.click(within(rail).getByRole('link', { name: 'D, 6 systems' }))
-      // Focus lands on the first D system's card.
-      expect(document.activeElement?.closest('[data-index-key]')).toHaveAttribute(
-        'data-index-key',
-        'D'
+      // Focus lands on the first D system's card, once the grid has drawn it.
+      await waitFor(() =>
+        expect(document.activeElement?.closest('[data-index-key]')).toHaveAttribute(
+          'data-index-key',
+          'D'
+        )
       )
     })
 

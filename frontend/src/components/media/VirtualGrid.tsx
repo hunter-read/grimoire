@@ -33,23 +33,33 @@ import scrollParent from '../../utils/scrollParent'
  *   minColumn  — the grid's `gridMin` for the current card size, in px
  *   gap        — gutter between rows and columns, in px
  *   list       — one item per row (no tiling); `minColumn` is then unused
+ *
+ * See VirtualGridProps for the rest (rail hooks, row estimates, cacheKey).
  */
 export default function VirtualGrid<T>(props: VirtualGridProps<T>) {
   const containerRef = useRef<HTMLDivElement>(null)
   // Wrapped so "resolved to nothing" is distinguishable from "not resolved yet".
-  const [resolved, setResolved] = useState<{ el: HTMLElement | null } | null>(null)
+  const [resolved, setResolved] = useState<{ el: HTMLElement | null; width: number } | null>(null)
 
   // Read from the mounted DOM, not passed in, so a caller cannot wire it up
   // wrongly. On mount only: the app's scroll container does not change under a
-  // mounted gallery.
+  // mounted gallery. The width is read in the same pass, so the rows start
+  // with their real column count rather than one column that is corrected a
+  // render later - which would also throw away a restored measurement cache.
   useLayoutEffect(() => {
-    setResolved({ el: scrollParent(containerRef.current) })
+    const el = containerRef.current
+    setResolved({ el: scrollParent(el), width: el?.clientWidth ?? 0 })
   }, [])
 
   return (
     <div ref={containerRef}>
       {resolved && (
-        <VirtualGridRows {...props} scrollEl={resolved.el} containerRef={containerRef} />
+        <VirtualGridRows
+          {...props}
+          scrollEl={resolved.el}
+          initialWidth={resolved.width}
+          containerRef={containerRef}
+        />
       )}
     </div>
   )
