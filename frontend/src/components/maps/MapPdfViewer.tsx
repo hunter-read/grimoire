@@ -25,7 +25,7 @@ import ExportSidebar from '../reader/export/ExportSidebar'
 import usePageExport from '../reader/export/usePageExport'
 import { mediaDisplayName } from '../../utils/mediaDisplayName'
 import { browserEmbedsPdf } from '../../utils/pdfEmbed'
-import Spinner from '../Spinner'
+import PageLoader from '../PageLoader'
 
 type ViewMode = 'page' | 'spread' | 'pdf'
 
@@ -406,11 +406,12 @@ export default function MapPdfViewer({
           onMouseDown={handleMouseDown}
         >
           {pdfInApp ? (
-            <Suspense fallback={<Spinner size={32} />}>
+            <Suspense fallback={<PageLoader variant="map" />}>
               <PdfDocumentViewer
                 url={mediaUrl(`/maps/${mapId}/file`)}
                 title={filename}
                 filename={filename}
+                spinner="map"
                 page={currentPage}
                 onPageChange={(page) => {
                   setCurrentPage(page)

@@ -16,7 +16,7 @@ export default function LoadingScreen() {
     >
       <div style={{ textAlign: 'center' }}>
         <h1 style={{ fontSize: 28, letterSpacing: '0.1em', marginBottom: 24 }}>{t('app.name')}</h1>
-        <Spinner size={28} />
+        <Spinner size={96} variant="spell" />
       </div>
     </div>
   )

@@ -5,7 +5,7 @@ import { LuArrowLeft, LuDownload } from 'react-icons/lu'
 import api, { bookPageUrl, mediaUrl } from '../api'
 import type { ApiError, Schema } from '../api'
 import { isArchiveBook, isComicBook, isSingleImageBook, isTextBook } from '../constants'
-import Spinner from '../components/Spinner'
+import PageLoader from '../components/PageLoader'
 import { getBookPrefs, saveBookPrefs, saveRecentBook } from '../hooks/useBookPrefs'
 import { getUserPrefs, getWheelAction } from '../hooks/useUserPrefs'
 import { useFavorites } from '../context/FavoritesContext'
@@ -613,12 +613,7 @@ export default function ReaderView() {
       </div>
     )
 
-  if (!book)
-    return (
-      <div style={{ padding: 40, textAlign: 'center' }}>
-        <Spinner size={32} />
-      </div>
-    )
+  if (!book) return <PageLoader />
 
   if (isSingleImageBook(book)) {
     return <ImageBookViewer book={book} bookId={bookId} backPath={backPathRef.current} />
@@ -807,7 +802,7 @@ export default function ReaderView() {
           onMouseDown={handleMouseDown}
         >
           {pdfInApp ? (
-            <Suspense fallback={<Spinner size={32} />}>
+            <Suspense fallback={<PageLoader />}>
               <PdfDocumentViewer
                 url={mediaUrl(`/books/${bookId}/file`)}
                 title={book.title}

@@ -10,7 +10,7 @@ import api from '../../api'
 import type { Schema } from '../../api'
 import useSiblingNavigation from '../../hooks/useSiblingNavigation'
 import useArrowKeyNavigation from '../../hooks/useArrowKeyNavigation'
-import Spinner from '../Spinner'
+import PageLoader from '../PageLoader'
 import LoadError from '../LoadError'
 import useCancellableFetch from '../../hooks/useCancellableFetch'
 import useAsyncAction from '../../hooks/useAsyncAction'
@@ -82,12 +82,7 @@ export default function ModelDetailView() {
 
   if (loadError) return <LoadError notFound={loadError.notFound} onRetry={reload} />
 
-  if (!model)
-    return (
-      <div style={{ padding: 40, textAlign: 'center' }}>
-        <Spinner size={32} />
-      </div>
-    )
+  if (!model) return <PageLoader variant="model" />
 
   const folder = (() => {
     const parts = (model.relative_path || '').replace(/\\/g, '/').split('/')

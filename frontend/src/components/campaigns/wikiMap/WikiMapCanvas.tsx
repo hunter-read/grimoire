@@ -9,6 +9,7 @@ import {
 import { useTranslation } from 'react-i18next'
 import { LuMinus, LuPlus, LuScan } from 'react-icons/lu'
 import Spinner from '../../Spinner'
+import { PAGE_SPINNER_SIZE } from '../../spinnerVariants'
 import MapPinMarker from './MapPinMarker'
 import {
   IDENTITY,
@@ -247,7 +248,7 @@ export default function WikiMapCanvas({
     >
       {!loaded && !failed && (
         <div style={{ position: 'absolute' }} aria-live="polite">
-          <Spinner size={28} />
+          <Spinner size={PAGE_SPINNER_SIZE} variant="map" />
         </div>
       )}
       {failed ? (

@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { LuUsers, LuPlus, LuFileUp, LuSettings, LuArrowDownUp } from 'react-icons/lu'
 import { characters as charactersApi, type BodyOf, type Schema } from '../api'
-import Spinner from '../components/Spinner'
+import PageLoader from '../components/PageLoader'
 import usePageTitle from '../hooks/usePageTitle'
 import SheetManager from '../components/characters/SheetManager'
 import NewCharacterDialog from '../components/characters/NewCharacterDialog'
@@ -207,9 +207,7 @@ export default function CharactersView() {
       ) : null}
 
       {loading ? (
-        <div style={{ display: 'flex', justifyContent: 'center', padding: 60 }}>
-          <Spinner size={28} />
-        </div>
+        <PageLoader variant="d20" />
       ) : characters.length === 0 ? (
         <div style={{ textAlign: 'center', padding: '60px 16px', color: 'var(--text-muted)' }}>
           <LuUsers size={40} aria-hidden="true" style={{ marginBottom: 16, opacity: 0.4 }} />

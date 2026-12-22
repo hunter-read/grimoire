@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import Spinner from '../components/Spinner'
+import PageLoader from '../components/PageLoader'
 import DownloadArchiveModal, {
   type DownloadArchiveModalProps,
 } from '../components/DownloadArchiveModal'
@@ -27,12 +27,7 @@ export default function ModelsView() {
   const [showAddToCampaign, setShowAddToCampaign] = useState(false)
   const [showBulkEdit, setShowBulkEdit] = useState(false)
 
-  if (!gallery.data)
-    return (
-      <div style={{ padding: 40, textAlign: 'center' }}>
-        <Spinner size={32} />
-      </div>
-    )
+  if (!gallery.data) return <PageLoader variant="model" />
 
   return (
     <>

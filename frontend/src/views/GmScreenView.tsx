@@ -15,7 +15,7 @@ import {
 } from 'react-icons/lu'
 import { campaigns, gmScreen, type Schema } from '../api'
 import BetaBadge from '../components/BetaBadge'
-import Spinner from '../components/Spinner'
+import PageLoader from '../components/PageLoader'
 import { emptyState, ghostBtn, goldBtn } from '../components/characters/characterStyles'
 import CopyBoardDialog from '../components/gmScreen/CopyBoardDialog'
 import GmBoard from '../components/gmScreen/GmBoard'
@@ -77,11 +77,7 @@ export default function GmScreenView() {
     )
   }
   if (!campaign) {
-    return (
-      <div style={{ display: 'flex', justifyContent: 'center', padding: 60 }}>
-        <Spinner size={28} />
-      </div>
-    )
+    return <PageLoader variant="d20" />
   }
   if (campaign.owner_id !== user?.id) {
     return (
@@ -281,7 +277,7 @@ export default function GmScreenView() {
         )}
 
         {panels === null ? (
-          <Spinner size={24} />
+          <PageLoader variant="d20" />
         ) : panels.length === 0 ? (
           <div style={{ ...emptyState, display: 'grid', gap: 12, justifyItems: 'center' }}>
             <p style={{ margin: 0 }}>{t('gmScreen.empty')}</p>

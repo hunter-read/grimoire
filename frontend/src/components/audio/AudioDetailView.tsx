@@ -7,7 +7,7 @@ import useSiblingNavigation from '../../hooks/useSiblingNavigation'
 import useArrowKeyNavigation from '../../hooks/useArrowKeyNavigation'
 import ImagePickerModal from '../images/ImagePickerModal'
 import { useAuth } from '../../context/AuthContext'
-import Spinner from '../Spinner'
+import PageLoader from '../PageLoader'
 import LoadError from '../LoadError'
 import useCancellableFetch from '../../hooks/useCancellableFetch'
 import useAsyncAction from '../../hooks/useAsyncAction'
@@ -100,12 +100,7 @@ export default function AudioDetailView() {
 
   if (loadError) return <LoadError notFound={loadError.notFound} onRetry={reload} />
 
-  if (!track)
-    return (
-      <div style={{ padding: 40, textAlign: 'center' }}>
-        <Spinner size={32} />
-      </div>
-    )
+  if (!track) return <PageLoader variant="audio" />
 
   // The gallery folder: a book shelf's whole path for an item read from one.
   const folder = getFolderPath(track).split('/').join(' / ') || null

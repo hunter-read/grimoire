@@ -4,6 +4,7 @@ import { LuPlug, LuTriangleAlert } from 'react-icons/lu'
 import { apiKeys, mcpSignIns, type ApiError, type Schema } from '../api'
 import { useAuth } from '../context/AuthContext'
 import Spinner from '../components/Spinner'
+import { PAGE_SPINNER_SIZE } from '../components/spinnerVariants'
 import ApiKeyPermissionPicker from '../components/settings/ApiKeyPermissionPicker'
 import { sendBrowserTo } from '../utils/sendBrowserTo'
 
@@ -128,7 +129,7 @@ export default function McpConsentView({ requestId }: McpConsentViewProps) {
   if (status === 'loading') {
     body = (
       <div style={{ textAlign: 'center', padding: 24 }}>
-        <Spinner size={28} />
+        <Spinner size={PAGE_SPINNER_SIZE} />
       </div>
     )
   } else if (status === 'gone' || status === 'failed' || !request) {

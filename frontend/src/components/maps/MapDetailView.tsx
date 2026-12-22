@@ -7,7 +7,7 @@ import useImagePrefetch from '../../hooks/useImagePrefetch'
 import useSiblingNavigation from '../../hooks/useSiblingNavigation'
 import api, { mediaUrl } from '../../api'
 import type { Schema } from '../../api'
-import Spinner from '../Spinner'
+import PageLoader from '../PageLoader'
 import LoadError from '../LoadError'
 import useCancellableFetch from '../../hooks/useCancellableFetch'
 import useAsyncAction from '../../hooks/useAsyncAction'
@@ -120,12 +120,7 @@ export default function MapDetailView() {
 
   if (loadError) return <LoadError notFound={loadError.notFound} onRetry={reload} />
 
-  if (!map)
-    return (
-      <div style={{ padding: 40, textAlign: 'center' }}>
-        <Spinner size={32} />
-      </div>
-    )
+  if (!map) return <PageLoader variant="map" />
 
   // The gallery folder: a book shelf's whole path for an item read from one.
   const folder = getFolderPath(map).split('/').join(' / ') || null

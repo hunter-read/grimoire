@@ -8,6 +8,7 @@ import { campaigns as campaignsApi, imageSources, mediaUrl } from '../../../api'
 import { useAuth } from '../../../context/AuthContext'
 import useIsMobile from '../../../hooks/useIsMobile'
 import Spinner from '../../Spinner'
+import { PAGE_SPINNER_SIZE } from '../../spinnerVariants'
 import { OUTPUT_SIZES, composeToBlob, loadImage } from '../../../lib/tokenCompositor'
 import type { LoadedImage, TokenMask, TokenSpec } from '../../../lib/tokenCompositor'
 import { frameApertureMask } from '../../../lib/frameMask'
@@ -515,7 +516,7 @@ export default function TokenEditorView() {
         >
           {loadingSource ? (
             <div style={{ padding: 60, textAlign: 'center' }}>
-              <Spinner size={28} />
+              <Spinner size={PAGE_SPINNER_SIZE} variant="token" />
             </div>
           ) : source ? (
             <TokenEditorCanvas spec={spec} actions={pointerActions} disabled={busy} />

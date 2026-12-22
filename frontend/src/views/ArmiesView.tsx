@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { LuPlus, LuShield, LuUpload } from 'react-icons/lu'
 import { armies as armiesApi, type BodyOf, type Schema } from '../api'
+import PageLoader from '../components/PageLoader'
 import Spinner from '../components/Spinner'
 import ArmyCard from '../components/armies/ArmyCard'
 import NewArmyForm from '../components/armies/NewArmyForm'
@@ -105,7 +106,7 @@ export default function ArmiesView() {
       )}
 
       {list === null ? (
-        !error && <Spinner size={24} />
+        !error && <PageLoader variant="d6" />
       ) : list.length ? (
         <div style={grid}>
           {list.map((army) => (

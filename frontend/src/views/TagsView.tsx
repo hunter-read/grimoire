@@ -15,6 +15,7 @@ import usePagedLists from '../hooks/usePagedLists'
 import { useAuth } from '../context/AuthContext'
 import { useFavorites } from '../context/FavoritesContext'
 import { getUserPrefs, saveUserPref } from '../hooks/useUserPrefs'
+import PageLoader from '../components/PageLoader'
 import Spinner from '../components/Spinner'
 import LoadError from '../components/LoadError'
 import useAsyncAction from '../hooks/useAsyncAction'
@@ -249,11 +250,7 @@ export default function TagsView() {
   if (allTags === null && tagsLoadFailed) return <LoadError onRetry={loadTags} />
 
   if (allTags === null) {
-    return (
-      <div style={{ padding: 40, textAlign: 'center' }}>
-        <Spinner size={32} />
-      </div>
-    )
+    return <PageLoader />
   }
 
   return (

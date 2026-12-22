@@ -2,7 +2,7 @@ import { useState, useMemo } from 'react'
 import { useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { LuTriangleAlert } from 'react-icons/lu'
-import Spinner from '../components/Spinner'
+import PageLoader from '../components/PageLoader'
 import CharacterSheet from '../components/characters/CharacterSheet'
 import ChoiceDialog from '../components/characters/ChoiceDialog'
 import PromptDialog from '../components/characters/PromptDialog'
@@ -133,7 +133,7 @@ export default function CharacterDetailView() {
     [character, readOnly, onPortraitChanged, onImageChanged, setError]
   )
 
-  if (loading) return <Spinner />
+  if (loading) return <PageLoader variant="d20" />
 
   if (!character) {
     return (
