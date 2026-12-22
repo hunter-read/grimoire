@@ -207,6 +207,66 @@ describe('useSystemSearch', () => {
       expect(result.current.searching).toBe(false)
     })
 
+    it('drops an answer landing in the moment after the box is emptied', async () => {
+      const older = deferred()
+      mockGet.mockReturnValueOnce(older.promise)
+      const { result } = renderHook(() => useSystemSearch('sys1', false))
+      search(result, 'the attack')
+      // Emptied by typing, and the old answer lands at once - before any
+      // debounce would have run.
+      typeInto(result, '')
+      await act(async () => older.resolve({ query: 'the attack' }))
+      expect(result.current.searchResults).toBe(null)
+      expect(result.current.searching).toBe(false)
+    })
+
+    it("never shows one system's results under the next, even for a render", async () => {
+      // The view stays mounted from one system to the next: every render is
+      // recorded, so a single stale frame would show up here.
+      const renders: [string, unknown][] = []
+      const { result, rerender } = renderHook(
+        ({ id }) => {
+          const search = useSystemSearch(id, false)
+          renders.push([id, search.searchResults])
+          return search
+        },
+        { initialProps: { id: 'sys1' } }
+      )
+      search(result, 'drag')
+      await act(async () => {})
+      expect(result.current.searchResults).toEqual(RESULTS)
+      rerender({ id: 'sys2' })
+      expect(renders.filter(([id, r]) => id === 'sys2' && r !== null)).toEqual([])
+    })
+
+    // The view stays mounted from system to system, and the restore flag is
+    // how the mount began: after a return from the reader it stays set, but a
+    // later click to another system is still a fresh arrival.
+    it('starts another system empty, even in a mount that was a return', () => {
+      sessionStorage.setItem('grimoire:system:sys1:search-query', JSON.stringify('drag'))
+      sessionStorage.setItem('grimoire:system:sys2:search-query', JSON.stringify('wyrm'))
+      const { result, rerender } = renderHook(({ id }) => useSystemSearch(id, true), {
+        initialProps: { id: 'sys1' },
+      })
+      expect(result.current.searchQuery).toBe('drag')
+      mockGet.mockClear()
+      rerender({ id: 'sys2' })
+      expect(result.current.searchQuery).toBe('')
+      expect(api.get).not.toHaveBeenCalled()
+      // And the empty box is what this visit leaves behind for a later return.
+      expect(sessionStorage.getItem('grimoire:system:sys2:search-query')).toBe('""')
+    })
+
+    it('arrives at another system fresh with nothing searched', () => {
+      sessionStorage.setItem('grimoire:system:sys2:search-query', JSON.stringify('wyrm'))
+      const { result, rerender } = renderHook(({ id, restore }) => useSystemSearch(id, restore), {
+        initialProps: { id: 'sys1', restore: false },
+      })
+      rerender({ id: 'sys2', restore: false })
+      expect(result.current.searchQuery).toBe('')
+      expect(api.get).not.toHaveBeenCalled()
+    })
+
     it('drops a search still waiting to fire when the system changes', () => {
       const { result, rerender } = renderHook(({ id }) => useSystemSearch(id, false), {
         initialProps: { id: 'sys1' },

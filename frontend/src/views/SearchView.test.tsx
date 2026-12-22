@@ -878,6 +878,18 @@ describe('SearchView - compendium', () => {
       expect(status()).toHaveTextContent('')
     })
 
+    it('drops an answer landing in the moment after the box is emptied', async () => {
+      const older = deferred()
+      mockGet.mockReturnValueOnce(older.promise)
+      renderView()
+      await search('the attack', 1)
+      // Emptied, and the old answer lands at once - before any debounce ran.
+      fireEvent.change(screen.getByRole('textbox'), { target: { value: '' } })
+      await act(async () => older.resolve(answer('the attack', 'Attack Manual')))
+      expect(screen.queryByText('Attack Manual')).not.toBeInTheDocument()
+      expect(status()).toHaveTextContent('')
+    })
+
     it('keeps the spinner of a newer search when an older one fails', async () => {
       const older = deferred()
       mockGet.mockReturnValueOnce(older.promise).mockReturnValueOnce(new Promise(() => {}))

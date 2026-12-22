@@ -34,7 +34,19 @@ export default function useSystemSearch(
     '',
     { restore: restoreView }
   )
-  const [searchResults, setSearchResults] = useState<SystemSearchResults | null>(null)
+  // Kept with the system they came from: the view stays mounted when moving
+  // from one system to another, and for the render before the reset below
+  // runs, the last system's results would otherwise show - and be searched
+  // for - under the new one.
+  const [answer, setAnswer] = useState<{
+    systemId: typeof systemId
+    results: SystemSearchResults
+  } | null>(null)
+  const searchResults = answer && answer.systemId === systemId ? answer.results : null
+  const setSearchResults = useCallback(
+    (results: SystemSearchResults | null) => setAnswer(results ? { systemId, results } : null),
+    [systemId]
+  )
   const [searching, setSearching] = useState(false)
   const searchTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   // Each search is numbered, and only the newest one's answer is kept: a query
@@ -64,19 +76,24 @@ export default function useSystemSearch(
           if (latest()) setSearching(false)
         })
     },
-    [systemId]
+    [systemId, setSearchResults]
   )
 
-  // Another system's answer must not land in this one's results.
+  // Another system's answer must not land in this one's results, and a move
+  // to another system starts with an empty box. The view stays mounted from
+  // one system to the next, but `restoreView` describes how this mount began,
+  // not how the reader got to the new system, so a later click is a fresh
+  // arrival even after a return from the reader. Searching that system's
+  // stored query here opened it on an old search the reader never asked back.
   const previousSystem = useRef(systemId)
   useEffect(() => {
     if (previousSystem.current === systemId) return
     previousSystem.current = systemId
-    searchId.current += 1
     clearTimeout(searchTimer.current)
-    setSearchResults(null)
-    setSearching(false)
-  }, [systemId])
+    setSearchQuery('')
+    // Numbered, so whatever the last system had running is retired.
+    doSearch('')
+  }, [systemId, doSearch, setSearchQuery])
 
   // Re-run the search on mount only when returning to the view (e.g. back from
   // the reader); a fresh navigation starts with an empty box.
@@ -91,7 +108,10 @@ export default function useSystemSearch(
     const v = e.target.value
     setSearchQuery(v)
     clearTimeout(searchTimer.current)
-    searchTimer.current = setTimeout(() => doSearch(v), 350)
+    // Too short to search: clear now rather than after the debounce, so a
+    // search still running cannot land its results under the emptied box.
+    if (v.length < 2) doSearch(v)
+    else searchTimer.current = setTimeout(() => doSearch(v), 350)
   }
 
   const clearSearch = () => {

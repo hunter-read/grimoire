@@ -129,7 +129,10 @@ export default function SearchView() {
     setQuery(v)
     setSearchParams(v ? { q: v } : {}, { replace: true })
     clearTimeout(timerRef.current)
-    timerRef.current = setTimeout(() => doSearch(v), 350)
+    // Too short to search: clear now rather than after the debounce, so a
+    // search still running cannot land its results under the emptied box.
+    if (v.length < 2) doSearch(v)
+    else timerRef.current = setTimeout(() => doSearch(v), 350)
   }
 
   const handleInput = (e: ChangeEvent<HTMLInputElement>) => runQuery(e.target.value)
