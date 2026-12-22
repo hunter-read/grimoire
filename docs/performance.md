@@ -224,6 +224,14 @@ request answers in well under half a second. Upgrading to the release that
 introduced this builds those indexes once on startup, which takes a few seconds
 per hundred thousand files.
 
+## Compression
+
+Grimoire compresses its larger responses with gzip: the lists behind the library, galleries, search and tags, and the app's own scripts and styles. On a library of thousands of systems that makes the biggest list several times smaller, which matters most on a phone, on Wi-Fi or over a VPN.
+
+Everything else is sent as it is. Images, audio, PDFs, archives and models are already compressed, downloads and live streams arrive as they are written, and nothing from sign-in, accounts, settings, campaigns or sharing is compressed, because compressing a response that holds a secret can help someone guess it.
+
+This works alongside a reverse proxy: Traefik, Caddy, nginx and Cloudflare pass on a response that is already compressed. If you would rather your proxy did it - to use Brotli or Zstandard, say, or to spare a slow server the work - set `COMPRESS_RESPONSES=false`.
+
 ---
 
 ## See also
