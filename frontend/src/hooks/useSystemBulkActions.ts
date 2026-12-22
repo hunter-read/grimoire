@@ -24,6 +24,22 @@ export interface SystemBulkActions {
 }
 
 /**
+ * Whether an edit changes a book's tags: it carries tags that differ, in any
+ * order, from the book as the shelf has it - or the shelf does not have the
+ * book loaded, and so cannot tell.
+ */
+function changesTags(before: Book | undefined, patch: Partial<Book>): boolean {
+  if (!('tags' in patch)) return false
+  if (!before) return true
+  const key = (tags: readonly string[] | null | undefined) =>
+    [...(tags || [])]
+      .map((t) => t.toLowerCase())
+      .sort()
+      .join('\u0000')
+  return key(before.tags) !== key(patch.tags)
+}
+
+/**
  * The system shelf's book multiselect for SystemDetailView: the selection, its
  * bulk tag / edit / add-to-campaign / merge actions, and applying book edits
  * back onto the shelf.
@@ -32,7 +48,8 @@ export default function useSystemBulkActions({
   loadedBooks,
   updateBooks,
   reload,
-}: Pick<Shelf, 'loadedBooks' | 'updateBooks' | 'reload'>): SystemBulkActions {
+  refreshFacets,
+}: Pick<Shelf, 'loadedBooks' | 'updateBooks' | 'reload' | 'refreshFacets'>): SystemBulkActions {
   // Bulk multiselect (books only)
   const bulk = useBulkSelection()
   const { bulkMode, selectedIds: selectedBookIds, count: totalSelected } = bulk
@@ -62,6 +79,8 @@ export default function useSystemBulkActions({
       if (!ids.length) return
       const { tags } = await bulkApi.addTags('book', ids, newTags)
       updateBooks((b) => (tags?.[b.id] ? { ...b, tags: tags[b.id] } : b))
+      // A tag new to the shelf belongs in its filter menu.
+      refreshFacets()
       // Selection is deliberately kept so tags can be applied one at a time to
       // the same batch (issue #256).
     } finally {
@@ -70,9 +89,18 @@ export default function useSystemBulkActions({
   }
 
   const applyBookEdits = (edited: Record<string, Partial<Book>>) => {
+    const byId = new Map(loadedBooks.map((b) => [b.id, b]))
     const moved = loadedBooks.some((b) => edited[b.id] && movesBook(b, edited[b.id]))
     if (moved) reload()
-    else updateBooks((b) => (edited[b.id] ? { ...b, ...edited[b.id] } : b))
+    else {
+      updateBooks((b) => (edited[b.id] ? { ...b, ...edited[b.id] } : b))
+      // A reload fetches the facets with everything else; a patch does not, so
+      // a changed tag would be missing from the filter menu, or spelt as before.
+      // The single editor sends the whole book, tags and all, so only tags that
+      // differ from the shelf's copy count as a change.
+      if (Object.entries(edited).some(([id, patch]) => changesTags(byId.get(id), patch)))
+        refreshFacets()
+    }
   }
 
   return {

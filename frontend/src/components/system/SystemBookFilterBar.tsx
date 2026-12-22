@@ -4,7 +4,6 @@ import BulkToggleButton from '../BulkToggleButton'
 import ViewModeToggle from '../ViewModeToggle'
 import type { ViewMode } from '../../hooks/useViewMode'
 import type { ShelfFacets } from '../../hooks/useShelf'
-import { titleCaseTag } from '../../hooks/useTagLabels'
 import { RECENTLY_ADDED_DAYS } from '../../utils/recentlyAdded'
 import type { BookFilter } from './systemDetailHelpers'
 
@@ -13,8 +12,6 @@ export interface SystemBookFilterBarProps {
   onChange: (next: SortFilterState) => void
   /** The shelf's tags, genres and product-code prefixes, from the server. */
   facets: ShelfFacets
-  /** Shared-tag display labels for book tags (filter values match on internal key). */
-  bookTagLabels: Record<string, string>
   isEditor: boolean
   bulkMode: boolean
   onToggleBulk: () => void
@@ -35,7 +32,6 @@ export default function SystemBookFilterBar({
   bookFilter,
   onChange,
   facets,
-  bookTagLabels,
   isEditor,
   bulkMode,
   onToggleBulk,
@@ -64,10 +60,16 @@ export default function SystemBookFilterBar({
     value: p,
     label: `${p}…`,
   }))
-  const bookTagOptions = [...new Set(facets.tags.map((tg) => tg.toLowerCase()))].map((tg) => ({
-    value: tg,
-    label: bookTagLabels[tg] || titleCaseTag(tg),
-  }))
+  // The facets hold each tag as it is spelt ("NPC", not "Npc"), from the books
+  // this viewer can see on this shelf, so they label the menu themselves; the
+  // value is the lowercased key the filter matches on. The first spelling of a
+  // key wins, should two books' tags differ only in case.
+  const bookTagLabels = new Map<string, string>()
+  for (const display of facets.tags) {
+    const key = display.toLowerCase()
+    if (!bookTagLabels.has(key)) bookTagLabels.set(key, display)
+  }
+  const bookTagOptions = [...bookTagLabels].map(([tg, display]) => ({ value: tg, label: display }))
 
   return (
     <SortFilterBar

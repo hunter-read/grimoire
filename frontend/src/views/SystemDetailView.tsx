@@ -47,7 +47,6 @@ import useViewMode from '../hooks/useViewMode'
 import type { SortFilterState } from '../components/library/SortFilterBar'
 import type { ShelfDownload } from '../components/system/BookFolderGroup'
 import { systemDisplayName } from '../utils/systemDisplayName'
-import useTagLabels from '../hooks/useTagLabels'
 import { gameTypeForPath, libraryBase, systemPath } from '../utils/armory'
 
 type System = Schema<'SystemDetail'>
@@ -115,8 +114,6 @@ export default function SystemDetailView() {
   // Bulk multiselect (books only), its actions, and applying book edits.
   const bulkActions = useSystemBulkActions(shelfData)
   const { bulk, bulkMode, selectedBookIds, applyBookEdits } = bulkActions
-  // Shared-tag display labels for book tags (filter values match on internal key).
-  const bookTagLabels = useTagLabels('book') as Record<string, string>
 
   // The compendium's links, book folder tags, search-matched books and the
   // saved books filter presets.
@@ -239,7 +236,6 @@ export default function SystemDetailView() {
       matchedBooks={matchedBooks}
       bookFilter={bookFilter}
       onBookFilterChange={updateBookFilter}
-      bookTagLabels={bookTagLabels}
       savedBookFilters={savedBookFilters}
       onSavePreset={handleSaveBookPreset}
       onSetDefault={setBookPresetDefault}

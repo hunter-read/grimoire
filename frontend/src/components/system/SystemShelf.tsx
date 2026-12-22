@@ -28,7 +28,6 @@ export interface SystemShelfProps {
   matchedBooks: Book[]
   bookFilter: BookFilter
   onBookFilterChange: (next: SortFilterState) => void
-  bookTagLabels: Record<string, string>
   savedBookFilters: SavedPreset[]
   onSavePreset: (name: string, opts?: unknown) => void
   onSetDefault: (...args: unknown[]) => void
@@ -68,7 +67,6 @@ export default function SystemShelf({
   matchedBooks,
   bookFilter,
   onBookFilterChange,
-  bookTagLabels,
   savedBookFilters,
   onSavePreset,
   onSetDefault,
@@ -151,7 +149,6 @@ export default function SystemShelf({
           bookFilter={bookFilter}
           onChange={onBookFilterChange}
           facets={facets}
-          bookTagLabels={bookTagLabels}
           isEditor={isEditor}
           bulkMode={bulkMode}
           onToggleBulk={onToggleBulk}
