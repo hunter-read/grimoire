@@ -1,6 +1,5 @@
 import { useCallback, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { Schema } from '../../api'
 import SystemCard, { type SelectModifiers } from './SystemCard'
 import IndexedLayout from '../thumbIndex/IndexedLayout'
 import VirtualGrid from '../media/VirtualGrid'
@@ -8,9 +7,8 @@ import type { VirtualGridHandle } from '../media/VirtualGridRows'
 import type { BulkSelection } from '../../hooks/useBulkSelection'
 import type { ViewMode } from '../../hooks/useViewMode'
 import focusItemAt from '../../utils/focusItemAt'
+import type { SystemRow } from '../../utils/systemRows'
 import { decadeKey, indexLetter } from '../../utils/thumbIndex'
-
-type SystemSummary = Schema<'SystemSummary'>
 
 // The grid's tracks and gutters per view mode: the narrowest a card may get
 // (a list has one column whatever its width), and the space between cards.
@@ -26,7 +24,7 @@ const ROW_ESTIMATE: Record<ViewMode, number> = { card: 400, compact: 145, list: 
 
 export interface SystemGridProps {
   /** The grid's systems, filtered and sorted. */
-  systems: SystemSummary[]
+  systems: SystemRow[]
   /** The ids a shift-click range runs over, in display order. */
   selectableIds: string[]
   /** The bar's sort, which decides what the letter rail indexes by. */

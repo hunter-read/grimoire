@@ -38997,6 +38997,8 @@ export interface operations {
                 game_type?: string | null;
                 /** @description Cut each description to this many characters, with an ellipsis where text was dropped; `0` leaves descriptions out. A grid of cards shows a few lines of each and a picker none, and the descriptions are most of a large library's response. The whole description when omitted. */
                 description_chars?: number | null;
+                /** @description `card` returns only what a grid of cards shows, sorts and filters by, about half of each row, and is much quicker for a large library: `id`, `name`, `description`, `publishers` (names only), `tags`, `genres`, `dice_materials`, `system_family`, `parent_system`, `edition`, `year`, the four counts, `child_count`, `cover_book_id`, `has_cover`, `is_explicit`, `is_system_agnostic`, `is_one_page`, `container_kind`, `parent_id` and `parent_is_one_page`. A field that is empty, false, zero or null is left out of its row. Every field when omitted. */
+                fields?: "card" | null;
             };
             header?: {
                 /** @description An API key, for external integrations (instead of a session). */

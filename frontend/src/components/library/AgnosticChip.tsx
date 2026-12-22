@@ -3,10 +3,10 @@ import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { LuLibrary } from 'react-icons/lu'
 import { systemDisplayName } from '../../utils/systemDisplayName'
-import type { Schema } from '../../api'
+import type { SystemRow } from '../../utils/systemRows'
 
 export interface AgnosticChipProps {
-  system: Schema<'SystemSummary'>
+  system: SystemRow
   to: string
 }
 
