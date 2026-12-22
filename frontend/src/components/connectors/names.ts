@@ -13,10 +13,3 @@ export function hostOf(address: string): string {
 export function serverName(connection: Pick<ConnectorConnection, 'label' | 'address'>): string {
   return connection.label || hostOf(connection.address)
 }
-
-/** Where a key page is on an address being typed in, or '' until it looks like one. */
-export function helpUrlFor(address: string, path: string): string {
-  const trimmed = address.trim().replace(/\/+$/, '')
-  if (!path || !/^https?:\/\/[^/\s]+/i.test(trimmed)) return ''
-  return `${trimmed}${path}`
-}

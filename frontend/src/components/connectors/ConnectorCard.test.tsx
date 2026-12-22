@@ -130,11 +130,9 @@ describe('ConnectorCard', () => {
       within(form).getByLabelText('CozyVTT address'),
       'https://friday.example.org/'
     )
-    // The key page follows the address being typed.
-    expect(within(form).getByRole('link', { name: 'Make a key in CozyVTT' })).toHaveAttribute(
-      'href',
-      'https://friday.example.org/profile'
-    )
+    // No link is built from a typed address; the add-on's hint says where to look.
+    expect(within(form).queryByRole('link', { name: 'Make a key in CozyVTT' })).toBeNull()
+    expect(within(form).getByText('Make one on your Profile page.')).toBeInTheDocument()
     await userEvent.type(within(form).getByLabelText('API key'), 'cozy_other')
     await userEvent.click(within(form).getByRole('button', { name: 'Check and save' }))
     await waitFor(() =>

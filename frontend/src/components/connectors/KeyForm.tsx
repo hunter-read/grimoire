@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next'
 import { LuExternalLink } from 'react-icons/lu'
 import { connectors as connectorsApi, type ConnectorInfo } from '../../api/connectors'
 import Spinner from '../Spinner'
-import { helpUrlFor } from './names'
 import { buttonStyle, errorStyle, hintStyle, inputStyle, labelStyle, panelStyle } from './styles'
 
 export interface KeyFormProps {
@@ -34,9 +33,12 @@ export default function KeyForm({ connector, mode, onSaved, onCancel }: KeyFormP
   const id = `connector-${mode}-${connector.id}`
   const keyLabel = connector.key_label || t('connectors.settings.key')
   const service = { service: connector.name }
+  // A server being added has no key page to link to yet: the link is never
+  // built from what is typed. The add-on's own hint says where to look, and
+  // once saved, the server names the page. A full URL the add-on gives is fine.
   const helpUrl = own
     ? connector.key_help_path
-      ? helpUrlFor(address, connector.key_help_path)
+      ? ''
       : connector.key_help_url
     : connector.key_help_url
   const ready = Boolean(key.trim()) && (!own || Boolean(address.trim()))
