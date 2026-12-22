@@ -160,6 +160,12 @@ class TestCommonWords:
             ("'the lost mine'", '"the lost mine"'),
             ('"the"', "the"),
             ('"the" mine', "the mine"),
+            # Quotes as a phone or another language's keyboard types them.
+            ("“the”", "the"),
+            ("“the lost mine”", '"the lost mine"'),
+            ("„the lost mine“", '"the lost mine"'),
+            ("«\u00a0the lost mine\u00a0»", '"the lost mine"'),
+            ("text:“the mine”", '"the mine"'),
             ("the*", "the*"),
             ("text:the", "the"),
             ("text:the mine", "the mine"),
@@ -184,6 +190,12 @@ class TestCommonWords:
     @pytest.mark.parametrize("raw", ["", "&", "title:the", "title:lost the"])
     def test_other_empty_searches_are_not_blamed_on_common_words(self, raw):
         assert not parse_query(raw).common_words_only
+
+    def test_a_curly_apostrophe_is_not_a_quote(self):
+        assert parse_query("dragon’s hoard").free_terms == ["dragon’s", "hoard"]
+
+    def test_dropped_words_use_up_no_term_places(self):
+        assert parse_query("the " * 70 + "dragon").content_query == "dragon"
 
     def test_dropping_a_word_never_makes_an_operator(self):
         # "and" sits where NOT needs a term, so NOT is a literal and stays one.

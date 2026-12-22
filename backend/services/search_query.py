@@ -228,9 +228,6 @@ def to_fts_query(raw: str | Sequence[str], as_typed: Optional[Sequence[bool]] = 
     if not raw:
         return ""
     raw_tokens = raw.split() if isinstance(raw, str) else [t for t in raw if t]
-    # Capped before the operator check below, so a NOT left dangling at the cut
-    # is quoted into a literal like any other trailing operator.
-    raw_tokens = raw_tokens[:MAX_FTS_TERMS]
     operator_at = [t.upper() in _FTS_OPERATORS for t in raw_tokens]
 
     tokens = []
@@ -247,6 +244,12 @@ def to_fts_query(raw: str | Sequence[str], as_typed: Optional[Sequence[bool]] = 
             tokens.append(f'"{escaped}"')
     if as_typed is not None:
         tokens = _without_common_words(raw_tokens, tokens, as_typed)
+    if len(tokens) > MAX_FTS_TERMS:
+        # Capped last, so dropped words use up no places. An operator left
+        # dangling at the cut is quoted into a literal like any other.
+        tokens = tokens[:MAX_FTS_TERMS]
+        if tokens[-1].upper() in _FTS_OPERATORS:
+            tokens[-1] = f'"{tokens[-1]}"'
     return " ".join(tokens)
 
 
@@ -261,7 +264,8 @@ def _without_common_words(
     """
 
     def is_operator(i: int) -> bool:
-        # Uppercase only: FTS5 reads a lowercase "and" as the word.
+        # Uppercase only: FTS5 reads a lowercase "and" as the word. NEAR is
+        # missing because without its brackets FTS5 reads that as a word too.
         return 0 <= i < len(tokens) and tokens[i] in ("AND", "OR", "NOT")
 
     kept = []
@@ -356,16 +360,21 @@ class ParsedQuery:
 # reaching SQLite ends the FTS5 query string early ("unterminated string").
 _CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f]")
 
+# Double quotes as phones, macOS and other languages' keyboards type them. The
+# single ones are left alone: a curly apostrophe is part of a title.
+_DOUBLE_QUOTES = str.maketrans(dict.fromkeys("“”„‟«»", '"'))
+
 
 def parse_query(raw: str) -> ParsedQuery:
     """Parse a raw search string into field filters plus free text.
 
     Unknown prefixes and empty values fall back to free text, so a title
     containing a colon still searches for itself rather than erroring. Control
-    characters are read as spaces, so they separate terms like a tab does.
+    characters are read as spaces, so they separate terms like a tab does, and
+    curly double quotes and guillemets as plain double quotes.
     Only the first ``MAX_FILTER_TERMS`` field filters are kept.
     """
-    raw = _CONTROL_CHARS.sub(" ", raw or "")
+    raw = _CONTROL_CHARS.sub(" ", raw or "").translate(_DOUBLE_QUOTES)
     parsed = ParsedQuery(raw=raw)
     free: list[str] = []
     free_quoted: list[bool] = []
@@ -393,7 +402,8 @@ def parse_query(raw: str) -> ParsedQuery:
         if prefix and not canonical:
             free.append(f"{prefix}:{value}" if not quoted else f'{prefix}:"{value}"')
         elif value.strip():
-            free.append(value)
+            # French puts spaces inside its quotes.
+            free.append(value.strip())
         else:
             continue
         free_quoted.append(quoted)
