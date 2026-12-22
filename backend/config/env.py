@@ -218,6 +218,10 @@ def _read_startup_scan() -> bool:
 
 STARTUP_SCAN = _read_startup_scan()
 
+# Set false to send every response uncompressed, for a server whose reverse
+# proxy compresses them. See backend/compression.py.
+COMPRESS_RESPONSES = _bool_env("COMPRESS_RESPONSES", True)
+
 # Set true to disable the "update available" check that proxies GitHub's
 # releases API. When disabled, /api/latest-release always returns null and no
 # outbound request to GitHub is ever made.
