@@ -8,6 +8,10 @@ Release candidates are omitted; their contents are rolled into the stable releas
 
 ## [Unreleased]
 
+### Added
+
+- Send maps with their walls and lights, tokens, audio, wiki pages and characters to a virtual tabletop such as CozyVTT, using your own key for it
+
 ### Changed
 
 - Character sheets with many formulas recalculate faster, as each formula is read once rather than on every update

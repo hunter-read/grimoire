@@ -16,6 +16,8 @@ from .wiki import (
     reorder_pages,
 )
 from .wiki_export import export_wiki
+from .wiki_send import send_wiki_page
+from .._connector_send import SEND_DESCRIPTION, ConnectorSendResult
 from .wiki_history import get_revision, list_history, restore_revision
 from .wiki_trash import list_trash, purge_trashed_page, restore_trashed_page
 from .wiki_io import import_wiki
@@ -225,6 +227,15 @@ def register(router: APIRouter) -> None:
         methods=["DELETE"],
         summary="Delete a wiki page",
         status_code=204,
+    )
+    router.add_api_route(
+        "/{campaign_id}/wiki/{page_id}/send/{connector_id}",
+        send_wiki_page,
+        methods=["POST"],
+        summary="Send a wiki page to another service as a handout",
+        description=SEND_DESCRIPTION
+        + " A page goes as markdown, with ||GM secrets|| removed whoever sends it.",
+        response_model=ConnectorSendResult,
     )
     router.add_api_route(
         "/{campaign_id}/wiki/{page_id}/history",

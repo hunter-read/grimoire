@@ -3738,7 +3738,9 @@
       "metadata": "Scraper di metadati",
       "metadataDesc": "Add-on che compilano i dettagli di sistemi di gioco e libri da fonti esterne.",
       "importers": "Importatori di personaggi",
-      "importersDesc": "Componenti aggiuntivi che leggono personaggi da altri strumenti - creatori di personaggi e i loro file di esportazione - per Personaggi → Importa."
+      "importersDesc": "Componenti aggiuntivi che leggono personaggi da altri strumenti - creatori di personaggi e i loro file di esportazione - per Personaggi → Importa.",
+      "connectors": "Connettori",
+      "connectorsDesc": "Componenti aggiuntivi che inviano mappe, segnalini, audio, documenti e personaggi a tavoli virtuali e altri servizi. Ognuno si collega con la propria chiave, in Impostazioni → Connessioni."
     }
   },
   "metadataFetch": {
@@ -5265,6 +5267,108 @@
       "armoryHint": "Si trova in una cartella di libri sotto armory/, non nella cartella propria di questa galleria. Rinominalo, spostalo o eliminalo dal suo scaffale.",
       "label": "Scaffale",
       "open": "Apri lo scaffale"
+    }
+  },
+  "connectors": {
+    "send": {
+      "menu": "Invia a {{service}}",
+      "menuAny": "Invia a un altro servizio",
+      "title": "Invia a {{service}}",
+      "titleAny": "Invia a un altro servizio",
+      "service": "Servizio",
+      "noTarget": "Nessuna - la mia libreria lì",
+      "targetsFailed": "Impossibile chiedere a {{service}} dove inviare questo. Riprova più tardi.",
+      "noTargets": "Non c'è ancora nessun posto su {{service}} dove puoi inviare questo.",
+      "noneInstalled": "Su questo server non è configurato nessun servizio a cui inviare questo.",
+      "openSettings": "Apri le impostazioni",
+      "beforeUpdates": "L'hai inviato qui il {{when}}. Inviarlo di nuovo aggiorna quella copia.",
+      "beforeCopies": "L'hai inviato qui il {{when}}. Inviarlo di nuovo crea un'altra copia.",
+      "submit": "Invia a {{service}}",
+      "sending": "Invio…",
+      "sent": "Inviato a {{service}}.",
+      "updated": "Aggiornato su {{service}}.",
+      "open": "Apri in {{service}}",
+      "privatePage": "Solo alcune persone possono leggere questa pagina in Grimoire. Inviata come documento, tutti nella campagna scelta potranno leggerla.",
+      "destination": "Invia a",
+      "serverOwn": "di questo server",
+      "destinationName": "{{service}} ({{server}})"
+    },
+    "problems": {
+      "notConnected": "Collega prima il tuo account {{service}}, in Impostazioni → Connessioni.",
+      "address_changed": "L'indirizzo del server per {{service}} è cambiato. Salva di nuovo la tua chiave.",
+      "own_address_off": "Questo server non si collega più al tuo {{service}}. Salva invece la chiave per il {{service}} del server.",
+      "key_unreadable": "La tua chiave {{service}} non può più essere letta. Salvala di nuovo."
+    },
+    "settings": {
+      "title": "Altri servizi",
+      "description": "Invia mappe, segnalini, audio, documenti e personaggi a un tavolo virtuale o a un altro servizio. Ognuno richiede una chiave del tuo account lì.",
+      "entry": "Chiavi per i tavoli virtuali e gli altri servizi a cui invii",
+      "connected": "Collegato",
+      "keyEnding": "Chiave che termina con …{{hint}}",
+      "keySaved": "Chiave salvata",
+      "account": "Account: {{account}}",
+      "address": "Indirizzo",
+      "key": "Chiave",
+      "makeKey": "Crea una chiave in {{service}}",
+      "sealed": "Grimoire verifica la chiave e poi la conserva cifrata. Non viene più mostrata.",
+      "save": "Verifica e salva",
+      "test": "Prova",
+      "remove": "Rimuovi",
+      "saved": "Collegato a {{service}}.",
+      "works": "{{service}} ha accettato la chiave.",
+      "removed": "Chiave rimossa.",
+      "serverHeading": "{{service}} di questo server",
+      "ownHeading": "I tuoi server {{service}}",
+      "ownIntro": "Aggiungi un server {{service}} su cui hai un account, come quello di un amico. Il suo indirizzo deve iniziare con https:// ed essere raggiungibile da Internet.",
+      "yourKey": "La tua chiave {{service}}",
+      "connectedAs": "Collegato come {{account}}",
+      "noServer": "Un amministratore deve prima impostare l'indirizzo {{service}} di questo server.",
+      "noServerAdmin": "Imposta l'indirizzo {{service}} di questo server in Impostazioni → Add-on.",
+      "add": "Aggiungi un server {{service}}",
+      "name": "Nome",
+      "namePlaceholder": "Per esempio, gruppo del venerdì",
+      "newKey": "Nuova {{label}}",
+      "replace": "Sostituisci chiave",
+      "rename": "Rinomina",
+      "saveName": "Salva nome",
+      "renamed": "Nome salvato."
+    },
+    "admin": {
+      "address": "Indirizzo {{service}} di questo server",
+      "addressHint": "Dove invia Grimoire. Può essere sulla tua rete locale o su una rete Docker, come http://cozyvtt-backend:4000.",
+      "pinned": "Impostato da CONNECTOR_ADDRESSES nella configurazione del server.",
+      "publicAddress": "Dove si apre {{service}} nel browser",
+      "publicAddressHint": "I link a ciò che invii, e alla pagina in cui si crea una chiave, usano questo indirizzo. Lascialo vuoto se l'indirizzo sopra si apre nel browser.",
+      "save": "Salva",
+      "saved": "Salvato.",
+      "title": "Altri servizi",
+      "entry": "Dove si trovano il tavolo virtuale e gli altri servizi di questo server",
+      "description": "Imposta dove si trova la copia di ogni servizio propria di questo server. Poi ognuno aggiunge la propria chiave in Impostazioni → Connessioni, insieme ai propri server.",
+      "allowOthers": "Consenti di usare un altro server {{service}}",
+      "allowOthersHint": "Ognuno può aggiungere server su cui ha un account, come il proprio. Devono essere indirizzi https:// pubblici."
+    },
+    "bulk": {
+      "menu": "Invia a un altro servizio…",
+      "title": "Invia a un altro servizio",
+      "cannotGo": "Non può andare lì: scegli un(a) {{label}} adatto/a",
+      "sent": "Inviato",
+      "updated": "Aggiornato",
+      "loadFailed": "Impossibile caricare mappe, segnalini, audio e pagine di questa campagna.",
+      "noConnection": "Collega prima un servizio in Impostazioni → Connessioni, come un tavolo virtuale.",
+      "nothing": "Niente in questa campagna può essere inviato a {{service}}.",
+      "items": "Cosa inviare",
+      "defaults": "Ognuno parte con le opzioni predefinite del servizio. Invialo dalla sua pagina per cambiarle.",
+      "summary": "{{sent}} inviati, {{failed}} non inviati.",
+      "progress": "Invio {{done}} di {{total}}…",
+      "submit": "Invia {{count}} a {{service}}",
+      "pages": "Sono elencate solo le pagine che tutti in questa campagna possono leggere; invia una pagina privata dalla pagina stessa."
+    },
+    "kinds": {
+      "map": "Mappa",
+      "token": "Segnalino",
+      "audio": "Audio",
+      "handout": "Pagina",
+      "character": "Personaggio"
     }
   }
 }

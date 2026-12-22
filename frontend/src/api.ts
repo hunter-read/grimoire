@@ -36,6 +36,15 @@ export { apiKeys, auth, mcpSignIns, opds, settings, shareLinks } from './api/acc
 export { bulk, files, imageSources, naming, tags, tokenFrames } from './api/library'
 export { bookLinks } from './api/bookLinks'
 export { gmScreen } from './api/gmScreen'
+export { connectors } from './api/connectors'
+export type {
+  ConnectorInfo,
+  ConnectorSendResult,
+  SendKind,
+  SendSubject,
+  SentRecord,
+  TargetOption,
+} from './api/connectors'
 export type { BulkType, FolderTagType } from './api/library'
 export { addons, backups, duplicates, maintenance, sidecars } from './api/maintenance'
 export type { DuplicateType } from './api/maintenance'

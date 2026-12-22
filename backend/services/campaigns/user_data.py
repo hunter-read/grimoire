@@ -70,7 +70,16 @@ _USER_SCOPED_TABLES = (
 # still flagged a guest may, so the merge must not rely on that.
 # oauth_codes: an MCP sign-in request a user approved (issue #906), on its way
 # to becoming a grant; the grant itself is an api_keys row.
-_USER_DELETE_ONLY_TABLES = ("user_access_grants", "api_keys", "share_links", "oauth_codes")
+_USER_DELETE_ONLY_TABLES = (
+    "user_access_grants",
+    "api_keys",
+    "share_links",
+    "oauth_codes",
+    # Keys for other services, and what was sent with them: a merged account
+    # does not inherit someone else's key.
+    "connector_connections",
+    "connector_sends",
+)
 
 
 # Nullable FKs that are *attribution*, not ownership: the content lives inside

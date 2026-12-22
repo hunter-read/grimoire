@@ -3738,7 +3738,9 @@
       "metadata": "Metadata-scrapers",
       "metadataDesc": "Add-ons die details over spelsystemen en boeken aanvullen uit externe bronnen.",
       "importers": "Personage-importers",
-      "importersDesc": "Add-ons die personages uit andere tools lezen - personagebouwers en hun exportbestanden - voor Personages → Importeren."
+      "importersDesc": "Add-ons die personages uit andere tools lezen - personagebouwers en hun exportbestanden - voor Personages → Importeren.",
+      "connectors": "Connectoren",
+      "connectorsDesc": "Add-ons die kaarten, tokens, audio, handouts en personages naar virtuele speltafels en andere diensten sturen. Iedereen verbindt met een eigen sleutel, in Instellingen → Verbindingen."
     }
   },
   "metadataFetch": {
@@ -5265,6 +5267,108 @@
       "armoryHint": "Staat in een boekmap onder armory/, niet in de eigen map van deze galerij. Hernoem, verplaats of verwijder het vanaf de plank.",
       "label": "Boekenplank",
       "open": "Plank openen"
+    }
+  },
+  "connectors": {
+    "send": {
+      "menu": "Naar {{service}} sturen",
+      "menuAny": "Naar een andere dienst sturen",
+      "title": "Naar {{service}} sturen",
+      "titleAny": "Naar een andere dienst sturen",
+      "service": "Dienst",
+      "noTarget": "Geen - mijn eigen bibliotheek daar",
+      "targetsFailed": "Kon {{service}} niet vragen waar dit heen kan. Probeer het later opnieuw.",
+      "noTargets": "Er is op {{service}} nog nergens waar je dit naartoe kunt sturen.",
+      "noneInstalled": "Er is op deze server geen dienst ingesteld waar dit naartoe kan.",
+      "openSettings": "Instellingen openen",
+      "beforeUpdates": "Je hebt dit op {{when}} hierheen gestuurd. Opnieuw sturen werkt die kopie bij.",
+      "beforeCopies": "Je hebt dit op {{when}} hierheen gestuurd. Opnieuw sturen maakt nog een kopie.",
+      "submit": "Naar {{service}} sturen",
+      "sending": "Versturen…",
+      "sent": "Naar {{service}} gestuurd.",
+      "updated": "Bijgewerkt op {{service}}.",
+      "open": "Openen in {{service}}",
+      "privatePage": "Alleen sommige mensen kunnen deze pagina in Grimoire lezen. Als handout verstuurd kan iedereen in de gekozen campagne hem lezen.",
+      "destination": "Sturen naar",
+      "serverOwn": "van deze server",
+      "destinationName": "{{service}} ({{server}})"
+    },
+    "problems": {
+      "notConnected": "Koppel eerst je {{service}}-account, in Instellingen → Verbindingen.",
+      "address_changed": "Het adres van de server voor {{service}} is gewijzigd. Sla je sleutel opnieuw op.",
+      "own_address_off": "Deze server maakt geen verbinding meer met je eigen {{service}}. Sla in plaats daarvan je sleutel op voor de {{service}} van de server.",
+      "key_unreadable": "Je {{service}}-sleutel kan niet meer worden gelezen. Sla hem opnieuw op."
+    },
+    "settings": {
+      "title": "Andere diensten",
+      "description": "Stuur kaarten, tokens, audio, handouts en personages naar een virtuele speltafel of een andere dienst. Elk heeft een sleutel van je account daar nodig.",
+      "entry": "Sleutels voor de virtuele speltafels en andere diensten waar je naartoe stuurt",
+      "connected": "Verbonden",
+      "keyEnding": "Sleutel eindigend op …{{hint}}",
+      "keySaved": "Sleutel opgeslagen",
+      "account": "Account: {{account}}",
+      "address": "Adres",
+      "key": "Sleutel",
+      "makeKey": "Een sleutel maken in {{service}}",
+      "sealed": "Grimoire controleert de sleutel en bewaart hem daarna versleuteld. Hij wordt nooit meer getoond.",
+      "save": "Controleren en opslaan",
+      "test": "Testen",
+      "remove": "Verwijderen",
+      "saved": "Verbonden met {{service}}.",
+      "works": "{{service}} heeft de sleutel geaccepteerd.",
+      "removed": "Sleutel verwijderd.",
+      "serverHeading": "{{service}} van deze server",
+      "ownHeading": "Je eigen {{service}}-servers",
+      "ownIntro": "Voeg een {{service}}-server toe waar je een account op hebt, zoals die van een vriend. Het adres moet beginnen met https:// en bereikbaar zijn vanaf internet.",
+      "yourKey": "Je {{service}}-sleutel",
+      "connectedAs": "Verbonden als {{account}}",
+      "noServer": "Een beheerder moet eerst het {{service}}-adres van deze server instellen.",
+      "noServerAdmin": "Stel het {{service}}-adres van deze server in onder Instellingen → Add-ons.",
+      "add": "Een {{service}}-server toevoegen",
+      "name": "Naam",
+      "namePlaceholder": "Bijvoorbeeld vrijdaggroep",
+      "newKey": "Nieuwe {{label}}",
+      "replace": "Sleutel vervangen",
+      "rename": "Naam wijzigen",
+      "saveName": "Naam opslaan",
+      "renamed": "Naam opgeslagen."
+    },
+    "admin": {
+      "address": "{{service}}-adres van deze server",
+      "addressHint": "Waar Grimoire naartoe stuurt. Mag op je lokale netwerk of een Docker-netwerk staan, zoals http://cozyvtt-backend:4000.",
+      "pinned": "Ingesteld door CONNECTOR_ADDRESSES in de serverconfiguratie.",
+      "publicAddress": "Waar je {{service}} in een browser opent",
+      "publicAddressHint": "Links naar wat je verstuurt, en naar de pagina waar je een sleutel maakt, gebruiken dit adres. Laat het leeg als het adres hierboven in een browser te openen is.",
+      "save": "Opslaan",
+      "saved": "Opgeslagen.",
+      "title": "Andere diensten",
+      "entry": "Waar de eigen virtuele speltafel en andere diensten van deze server staan",
+      "description": "Stel in waar de eigen kopie van elke dienst voor deze server staat. Iedereen voegt daarna zijn eigen sleutel toe onder Instellingen → Verbindingen, samen met eigen servers.",
+      "allowOthers": "Toestaan dat mensen een andere {{service}}-server gebruiken",
+      "allowOthersHint": "Iedereen kan servers toevoegen waar hij een account op heeft, zoals een eigen server. Dat moeten openbare https://-adressen zijn."
+    },
+    "bulk": {
+      "menu": "Naar een andere dienst sturen…",
+      "title": "Naar een andere dienst sturen",
+      "cannotGo": "Kan daar niet heen: kies een {{label}} waar het wel heen kan",
+      "sent": "Verstuurd",
+      "updated": "Bijgewerkt",
+      "loadFailed": "Kon de kaarten, tokens, audio en pagina's van deze campagne niet laden.",
+      "noConnection": "Koppel eerst een dienst in Instellingen → Verbindingen, zoals een virtuele speltafel.",
+      "nothing": "Niets in deze campagne kan naar {{service}} worden gestuurd.",
+      "items": "Wat te sturen",
+      "defaults": "Alles gaat met de standaardopties van de dienst. Stuur iets vanaf zijn eigen pagina om ze te wijzigen.",
+      "summary": "{{sent}} verstuurd, {{failed}} niet verstuurd.",
+      "progress": "{{done}} van {{total}} versturen…",
+      "submit": "{{count}} naar {{service}} sturen",
+      "pages": "Alleen pagina's die iedereen in deze campagne kan lezen staan erbij; stuur een privépagina vanaf de pagina zelf."
+    },
+    "kinds": {
+      "map": "Kaart",
+      "token": "Token",
+      "audio": "Audio",
+      "handout": "Pagina",
+      "character": "Personage"
     }
   }
 }

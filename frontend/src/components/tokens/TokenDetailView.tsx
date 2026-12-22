@@ -21,6 +21,7 @@ import InlineTagEditor from '../maps/InlineTagEditor'
 import VariantPicker from '../VariantPicker'
 import DownloadVersionButton from '../DownloadVersionButton'
 import DetailMoreMenu from '../media/DetailMoreMenu'
+import useSendMenuItems from '../connectors/useSendMenuItems'
 import MetaRow from '../MetaRow'
 import ShelfLocationRow from '../media/ShelfLocationRow'
 import { getFolderPath } from '../media/mediaConfig'
@@ -95,6 +96,11 @@ export default function TokenDetailView() {
   )
   useImagePrefetch(siblings, siblingIdx, tokenFileUrl)
   usePageTitle(token?.filename ?? null)
+
+  const sendItems = useSendMenuItems(
+    tokenId ? { kind: 'token', id: tokenId } : null,
+    token?.filename ?? ''
+  )
 
   if (loadError) return <LoadError notFound={loadError.notFound} onRetry={reload} />
 
@@ -258,7 +264,12 @@ export default function TokenDetailView() {
         <DownloadVersionButton type="tokens" id={tokenId!} item={token} compact={isMobilePhone} />
         {/* Favourite, campaigns and share links live in the overflow menu, as in
             the book reader, so the toolbar keeps room for the title. */}
-        <DetailMoreMenu resourceType="token" resourceId={tokenId!} title={token.filename} />
+        <DetailMoreMenu
+          resourceType="token"
+          resourceId={tokenId!}
+          title={token.filename}
+          extraItems={sendItems}
+        />
       </div>
 
       {/* Body */}

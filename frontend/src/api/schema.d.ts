@@ -822,6 +822,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/audio/{audio_id}/send/{connector_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send an audio track to another service
+         * @description Sends this item to another service through an installed connector add-on, with the caller's own saved key for it. The body names the targets the connector asks for (such as a campaign) and its options. Sending the same item to the same place again updates the earlier copy when the connector supports that. Errors from the other service come back as 502 (503 with Retry-After when it is busy), never as its own status. A track goes as it is: a format the service does not take is refused, never converted.
+         */
+        post: operations["send_audio_api_audio__audio_id__send__connector_id__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/config": {
         parameters: {
             query?: never;
@@ -3666,6 +3686,26 @@ export interface paths {
         patch: operations["update_pin_api_campaigns__campaign_id__wiki__page_id__pins__pin_id__patch"];
         trace?: never;
     };
+    "/api/campaigns/{campaign_id}/wiki/{page_id}/send/{connector_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a wiki page to another service as a handout
+         * @description Sends this item to another service through an installed connector add-on, with the caller's own saved key for it. The body names the targets the connector asks for (such as a campaign) and its options. Sending the same item to the same place again updates the earlier copy when the connector supports that. Errors from the other service come back as 502 (503 with Retry-After when it is busy), never as its own status. A page goes as markdown, with ||GM secrets|| removed whoever sends it.
+         */
+        post: operations["send_wiki_page_api_campaigns__campaign_id__wiki__page_id__send__connector_id__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/cancel-scan": {
         parameters: {
             query?: never;
@@ -4106,6 +4146,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/characters/{character_id}/send/{connector_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a character to another service
+         * @description Sends this item to another service through an installed connector add-on, with the caller's own saved key for it. The body names the targets the connector asks for (such as a campaign) and its options. Sending the same item to the same place again updates the earlier copy when the connector supports that. Errors from the other service come back as 502 (503 with Retry-After when it is busy), never as its own status. A character goes as plain typed sections (numbers, lines, texts and tables, following the sheet's layout) with its token: the owner's token in the character's campaign, or else its portrait.
+         */
+        post: operations["send_character_api_characters__character_id__send__connector_id__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/characters/{character_id}/transfer": {
         parameters: {
             query?: never;
@@ -4351,6 +4411,150 @@ export interface paths {
          *     different feature from searching the shelves people set up.
          */
         get: operations["search_compendiums_api_compendium_search_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List connectors
+         * @description Every installed, enabled connector add-on (a service Grimoire can send maps, tokens, audio, handouts and characters to), what each takes, and the caller's saved connections to it: the server's own, then any of their own servers. A connection reports its address and the key's last few characters, never the key.
+         */
+        get: operations["list_connectors_api_connectors_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/sent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Where an item was sent
+         * @description The caller's earlier sends of one item (by kind and id), newest first.
+         */
+        get: operations["list_sent_api_connectors_sent_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/{connector_id}/connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save a key for a service
+         * @description Checks the key against the service, then stores it sealed under the server's secret key. `address` null or empty means the server's own address for the service; an address of your own must be public and https, and may carry a `label`. A key for an address you already saved one for replaces it. Signed-in sessions only.
+         */
+        post: operations["save_connection_api_connectors__connector_id__connections_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/{connector_id}/connections/{connection_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Forget a key for a service
+         * @description Deletes one of your saved keys for a service. 404 when there is none.
+         */
+        delete: operations["delete_connection_api_connectors__connector_id__connections__connection_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Rename a saved key, or replace it
+         * @description Renames one of your connections, or replaces its key, which is checked against the service first. Signed-in sessions only.
+         */
+        patch: operations["update_connection_api_connectors__connector_id__connections__connection_id__patch"];
+        trace?: never;
+    };
+    "/api/connectors/{connector_id}/connections/{connection_id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test a saved key
+         * @description Tries one of your saved keys against the service again.
+         */
+        post: operations["test_connection_api_connectors__connector_id__connections__connection_id__test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/{connector_id}/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Set a connector's server address
+         * @description Admin only, signed-in sessions only. Sets the server's own address for the service (which may be on the local network) and whether users may enter their own. An address pinned by CONNECTOR_ADDRESSES cannot change.
+         */
+        patch: operations["update_settings_api_connectors__connector_id__settings_patch"];
+        trace?: never;
+    };
+    "/api/connectors/{connector_id}/targets/{target}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List what to send into
+         * @description Asks the service what the caller may send into, such as their campaigns there. `connection_id` picks which of the caller's servers to ask; without it, the server's own, or their only one.
+         */
+        get: operations["list_targets_api_connectors__connector_id__targets__target__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6095,6 +6299,26 @@ export interface paths {
         get: operations["get_map_page_size_api_maps__map_id__page__page_num__size_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/maps/{map_id}/send/{connector_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a map to another service
+         * @description Sends this item to another service through an installed connector add-on, with the caller's own saved key for it. The body names the targets the connector asks for (such as a campaign) and its options. Sending the same item to the same place again updates the earlier copy when the connector supports that. Errors from the other service come back as 502 (503 with Retry-After when it is busy), never as its own status. A map goes as a Universal VTT file (its picture, grid, walls, doors and lights), or as its picture, as the connector asks. A picture linked to a .uvtt file sends that file's geometry.
+         */
+        post: operations["send_map_api_maps__map_id__send__connector_id__post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8217,6 +8441,26 @@ export interface paths {
         get: operations["serve_token_file_api_tokens__token_id__file_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tokens/{token_id}/send/{connector_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a token to another service
+         * @description Sends this item to another service through an installed connector add-on, with the caller's own saved key for it. The body names the targets the connector asks for (such as a campaign) and its options. Sending the same item to the same place again updates the earlier copy when the connector supports that. Errors from the other service come back as 502 (503 with Retry-After when it is busy), never as its own status. A token goes as its picture, converted when the service asks for another format or a smaller file.
+         */
+        post: operations["send_token_api_tokens__token_id__send__connector_id__post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -12450,6 +12694,233 @@ export interface components {
             search_fields?: string[];
             /** Sort Default */
             sort_default?: string[];
+        };
+        /**
+         * ConnectionSave
+         * @description Save a key. ``address`` null or empty means the server's own address;
+         *     a key for an address already saved replaces that one's.
+         */
+        ConnectionSave: {
+            /** Address */
+            address?: string | null;
+            /** Key */
+            key: string;
+            /** Label */
+            label?: string | null;
+        };
+        /**
+         * ConnectionUpdate
+         * @description Rename a saved connection, or replace its key (checked as on saving).
+         */
+        ConnectionUpdate: {
+            /** Key */
+            key?: string | null;
+            /** Label */
+            label?: string | null;
+        };
+        /**
+         * ConnectorAdminSettings
+         * @description An admin's settings for a connector. An omitted field is left as it is;
+         *     an empty ``instance_address`` or ``instance_public_address`` clears it.
+         */
+        ConnectorAdminSettings: {
+            /** Allow User Addresses */
+            allow_user_addresses?: boolean | null;
+            /** Instance Address */
+            instance_address?: string | null;
+            /** Instance Public Address */
+            instance_public_address?: string | null;
+        };
+        /** ConnectorChoice */
+        ConnectorChoice: {
+            /** Label */
+            label: string;
+            /** Value */
+            value: string | number | boolean;
+        };
+        /**
+         * ConnectorConnectionInfo
+         * @description One of the caller's saved connections. Never carries the key itself.
+         */
+        ConnectorConnectionInfo: {
+            /** Account */
+            account?: string | null;
+            /** Address */
+            address: string;
+            /** Checked At */
+            checked_at?: string | null;
+            /** Id */
+            id: string;
+            /**
+             * Key Help Url
+             * @default
+             */
+            key_help_url?: string;
+            /** Key Hint */
+            key_hint: string;
+            /**
+             * Label
+             * @default
+             */
+            label?: string;
+            /** Open Address */
+            open_address: string;
+            /** Problem */
+            problem?: string | null;
+            /** Updated At */
+            updated_at?: string | null;
+            /** Uses Instance */
+            uses_instance: boolean;
+        };
+        /** ConnectorInfo */
+        ConnectorInfo: {
+            /**
+             * Address Label
+             * @default
+             */
+            address_label?: string;
+            /**
+             * Address Placeholder
+             * @default
+             */
+            address_placeholder?: string;
+            /** Connections */
+            connections: components["schemas"]["ConnectorConnectionInfo"][];
+            /**
+             * Description
+             * @default
+             */
+            description?: string;
+            /** Fixed Address */
+            fixed_address: boolean;
+            /**
+             * Homepage
+             * @default
+             */
+            homepage?: string;
+            /** Id */
+            id: string;
+            /** Instance Address */
+            instance_address?: string | null;
+            /** Instance Address Pinned */
+            instance_address_pinned?: boolean | null;
+            /** Instance Public Address */
+            instance_public_address?: string | null;
+            /** Instance Public Address Pinned */
+            instance_public_address_pinned?: boolean | null;
+            /**
+             * Key Help
+             * @default
+             */
+            key_help?: string;
+            /**
+             * Key Help Path
+             * @default
+             */
+            key_help_path?: string;
+            /**
+             * Key Help Url
+             * @default
+             */
+            key_help_url?: string;
+            /**
+             * Key Label
+             * @default
+             */
+            key_label?: string;
+            /** Name */
+            name: string;
+            /** Sends */
+            sends: {
+                [key: string]: components["schemas"]["ConnectorSendKind"];
+            };
+            /** User Addresses */
+            user_addresses: boolean;
+        };
+        /** ConnectorList */
+        ConnectorList: {
+            /** Connectors */
+            connectors: components["schemas"]["ConnectorInfo"][];
+        };
+        /**
+         * ConnectorOption
+         * @description A setting the send dialog offers, as the add-on declares it.
+         */
+        ConnectorOption: {
+            /** Choices */
+            choices?: components["schemas"]["ConnectorChoice"][];
+            /** Default */
+            default?: string | number | boolean | null;
+            /**
+             * Help
+             * @default
+             */
+            help?: string;
+            /** Label */
+            label: string;
+            /** Max */
+            max?: number | null;
+            /** Min */
+            min?: number | null;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "boolean" | "number" | "text" | "select";
+        };
+        /**
+         * ConnectorSendKind
+         * @description One kind of content a connector takes, and what the send dialog asks for.
+         */
+        ConnectorSendKind: {
+            /**
+             * Label
+             * @default
+             */
+            label?: string;
+            /** Options */
+            options: {
+                [key: string]: components["schemas"]["ConnectorOption"];
+            };
+            /** Targets */
+            targets: {
+                [key: string]: components["schemas"]["ConnectorTarget"];
+            };
+        };
+        /**
+         * ConnectorSendRequest
+         * @description Where to send, and the options the connector offers for it.
+         */
+        ConnectorSendRequest: {
+            /** Connection Id */
+            connection_id?: string | null;
+            /** Options */
+            options?: {
+                [key: string]: unknown;
+            };
+            /** Targets */
+            targets?: {
+                [key: string]: string;
+            };
+        };
+        /**
+         * ConnectorSendResult
+         * @description What happened. ``updated`` is true when an earlier copy was updated.
+         */
+        ConnectorSendResult: {
+            /** Link */
+            link?: string | null;
+            /** Remote Id */
+            remote_id?: string | null;
+            /** Updated */
+            updated: boolean;
+        };
+        /** ConnectorTarget */
+        ConnectorTarget: {
+            /** Label */
+            label: string;
+            /** Required */
+            required: boolean;
         };
         /** ContentTypeListResponse */
         ContentTypeListResponse: {
@@ -17822,6 +18293,26 @@ export interface components {
             /** Tags */
             tags: string[];
         };
+        /** SentList */
+        SentList: {
+            /** Sends */
+            sends: components["schemas"]["SentRecord"][];
+        };
+        /** SentRecord */
+        SentRecord: {
+            /** Address */
+            address: string;
+            /** Connector Id */
+            connector_id: string;
+            /** Sent At */
+            sent_at?: string | null;
+            /** Targets */
+            targets: {
+                [key: string]: string;
+            };
+            /** Updates */
+            updates: boolean;
+        };
         /** SessionDateCancelOut */
         SessionDateCancelOut: {
             /** Is Cancelled */
@@ -19268,6 +19759,20 @@ export interface components {
         TagsResponse: {
             /** Tags */
             tags: components["schemas"]["TagListItem"][];
+        };
+        /** TargetList */
+        TargetList: {
+            /** Items */
+            items: components["schemas"]["TargetOption"][];
+        };
+        /** TargetOption */
+        TargetOption: {
+            /** Detail */
+            detail?: string | null;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
         };
         /** ThemeBrowseResponse */
         ThemeBrowseResponse: {
@@ -23256,6 +23761,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    send_audio_api_audio__audio_id__send__connector_id__post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description An API key, for external integrations (instead of a session). */
+                "X-API-Key"?: string | null;
+            };
+            path: {
+                audio_id: string;
+                connector_id: string;
+            };
+            cookie?: {
+                grimoire_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectorSendRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectorSendResult"];
                 };
             };
             /** @description Validation Error */
@@ -29824,6 +30370,48 @@ export interface operations {
             };
         };
     };
+    send_wiki_page_api_campaigns__campaign_id__wiki__page_id__send__connector_id__post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description An API key, for external integrations (instead of a session). */
+                "X-API-Key"?: string | null;
+            };
+            path: {
+                campaign_id: string;
+                page_id: string;
+                connector_id: string;
+            };
+            cookie?: {
+                grimoire_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectorSendRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectorSendResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     cancel_scan_api_cancel_scan_post: {
         parameters: {
             query?: never;
@@ -30781,6 +31369,47 @@ export interface operations {
             };
         };
     };
+    send_character_api_characters__character_id__send__connector_id__post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description An API key, for external integrations (instead of a session). */
+                "X-API-Key"?: string | null;
+            };
+            path: {
+                character_id: string;
+                connector_id: string;
+            };
+            cookie?: {
+                grimoire_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectorSendRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectorSendResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     transfer_character_api_characters__character_id__transfer_post: {
         parameters: {
             query?: never;
@@ -31245,6 +31874,309 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CompendiumSearchResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_connectors_api_connectors_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description An API key, for external integrations (instead of a session). */
+                "X-API-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                grimoire_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectorList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_sent_api_connectors_sent_get: {
+        parameters: {
+            query: {
+                kind: string;
+                item_id: string;
+            };
+            header?: {
+                /** @description An API key, for external integrations (instead of a session). */
+                "X-API-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                grimoire_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SentList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_connection_api_connectors__connector_id__connections_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description An API key, for external integrations (instead of a session). */
+                "X-API-Key"?: string | null;
+            };
+            path: {
+                connector_id: string;
+            };
+            cookie?: {
+                grimoire_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectionSave"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectorInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_connection_api_connectors__connector_id__connections__connection_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description An API key, for external integrations (instead of a session). */
+                "X-API-Key"?: string | null;
+            };
+            path: {
+                connector_id: string;
+                connection_id: string;
+            };
+            cookie?: {
+                grimoire_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_connection_api_connectors__connector_id__connections__connection_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description An API key, for external integrations (instead of a session). */
+                "X-API-Key"?: string | null;
+            };
+            path: {
+                connector_id: string;
+                connection_id: string;
+            };
+            cookie?: {
+                grimoire_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectionUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectorInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_connection_api_connectors__connector_id__connections__connection_id__test_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description An API key, for external integrations (instead of a session). */
+                "X-API-Key"?: string | null;
+            };
+            path: {
+                connector_id: string;
+                connection_id: string;
+            };
+            cookie?: {
+                grimoire_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectorInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_settings_api_connectors__connector_id__settings_patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description An API key, for external integrations (instead of a session). */
+                "X-API-Key"?: string | null;
+            };
+            path: {
+                connector_id: string;
+            };
+            cookie?: {
+                grimoire_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectorAdminSettings"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectorInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_targets_api_connectors__connector_id__targets__target__get: {
+        parameters: {
+            query?: {
+                connection_id?: string | null;
+            };
+            header?: {
+                /** @description An API key, for external integrations (instead of a session). */
+                "X-API-Key"?: string | null;
+            };
+            path: {
+                connector_id: string;
+                target: string;
+            };
+            cookie?: {
+                grimoire_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TargetList"];
                 };
             };
             /** @description Validation Error */
@@ -34875,6 +35807,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PageSizeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    send_map_api_maps__map_id__send__connector_id__post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description An API key, for external integrations (instead of a session). */
+                "X-API-Key"?: string | null;
+            };
+            path: {
+                map_id: string;
+                connector_id: string;
+            };
+            cookie?: {
+                grimoire_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectorSendRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectorSendResult"];
                 };
             };
             /** @description Validation Error */
@@ -39982,6 +40955,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    send_token_api_tokens__token_id__send__connector_id__post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description An API key, for external integrations (instead of a session). */
+                "X-API-Key"?: string | null;
+            };
+            path: {
+                token_id: string;
+                connector_id: string;
+            };
+            cookie?: {
+                grimoire_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectorSendRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectorSendResult"];
                 };
             };
             /** @description Validation Error */

@@ -6,6 +6,8 @@ from ...auth import require_not_guest
 from .._browse import BrowseIndexResponse, FolderGroupsResponse
 from .._bulk_schemas import BulkResult, BulkTagResult
 from .._page_export import DetectShapesResponse, PageSizeResponse, SaveExportResponse
+from .._connector_send import SEND_DESCRIPTION, ConnectorSendResult
+from .connector_send import send_map
 from .otfbm_export import export_map_otfbm_image, get_map_otfbm
 from .page_export import (
     detect_map_page_shapes,
@@ -185,6 +187,17 @@ router.add_api_route(
         "written into the library. 400 for PDF, video, archive, or existing "
         "Universal VTT maps."
     ),
+)
+router.add_api_route(
+    "/maps/{map_id}/send/{connector_id}",
+    send_map,
+    methods=["POST"],
+    summary="Send a map to another service",
+    description=SEND_DESCRIPTION
+    + " A map goes as a Universal VTT file (its picture, grid, walls, doors and "
+    "lights), or as its picture, as the connector asks. A picture linked to a "
+    ".uvtt file sends that file's geometry.",
+    response_model=ConnectorSendResult,
 )
 # OTFBM (issue #551): the plan is JSON for the export dialog; the image is the
 # resized background itself, served as a download.

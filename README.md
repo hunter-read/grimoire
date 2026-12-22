@@ -85,6 +85,7 @@ never writes to it.
 - **Book restrictions** - Restrict a book, folder, system, or category to _GMs and admins_ or _admins only_. Restricted content is hidden outright - from library, search, downloads, favourites, and OPDS - since the title and cover are the spoiler. See [Restricting books](docs/users-and-permissions.md#restricting-books).
 - **Grimoire Codex DB** - Look books and systems up in the built-in community catalogue, link them, and send corrections back. Turned on with a Grimoire Codex DB API token. See [Grimoire Codex DB](docs/codex.md).
 - **Community add-ons** - Install community metadata scrapers to fill in system and book details from external sources, reviewing a field-by-field diff before anything is written. See [Community add-ons](docs/addons.md).
+- **Send to your VTT** - Send maps with their walls and lights, tokens, audio, handouts and characters to a virtual tabletop such as CozyVTT, with your own key for it, kept encrypted. See [Sending to other services](docs/connectors.md).
 - **MCP server** - Let an AI assistant such as Claude search and read your library, campaigns and character sheets, with an API key whose permissions you choose, or by signing in from hosted apps such as claude.ai. Off unless you turn it on. See [MCP server](docs/mcp.md).
 
 ### Everywhere
@@ -338,26 +339,27 @@ kept in the repo so it versions with the release you are running:
 
 ### Using it
 
-| Guide                                         | What's in it                                                                    |
-| --------------------------------------------- | ------------------------------------------------------------------------------- |
-| [Settings](docs/settings.md)                  | Where each setting lives, searching for one, and the admin overview             |
-| [Searching your library](docs/search.md)      | Field searches (`title:`, `tag:`, `year:`) and how ranking works                |
-| [Browsing a large library](docs/browsing.md)  | The letter rail, folder pages, pins, and addresses you can bookmark             |
-| [File management](docs/file-management.md)    | The in-app file manager, duplicates and versions, and adding files from outside |
-| [Metadata sidecars](docs/sidecars.md)         | Reading `.opf` in, and writing metadata back out to your library                |
-| [Filename rules](docs/filename-rules.md)      | Reading titles from structured filenames, renaming files to a scheme            |
-| [Campaigns](docs/campaigns.md)                | Characters, resources, the notes wiki, scheduling, and calendar export          |
-| [Wiki note templates](docs/wiki-templates.md) | Starting a campaign page from a template                                        |
-| [GM screen](docs/gm-screen.md)                | A board of trackers for the GM: Fear, countdowns, initiative, the party         |
-| [Token editor](docs/token-editor.md)          | Turning any picture into a VTT-ready token                                      |
-| [Universal VTT editor](docs/uvtt-editor.md)   | Drawing walls, doors, and lights for dynamic lighting                           |
-| [Share links](docs/sharing.md)                | Public links to library items for people without an account                     |
-| [OTFBM and Avrae](docs/otfbm.md)              | Setting a map up as an OTFBM background for Avrae's `!map` on Discord           |
-| [Setting images](docs/setting-images.md)      | Campaign banners, system and book covers, and audio artwork                     |
-| [Character sheets](docs/characters.md)        | The schema-driven character builder, content packs, and rulesets                |
-| [Compendium](docs/compendium.md)              | A system's rules content - spells, conditions, monsters - to browse and search  |
-| [Armies and leagues](docs/armies.md)          | Wargame army lists from BattleScribe or by hand, and leagues with standings     |
-| [Themes](docs/themes.md)                      | Light, dark, and installable colour themes                                      |
+| Guide                                           | What's in it                                                                    |
+| ----------------------------------------------- | ------------------------------------------------------------------------------- |
+| [Settings](docs/settings.md)                    | Where each setting lives, searching for one, and the admin overview             |
+| [Searching your library](docs/search.md)        | Field searches (`title:`, `tag:`, `year:`) and how ranking works                |
+| [Browsing a large library](docs/browsing.md)    | The letter rail, folder pages, pins, and addresses you can bookmark             |
+| [File management](docs/file-management.md)      | The in-app file manager, duplicates and versions, and adding files from outside |
+| [Metadata sidecars](docs/sidecars.md)           | Reading `.opf` in, and writing metadata back out to your library                |
+| [Filename rules](docs/filename-rules.md)        | Reading titles from structured filenames, renaming files to a scheme            |
+| [Campaigns](docs/campaigns.md)                  | Characters, resources, the notes wiki, scheduling, and calendar export          |
+| [Wiki note templates](docs/wiki-templates.md)   | Starting a campaign page from a template                                        |
+| [GM screen](docs/gm-screen.md)                  | A board of trackers for the GM: Fear, countdowns, initiative, the party         |
+| [Token editor](docs/token-editor.md)            | Turning any picture into a VTT-ready token                                      |
+| [Universal VTT editor](docs/uvtt-editor.md)     | Drawing walls, doors, and lights for dynamic lighting                           |
+| [Share links](docs/sharing.md)                  | Public links to library items for people without an account                     |
+| [OTFBM and Avrae](docs/otfbm.md)                | Setting a map up as an OTFBM background for Avrae's `!map` on Discord           |
+| [Sending to other services](docs/connectors.md) | Sending maps, tokens, audio, handouts and characters to CozyVTT and other VTTs  |
+| [Setting images](docs/setting-images.md)        | Campaign banners, system and book covers, and audio artwork                     |
+| [Character sheets](docs/characters.md)          | The schema-driven character builder, content packs, and rulesets                |
+| [Compendium](docs/compendium.md)                | A system's rules content - spells, conditions, monsters - to browse and search  |
+| [Armies and leagues](docs/armies.md)            | Wargame army lists from BattleScribe or by hand, and leagues with standings     |
+| [Themes](docs/themes.md)                        | Light, dark, and installable colour themes                                      |
 
 ### Administration
 

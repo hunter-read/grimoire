@@ -77,6 +77,7 @@ vi.mock('../BackupScheduleSection', () => ({ default: () => null }))
 vi.mock('../../../api', () => ({
   default: { get: vi.fn(() => Promise.resolve([])) },
   auth: { config: vi.fn(() => Promise.resolve({ password_auth_enabled: true })) },
+  connectors: { list: vi.fn(() => Promise.resolve({ connectors: [] })) },
 }))
 
 const ALL_ON: SettingsVisibility = {
@@ -85,6 +86,7 @@ const ALL_ON: SettingsVisibility = {
   apiKeysOnInstance: true,
   shareLinks: true,
   codex: true,
+  connectors: true,
 }
 
 const user = { id: 'u1', username: 'ada', role: 'admin', share_links_allowed: true }
@@ -98,7 +100,7 @@ const PAGES: Partial<Record<AreaId, (vis: SettingsVisibility) => ReactNode>> = {
   'sign-in': () => <SignInArea />,
   library: () => <LibraryArea />,
   catalogue: (vis) => <CatalogueArea visibility={vis} />,
-  addons: () => <AddonsArea />,
+  addons: (vis) => <AddonsArea visibility={vis} />,
   sidebar: () => <SidebarArea />,
   backups: () => <BackupsArea />,
 }
@@ -133,6 +135,7 @@ describe('registry entries and area pages', () => {
       apiKeysOnInstance: false,
       shareLinks: false,
       codex: false,
+      connectors: false,
     }
     for (const entry of SETTINGS_ENTRIES.filter((e) => e.requires)) {
       const { unmount } = renderLinkedTo(entry.area, null, null, off)

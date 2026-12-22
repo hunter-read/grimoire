@@ -162,6 +162,17 @@ def _public_only_transports() -> tuple[
     return PublicOnlyTransport(_network_transport), mounts
 
 
+def public_only_options() -> dict[str, Any]:
+    """httpx client options that send every request only to public addresses.
+
+    The direct transport and the environment's proxies, each through a
+    ``PublicOnlyTransport``. ``trust_env=False`` keeps httpx's other
+    environment settings (such as .netrc credentials) out of these requests.
+    """
+    transport, mounts = _public_only_transports()
+    return {"transport": transport, "mounts": mounts, "trust_env": False}
+
+
 def open_client(
     *,
     timeout: float = HTTP_TIMEOUT,
@@ -181,11 +192,7 @@ def open_client(
     hooks = {"request": [credentials.apply]} if credentials else {}
     options: dict[str, Any] = {}
     if public_only:
-        transport, mounts = _public_only_transports()
-        # The environment's proxies are mounted above, each through a
-        # PublicOnlyTransport; trust_env=False keeps httpx's other environment
-        # settings (such as .netrc credentials) out of these requests too.
-        options = {"transport": transport, "mounts": mounts, "trust_env": False}
+        options = public_only_options()
     return httpx.Client(
         timeout=timeout,
         follow_redirects=True,

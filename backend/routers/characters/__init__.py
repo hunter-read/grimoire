@@ -1,6 +1,8 @@
 """Characters package — per-user character sheets and the schemas describing them."""
 from fastapi import APIRouter, Depends
 
+from .._connector_send import SEND_DESCRIPTION, ConnectorSendResult
+from .connector_send import send_character
 from ...auth import require_ttrpg_access
 
 from ._schemas import (
@@ -228,4 +230,15 @@ router.add_api_route(
     methods=["DELETE"],
     summary="Delete a character",
     response_model=CharacterDeletedResponse,
+)
+router.add_api_route(
+    "/{character_id}/send/{connector_id}",
+    send_character,
+    methods=["POST"],
+    summary="Send a character to another service",
+    description=SEND_DESCRIPTION
+    + " A character goes as plain typed sections (numbers, lines, texts and "
+    "tables, following the sheet's layout) with its token: the owner's token in "
+    "the character's campaign, or else its portrait.",
+    response_model=ConnectorSendResult,
 )

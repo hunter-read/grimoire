@@ -26,6 +26,7 @@ const ALL: SettingsVisibility = {
   apiKeysOnInstance: true,
   shareLinks: true,
   codex: false,
+  connectors: false,
 }
 
 beforeEach(() => {

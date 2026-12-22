@@ -1,10 +1,13 @@
 """Building a map export (Universal VTT or an OTFBM background) from one picture.
 
-Shared by the maps router's export routes and by share links, which serve an
-OTFBM background without a signed-in user.
+Shared by the maps router's export routes, by share links, which serve an
+OTFBM background without a signed-in user, and by connectors, which send a
+map's Universal VTT file to another service.
 """
+import base64
 import hashlib
 import io
+import json
 import os
 import threading
 from pathlib import Path
@@ -19,12 +22,13 @@ from .maps import (
     is_pdf,
     map_image_info,
     sniff_image_mime,
+    vtt_authoring_doc,
     vtt_image_bytes,
     vtt_image_size,
     vtt_metadata,
 )
 from .otfbm import MIN_SOURCE_PX, plan_otfbm, render_otfbm_image
-from .uvtt import resolve_grid, round2
+from .uvtt import build_uvtt, resolve_grid, round2
 
 
 def has_single_raster(m: GenericMap) -> bool:
@@ -154,3 +158,56 @@ def otfbm_background(m: GenericMap, cell: Optional[int]) -> tuple[dict, bytes, s
         except OSError as e:  # a full or read-only cache must not fail the export
             logger.warning(f"Could not cache OTFBM background: {e}")
     return plan, raw, ext
+
+
+def uvtt_export(m: GenericMap) -> bytes:
+    """A map as a Universal VTT file: its picture, grid, walls, doors and lights.
+
+    Carries whatever the GM authored in the editor (``vtt_data``); an unedited
+    ``.uvtt`` carries the geometry it already holds. Nothing is written into the
+    library. The result is cached on disk, keyed on the file's mtime, the grid
+    and the geometry, since encoding a large battlemap is real work. Needs no
+    database: call ``release_connection`` first.
+
+    Raises ``ValueError`` for a ``.uvtt`` whose picture cannot be read.
+    """
+    is_vtt = is_vtt_data(m.filename)
+    _info, grid = export_grid(m, is_vtt)
+    try:
+        mtime = int(os.path.getmtime(m.filepath))
+    except OSError:
+        mtime = 0
+    # Hash the DB-sourced filepath plus the grid, never user input, so no
+    # tainted data reaches the filesystem path. The authored geometry is part
+    # of the identity of the export: editing a wall must not serve the
+    # previously cached file. Hashed as its canonical JSON so the key stays a
+    # fixed length whatever the map holds. Once saved, `vtt_data` is the truth.
+    export_doc = m.vtt_data
+    if is_vtt and export_doc is None:
+        try:
+            export_doc = vtt_authoring_doc(m.filepath)
+        except ValueError:
+            export_doc = None
+    doc_key = hashlib.sha1(
+        json.dumps(export_doc or {}, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()[:16]
+    key = f"{m.filepath}:{mtime}:{grid['width']}x{grid['height']}@{grid['px']}:{doc_key}"
+    cache_path = os.path.join(
+        PAGE_CACHE_DIR, f"uvtt_{hashlib.sha1(key.encode()).hexdigest()[:16]}.uvtt"
+    )
+    if os.path.exists(cache_path):
+        with open(cache_path, "rb") as f:
+            return f.read()
+    # A .uvtt hands its own base64 picture straight through: there is no file
+    # for Pillow to open, and re-encoding an already-web-ready image would only
+    # cost quality.
+    image_b64 = None
+    if is_vtt:
+        image_b64 = base64.b64encode(vtt_image_bytes(m.filepath)).decode("ascii")
+    payload = json.dumps(build_uvtt(m.filepath, grid, export_doc, image_b64)).encode("utf-8")
+    try:
+        with open(cache_path, "wb") as f:
+            f.write(payload)
+    except OSError as e:  # a full or read-only cache must not fail the export
+        logger.warning(f"Could not cache UVTT export: {e}")
+    return payload

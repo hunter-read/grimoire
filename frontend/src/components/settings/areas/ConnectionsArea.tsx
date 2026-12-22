@@ -2,6 +2,7 @@ import SettingsSection from '../SettingsSection'
 import OPDSSection from '../OPDSSection'
 import ApiKeySection from '../ApiKeySection'
 import ShareLinksSection from '../ShareLinksSection'
+import ConnectorsSection from '../../connectors/ConnectorsSection'
 import type { SettingsVisibility } from '../registry'
 import type { SettingsUser } from './types'
 
@@ -10,13 +11,18 @@ interface ConnectionsAreaProps {
   visibility: SettingsVisibility
 }
 
-/** Everything that reaches your library from outside Grimoire. */
+/** Everything that reaches your library from outside Grimoire, and where it can send to. */
 export default function ConnectionsArea({ user, visibility }: ConnectionsAreaProps) {
   return (
     <div className="settings-stack">
       <SettingsSection id="opds">
         <OPDSSection />
       </SettingsSection>
+      {visibility.connectors && (
+        <SettingsSection id="connectors">
+          <ConnectorsSection isAdmin={visibility.isAdmin} />
+        </SettingsSection>
+      )}
       {visibility.apiKeys && (
         <SettingsSection id="api-keys">
           <ApiKeySection />

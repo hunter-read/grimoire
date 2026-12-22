@@ -3738,7 +3738,9 @@
       "metadata": "Extractores de metadatos",
       "metadataDesc": "Complementos que rellenan detalles de sistemas de juego y libros desde fuentes externas.",
       "importers": "Importadores de personajes",
-      "importersDesc": "Complementos que leen personajes de otras herramientas - creadores de personajes y sus archivos de exportación - para Personajes → Importar."
+      "importersDesc": "Complementos que leen personajes de otras herramientas - creadores de personajes y sus archivos de exportación - para Personajes → Importar.",
+      "connectors": "Conectores",
+      "connectorsDesc": "Complementos que envían mapas, fichas, audio, documentos y personajes a mesas virtuales y otros servicios. Cada persona se conecta con su propia clave, en Ajustes → Conexiones."
     }
   },
   "metadataFetch": {
@@ -5265,6 +5267,108 @@
       "armoryHint": "Está en una carpeta de libro dentro de armory/, no en la carpeta propia de esta galería. Cámbiale el nombre, muévelo o bórralo desde su estantería.",
       "label": "Estantería",
       "open": "Abrir la estantería"
+    }
+  },
+  "connectors": {
+    "send": {
+      "menu": "Enviar a {{service}}",
+      "menuAny": "Enviar a otro servicio",
+      "title": "Enviar a {{service}}",
+      "titleAny": "Enviar a otro servicio",
+      "service": "Servicio",
+      "noTarget": "Ninguna - mi propia biblioteca allí",
+      "targetsFailed": "No se pudo preguntar a {{service}} adónde puede ir esto. Inténtalo más tarde.",
+      "noTargets": "Todavía no hay ningún lugar en {{service}} al que puedas enviar esto.",
+      "noneInstalled": "No hay ningún servicio configurado en este servidor al que enviar esto.",
+      "openSettings": "Abrir ajustes",
+      "beforeUpdates": "Enviaste esto aquí el {{when}}. Enviarlo de nuevo actualiza esa copia.",
+      "beforeCopies": "Enviaste esto aquí el {{when}}. Enviarlo de nuevo crea otra copia.",
+      "submit": "Enviar a {{service}}",
+      "sending": "Enviando…",
+      "sent": "Enviado a {{service}}.",
+      "updated": "Actualizado en {{service}}.",
+      "open": "Abrir en {{service}}",
+      "privatePage": "Solo algunas personas pueden leer esta página en Grimoire. Enviada como documento, todos en la campaña que elijas podrán leerla.",
+      "destination": "Enviar a",
+      "serverOwn": "de este servidor",
+      "destinationName": "{{service}} ({{server}})"
+    },
+    "problems": {
+      "notConnected": "Primero conecta tu cuenta de {{service}}, en Ajustes → Conexiones.",
+      "address_changed": "La dirección del servidor para {{service}} cambió. Guarda tu clave de nuevo.",
+      "own_address_off": "Este servidor ya no se conecta a tu propio {{service}}. Guarda tu clave para el {{service}} del servidor.",
+      "key_unreadable": "Tu clave de {{service}} ya no se puede leer. Guárdala de nuevo."
+    },
+    "settings": {
+      "title": "Otros servicios",
+      "description": "Envía mapas, fichas, audio, documentos y personajes a una mesa virtual u otro servicio. Cada uno necesita una clave de tu cuenta allí.",
+      "entry": "Claves para las mesas virtuales y otros servicios a los que envías",
+      "connected": "Conectado",
+      "keyEnding": "Clave terminada en …{{hint}}",
+      "keySaved": "Clave guardada",
+      "account": "Cuenta: {{account}}",
+      "address": "Dirección",
+      "key": "Clave",
+      "makeKey": "Crear una clave en {{service}}",
+      "sealed": "Grimoire comprueba la clave y luego la guarda cifrada. No se vuelve a mostrar.",
+      "save": "Comprobar y guardar",
+      "test": "Probar",
+      "remove": "Quitar",
+      "saved": "Conectado a {{service}}.",
+      "works": "{{service}} aceptó la clave.",
+      "removed": "Clave quitada.",
+      "serverHeading": "{{service}} de este servidor",
+      "ownHeading": "Tus propios servidores de {{service}}",
+      "ownIntro": "Añade un servidor de {{service}} en el que tengas cuenta, como uno que lleve un amigo. Su dirección debe empezar por https:// y ser accesible desde internet.",
+      "yourKey": "Tu clave de {{service}}",
+      "connectedAs": "Conectado como {{account}}",
+      "noServer": "Un administrador tiene que definir primero la dirección de {{service}} de este servidor.",
+      "noServerAdmin": "Define la dirección de {{service}} de este servidor en Ajustes → Complementos.",
+      "add": "Añadir un servidor de {{service}}",
+      "name": "Nombre",
+      "namePlaceholder": "Por ejemplo, grupo del viernes",
+      "newKey": "Nueva {{label}}",
+      "replace": "Cambiar clave",
+      "rename": "Renombrar",
+      "saveName": "Guardar nombre",
+      "renamed": "Nombre guardado."
+    },
+    "admin": {
+      "address": "Dirección de {{service}} de este servidor",
+      "addressHint": "Adonde envía Grimoire. Puede estar en tu red local o en una red de Docker, como http://cozyvtt-backend:4000.",
+      "pinned": "Definida por CONNECTOR_ADDRESSES en la configuración del servidor.",
+      "publicAddress": "Dónde se abre {{service}} en el navegador",
+      "publicAddressHint": "Los enlaces a lo que envías, y a donde se crea una clave, usan esta dirección. Déjala vacía si la dirección de arriba se puede abrir en el navegador.",
+      "save": "Guardar",
+      "saved": "Guardado.",
+      "title": "Otros servicios",
+      "entry": "Dónde están la mesa virtual y otros servicios propios de este servidor",
+      "description": "Define dónde está la copia propia de cada servicio para este servidor. Después cada persona añade su propia clave en Ajustes → Conexiones, junto con los servidores propios que quiera.",
+      "allowOthers": "Permitir usar otro servidor de {{service}}",
+      "allowOthersHint": "Cada persona puede añadir servidores en los que tenga cuenta, como uno propio. Deben ser direcciones https:// públicas."
+    },
+    "bulk": {
+      "menu": "Enviar a otro servicio…",
+      "title": "Enviar a otro servicio",
+      "cannotGo": "No puede ir ahí: elige un(a) {{label}} adonde pueda ir",
+      "sent": "Enviado",
+      "updated": "Actualizado",
+      "loadFailed": "No se pudieron cargar los mapas, fichas, audio y páginas de esta campaña.",
+      "noConnection": "Conecta primero un servicio en Ajustes → Conexiones, como una mesa virtual.",
+      "nothing": "Nada en esta campaña se puede enviar a {{service}}.",
+      "items": "Qué enviar",
+      "defaults": "Cada uno va con las opciones por defecto del servicio. Envíalo desde su propia página para cambiarlas.",
+      "summary": "{{sent}} enviado(s), {{failed}} sin enviar.",
+      "progress": "Enviando {{done}} de {{total}}…",
+      "submit": "Enviar {{count}} a {{service}}",
+      "pages": "Solo se listan las páginas que todos en esta campaña pueden leer; envía una página privada desde la propia página."
+    },
+    "kinds": {
+      "map": "Mapa",
+      "token": "Ficha",
+      "audio": "Audio",
+      "handout": "Página",
+      "character": "Personaje"
     }
   }
 }

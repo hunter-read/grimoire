@@ -3738,7 +3738,9 @@
       "metadata": "Metadaten-Scraper",
       "metadataDesc": "Add-ons, die Details zu Spielsystemen und Büchern aus externen Quellen ergänzen.",
       "importers": "Charakter-Importer",
-      "importersDesc": "Add-ons, die Charaktere aus anderen Tools lesen - Charakterbauer und ihre Exportdateien - für Charaktere → Importieren."
+      "importersDesc": "Add-ons, die Charaktere aus anderen Tools lesen - Charakterbauer und ihre Exportdateien - für Charaktere → Importieren.",
+      "connectors": "Konnektoren",
+      "connectorsDesc": "Add-ons, die Karten, Spielfiguren, Audio, Handouts und Charaktere an virtuelle Spieltische und andere Dienste senden. Jede Person verbindet sich mit ihrem eigenen Schlüssel unter Einstellungen → Verbindungen."
     }
   },
   "metadataFetch": {
@@ -5265,6 +5267,108 @@
       "armoryHint": "Liegt in einem Buchordner unter armory/, nicht im eigenen Ordner dieser Galerie. Umbenennen, Verschieben oder Löschen geht über sein Regal.",
       "label": "Bücherregal",
       "open": "Regal öffnen"
+    }
+  },
+  "connectors": {
+    "send": {
+      "menu": "An {{service}} senden",
+      "menuAny": "An einen anderen Dienst senden",
+      "title": "An {{service}} senden",
+      "titleAny": "An einen anderen Dienst senden",
+      "service": "Dienst",
+      "noTarget": "Keine - meine eigene Bibliothek dort",
+      "targetsFailed": "{{service}} konnte nicht gefragt werden, wohin dies gehen kann. Versuche es später erneut.",
+      "noTargets": "Auf {{service}} gibt es noch nichts, wohin du dies senden kannst.",
+      "noneInstalled": "Auf diesem Server ist kein Dienst eingerichtet, an den dies gesendet werden kann.",
+      "openSettings": "Einstellungen öffnen",
+      "beforeUpdates": "Du hast dies am {{when}} hierher gesendet. Erneutes Senden aktualisiert diese Kopie.",
+      "beforeCopies": "Du hast dies am {{when}} hierher gesendet. Erneutes Senden erstellt eine weitere Kopie.",
+      "submit": "An {{service}} senden",
+      "sending": "Wird gesendet…",
+      "sent": "An {{service}} gesendet.",
+      "updated": "Auf {{service}} aktualisiert.",
+      "open": "In {{service}} öffnen",
+      "privatePage": "Nur einige Personen können diese Seite in Grimoire lesen. Als Handout gesendet, kann sie jeder in der gewählten Kampagne lesen.",
+      "destination": "Senden an",
+      "serverOwn": "dieser Server",
+      "destinationName": "{{service}} ({{server}})"
+    },
+    "problems": {
+      "notConnected": "Verbinde zuerst dein {{service}}-Konto unter Einstellungen → Verbindungen.",
+      "address_changed": "Die Adresse des Servers für {{service}} hat sich geändert. Speichere deinen Schlüssel erneut.",
+      "own_address_off": "Dieser Server verbindet sich nicht mehr mit deinem eigenen {{service}}. Speichere stattdessen deinen Schlüssel für das {{service}} des Servers.",
+      "key_unreadable": "Dein {{service}}-Schlüssel kann nicht mehr gelesen werden. Speichere ihn erneut."
+    },
+    "settings": {
+      "title": "Andere Dienste",
+      "description": "Sende Karten, Spielfiguren, Audio, Handouts und Charaktere an einen virtuellen Spieltisch oder einen anderen Dienst. Jeder braucht einen Schlüssel aus deinem Konto dort.",
+      "entry": "Schlüssel für die virtuellen Spieltische und anderen Dienste, an die du sendest",
+      "connected": "Verbunden",
+      "keyEnding": "Schlüssel endet auf …{{hint}}",
+      "keySaved": "Schlüssel gespeichert",
+      "account": "Konto: {{account}}",
+      "address": "Adresse",
+      "key": "Schlüssel",
+      "makeKey": "Einen Schlüssel in {{service}} erstellen",
+      "sealed": "Grimoire prüft den Schlüssel und speichert ihn dann verschlüsselt. Er wird nie wieder angezeigt.",
+      "save": "Prüfen und speichern",
+      "test": "Testen",
+      "remove": "Entfernen",
+      "saved": "Mit {{service}} verbunden.",
+      "works": "{{service}} hat den Schlüssel angenommen.",
+      "removed": "Schlüssel entfernt.",
+      "serverHeading": "{{service}} dieses Servers",
+      "ownHeading": "Deine eigenen {{service}}-Server",
+      "ownIntro": "Füge einen {{service}}-Server hinzu, auf dem du ein Konto hast, etwa einen, den ein Freund betreibt. Seine Adresse muss mit https:// beginnen und aus dem Internet erreichbar sein.",
+      "yourKey": "Dein {{service}}-Schlüssel",
+      "connectedAs": "Verbunden als {{account}}",
+      "noServer": "Ein Admin muss zuerst die {{service}}-Adresse dieses Servers festlegen.",
+      "noServerAdmin": "Lege die {{service}}-Adresse dieses Servers unter Einstellungen → Add-ons fest.",
+      "add": "{{service}}-Server hinzufügen",
+      "name": "Name",
+      "namePlaceholder": "Zum Beispiel Freitagsrunde",
+      "newKey": "Neuer {{label}}",
+      "replace": "Schlüssel ersetzen",
+      "rename": "Umbenennen",
+      "saveName": "Namen speichern",
+      "renamed": "Name gespeichert."
+    },
+    "admin": {
+      "address": "{{service}}-Adresse dieses Servers",
+      "addressHint": "Wohin Grimoire sendet. Darf in deinem lokalen Netz oder einem Docker-Netz liegen, etwa http://cozyvtt-backend:4000.",
+      "pinned": "Durch CONNECTOR_ADDRESSES in der Serverkonfiguration festgelegt.",
+      "publicAddress": "Wo man {{service}} im Browser öffnet",
+      "publicAddressHint": "Links zu dem, was du sendest, und zur Seite, auf der man einen Schlüssel erstellt, verwenden diese Adresse. Lass das Feld leer, wenn sich die Adresse oben im Browser öffnen lässt.",
+      "save": "Speichern",
+      "saved": "Gespeichert.",
+      "title": "Andere Dienste",
+      "entry": "Wo der eigene virtuelle Spieltisch und andere Dienste dieses Servers liegen",
+      "description": "Lege fest, wo die eigene Kopie jedes Dienstes für diesen Server liegt. Alle fügen dann unter Einstellungen → Verbindungen ihren eigenen Schlüssel dafür hinzu, dazu eigene Server.",
+      "allowOthers": "Erlauben, einen anderen {{service}}-Server zu nutzen",
+      "allowOthersHint": "Jede Person kann Server hinzufügen, auf denen sie ein Konto hat, etwa einen eigenen. Das müssen öffentliche https://-Adressen sein."
+    },
+    "bulk": {
+      "menu": "An einen anderen Dienst senden…",
+      "title": "An einen anderen Dienst senden",
+      "cannotGo": "Kann dort nicht hin: wähle ein Ziel für {{label}}, das passt",
+      "sent": "Gesendet",
+      "updated": "Aktualisiert",
+      "loadFailed": "Karten, Spielfiguren, Audio und Seiten dieser Kampagne konnten nicht geladen werden.",
+      "noConnection": "Verbinde zuerst unter Einstellungen → Verbindungen einen Dienst, etwa einen virtuellen Spieltisch.",
+      "nothing": "Nichts in dieser Kampagne kann an {{service}} gesendet werden.",
+      "items": "Was gesendet wird",
+      "defaults": "Alles geht mit den Standardoptionen des Dienstes. Sende ein Element von seiner eigenen Seite, um sie zu ändern.",
+      "summary": "{{sent}} gesendet, {{failed}} nicht gesendet.",
+      "progress": "Sende {{done}} von {{total}}…",
+      "submit": "{{count}} an {{service}} senden",
+      "pages": "Nur Seiten, die jeder in dieser Kampagne lesen kann, werden aufgeführt; sende eine private Seite von der Seite selbst."
+    },
+    "kinds": {
+      "map": "Karte",
+      "token": "Spielfigur",
+      "audio": "Audio",
+      "handout": "Seite",
+      "character": "Charakter"
     }
   }
 }

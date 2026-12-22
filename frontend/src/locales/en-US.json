@@ -3738,7 +3738,9 @@
       "metadata": "Metadata scrapers",
       "metadataDesc": "Add-ons that fill in game system and book details from external sources.",
       "importers": "Character importers",
-      "importersDesc": "Add-ons that read characters from other tools - character builders and their export files - for Characters → Import."
+      "importersDesc": "Add-ons that read characters from other tools - character builders and their export files - for Characters → Import.",
+      "connectors": "Connectors",
+      "connectorsDesc": "Add-ons that send maps, tokens, audio, handouts and characters to virtual tabletops and other services. Each person connects with their own key, in Settings → Connections."
     }
   },
   "metadataFetch": {
@@ -5265,6 +5267,108 @@
       "armoryHint": "Lives in a book folder under armory/, not in this gallery's own folder. Rename, move or delete it from its shelf.",
       "label": "Book shelf",
       "open": "Open the shelf"
+    }
+  },
+  "connectors": {
+    "send": {
+      "menu": "Send to {{service}}",
+      "menuAny": "Send to another service",
+      "title": "Send to {{service}}",
+      "titleAny": "Send to another service",
+      "service": "Service",
+      "noTarget": "None - my own library there",
+      "targetsFailed": "Could not ask {{service}} where this can go. Try again later.",
+      "noTargets": "There is nowhere on {{service}} you can send this to yet.",
+      "noneInstalled": "No service this can be sent to is set up on this server.",
+      "openSettings": "Open settings",
+      "beforeUpdates": "You sent this here on {{when}}. Sending again updates that copy.",
+      "beforeCopies": "You sent this here on {{when}}. Sending again makes another copy.",
+      "submit": "Send to {{service}}",
+      "sending": "Sending…",
+      "sent": "Sent to {{service}}.",
+      "updated": "Updated on {{service}}.",
+      "open": "Open in {{service}}",
+      "privatePage": "Only some people can read this page in Grimoire. Sent as a handout, everyone in the campaign you pick can.",
+      "destination": "Send to",
+      "serverOwn": "this server's",
+      "destinationName": "{{service}} ({{server}})"
+    },
+    "problems": {
+      "notConnected": "Connect your {{service}} account first, in Settings → Connections.",
+      "address_changed": "The server's address for {{service}} changed. Save your key again.",
+      "own_address_off": "This server no longer connects to your own {{service}}. Save your key for the server's {{service}} instead.",
+      "key_unreadable": "Your {{service}} key can no longer be read. Save it again."
+    },
+    "settings": {
+      "title": "Other services",
+      "description": "Send maps, tokens, audio, handouts and characters to a virtual tabletop or another service. Each one needs a key from your account there.",
+      "entry": "Keys for the virtual tabletops and other services you send to",
+      "connected": "Connected",
+      "keyEnding": "Key ending …{{hint}}",
+      "keySaved": "Key saved",
+      "account": "Account: {{account}}",
+      "address": "Address",
+      "key": "Key",
+      "makeKey": "Make a key in {{service}}",
+      "sealed": "Grimoire checks the key, then keeps it encrypted. It is never shown again.",
+      "save": "Check and save",
+      "test": "Test",
+      "remove": "Remove",
+      "saved": "Connected to {{service}}.",
+      "works": "{{service}} accepted the key.",
+      "removed": "Key removed.",
+      "serverHeading": "This server's {{service}}",
+      "ownHeading": "Your own {{service}} servers",
+      "ownIntro": "Add a {{service}} server you have an account on, such as one a friend runs. Its address must start with https:// and be reachable from the internet.",
+      "yourKey": "Your {{service}} key",
+      "connectedAs": "Connected as {{account}}",
+      "noServer": "An admin has to set this server's {{service}} address first.",
+      "noServerAdmin": "Set this server's {{service}} address under Settings → Add-ons.",
+      "add": "Add a {{service}} server",
+      "name": "Name",
+      "namePlaceholder": "Such as Friday group",
+      "newKey": "New {{label}}",
+      "replace": "Replace key",
+      "rename": "Rename",
+      "saveName": "Save name",
+      "renamed": "Name saved."
+    },
+    "admin": {
+      "address": "This server's {{service}} address",
+      "addressHint": "Where Grimoire sends to. It may be on your local network or a Docker network, such as http://cozyvtt-backend:4000.",
+      "pinned": "Set by CONNECTOR_ADDRESSES in the server's configuration.",
+      "publicAddress": "Where people open {{service}} in a browser",
+      "publicAddressHint": "Links to what you send, and to where people make a key, use this address. Leave it empty when the address above is one people can open.",
+      "save": "Save",
+      "saved": "Saved.",
+      "title": "Other services",
+      "entry": "Where this server's own virtual tabletop and other services are",
+      "description": "Set where this server's own copy of each service is. Everyone then adds their own key for it under Settings → Connections, along with any servers of their own.",
+      "allowOthers": "Let people use a different {{service}} server",
+      "allowOthersHint": "Each person can add servers they have an account on, such as one they run themselves. Those must be public https:// addresses."
+    },
+    "bulk": {
+      "menu": "Send to another service…",
+      "title": "Send to another service",
+      "cannotGo": "Can't go there: pick a {{label}} it can go to",
+      "sent": "Sent",
+      "updated": "Updated",
+      "loadFailed": "Could not load this campaign's maps, tokens, audio and pages.",
+      "noConnection": "Connect a service in Settings → Connections first, such as a virtual tabletop.",
+      "nothing": "Nothing in this campaign can be sent to {{service}}.",
+      "items": "What to send",
+      "defaults": "Each goes with the service's default options. Send one from its own page to change them.",
+      "summary": "{{sent}} sent, {{failed}} not sent.",
+      "progress": "Sending {{done}} of {{total}}…",
+      "submit": "Send {{count}} to {{service}}",
+      "pages": "Only pages everyone in this campaign can read are listed; send a private page from the page itself."
+    },
+    "kinds": {
+      "map": "Map",
+      "token": "Token",
+      "audio": "Audio",
+      "handout": "Page",
+      "character": "Character"
     }
   }
 }

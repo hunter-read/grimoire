@@ -40,6 +40,7 @@ const ADMIN: SettingsVisibility = {
   apiKeysOnInstance: true,
   shareLinks: true,
   codex: true,
+  connectors: true,
 }
 
 let onNavigate: Mock<(to: SettingsDestination) => void>

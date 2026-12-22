@@ -3738,7 +3738,9 @@
       "metadata": "Extracteurs de métadonnées",
       "metadataDesc": "Modules qui complètent les détails des systèmes de jeu et des livres depuis des sources externes.",
       "importers": "Importateurs de personnages",
-      "importersDesc": "Modules qui lisent des personnages depuis d'autres outils - créateurs de personnages et leurs fichiers d'export - pour Personnages → Importer."
+      "importersDesc": "Modules qui lisent des personnages depuis d'autres outils - créateurs de personnages et leurs fichiers d'export - pour Personnages → Importer.",
+      "connectors": "Connecteurs",
+      "connectorsDesc": "Modules qui envoient cartes, jetons, audio, documents et personnages vers des tables virtuelles et d'autres services. Chaque personne se connecte avec sa propre clé, dans Paramètres → Connexions."
     }
   },
   "metadataFetch": {
@@ -5265,6 +5267,108 @@
       "armoryHint": "Se trouve dans un dossier de livre sous armory/, pas dans le dossier propre à cette galerie. Renommez-le, déplacez-le ou supprimez-le depuis son étagère.",
       "label": "Étagère",
       "open": "Ouvrir l'étagère"
+    }
+  },
+  "connectors": {
+    "send": {
+      "menu": "Envoyer vers {{service}}",
+      "menuAny": "Envoyer vers un autre service",
+      "title": "Envoyer vers {{service}}",
+      "titleAny": "Envoyer vers un autre service",
+      "service": "Service",
+      "noTarget": "Aucune - ma propre bibliothèque là-bas",
+      "targetsFailed": "Impossible de demander à {{service}} où envoyer ceci. Réessayez plus tard.",
+      "noTargets": "Il n'y a encore aucun endroit sur {{service}} où vous pouvez envoyer ceci.",
+      "noneInstalled": "Aucun service vers lequel envoyer ceci n'est configuré sur ce serveur.",
+      "openSettings": "Ouvrir les paramètres",
+      "beforeUpdates": "Vous avez envoyé ceci ici le {{when}}. Un nouvel envoi met cette copie à jour.",
+      "beforeCopies": "Vous avez envoyé ceci ici le {{when}}. Un nouvel envoi crée une autre copie.",
+      "submit": "Envoyer vers {{service}}",
+      "sending": "Envoi…",
+      "sent": "Envoyé vers {{service}}.",
+      "updated": "Mis à jour sur {{service}}.",
+      "open": "Ouvrir dans {{service}}",
+      "privatePage": "Seules certaines personnes peuvent lire cette page dans Grimoire. Envoyée comme document, tout le monde dans la campagne choisie pourra la lire.",
+      "destination": "Envoyer vers",
+      "serverOwn": "de ce serveur",
+      "destinationName": "{{service}} ({{server}})"
+    },
+    "problems": {
+      "notConnected": "Connectez d'abord votre compte {{service}}, dans Paramètres → Connexions.",
+      "address_changed": "L'adresse du serveur pour {{service}} a changé. Enregistrez à nouveau votre clé.",
+      "own_address_off": "Ce serveur ne se connecte plus à votre propre {{service}}. Enregistrez plutôt votre clé pour le {{service}} du serveur.",
+      "key_unreadable": "Votre clé {{service}} ne peut plus être lue. Enregistrez-la à nouveau."
+    },
+    "settings": {
+      "title": "Autres services",
+      "description": "Envoyez cartes, jetons, audio, documents et personnages vers une table virtuelle ou un autre service. Chacun demande une clé de votre compte sur ce service.",
+      "entry": "Clés pour les tables virtuelles et autres services vers lesquels vous envoyez",
+      "connected": "Connecté",
+      "keyEnding": "Clé se terminant par …{{hint}}",
+      "keySaved": "Clé enregistrée",
+      "account": "Compte : {{account}}",
+      "address": "Adresse",
+      "key": "Clé",
+      "makeKey": "Créer une clé dans {{service}}",
+      "sealed": "Grimoire vérifie la clé, puis la conserve chiffrée. Elle n'est plus jamais affichée.",
+      "save": "Vérifier et enregistrer",
+      "test": "Tester",
+      "remove": "Supprimer",
+      "saved": "Connecté à {{service}}.",
+      "works": "{{service}} a accepté la clé.",
+      "removed": "Clé supprimée.",
+      "serverHeading": "{{service}} de ce serveur",
+      "ownHeading": "Vos propres serveurs {{service}}",
+      "ownIntro": "Ajoutez un serveur {{service}} sur lequel vous avez un compte, comme celui d'un ami. Son adresse doit commencer par https:// et être accessible depuis Internet.",
+      "yourKey": "Votre clé {{service}}",
+      "connectedAs": "Connecté en tant que {{account}}",
+      "noServer": "Un administrateur doit d'abord définir l'adresse {{service}} de ce serveur.",
+      "noServerAdmin": "Définissez l'adresse {{service}} de ce serveur dans Paramètres → Modules.",
+      "add": "Ajouter un serveur {{service}}",
+      "name": "Nom",
+      "namePlaceholder": "Par exemple, groupe du vendredi",
+      "newKey": "Nouvelle {{label}}",
+      "replace": "Remplacer la clé",
+      "rename": "Renommer",
+      "saveName": "Enregistrer le nom",
+      "renamed": "Nom enregistré."
+    },
+    "admin": {
+      "address": "Adresse {{service}} de ce serveur",
+      "addressHint": "Là où Grimoire envoie. Peut être sur votre réseau local ou un réseau Docker, comme http://cozyvtt-backend:4000.",
+      "pinned": "Définie par CONNECTOR_ADDRESSES dans la configuration du serveur.",
+      "publicAddress": "Où ouvrir {{service}} dans un navigateur",
+      "publicAddressHint": "Les liens vers ce que vous envoyez, et vers la page où l'on crée une clé, utilisent cette adresse. Laissez-la vide si l'adresse ci-dessus s'ouvre dans un navigateur.",
+      "save": "Enregistrer",
+      "saved": "Enregistré.",
+      "title": "Autres services",
+      "entry": "Où se trouvent la table virtuelle et les autres services propres à ce serveur",
+      "description": "Définissez où se trouve la copie propre à ce serveur de chaque service. Chacun ajoute ensuite sa propre clé dans Paramètres → Connexions, ainsi que ses propres serveurs.",
+      "allowOthers": "Permettre d'utiliser un autre serveur {{service}}",
+      "allowOthersHint": "Chacun peut ajouter des serveurs sur lesquels il a un compte, comme le sien. Ce doivent être des adresses https:// publiques."
+    },
+    "bulk": {
+      "menu": "Envoyer vers un autre service…",
+      "title": "Envoyer vers un autre service",
+      "cannotGo": "Impossible d'aller là : choisissez un(e) {{label}} possible",
+      "sent": "Envoyé",
+      "updated": "Mis à jour",
+      "loadFailed": "Impossible de charger les cartes, jetons, audio et pages de cette campagne.",
+      "noConnection": "Connectez d'abord un service dans Paramètres → Connexions, comme une table virtuelle.",
+      "nothing": "Rien dans cette campagne ne peut être envoyé vers {{service}}.",
+      "items": "Quoi envoyer",
+      "defaults": "Chaque élément part avec les options par défaut du service. Envoyez-le depuis sa propre page pour les changer.",
+      "summary": "{{sent}} envoyé(s), {{failed}} non envoyé(s).",
+      "progress": "Envoi {{done}} sur {{total}}…",
+      "submit": "Envoyer {{count}} vers {{service}}",
+      "pages": "Seules les pages que tout le monde dans cette campagne peut lire sont listées ; envoyez une page privée depuis la page elle-même."
+    },
+    "kinds": {
+      "map": "Carte",
+      "token": "Jeton",
+      "audio": "Audio",
+      "handout": "Page",
+      "character": "Personnage"
     }
   }
 }

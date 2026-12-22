@@ -14,6 +14,8 @@ from urllib.parse import urljoin, urlsplit
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
+from ..models import ConnectorConnection, ConnectorSend
+
 from . import credentials as source_credentials
 from .urls import index_url_problem
 from .. import config
@@ -466,6 +468,12 @@ def uninstall(db: Session, addon_id: str) -> None:
         raise AddonNotInstalledError(f"add-on '{addon_id}' is not installed")
     shutil.rmtree(target, ignore_errors=True)
     drop_state_for(db, addon_id)
+    # A connector's users saved keys for it: they go with it, rather than wait
+    # sealed in the database for a service nothing can reach any more.
+    db.query(ConnectorConnection).filter_by(connector_id=addon_id).delete(
+        synchronize_session=False
+    )
+    db.query(ConnectorSend).filter_by(connector_id=addon_id).delete(synchronize_session=False)
     db.commit()
     logger.info("Uninstalled add-on '%s'", addon_id)
 

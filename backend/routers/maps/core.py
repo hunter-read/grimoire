@@ -1,9 +1,7 @@
 """Map CRUD, file-serving, and folder-tagging endpoints."""
-import base64
 import glob
 import hashlib
 import io
-import json
 import os
 from pathlib import Path
 from typing import Optional
@@ -17,7 +15,6 @@ from ...http_headers import content_disposition
 from ...config import (
     _MEDIA_FILE_CACHE_HEADERS,
     _THUMBNAIL_CACHE_HEADERS,
-    PAGE_CACHE_DIR,
     THUMB_DIR,
     get_db,
     logger,
@@ -55,10 +52,10 @@ from ...services.media.maps import (
     vtt_image_size,
     vtt_metadata,
 )
-from ...services.media.map_export import export_grid, has_single_raster
+from ...services.media.map_export import has_single_raster, uvtt_export
 from ._schemas import FolderTagsUpdate, MapBulkUpdate, MapUpdate, VttAuthoringUpdate
 from ...services.media.otfbm import MIN_SOURCE_PX
-from ...services.media.uvtt import build_uvtt, check_grid_plausible, resolve_grid, round2
+from ...services.media.uvtt import check_grid_plausible, resolve_grid, round2
 from ...services.media.vtt_authoring import VttDataError, doc_counts, normalize_vtt_data
 from .._page_num import PageNum
 
@@ -429,51 +426,10 @@ def export_map_uvtt(
     # battlemap can take seconds (issue #782).
     release_connection(db)
 
-    info, grid = export_grid(m, is_vtt)
-
     try:
-        mtime = int(os.path.getmtime(m.filepath))
-    except OSError:
-        mtime = 0
-    # Hash the DB-sourced filepath plus the grid, never user input, so no
-    # tainted data reaches the filesystem path.
-    # The authored geometry is part of the identity of the export: editing a
-    # wall must not serve the previously cached file. Hashed as its canonical
-    # JSON so the key stays a fixed length whatever the map holds.
-    # An unedited .uvtt exports the geometry it already carries, matching what
-    # the editor shows when opening it. Once saved, `vtt_data` is the truth.
-    export_doc = m.vtt_data
-    if is_vtt and export_doc is None:
-        try:
-            export_doc = vtt_authoring_doc(m.filepath)
-        except ValueError:
-            export_doc = None
-    doc_key = hashlib.sha1(
-        json.dumps(export_doc or {}, sort_keys=True, separators=(",", ":")).encode()
-    ).hexdigest()[:16]
-    key = f"{m.filepath}:{mtime}:{grid['width']}x{grid['height']}@{grid['px']}:{doc_key}"
-    cache_path = os.path.join(
-        PAGE_CACHE_DIR, f"uvtt_{hashlib.sha1(key.encode()).hexdigest()[:16]}.uvtt"
-    )
-    if os.path.exists(cache_path):
-        with open(cache_path, "rb") as f:
-            payload = f.read()
-    else:
-        # A .uvtt hands its own base64 picture straight through: there is no
-        # file for Pillow to open, and re-encoding an already-web-ready image
-        # would only cost quality.
-        image_b64 = None
-        if is_vtt:
-            try:
-                image_b64 = base64.b64encode(vtt_image_bytes(m.filepath)).decode("ascii")
-            except ValueError as e:
-                raise HTTPException(400, str(e)) from None
-        payload = json.dumps(build_uvtt(m.filepath, grid, export_doc, image_b64)).encode("utf-8")
-        try:
-            with open(cache_path, "wb") as f:
-                f.write(payload)
-        except OSError as e:  # a full or read-only cache must not fail the export
-            logger.warning(f"Could not cache UVTT export: {e}")
+        payload = uvtt_export(m)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from None
 
     # Slugify the stem only, then append the extension: slugify strips the dot,
     # so slugifying the whole filename would yield "the-villageuvtt" -- no

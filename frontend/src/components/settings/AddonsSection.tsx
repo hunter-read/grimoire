@@ -16,6 +16,7 @@ import CollapsibleSection from './CollapsibleSection'
 import ConfirmModal from './ConfirmModal'
 import SettingsLoadError from './SettingsLoadError'
 import { failureMessage } from './useInstantSettings'
+import { refreshConnectors } from '../connectors/useConnectors'
 
 interface Status {
   scope: string
@@ -77,7 +78,10 @@ export default function AddonsSection() {
   useEffect(load, [load])
 
   const isImporter = (addon: PluginAddon) => addon.kind === 'character-importer'
-  const scopeOf = (addon: PluginAddon) => (isImporter(addon) ? 'importers' : 'metadata')
+  const isConnector = (addon: PluginAddon) => addon.kind === 'connector'
+  const isScraper = (addon: PluginAddon) => !isImporter(addon) && !isConnector(addon)
+  const scopeOf = (addon: PluginAddon) =>
+    isImporter(addon) ? 'importers' : isConnector(addon) ? 'connectors' : 'metadata'
 
   // `success` is a message, or a function of the response that makes one. A
   // response listing `errors` (sources a refresh could not reach) reports them
@@ -98,6 +102,9 @@ export default function AddonsSection() {
         if (notice || error) setStatus({ scope, notice, error })
         if (onSuccess) onSuccess()
         load()
+        // Installing, updating, enabling or removing a connector changes what
+        // Settings and the "Send to" menus offer; an update-all may too.
+        if (scope === 'connectors' || scope === 'shared') refreshConnectors()
       })
       .catch((e) => (onError ? onError(e.message) : setStatus({ scope, error: e.message })))
       .finally(() => setBusy(false))
@@ -503,10 +510,7 @@ export default function AddonsSection() {
         storageKey="grimoire:settings:addons:metadata"
       >
         {statusFor('metadata')}
-        {addonLists(
-          data.installed.filter((a) => !isImporter(a)),
-          notInstalled.filter((a) => !isImporter(a))
-        )}
+        {addonLists(data.installed.filter(isScraper), notInstalled.filter(isScraper))}
       </CollapsibleSection>
 
       <CollapsibleSection
@@ -516,6 +520,15 @@ export default function AddonsSection() {
       >
         {statusFor('importers')}
         {addonLists(data.installed.filter(isImporter), notInstalled.filter(isImporter))}
+      </CollapsibleSection>
+
+      <CollapsibleSection
+        title={t('addons.categories.connectors')}
+        description={t('addons.categories.connectorsDesc')}
+        storageKey="grimoire:settings:addons:connectors"
+      >
+        {statusFor('connectors')}
+        {addonLists(data.installed.filter(isConnector), notInstalled.filter(isConnector))}
       </CollapsibleSection>
 
       {confirming && (

@@ -2,6 +2,8 @@
 from fastapi import APIRouter, Depends
 
 from ...auth import require_not_guest
+from .._connector_send import SEND_DESCRIPTION, ConnectorSendResult
+from .connector_send import send_audio
 from .._browse import BrowseIndexResponse, FolderGroupsResponse
 from .._bulk_schemas import BulkResult, BulkTagResult
 from .core import (
@@ -223,4 +225,13 @@ router.add_api_route(
         "Body: {folders: [{path, tags}]}. GM or admin role required."
     ),
     response_model=AudioFoldersResponse,
+)
+router.add_api_route(
+    "/audio/{audio_id}/send/{connector_id}",
+    send_audio,
+    methods=["POST"],
+    summary="Send an audio track to another service",
+    description=SEND_DESCRIPTION
+    + " A track goes as it is: a format the service does not take is refused, never converted.",
+    response_model=ConnectorSendResult,
 )

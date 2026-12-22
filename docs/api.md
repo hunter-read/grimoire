@@ -169,7 +169,8 @@ and change nothing; they count as Read. They are marked in the OpenAPI schema
 with `x-api-key-access: read`: `POST /api/books/{book_id}/metadata-search`,
 `/api/books/{book_id}/metadata-fetch`, `/api/books/{book_id}/export`,
 `/api/systems/{system_id}/metadata-search`, `/api/systems/{system_id}/metadata-fetch`,
-`/api/maps/{map_id}/export` and `/api/naming/preview`.
+`/api/maps/{map_id}/export`, `/api/naming/preview` and
+`/api/connectors/{connector_id}/connections/{connection_id}/test`.
 
 **Never available to a key**, whatever its permissions (these return `403`):
 the `auth` tag (sign-in, sessions, OIDC), `api-keys` and `oauth` (the MCP sign-in
@@ -2357,6 +2358,52 @@ A new record that waits for review is not linked (`linked: false`): it exists in
 Grimoire Codex DB only once approved. Book and system detail responses, and the books listed
 in a system, carry `codex_id` (`null` when unlinked). For API keys these endpoints
 fall under the `codex` permission.
+
+### Connectors
+
+[Connector add-ons](connectors.md) let Grimoire send maps, tokens, audio, wiki
+pages and characters to another service, such as a virtual tabletop. Each user
+saves their own key for a service: one for the server's own address, and one for
+each server of their own they add (a friend's virtual tabletop, say). The server checks it against the service,
+stores it sealed under `SECRET_KEY`, and never returns it: a connection reports
+its address and the key's last four characters. A key is only ever sent to the
+address it was saved for, and Grimoire never follows a redirect from the service.
+
+An address is the server's own (set by an admin, or pinned by
+`CONNECTOR_ADDRESSES`; it may be on the local network) or one the user enters,
+which must be `https` and resolve to a public address. A failure on the other
+service comes back as `502` with a message for the user (`503` with
+`Retry-After` when it is busy, `504` when it does not answer), never as that
+service's own status. Guests cannot use connectors.
+
+| Endpoint | Method | Auth | Description |
+|----------|--------|------|-------------|
+| `/api/connectors` | GET | not guest | `{connectors: [...]}`: every installed, enabled connector with `{id, name, description, homepage, address_label, address_placeholder, fixed_address, instance_address, user_addresses, key_label, key_help, key_help_url, key_help_path, sends, connections}`. `sends` maps each kind it takes (`map`, `token`, `audio`, `handout`, `character`) to `{label, targets, options}`. `connections` lists the caller's keys, the server's own first: each `{id, label, address, open_address, uses_instance, key_hint, account, checked_at, updated_at, problem, key_help_url}`, `problem` being `address_changed`, `own_address_off`, `key_unreadable` or `null`, and `open_address` where it opens in a browser. `key_help_path` is the connector's key page (such as `/profile`) to join onto an address being added. `instance_public_address` is where people open the server's own address in a browser, when an admin gave one; `key_help_url` and send links are built on it. Admins also get `instance_address_pinned` and `instance_public_address_pinned` |
+| `/api/connectors/sent` | GET | not guest | `?kind=&item_id=`. The caller's earlier sends of one item, newest first: `{sends: [{connector_id, address, targets, sent_at, updates}]}`. `updates` means sending again to the same targets updates that copy |
+| `/api/connectors/:id/connections` | POST | not guest, session | Body `{key, address?, label?}`. `address` null or empty means the server's own (as does typing its address, or its public one); a key for an address already saved replaces that one's. `label` names one of your own. Checks the key with the connector's test request, then saves it sealed. `400` for a key that does not match the connector's pattern, an address that is not allowed, no address at all, or more than 20 servers of your own; `502` if the service refuses the key. Not available to API keys. Returns the connector |
+| `/api/connectors/:id/connections/:connection_id` | PATCH | not guest, session | Body `{label?, key?}`. Renames one of your own, or replaces a key (checked first, for the same server). Not available to API keys. Returns the connector |
+| `/api/connectors/:id/connections/:connection_id` | DELETE | not guest | Forget one key. `204`, or `404` when it is not yours |
+| `/api/connectors/:id/connections/:connection_id/test` | POST | not guest | Try a saved key again; updates `account` and `checked_at`. Returns the connector |
+| `/api/connectors/:id/targets/:target` | GET | not guest | `?connection_id=`. What the caller may send into on that server, asked of it with their key: `{items: [{id, name, detail}]}`. Without `connection_id`, the server's own, or the caller's only one |
+| `/api/connectors/:id/settings` | PATCH | admin, session | Body `{instance_address?, instance_public_address?, allow_user_addresses?}`. An empty address clears it. `instance_public_address` is only used for links, so changing it leaves saved keys usable. `400` for an address pinned by `CONNECTOR_ADDRESSES`. Not available to API keys. Returns the connector |
+
+Each item is sent through its own area, with body `{targets?, options?,
+connection_id?}`, and the caller must be able to read it. `connection_id` picks
+which of the caller's servers to send to; without it, the server's own, or their
+only one (`400` when they have several of their own and no server one). The answer is `{updated, remote_id, link}`:
+`updated` when an earlier copy was updated rather than a new one made, and `link`
+where to see it.
+
+| Endpoint | What goes |
+|----------|-----------|
+| `POST /api/maps/:id/send/:connector_id` | A picture map as a Universal VTT file (its picture, grid, walls, doors and lights) or its picture. A picture linked to a `.uvtt` file sends that file's geometry. `400` for a PDF, video or archive map |
+| `POST /api/tokens/:id/send/:connector_id` | A token's picture, converted when the service asks for another format or a smaller file. `400` for an animated or archived token |
+| `POST /api/audio/:id/send/:connector_id` | A track, never converted: `400` naming the formats the service takes when it is in another |
+| `POST /api/campaigns/:id/wiki/:page_id/send/:connector_id` | A page's markdown as a handout. `||GM secrets||` are removed whoever sends it |
+| `POST /api/characters/:id/send/:connector_id` | A character as plain typed sections (numbers, lines, texts and tables, following the sheet's layout) and its token: the owner's token in the character's campaign, or else its portrait |
+
+For API keys the `/api/connectors` routes fall under the `connectors` permission,
+and each send under its item's own area at Read and Write.
 
 ### Share links
 

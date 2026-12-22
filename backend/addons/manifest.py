@@ -10,6 +10,7 @@ from typing import Any, Literal, Optional, Union
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from ..addon_worker import ENV_NAME, is_reserved_env
+from .connector_manifest import ConnectorSpec
 from .importer_manifest import ImporterSpec
 from .constants import (
     DEFAULT_CACHE_TTL,
@@ -323,10 +324,11 @@ class AddonManifest(BaseModel):
     id: str
     name: str
     version: str
-    kind: Literal["scraper", "character-importer"]
+    kind: Literal["scraper", "character-importer", "connector"]
     # What the add-on fills in. A character importer always makes characters,
-    # so it defaults to (and may only name) "character".
-    target: Literal["game-system", "book", "character"] = "game-system"
+    # so it defaults to (and may only name) "character"; a connector sends to
+    # another service and names "connector".
+    target: Literal["game-system", "book", "character", "connector"] = "game-system"
     description: str = ""
     homepage: str = ""
     # Who wrote the add-on. A GitHub username (optionally "@name"), or a plain
@@ -344,20 +346,30 @@ class AddonManifest(BaseModel):
     map: dict[str, Union[MappingEntry, list[MappingEntry]]] = Field(default_factory=dict)
     # Character importers only: what they read and how it maps onto a sheet.
     importer: Optional[ImporterSpec] = None
+    # Connectors only: the service, its key, and what can be sent to it.
+    connector: Optional[ConnectorSpec] = None
 
     @model_validator(mode="before")
     @classmethod
     def importer_target(cls, data: Any) -> Any:
-        """Default an importer's ``target`` to "character" rather than the
-        scraper default, so a definition need not spell it out."""
+        """Default an importer's ``target`` to "character", and a connector's to
+        "connector", rather than the scraper default, so a definition need not
+        spell it out."""
         if isinstance(data, dict) and data.get("kind") == "character-importer":
             data = dict(data)
             data.setdefault("target", "character")
+        if isinstance(data, dict) and data.get("kind") == "connector":
+            data = dict(data)
+            data.setdefault("target", "connector")
         return data
 
     @property
     def is_importer(self) -> bool:
         return self.kind == "character-importer"
+
+    @property
+    def is_connector(self) -> bool:
+        return self.kind == "connector"
 
     @property
     def user_installable(self) -> bool:
@@ -393,9 +405,10 @@ class AddonManifest(BaseModel):
         on ``target`` — a book scraper may write ``isbn``, a system scraper
         may not.
         """
-        if self.is_importer:
+        if self.is_importer or self.is_connector:
             # An importer maps onto a sheet's fields, which are only known once
             # the sheet is installed; they are checked at import time instead.
+            # A connector maps nothing onto Grimoire.
             return self
         allowed = MAPPABLE_BY_TARGET.get(self.target, ())
         unknown = sorted(set(self.map) - set(allowed))
@@ -412,6 +425,20 @@ class AddonManifest(BaseModel):
 
     @model_validator(mode="after")
     def needs_a_backend(self) -> "AddonManifest":
+        if self.is_connector:
+            if self.target != "connector":
+                raise ValueError("a connector's target must be 'connector'")
+            if self.connector is None:
+                raise ValueError("a connector needs a 'connector' block")
+            if self.script is not None:
+                # Grimoire makes a connector's requests and adds the user's key
+                # itself. A script would have to be handed the key.
+                raise ValueError("a connector cannot have a script")
+            if self.source is not None or self.map or self.search is not None or self.importer:
+                raise ValueError("a connector has only a 'connector' block")
+            return self
+        if self.connector is not None:
+            raise ValueError("only a connector may have a 'connector' block")
         if self.is_importer:
             if self.target != "character":
                 raise ValueError("a character importer's target must be 'character'")

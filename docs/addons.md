@@ -388,6 +388,22 @@ The index, and the files and catalogues it lists, may be on a local mirror.
 Install state lives in the generic `app_settings` table under `addons.*` keys.
 No new tables, no migration.
 
+### Connectors
+
+A connector (`kind: connector`) sends Grimoire content to another service
+rather than reading metadata in - see [Sending to other services](connectors.md).
+Its `connector` block describes the service's address, the header its key goes
+in, a request that checks a key, what a user picks to send into, and the
+requests that send each kind of item (`map`, `token`, `audio`, `handout`,
+`character`). Paths and bodies are templates over the item, the user's choices
+and earlier responses; there is no expression language, and every placeholder
+is checked when the manifest loads.
+
+A connector cannot have a script. Grimoire makes every request itself and adds
+the user's key on the way out, so the definition never sees it, and it only ever
+reaches the address the user saved the key for. The format is in
+[Writing a connector](connectors.md#writing-a-connector).
+
 ## Settings reference
 
 | Key | Default | Meaning |

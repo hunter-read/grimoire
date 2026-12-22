@@ -16,6 +16,7 @@ import InlineTagEditor from '../maps/InlineTagEditor'
 import VariantPicker from '../VariantPicker'
 import DownloadVersionButton from '../DownloadVersionButton'
 import DetailMoreMenu from '../media/DetailMoreMenu'
+import useSendMenuItems from '../connectors/useSendMenuItems'
 import MetaRow from '../MetaRow'
 import ShelfLocationRow from '../media/ShelfLocationRow'
 import { getFolderPath } from '../media/mediaConfig'
@@ -91,6 +92,11 @@ export default function AudioDetailView() {
   useArrowKeyNavigation(onNext, onPrev)
 
   usePageTitle(track ? track.title || track.filename : null)
+
+  const sendItems = useSendMenuItems(
+    audioId ? { kind: 'audio', id: audioId } : null,
+    track?.title || track?.filename || ''
+  )
 
   if (loadError) return <LoadError notFound={loadError.notFound} onRetry={reload} />
 
@@ -222,6 +228,7 @@ export default function AudioDetailView() {
           resourceType="audio"
           resourceId={audioId!}
           title={track.title || track.filename}
+          extraItems={sendItems}
         />
       </div>
 

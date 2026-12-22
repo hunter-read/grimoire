@@ -20,6 +20,7 @@ const ADMIN: SettingsVisibility = {
   apiKeysOnInstance: true,
   shareLinks: true,
   codex: true,
+  connectors: true,
 }
 const PLAYER: SettingsVisibility = { ...ADMIN, isAdmin: false }
 

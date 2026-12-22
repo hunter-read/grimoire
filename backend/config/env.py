@@ -637,6 +637,13 @@ DISABLE_EXTERNAL_ADD_ON_INSTALL: bool = _bool_env("DISABLE_EXTERNAL_ADD_ON_INSTA
 # time by ``addons.credentials``; see docs/addons.md.
 ADDON_INDEX_CREDENTIALS: str = _str_env("ADDON_INDEX_CREDENTIALS", "")
 
+# Server-wide addresses for connector add-ons (services Grimoire sends content
+# to): a JSON object mapping a connector's id to its address, such as
+# {"cozyvtt": "http://cozyvtt-backend:4000"}. May be on the local network,
+# which an address a user enters may not. A pinned address cannot be changed in
+# Settings. Read at call time by ``services.connectors``; see docs/connectors.md.
+CONNECTOR_ADDRESSES: str = _str_env("CONNECTOR_ADDRESSES", "")
+
 
 # Optional override for folder-name category inference. When set, it pins the
 # value and the admin UI shows a read-only state. When unset, the DB setting

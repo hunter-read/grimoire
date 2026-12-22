@@ -53,6 +53,7 @@ from .config import (
 from .routers import (
     addons as addons_router,
     codex as codex_router,
+    connectors as connectors_router,
     api_keys as api_keys_router,
     armies as armies_router,
     audio as audio_router,
@@ -540,6 +541,7 @@ api.include_router(api_keys_router.oauth_router)
 api.include_router(share_links_router.router)
 api.include_router(addons_router.router)
 api.include_router(codex_router.router)
+api.include_router(connectors_router.router)
 api.include_router(themes_router.router)
 api.include_router(characters_router.router)
 api.include_router(content_router.router)
