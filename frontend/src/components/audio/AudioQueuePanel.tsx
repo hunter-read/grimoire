@@ -219,8 +219,11 @@ export default function AudioQueuePanel({ bottom = 72, left = 0 }: AudioQueuePan
                   >
                     {track.artwork ? (
                       <LazyImg
-                        src={mediaUrl(`/audio/${track.id}/artwork`)}
+                        src={mediaUrl(`/audio/${track.id}/artwork`, { size: 'thumb' })}
                         alt=""
+                        fallback={
+                          <LuMusic size={14} color="var(--text-muted)" style={{ opacity: 0.5 }} />
+                        }
                         style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                       />
                     ) : (

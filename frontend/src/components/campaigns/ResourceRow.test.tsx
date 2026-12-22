@@ -9,7 +9,8 @@ vi.mock('../../api', () => ({
   campaigns: {
     fileUrl: (cid: string, id: string) => `http://localhost/campaigns/${cid}/files/${id}`,
   },
-  mediaUrl: (p: string) => `http://localhost${p}`,
+  mediaUrl: (p: string, q?: Record<string, string>) =>
+    `http://localhost${p}${q ? `?${new URLSearchParams(q)}` : ''}`,
 }))
 vi.mock('../audio/AudioPlayer', () => ({
   default: ({ track }: ComponentProps<typeof import('../audio/AudioPlayer').default>) => (
@@ -71,7 +72,7 @@ describe('ResourceRow — audio', () => {
     const { container } = renderRow()
     expect(screen.getByTestId('audio-player')).toHaveTextContent('a1')
     const img = container.querySelector('img')
-    expect(img?.getAttribute('src')).toContain('/audio/a1/artwork')
+    expect(img?.getAttribute('src')).toContain('/audio/a1/artwork?size=thumb')
   })
 
   // Title is now a real <Link> — middle/ctrl-click opens in a new tab natively.

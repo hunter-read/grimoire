@@ -23,7 +23,7 @@ refused.
 """
 import os
 import threading
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from typing import Callable, Iterator, Optional
 
@@ -142,16 +142,17 @@ def _write_disk_cache(cache_path: str, data: bytes) -> None:
 
 
 def get_or_render(
-    valkey_key: str, cache_path: str, render: Callable[[], bytes]
+    valkey_key: str, cache_path: str, render: Callable[[], bytes], *, limited: bool = True
 ) -> CachedRender:
     """The cached render for ``valkey_key``/``cache_path``, rendering it on a miss.
 
     Raises HTTPException(503) with Retry-After when the miss would go past
-    ``RENDER_QUEUE_LIMIT``; whatever ``render`` raises passes through.
+    ``RENDER_QUEUE_LIMIT``; whatever ``render`` raises passes through. A render
+    too quick to hold the API up is not ``limited``, nor counted.
     """
     if (hit := cached_render(valkey_key, cache_path)) is not None:
         return hit
-    with _admission(), _single_flight(valkey_key):
+    with _admission() if limited else nullcontext(), _single_flight(valkey_key):
         # Another request may have rendered it while this one waited.
         if (hit := cached_render(valkey_key, cache_path)) is not None:
             return hit

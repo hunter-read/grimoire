@@ -228,7 +228,7 @@ export const MEDIA_CONFIGS: Record<MediaType, MediaConfig> = {
     foldersUrl: '/audio-folders',
     itemUrl: (id: string) => `/audio/${id}`,
     // Audio uses folder/embedded artwork in place of a generated thumbnail.
-    thumbnailUrl: (id: string) => `/audio/${id}/artwork`,
+    thumbnailUrl: (id: string) => `/audio/${id}/artwork?size=thumb`,
     thumbnailFlag: 'has_artwork',
     detailPath: (id: string) => `/audio/${id}`,
     downloadType: 'audio',

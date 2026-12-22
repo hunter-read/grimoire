@@ -21,7 +21,8 @@ vi.mock('../../api', () => ({
       )
     ),
   },
-  mediaUrl: (path: string) => `http://localhost${path}`,
+  mediaUrl: (p: string, q?: Record<string, string>) =>
+    `http://localhost${p}${q ? `?${new URLSearchParams(q)}` : ''}`,
 }))
 
 // jsdom doesn't implement media playback; stub it so play()/pause() are no-ops.
@@ -102,7 +103,7 @@ describe('GlobalAudioPlayer', () => {
     const { container } = renderPlayer()
     act(() => api.playQueue([{ id: 'a', title: 'A', artwork: true }]))
     const art = [...container.querySelectorAll('img')].find((i) =>
-      i.getAttribute('src')?.includes('/audio/a/artwork')
+      i.getAttribute('src')?.includes('/audio/a/artwork?size=thumb')
     )
     expect(art).toBeTruthy()
   })

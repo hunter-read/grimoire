@@ -563,7 +563,7 @@ describe('api', () => {
       expect(imageSources.thumbUrl('map', 'm1')).toContain('/maps/m1/thumbnail')
       expect(imageSources.thumbUrl('token', 't1')).toContain('/tokens/t1/thumbnail')
       // Audio has no thumbnail of its own; its artwork stands in.
-      expect(imageSources.thumbUrl('audio', 'a1')).toContain('/audio/a1/artwork')
+      expect(imageSources.thumbUrl('audio', 'a1')).toContain('/audio/a1/artwork?size=thumb')
       expect(imageSources.thumbUrl('campaign_file', 'f1')).toBeNull()
     })
 

@@ -50,13 +50,14 @@ export default function ResultThumb({ type, id, hasThumbnail, alt, size = 48 }: 
     justifyContent: 'center',
   }
 
+  const icon = (
+    <Fallback size={Math.round(size * 0.4)} style={{ color: 'var(--text-muted)', opacity: 0.5 }} />
+  )
+
   if (!src) {
     return (
       <div style={box} aria-hidden="true">
-        <Fallback
-          size={Math.round(size * 0.4)}
-          style={{ color: 'var(--text-muted)', opacity: 0.5 }}
-        />
+        {icon}
       </div>
     )
   }
@@ -66,6 +67,7 @@ export default function ResultThumb({ type, id, hasThumbnail, alt, size = 48 }: 
       <LazyImg
         src={src}
         alt={alt ?? ''}
+        fallback={icon}
         style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
       />
     </div>

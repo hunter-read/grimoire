@@ -13,7 +13,8 @@ vi.mock('../../api', () => ({
     patch: vi.fn(),
     delete: vi.fn(),
   },
-  mediaUrl: (p: string) => `http://localhost${p}`,
+  mediaUrl: (p: string, q?: Record<string, string>) =>
+    `http://localhost${p}${q ? `?${new URLSearchParams(q)}` : ''}`,
 }))
 
 const jumpTo = vi.fn()
@@ -56,7 +57,9 @@ describe('AudioQueuePanel', () => {
     queue = [{ id: 'a', title: '', artwork: true }]
     const { container } = render(<AudioQueuePanel />)
     expect(screen.getByText(/untitled/i)).toBeInTheDocument()
-    expect(container.querySelector('img')?.getAttribute('src')).toContain('/audio/a/artwork')
+    expect(container.querySelector('img')?.getAttribute('src')).toContain(
+      '/audio/a/artwork?size=thumb'
+    )
   })
 
   it('jumps to a track when its row is clicked', async () => {

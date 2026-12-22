@@ -1,13 +1,18 @@
 """Tests for audio and audio folder endpoints."""
+import io
 import os
 import struct
 import tempfile
+import time
 import uuid
 import wave
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from PIL import Image
 
+from backend import config
+from backend.services.media import audio_artwork
 from backend.tests.conftest import make_audio
 from backend.config import SessionLocal
 from backend.models import Audio, AudioFolder
@@ -257,6 +262,223 @@ class TestServeAudioFile:
             "/api/audio/does-not-exist", json={"description": "x"}, headers=gm_headers
         )
         assert resp.status_code == 404
+
+
+def _photo(path_or_file, seed=0, size=(1500, 1500), fmt="JPEG"):
+    """A picture that does not compress to nothing, as a scanned cover does not."""
+    noise = Image.effect_noise((size[0] // 4, size[1] // 4), 60 + seed).resize(size)
+    Image.merge("RGB", (noise, noise, noise)).save(path_or_file, fmt, quality=95)
+
+
+def _embed(wav, data, mime="image/jpeg"):
+    from mutagen.id3 import APIC
+    from mutagen.wave import WAVE
+
+    f = WAVE(wav)
+    if f.tags is None:
+        f.add_tags()
+    f.tags.delall("APIC")
+    f.tags.add(APIC(encoding=3, mime=mime, type=3, desc="cover", data=data))
+    f.save()
+
+
+def _jpeg(seed=0):
+    buf = io.BytesIO()
+    _photo(buf, seed)
+    return buf.getvalue()
+
+
+class TestSmallArtwork:
+    """`size=thumb`: a small copy of whichever cover the track shows."""
+
+    @pytest.fixture
+    def album(self, tmp_path, monkeypatch):
+        """Builds a track in an album folder; the cache starts empty."""
+        cache = tmp_path / "page_cache"
+        cache.mkdir()
+        monkeypatch.setattr(audio_artwork, "PAGE_CACHE_DIR", str(cache))
+        folder = tmp_path / "Album"
+        folder.mkdir()
+
+        def track(name="one.wav"):
+            wav = folder / name
+            _write_wav(str(wav))
+            return make_audio(filename=name, filepath=str(wav), relative_path=f"audio/Album/{name}")
+
+        track.folder = folder
+        track.cached = lambda: sorted(p.name for p in cache.iterdir())
+        return track
+
+    def _get(self, client, headers, a, **extra):
+        return client.get(f"/api/audio/{a.id}/artwork?size=thumb", headers={**headers, **extra})
+
+    def _pixels(self, resp):
+        assert resp.status_code == 200, resp.text
+        assert resp.headers["content-type"] == "image/webp"
+        with Image.open(io.BytesIO(resp.content)) as im:
+            return im.size
+
+    def test_folder_cover_is_small_and_shared_by_the_album(self, client, admin_headers, album):
+        a, b = album("one.wav"), album("two.wav")
+        _photo(album.folder / "cover.jpg")
+        first = self._get(client, admin_headers, a)
+        assert self._pixels(first) == (320, 320)
+        assert len(first.content) < 50_000 < (album.folder / "cover.jpg").stat().st_size
+        assert "private" in first.headers["cache-control"]
+        second = self._get(client, admin_headers, b)
+        assert second.content == first.content
+        assert second.headers["etag"] == first.headers["etag"]
+        assert len(album.cached()) == 1
+
+    def test_unchanged_cover_is_not_sent_again(self, client, admin_headers, album):
+        a = album()
+        _photo(album.folder / "cover.jpg")
+        etag = self._get(client, admin_headers, a).headers["etag"]
+        again = self._get(client, admin_headers, a, **{"If-None-Match": etag})
+        assert again.status_code == 304
+        assert again.headers["etag"] == etag
+        assert again.content == b""
+
+    def test_embedded_art_is_shared_by_tracks_holding_the_same_picture(
+        self, client, admin_headers, album
+    ):
+        a, b = album("one.wav"), album("two.wav")
+        art = _jpeg()
+        for t in (a, b):
+            _embed(t.filepath, art)
+        assert self._pixels(self._get(client, admin_headers, a)) == (320, 320)
+        self._get(client, admin_headers, b)
+        assert len(album.cached()) == 1
+
+    def test_uploaded_then_folder_then_embedded(self, client, admin_headers, album):
+        a = album()
+        _embed(a.filepath, _jpeg(1))
+        embedded = self._get(client, admin_headers, a).headers["etag"]
+        _photo(album.folder / "cover.jpg", 2)
+        folder = self._get(client, admin_headers, a).headers["etag"]
+        upload = client.post(
+            f"/api/audio/{a.id}/cover",
+            files={"file": ("c.jpg", _jpeg(3), "image/jpeg")},
+            headers=admin_headers,
+        )
+        assert upload.status_code == 200, upload.text
+        uploaded = self._get(client, admin_headers, a).headers["etag"]
+        assert len({embedded, folder, uploaded}) == 3
+        client.delete(f"/api/audio/{a.id}/cover", headers=admin_headers)
+        assert self._get(client, admin_headers, a).headers["etag"] == folder
+        (album.folder / "cover.jpg").unlink()
+        assert self._get(client, admin_headers, a).headers["etag"] == embedded
+
+    def test_changed_cover_shows_at_once(self, client, admin_headers, album):
+        a = album()
+        cover = album.folder / "cover.jpg"
+        _photo(cover, 1)
+        old = self._get(client, admin_headers, a)
+        _photo(cover, 2, size=(1200, 600))
+        new = self._get(client, admin_headers, a, **{"If-None-Match": old.headers["etag"]})
+        assert self._pixels(new) == (320, 160)
+
+    def test_changed_embedded_art_shows_at_once(self, client, admin_headers, album):
+        a = album()
+        _embed(a.filepath, _jpeg(1))
+        old = self._get(client, admin_headers, a).headers["etag"]
+        _embed(a.filepath, _jpeg(9))
+        assert self._get(client, admin_headers, a).headers["etag"] != old
+
+    @pytest.mark.parametrize("where", ["folder", "embedded"])
+    def test_an_unreadable_picture_is_no_cover(self, client, admin_headers, album, where):
+        a = album()
+        if where == "folder":
+            (album.folder / "cover.jpg").write_bytes(b"not a picture")
+        else:
+            _embed(a.filepath, b"not a picture")
+        assert self._get(client, admin_headers, a).status_code == 404
+        assert album.cached() == []
+
+    def test_a_picture_past_the_pixel_limit_is_no_cover(
+        self, client, admin_headers, album, monkeypatch
+    ):
+        a = album()
+        _photo(album.folder / "cover.jpg")
+        monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 1000)
+        assert self._get(client, admin_headers, a).status_code == 404
+
+    @pytest.mark.parametrize("where", ["folder", "embedded"])
+    def test_an_svg_is_served_as_it_is_and_inert(self, client, admin_headers, album, where):
+        svg = b'<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"/>'
+        a = album()
+        if where == "folder":
+            (album.folder / "cover.svg").write_bytes(svg)
+        else:
+            _embed(a.filepath, svg, "image/svg+xml")
+        resp = self._get(client, admin_headers, a)
+        assert resp.status_code == 200
+        assert resp.content == svg
+        assert "sandbox" in resp.headers["content-security-policy"]
+
+    def test_no_cover_and_unknown_size(self, client, admin_headers, album):
+        a = album()
+        assert self._get(client, admin_headers, a).status_code == 404
+        gone = make_audio(filename="gone.wav", filepath=str(album.folder / "gone" / "x.wav"))
+        assert self._get(client, admin_headers, gone).status_code == 404
+        resp = client.get(f"/api/audio/{a.id}/artwork?size=640", headers=admin_headers)
+        assert resp.status_code == 422
+
+    def test_a_cover_gone_since_it_was_found_falls_back(self, album):
+        assert audio_artwork.small_cover(str(album.folder / "nope.jpg"), "thumb") is None
+        assert audio_artwork.small_embedded(str(album.folder / "nope.wav"), "thumb") is None
+
+    def test_access_is_checked_even_for_a_copy_the_browser_holds(
+        self, client, admin_headers, gm_headers, album
+    ):
+        """A guest sees the art of a track only once it is shared with them."""
+        a = album()
+        _photo(album.folder / "cover.jpg")
+        etag = self._get(client, admin_headers, a).headers["etag"]
+        assert self._get(client, {}, a).status_code == 401
+        client.patch("/api/settings", json={"guest_access_enabled": True}, headers=admin_headers)
+        campaign = client.post(
+            "/api/campaigns", json={"name": "Artwork", "is_gm_campaign": True}, headers=gm_headers
+        ).json()["id"]
+        code = client.post(
+            f"/api/campaigns/{campaign}/guests", json={"nickname": "Guest"}, headers=gm_headers
+        ).json()["guest_code"]
+        token = client.post("/api/auth/guest-login", json={"code": code}).json()["token"]
+        client.cookies.clear()
+        guest = {"Authorization": f"Bearer {token}"}
+        assert self._get(client, guest, a).status_code == 403
+        assert self._get(client, guest, a, **{"If-None-Match": etag}).status_code == 403
+        shared = client.post(
+            f"/api/campaigns/{campaign}/resources",
+            json={"resource_type": "audio", "resource_id": a.id, "visibility": "public"},
+            headers=gm_headers,
+        )
+        assert shared.status_code == 201, shared.text
+        assert self._get(client, guest, a).status_code == 200
+
+    def test_asked_for_at_once_it_is_made_once(self, album, monkeypatch):
+        cover = album.folder / "cover.jpg"
+        _photo(cover)
+        made = []
+        real = audio_artwork.thumbnail_bytes
+
+        def slow(source, size):
+            made.append(source)
+            time.sleep(0.05)
+            return real(source, size)
+
+        monkeypatch.setattr(audio_artwork, "thumbnail_bytes", slow)
+        # Past the limit on page renders, which these are not held to.
+        monkeypatch.setattr(config, "RENDER_QUEUE_LIMIT", 1)
+        with ThreadPoolExecutor(12) as pool:
+            got = list(
+                pool.map(
+                    lambda _: audio_artwork.small_cover(str(cover), "thumb").render().read(),
+                    range(12),
+                )
+            )
+        assert len(made) == 1
+        assert len(set(got)) == 1
 
 
 @pytest.fixture(scope="module")

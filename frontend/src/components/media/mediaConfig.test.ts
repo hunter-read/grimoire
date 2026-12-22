@@ -20,7 +20,7 @@ describe('MEDIA_CONFIGS', () => {
   it('audio config exposes file/artwork urls and an artwork thumbnail flag', () => {
     const a = MEDIA_CONFIGS.audio
     expect(a.audioFileUrl?.('x')).toBe('/audio/x/file')
-    expect(a.thumbnailUrl('x')).toBe('/audio/x/artwork')
+    expect(a.thumbnailUrl('x')).toBe('/audio/x/artwork?size=thumb')
     expect(a.thumbnailFlag).toBe('has_artwork')
     expect(a.itemUrl('x')).toBe('/audio/x')
     expect(a.detailPath('x')).toBe('/audio/x')

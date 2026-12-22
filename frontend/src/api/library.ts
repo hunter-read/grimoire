@@ -114,7 +114,8 @@ export const imageSources = {
       book: () => getUrl('/books/{book_id}/thumbnail', { path: { book_id: id } }),
       map: () => getUrl('/maps/{map_id}/thumbnail', { path: { map_id: id } }),
       token: () => getUrl('/tokens/{token_id}/thumbnail', { path: { token_id: id } }),
-      audio: () => getUrl('/audio/{audio_id}/artwork', { path: { audio_id: id } }),
+      audio: () =>
+        getUrl('/audio/{audio_id}/artwork', { path: { audio_id: id }, query: { size: 'thumb' } }),
       model: () => getUrl('/models/{model_id}/thumbnail', { path: { model_id: id } }),
     }
     return Object.hasOwn(paths, resourceType) ? mediaUrl(paths[resourceType]()) : null
