@@ -56,7 +56,7 @@ describe('jumpToSection', () => {
     // Held for a few frames while rows are drawn, then let go for good, even if
     // the scroll also reports its end.
     const calls = vi.mocked(anchors[0].scrollIntoView).mock.calls.length
-    expect(calls).toBe(6)
+    expect(calls).toBe(10)
     window.dispatchEvent(new Event('scrollend'))
     vi.advanceTimersByTime(1000)
     expect(anchors[0].scrollIntoView).toHaveBeenCalledTimes(calls)

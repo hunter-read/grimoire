@@ -5,7 +5,7 @@ const SETTLE_FALLBACK = 700
 
 // How many frames the row is then held in place: rows that draw themselves only
 // near the viewport do so just after the scroll arrives.
-const HOLD_FRAMES = 4
+const HOLD_FRAMES = 8
 
 // What takes focus inside a jumped-to row: its own link or button.
 const FOCUSABLE = 'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])'

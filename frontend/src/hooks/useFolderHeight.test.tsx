@@ -101,6 +101,46 @@ describe('useFolderHeight', () => {
     expect(height('list')).toBe('51px')
   })
 
+  it('does not take one odd folder for the usual', () => {
+    const { rerender } = render(<List drawn="a" />)
+    report({ a: 107 })
+    report({ a: 160 })
+    expect(height('list')).toBe('107px')
+    rerender(<List drawn="abcd" />)
+    report({ b: 78, c: 78, d: 78 })
+    expect(height('list')).toBe('78px')
+  })
+
+  it.each([
+    ['scrolls by the difference where the browser would let the page move', false, 29],
+    ['leaves it to a browser that keeps the page in place', true, 0],
+  ])('%s', (_name, supported, moved) => {
+    vi.stubGlobal('CSS', { supports: () => supported })
+    const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {})
+    const { rerender } = render(<List drawn="cde" />)
+    report({ c: 78, d: 78, e: 78 })
+    // Only `a` and `b` are above the top of the view.
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element
+    ) {
+      return { top: 'ab'.includes(this.getAttribute('data-testid')!) ? -500 : 0 } as DOMRect
+    })
+    rerender(<List drawn="abcde" />)
+    report({ a: 107, b: 78 })
+    const total = scrollBy.mock.calls.reduce(
+      (sum, [to]) => sum + ((to as ScrollToOptions).top ?? 0),
+      0
+    )
+    expect(total).toBe(moved)
+    // Drawn again at the height it was held at: nothing to make up for.
+    scrollBy.mockClear()
+    rerender(<List drawn="cde" />)
+    rerender(<List drawn="acde" />)
+    report({ a: 107 })
+    expect(scrollBy).not.toHaveBeenCalled()
+    vi.restoreAllMocks()
+  })
+
   it('ignores a report for a folder no longer drawn, and does without an observer', () => {
     const { rerender } = render(<List drawn="ab" />)
     rerender(<List drawn="b" />)

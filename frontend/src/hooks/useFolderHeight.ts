@@ -1,10 +1,16 @@
 import { useLayoutEffect } from 'react'
 import type { RefObject } from 'react'
+import scrollParent from '../utils/scrollParent'
 
 const HEIGHT = '--folder-height'
+const DEFAULT = 78
+
+// How many folders it takes to tell the usual height: any one may have a name or
+// tags that wrap.
+const ENOUGH = 3
 
 /** How tall a closed folder is, for one that is not drawn in full. */
-export const FOLDER_HEIGHT = `var(${HEIGHT}, 78px)`
+export const FOLDER_HEIGHT = `var(${HEIGHT}, ${DEFAULT}px)`
 
 /** One list's observer, shared by its rows. */
 interface Sizes {
@@ -13,9 +19,28 @@ interface Sizes {
   rows: Map<Element, { mode: string; height?: number }>
   width?: number
   mode?: string
+  /** Whether enough folders had been drawn to tell the usual height. */
+  sure?: boolean
 }
 
 const lists = new WeakMap<HTMLElement, Sizes>()
+
+const heldAt = (el: HTMLElement) => parseFloat(el.style.getPropertyValue(HEIGHT))
+
+/**
+ * Keep what is on screen in place when folders above it are drawn at another
+ * height than they were held at, where the browser does not do so itself.
+ */
+function anchor(list: HTMLElement, drawn: { row: HTMLElement; height: number }[]) {
+  if (window.CSS?.supports?.('overflow-anchor', 'auto')) return
+  const usual = heldAt(list) || DEFAULT
+  const scroller = scrollParent(list)
+  const top = scroller?.getBoundingClientRect().top ?? 0
+  const moved = drawn
+    .filter(({ row }) => row.getBoundingClientRect().top < top)
+    .reduce((sum, { row, height }) => sum + height - (heldAt(row) || usual), 0)
+  if (moved) (scroller ?? window).scrollBy({ top: moved, behavior: 'instant' })
+}
 
 function sizesOf(list: HTMLElement): Sizes {
   const known = lists.get(list)
@@ -37,12 +62,21 @@ function sizesOf(list: HTMLElement): Sizes {
       // The usual height is set once for a width and mode, and again only when
       // most rows change together (tags or a font arriving): one that followed
       // each row scrolled to would move the whole list every time.
-      const changed = seen.filter((s) => s.known.height !== undefined).length
-      if (width !== sizes.width || known.mode !== sizes.mode || changed * 2 > sizes.rows.size) {
+      const fresh = seen.filter((s) => s.known.height === undefined)
+      const redrawn =
+        sizes.rows.size >= ENOUGH && (seen.length - fresh.length) * 2 > sizes.rows.size
+      const relaid = width !== sizes.width || known.mode !== sizes.mode
+      if (!relaid)
+        anchor(
+          list,
+          fresh.map((s) => ({ row: s.row, height: s.box.blockSize }))
+        )
+      if (relaid || redrawn || (!sizes.sure && seen.length >= ENOUGH)) {
         const heights = seen.map((s) => s.box.blockSize).sort((a, b) => a - b)
         list.style.setProperty(HEIGHT, `${heights[heights.length >> 1]}px`)
         sizes.width = width
         sizes.mode = known.mode
+        sizes.sure = seen.length >= ENOUGH
       }
       seen.forEach((s) => {
         s.known.height = s.box.blockSize
