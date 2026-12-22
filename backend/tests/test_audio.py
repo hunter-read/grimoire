@@ -1,8 +1,10 @@
 """Tests for audio and audio folder endpoints."""
+import errno
 import io
 import os
 import struct
 import tempfile
+import threading
 import time
 import uuid
 import wave
@@ -297,6 +299,7 @@ class TestSmallArtwork:
         cache = tmp_path / "page_cache"
         cache.mkdir()
         monkeypatch.setattr(audio_artwork, "PAGE_CACHE_DIR", str(cache))
+        audio_artwork._unreadable.clear()
         folder = tmp_path / "Album"
         folder.mkdir()
 
@@ -395,6 +398,88 @@ class TestSmallArtwork:
         assert self._get(client, admin_headers, a).status_code == 404
         assert album.cached() == []
 
+    def test_an_unreadable_picture_is_tried_once_until_it_changes(
+        self, client, admin_headers, album, monkeypatch
+    ):
+        tracks = [album(f"{i}.wav") for i in range(3)]
+        cover = album.folder / "cover.jpg"
+        cover.write_bytes(b"not a picture")
+        tried = []
+        real = audio_artwork.thumbnail_bytes
+        monkeypatch.setattr(
+            audio_artwork,
+            "thumbnail_bytes",
+            lambda *a, **how: tried.append(a) or real(*a, **how),
+        )
+        assert [self._get(client, admin_headers, t).status_code for t in tracks] == [404] * 3
+        assert len(tried) == 1
+        _photo(cover)
+        assert self._get(client, admin_headers, tracks[0]).status_code == 200
+
+    def test_a_passing_disk_error_is_not_remembered(
+        self, client, admin_headers, album, monkeypatch
+    ):
+        a = album()
+        _photo(album.folder / "cover.jpg")
+
+        def fail(*args, **how):
+            raise OSError(errno.EIO, "Input/output error")
+
+        with monkeypatch.context() as m:
+            m.setattr(audio_artwork, "thumbnail_bytes", fail)
+            assert self._get(client, admin_headers, a).status_code == 404
+        assert self._get(client, admin_headers, a).status_code == 200
+
+    def test_a_photo_is_shown_the_right_way_up(self, client, admin_headers, album):
+        a = album()
+        exif = Image.Exif()
+        exif[0x0112] = 6  # turned a quarter, as a phone saves a portrait
+        Image.new("RGB", (800, 400), "red").save(album.folder / "cover.jpg", exif=exif)
+        assert self._pixels(self._get(client, admin_headers, a)) == (160, 320)
+
+    @pytest.mark.parametrize("mode", ["RGBA", "P"])
+    def test_a_transparent_cover_stays_transparent(self, client, admin_headers, album, mode):
+        a = album()
+        clear = Image.new("RGBA", (400, 400), (255, 0, 0, 0))
+        clear.convert(mode).save(album.folder / "cover.png", **({"transparency": 0} if mode == "P" else {}))
+        resp = self._get(client, admin_headers, a)
+        with Image.open(io.BytesIO(resp.content)) as im:
+            assert im.convert("RGBA").getpixel((10, 10))[3] == 0
+
+    def test_only_a_few_are_made_at_once(self, album, monkeypatch):
+        """A page of tracks with a cover each does not decode them all together."""
+        covers = [album.folder / f"{i}.jpg" for i in range(10)]
+        for i, cover in enumerate(covers):
+            _photo(cover, i, size=(40, 40))
+        busy, most, lock = 0, 0, threading.Lock()
+        real = audio_artwork.thumbnail_bytes
+
+        def counted(source, size, **how):
+            nonlocal busy, most
+            with lock:
+                busy += 1
+                most = max(most, busy)
+            time.sleep(0.02)
+            with lock:
+                busy -= 1
+            return real(source, size, **how)
+
+        monkeypatch.setattr(audio_artwork, "thumbnail_bytes", counted)
+        with ThreadPoolExecutor(10) as pool:
+            got = list(
+                pool.map(lambda c: audio_artwork.small_cover(str(c), "thumb").render(), covers)
+            )
+        assert all(got)
+        assert most <= 3
+
+    def test_art_that_could_not_be_read_is_looked_for_again(self, album, monkeypatch):
+        a = album()
+        art = _jpeg()
+        answers = [None, (art, "image/jpeg"), (art, "image/jpeg")]
+        monkeypatch.setattr(audio_artwork, "_extract_embedded_art", lambda _: answers.pop(0))
+        assert audio_artwork.small_embedded(a.filepath, "thumb") is None
+        assert audio_artwork.small_embedded(a.filepath, "thumb").render()
+
     def test_a_picture_past_the_pixel_limit_is_no_cover(
         self, client, admin_headers, album, monkeypatch
     ):
@@ -462,10 +547,10 @@ class TestSmallArtwork:
         made = []
         real = audio_artwork.thumbnail_bytes
 
-        def slow(source, size):
+        def slow(source, size, **how):
             made.append(source)
             time.sleep(0.05)
-            return real(source, size)
+            return real(source, size, **how)
 
         monkeypatch.setattr(audio_artwork, "thumbnail_bytes", slow)
         # Past the limit on page renders, which these are not held to.
@@ -473,7 +558,7 @@ class TestSmallArtwork:
         with ThreadPoolExecutor(12) as pool:
             got = list(
                 pool.map(
-                    lambda _: audio_artwork.small_cover(str(cover), "thumb").render().read(),
+                    lambda _: audio_artwork.small_cover(str(cover), "thumb").render(),
                     range(12),
                 )
             )

@@ -12,7 +12,7 @@ import threading
 from pathlib import Path
 from typing import Any, Callable, Optional
 
-from PIL import Image
+from PIL import Image, ImageOps
 
 from .constants import (
     ARCHIVE_EXTS,
@@ -142,7 +142,7 @@ def _video_frame(filepath: str) -> Optional[bytes]:
     return video_first_frame(filepath)
 
 
-def thumbnail_bytes(source: Any, size: tuple) -> bytes:
+def thumbnail_bytes(source: Any, size: tuple, *, as_shown: bool = False) -> bytes:
     """The image at ``source`` (a path or a file object), shrunk into a WebP thumbnail.
 
     An RGB or greyscale image is shrunk as it is decoded: ``thumbnail`` lets a
@@ -153,12 +153,18 @@ def thumbnail_bytes(source: Any, size: tuple) -> bytes:
     neighbour, and an alpha one premultiplied, so neither would look the same.
 
     Decompression-bomb checks still happen at open, before any of this.
+
+    ``as_shown`` keeps what a browser shows of the original: a photo turned the
+    way its EXIF orientation says, and transparency rather than black.
     """
     with Image.open(source) as img:
-        shrunk: Image.Image = img if img.mode in ("RGB", "L") else img.convert("RGB")
+        mode = "RGBA" if as_shown and img.has_transparency_data else "RGB"
+        shrunk: Image.Image = img if img.mode in ("RGB", "L") else img.convert(mode)
         shrunk.thumbnail(size, Image.Resampling.LANCZOS)
-        if shrunk.mode != "RGB":
-            shrunk = shrunk.convert("RGB")
+        if as_shown:
+            shrunk = ImageOps.exif_transpose(shrunk)
+        if shrunk.mode != mode:
+            shrunk = shrunk.convert(mode)
         out = io.BytesIO()
         shrunk.save(out, "WEBP", quality=80)
         return out.getvalue()

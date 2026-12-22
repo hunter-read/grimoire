@@ -152,6 +152,10 @@ Book pages are rendered on demand by
 3. Else **render** the page with PyMuPDF, write it to both caches, and stream it. See
    [Page rendering](#page-rendering) for where that render runs.
 
+The small copies of audio covers (`art_<source-hash>_<pixels>.webp`, from
+[`services/media/audio_artwork.py`](../backend/services/media/audio_artwork.py)) share the
+disk cache and its size limit.
+
 Both cache keys embed a **content token** - the first 8 hex chars of the book's
 `content_hash` (`content_token()` in
 [`services/content_cache.py`](../backend/services/content_cache.py)). This is what makes the

@@ -219,9 +219,7 @@ def _serve_small_artwork(request: Request, art: SmallArtwork) -> Response:
     image = art.render()
     if image is None:
         raise HTTPException(404)
-    if image.path:
-        return serve_user_file(image.path, "image/webp", headers=headers)
-    return Response(image.read(), media_type="image/webp", headers=headers)
+    return Response(image, media_type="image/webp", headers=headers)
 
 
 def serve_audio_artwork(

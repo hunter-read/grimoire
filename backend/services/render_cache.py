@@ -148,7 +148,7 @@ def get_or_render(
 
     Raises HTTPException(503) with Retry-After when the miss would go past
     ``RENDER_QUEUE_LIMIT``; whatever ``render`` raises passes through. A render
-    too quick to hold the API up is not ``limited``, nor counted.
+    that is not ``limited`` is never refused nor counted: its caller bounds it.
     """
     if (hit := cached_render(valkey_key, cache_path)) is not None:
         return hit
