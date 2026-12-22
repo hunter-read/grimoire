@@ -36,6 +36,10 @@ function withSearch<S extends Searchable>(state: S, text: string): S {
  * handed out already includes the typed text, so a control that builds its next
  * state from it (a sort change) carries the text along, and one that brings its
  * own (a saved filter) replaces it.
+ *
+ * A change is queued before it is drawn, so a letter or the timer can land in
+ * between. That is why the states made here are remembered: text typed over one
+ * of them is kept, and text is checked against the state it is applied to.
  */
 export default function useDebouncedSearch<S extends Searchable>(
   applied: S,
@@ -44,7 +48,8 @@ export default function useDebouncedSearch<S extends Searchable>(
   const [typed, setTyped] = useState<{ text: string; over: S } | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
-  const pending = typed?.over === applied ? typed : null
+  const own = useRef(new WeakSet<S>())
+  const pending = typed && (typed.over === applied || own.current.has(applied)) ? typed : null
   const latest = useRef({ applied, pending, apply })
   latest.current = { applied, pending, apply }
 
@@ -52,13 +57,26 @@ export default function useDebouncedSearch<S extends Searchable>(
     clearTimeout(timer.current)
     latest.current.pending = null
     setTyped(null)
-    latest.current.apply(next)
+    if (typeof next !== 'function') {
+      latest.current.apply(next)
+      return
+    }
+    latest.current.apply((state) => {
+      const made = (next as (state: S) => S)(state)
+      if (made !== state) own.current.add(made)
+      return made
+    })
+  }, [])
+
+  // The state with the typed text in it, unless something else replaced it.
+  const carry = useCallback((state: S, { text, over }: { text: string; over: S }) => {
+    return state === over || own.current.has(state) ? withSearch(state, text) : state
   }, [])
 
   const applySearch = useCallback(() => {
-    const text = latest.current.pending?.text
-    if (text !== undefined) settle((state) => withSearch(state, text))
-  }, [settle])
+    const typing = latest.current.pending
+    if (typing) settle((state) => carry(state, typing))
+  }, [settle, carry])
 
   const setSearch = useCallback(
     (text: string) => {
@@ -77,14 +95,14 @@ export default function useDebouncedSearch<S extends Searchable>(
 
   const setState = useCallback(
     (next: Update<S>) => {
-      const text = latest.current.pending?.text
+      const typing = latest.current.pending
       settle(
-        typeof next === 'function' && text !== undefined
-          ? (state) => (next as (state: S) => S)(withSearch(state, text))
+        typeof next === 'function' && typing
+          ? (state) => (next as (state: S) => S)(carry(state, typing))
           : next
       )
     },
-    [settle]
+    [settle, carry]
   )
 
   useEffect(() => () => clearTimeout(timer.current), [])
