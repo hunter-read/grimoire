@@ -1,6 +1,6 @@
 """Pydantic schemas for the systems API."""
 from datetime import datetime
-from typing import Optional, Union
+from typing import Annotated, Optional, Union
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -417,3 +417,14 @@ class SystemCoverSourceIn(BaseModel):
         if v not in allowed:
             raise ValueError(f"source_type must be one of {', '.join(allowed)}")
         return v
+
+
+# One system id, as the bulk read takes them.
+SystemId = Annotated[str, Field(min_length=1, max_length=64)]
+
+
+class SystemReadRequest(BaseModel):
+    """The systems to read whole, for an editor that must not work from excerpts."""
+
+    # A whole library selected at once is a few thousand systems.
+    ids: list[SystemId] = Field(max_length=20000)

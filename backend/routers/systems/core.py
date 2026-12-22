@@ -23,7 +23,7 @@ from ...services.systems import (
     resolve_cover_book_ids,
     visible_cover_id,
 )
-from ._schemas import BookFolderUpdate, GameSystemBulkUpdate, GameSystemUpdate
+from ._schemas import BookFolderUpdate, GameSystemBulkUpdate, GameSystemUpdate, SystemReadRequest
 from ._serializers import _category_depth, serialize_book, serialize_system_summary
 from ._totals import descendants, direct_child_counts, link_counts, subtree_totals
 
@@ -169,6 +169,42 @@ def list_systems(
 
     result = _sort_systems(result, sort, order)
     return result
+
+
+def read_systems(
+    body: SystemReadRequest,
+    current_user: CurrentUser = Depends(require_gm_or_admin),
+    db: Session = Depends(get_db),
+):
+    """The listing's rows for ``body.ids``, whole: descriptions are never cut.
+
+    For bulk edit. The Library lists only the start of each description, and an
+    editor seeded from those rows saved the cut text back over the full one.
+    This reads the listing itself - every system, children included - and keeps
+    the asked-for ids, so what a user may see, and every count on a row, is
+    exactly what the Library shows them; an id they cannot see is simply not in
+    the answer. In name order, whatever order the ids came in.
+    """
+    wanted = set(body.ids)
+    if not wanted:
+        return []
+    rows = list_systems(
+        sort="name",
+        order="asc",
+        genre=None,
+        family=None,
+        parent_system=None,
+        edition=None,
+        license=None,
+        explicit=None,
+        parent_id=None,
+        include_children=True,
+        game_type=None,
+        description_chars=None,
+        current_user=current_user,
+        db=db,
+    )
+    return [row for row in rows if row["id"] in wanted]
 
 
 def _excerpt(text: Optional[str], limit: int) -> str:
