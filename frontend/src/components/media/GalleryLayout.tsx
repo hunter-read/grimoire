@@ -346,6 +346,7 @@ export default function GalleryLayout({
                 shortcut="/"
                 value={gallery.filter}
                 onChange={gallery.setFilter}
+                onEnter={gallery.applyFilter}
                 placeholder={t(`${i18n}.filterPlaceholder`)}
                 ariaLabel={undefined}
                 style={undefined}

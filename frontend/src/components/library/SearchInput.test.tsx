@@ -24,6 +24,17 @@ describe('SearchInput', () => {
     expect(screen.getByLabelText('Search audio')).toBeInTheDocument()
   })
 
+  it('reports Enter, but not the one that accepts an input method word', () => {
+    const onEnter = vi.fn()
+    render(<SearchInput value="龍" onChange={vi.fn()} onEnter={onEnter} placeholder="Search" />)
+    const input = screen.getByPlaceholderText('Search')
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true })
+    fireEvent.keyDown(input, { key: 'a' })
+    expect(onEnter).not.toHaveBeenCalled()
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onEnter).toHaveBeenCalledOnce()
+  })
+
   it('hides the clear button when empty', () => {
     render(<SearchInput value="" onChange={vi.fn()} placeholder="Search" />)
     expect(screen.queryByRole('button', { name: /clear search/i })).not.toBeInTheDocument()

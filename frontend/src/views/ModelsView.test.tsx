@@ -350,8 +350,10 @@ describe('ModelsView', () => {
 
     // The text search now lives in a standalone search box outside the modal.
     await userEvent.type(screen.getByPlaceholderText(/filter models/i), 'dragon')
-    await waitFor(() => expect(screen.queryByText('drake.png')).not.toBeInTheDocument())
-    expect(screen.getByText('dragon.png')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(screen.queryByText('drake.png')).not.toBeInTheDocument()
+      expect(screen.getByText('dragon.png')).toBeInTheDocument()
+    })
   })
 
   describe('support badges', () => {

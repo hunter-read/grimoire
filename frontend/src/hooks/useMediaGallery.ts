@@ -7,6 +7,7 @@ import useBulkSelection from './useBulkSelection'
 import useSavedFilters from './useSavedFilters'
 import { DEFAULT_SORT_FILTER } from './useSortFilterState'
 import useUrlSortFilterState from './useUrlSortFilterState'
+import useDebouncedSearch from './useDebouncedSearch'
 import type { SortFilterState } from '../components/library/FilterModal'
 import type { IndexEntry } from '../utils/thumbIndex'
 import usePagedLists from './usePagedLists'
@@ -173,7 +174,7 @@ export default function useMediaGallery<T extends GalleryItem = GalleryItem>(
   // the user had, rather than snapping back to their saved default.
   // A collection can open in its own order (audio: album order, issue #494).
   // Mirrored in the address alongside the folder.
-  const [sortFilter, setSortFilter] = useUrlSortFilterState(
+  const [sortFilter, applySortFilter] = useUrlSortFilterState(
     `${sessionKey}:sortFilter`,
     savedFilters,
     (config.defaultSort
@@ -181,8 +182,17 @@ export default function useMediaGallery<T extends GalleryItem = GalleryItem>(
       : DEFAULT_SORT_FILTER) as SortFilterState
   ) as unknown as [SortFilter, (next: SortFilter | ((s: SortFilter) => SortFilter)) => void]
 
+  // `sortFilter` is what the server is asked for and the address says. `shown`
+  // adds the search text still being typed, and is what the controls show.
+  const {
+    state: shown,
+    setState: setSortFilter,
+    search: filter,
+    setSearch: setFilter,
+    applySearch: applyFilter,
+  } = useDebouncedSearch(sortFilter, applySortFilter)
+
   const activeFilters = sortFilter.filters || {}
-  const filter = activeFilters.search || ''
   const favOnly = activeFilters.favorites === true
   const { sort = config.defaultSort || 'name', order = 'asc' } = sortFilter
   // The inline tag chips only know about real tags — the group structure and
@@ -190,8 +200,6 @@ export default function useMediaGallery<T extends GalleryItem = GalleryItem>(
   const selectedTags = new Set<string>(
     queryTags(activeFilters.tags).map((tg: string) => tg.toLowerCase())
   )
-  const setFilter = (v: string) =>
-    setSortFilter((s: SortFilter) => ({ ...s, filters: { ...s.filters, search: v || undefined } }))
   const toggleTag = (tag: string) =>
     setSortFilter((s: SortFilter) => {
       const next = toggleQueryTag(s.filters.tags, tag)
@@ -574,7 +582,7 @@ export default function useMediaGallery<T extends GalleryItem = GalleryItem>(
     folderTags,
     frameFolders,
     // sort/filter state (shared SortFilterBar)
-    sortFilter,
+    sortFilter: shown,
     setSortFilter,
     savedFilters,
     grouped,
@@ -582,6 +590,7 @@ export default function useMediaGallery<T extends GalleryItem = GalleryItem>(
     // backward-compatible derived filter values
     filter,
     setFilter,
+    applyFilter,
     selectedTags,
     toggleTag,
     clearTags,
