@@ -814,6 +814,62 @@ summary:focus-visible {
   flex: 1;
 }
 
+/* One tag of the list. There can be thousands: the browser lays out only the
+   ones in view, and holds the rest at a row's height. */
+.tag-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 6px;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 31px;
+}
+.tag-row.active {
+  background: var(--bg-card);
+}
+.tag-row-heart {
+  display: flex;
+  padding: 7px 2px 7px 8px;
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.tag-row-heart.on {
+  color: var(--gold);
+}
+.tag-row-link {
+  flex: 1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 7px 10px 7px 2px;
+  color: var(--text);
+  font-size: 14px;
+  text-align: left;
+  text-decoration: none;
+}
+.tag-row-link:hover {
+  color: var(--text);
+}
+/* Inside the row, which clips what reaches past it. */
+.tag-row-link:focus-visible,
+.tag-row-heart:focus-visible {
+  outline-offset: -2px;
+}
+.tag-row-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tag-row-count {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
 @media (max-width: 720px) {
   /* Stacked: the whole column scrolls as one, so the panels give up their own
      scrollbars and size to their content. */
