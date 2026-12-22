@@ -1,5 +1,5 @@
-import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import BulkActionBar from './BulkActionBar'
 
 describe('BulkActionBar', () => {
@@ -22,5 +22,61 @@ describe('BulkActionBar', () => {
     fireEvent.click(screen.getByRole('button', { name: /add tags/i }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Tagging failed')
     expect(input).toHaveValue('dungeon')
+  })
+
+  describe('focus', () => {
+    beforeEach(() => vi.useFakeTimers())
+    afterEach(() => vi.useRealTimers())
+
+    it('puts focus in the tag input when it appears', () => {
+      render(<BulkActionBar count={0} onApplyTags={vi.fn()} onDone={() => {}} />)
+      act(() => vi.advanceTimersByTime(50))
+      expect(screen.getByRole('textbox')).toHaveFocus()
+    })
+
+    it('leaves focus alone when the page re-renders it', () => {
+      // The views pass a new onApplyTags function on every render.
+      const { rerender } = render(
+        <>
+          <button>Elsewhere</button>
+          <BulkActionBar count={0} onApplyTags={vi.fn()} onDone={() => {}} />
+        </>
+      )
+      act(() => vi.advanceTimersByTime(50))
+      const elsewhere = screen.getByRole('button', { name: 'Elsewhere' })
+      elsewhere.focus()
+      rerender(
+        <>
+          <button>Elsewhere</button>
+          <BulkActionBar count={1} onApplyTags={vi.fn()} onDone={() => {}} />
+        </>
+      )
+      act(() => vi.advanceTimersByTime(500))
+      expect(elsewhere).toHaveFocus()
+    })
+
+    it('leaves focus that moved before the bar took it', () => {
+      // On a slow machine the delay can outlast a click into a dialog.
+      render(
+        <>
+          <button>In a dialog</button>
+          <BulkActionBar count={0} onApplyTags={vi.fn()} onDone={() => {}} />
+        </>
+      )
+      const moved = screen.getByRole('button', { name: 'In a dialog' })
+      moved.focus()
+      act(() => vi.advanceTimersByTime(50))
+      expect(moved).toHaveFocus()
+    })
+
+    it('cancels the pending focus when it goes away', () => {
+      const { unmount } = render(
+        <BulkActionBar count={0} onApplyTags={vi.fn()} onDone={() => {}} />
+      )
+      // Other parts of the tree may hold timers of their own; the bar's goes.
+      const pending = vi.getTimerCount()
+      unmount()
+      expect(vi.getTimerCount()).toBe(pending - 1)
+    })
   })
 })

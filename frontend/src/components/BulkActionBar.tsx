@@ -44,9 +44,22 @@ export default function BulkActionBar({
   const [error, setError] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
 
+  // Focus the tag input once, when the bar appears with select mode, so tags
+  // can be typed straight away. Only then: the views pass a fresh onApplyTags
+  // on every render, and keying this on it pulled focus back here 50 ms after
+  // any render - out of an open dialog, off a card just selected from the
+  // keyboard, out of the search box mid-word. And only if focus is still where
+  // it was when the bar appeared: on a slow machine the delay can outlast a
+  // click into a card or a dialog, and that focus is the user's.
+  const offersTags = useRef(Boolean(onApplyTags))
   useEffect(() => {
-    if (onApplyTags) setTimeout(() => inputRef.current?.focus(), 50)
-  }, [onApplyTags])
+    if (!offersTags.current) return undefined
+    const before = document.activeElement
+    const timer = setTimeout(() => {
+      if (document.activeElement === before) inputRef.current?.focus()
+    }, 50)
+    return () => clearTimeout(timer)
+  }, [])
 
   const disabled = count === 0
 
