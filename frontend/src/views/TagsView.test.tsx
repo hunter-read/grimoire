@@ -1,3 +1,4 @@
+import type { ComponentProps } from 'react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -69,6 +70,18 @@ vi.mock('../components/favorites/SystemFavorite', () => ({
     <div data-testid="system-card">{item.item_id}</div>
   ),
 }))
+
+// Counts how often each tag's row is drawn: the link is drawn with its row.
+const drawn: string[] = []
+vi.mock('../components/tags/TagListButton', async (original) => {
+  const { default: Real } = await original<typeof import('../components/tags/TagListButton')>()
+  return {
+    default: (props: ComponentProps<typeof Real>) => {
+      drawn.push(props.tag.internal)
+      return <Real {...props} />
+    },
+  }
+})
 
 function renderView(initialEntry = '/tags') {
   return render(
@@ -389,6 +402,54 @@ describe('TagsView — long tag lists start collapsed', () => {
     await userEvent.type(screen.getByLabelText(/filter tags/i), 'tag 1')
     expect(screen.getByText('Map Tag 1')).toBeInTheDocument()
     expect(screen.getByText('Shared Tag 1')).toBeInTheDocument()
+  })
+})
+
+describe('TagsView - what redraws', () => {
+  const click = (name: RegExp) => userEvent.click(screen.getByRole('link', { name }))
+
+  beforeEach(() => {
+    localStorage.clear()
+    mockList.mockResolvedValue({
+      tags: ['Ash', 'Bone', 'Cave', 'Dusk'].map((display, i) => ({
+        internal: display.toLowerCase(),
+        display,
+        category: i < 3 ? 'map' : 'book',
+        count: i,
+        is_favorite: false,
+      })),
+    })
+    mockItems.mockImplementation((internal: string) =>
+      Promise.resolve({ internal, display: internal.toUpperCase(), items: [], folders: [] })
+    )
+  })
+
+  it('redraws only the two rows a choice changes, and keeps the focus on the chosen one', async () => {
+    renderView('/tags?tag=ash')
+    await screen.findByRole('heading', { name: 'ASH' })
+    drawn.length = 0
+    await click(/bone/i)
+    await screen.findByRole('heading', { name: 'BONE' })
+    expect([...drawn].sort()).toEqual(['ash', 'bone'])
+    const bone = screen.getByRole('link', { name: /bone/i })
+    expect(bone).toHaveFocus()
+    expect(bone).toHaveAttribute('aria-current', 'true')
+
+    // Into another category.
+    drawn.length = 0
+    await click(/dusk/i)
+    await screen.findByRole('heading', { name: 'DUSK' })
+    expect([...drawn].sort()).toEqual(['bone', 'dusk'])
+  })
+
+  it('redraws only the row whose heart is pressed', async () => {
+    mockToggleFavorite.mockResolvedValue(undefined)
+    renderView('/tags?tag=ash')
+    await screen.findByRole('heading', { name: 'ASH' })
+    drawn.length = 0
+    await userEvent.click(screen.getByRole('button', { name: /add cave/i }))
+    await screen.findByRole('button', { name: /remove cave/i })
+    expect(new Set(drawn)).toEqual(new Set(['cave']))
   })
 })
 

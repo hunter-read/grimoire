@@ -23,6 +23,7 @@ Release candidates are omitted; their contents are rolled into the stable releas
 - A large Library or Armory no longer freezes when you clear a filter, search, re-sort or select systems, as only the cards on screen are drawn
 - The Library and Armory load faster, and going back to them shows the grid straight away
 - Favorited tags no longer slow down loading the app on a large library, and returning to the tab refreshes favorites at most once a minute
+- The Tags page no longer stalls when you choose a tag, open a long category or change the filter on a library with thousands of tags
 - System pages no longer ask for every book tag in the library just to spell their own shelf's tags
 - Searching Maps, Tokens, Audio and Models waits for a pause in typing, or Enter, rather than searching again on every letter
 - Searching page text is faster on a large library
