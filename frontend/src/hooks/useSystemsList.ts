@@ -43,7 +43,12 @@ export default function useSystemsList(gameType: GameType): SystemsList {
     user && 'allow_explicit' in user ? user.allow_explicit : null,
   ])
   const key = `${gameType} ${owner}`
-  const [shown, setShown] = useState<{ key: string; rows: SystemRow[] } | null>(null)
+  // Starts from the kept list, so what is on screen stays there if that list is
+  // dropped (files changed) before the fresh one arrives.
+  const [shown, setShown] = useState<{ key: string; rows: SystemRow[] } | null>(() => {
+    const rows = keptSystems(gameType, owner)
+    return rows && { key, rows }
+  })
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const systems = shown?.key === key ? shown.rows : keptSystems(gameType, owner)

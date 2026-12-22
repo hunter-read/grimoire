@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { keepSystems, keptSystems } from '../utils/systemsListCache'
 import { getAccessToken, setAccessToken } from '../api/accessToken'
 import { render, screen, waitFor, act } from '@testing-library/react'
 import { AuthProvider, useAuth, type AuthUser } from './AuthContext'
@@ -84,6 +85,16 @@ describe('AuthContext', () => {
     act(() => window.dispatchEvent(new CustomEvent('grimoire:unauthorized')))
     expect(screen.getByTestId('status').textContent).toBe('unauthenticated')
     expectHistoryGone()
+  })
+
+  it.each([
+    ['signing out', () => screen.getByText('Logout').click()],
+    ['the session expiring', () => window.dispatchEvent(new CustomEvent('grimoire:unauthorized'))],
+  ])('drops the kept Library list on %s', async (_, end) => {
+    await signInAliceWithHistory()
+    keepSystems('ttrpg', 'alice', [])
+    act(() => void end())
+    expect(keptSystems('ttrpg', 'alice')).toBeNull()
   })
 
   it('shows the next account only its own recently opened list', async () => {

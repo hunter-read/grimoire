@@ -85,4 +85,5 @@ def serialize_system_card(
         "parent_is_one_page": parent_is_one_page,
         "child_count": child_count,
     }
-    return {field: value for field, value in row.items() if value}
+    # A name is always sent, even a blank one: the list is sorted on it.
+    return {field: value for field, value in row.items() if value or field == "name"}

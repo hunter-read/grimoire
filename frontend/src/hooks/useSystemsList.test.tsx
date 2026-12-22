@@ -113,6 +113,17 @@ describe('useSystemsList', () => {
     expect(names(result.current)).toEqual(['New'])
   })
 
+  it('still shows the kept list when files change before the first refresh lands', async () => {
+    await visit([{ id: 'a', name: 'Old' }])
+    pending()
+    const { result } = renderHook(() => useSystemsList('ttrpg'))
+    const fresh = pending()
+    act(() => void window.dispatchEvent(new CustomEvent(LIBRARY_CHANGED)))
+    expect(names(result.current)).toEqual(['Old'])
+    await act(async () => fresh.resolve([{ id: 'a', name: 'New' }]))
+    expect(names(result.current)).toEqual(['New'])
+  })
+
   it('keeps an edit made while a refresh was on its way', async () => {
     await visit([{ id: 'a', name: 'Old' }])
     const stale = pending()

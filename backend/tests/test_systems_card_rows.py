@@ -143,3 +143,15 @@ class TestCardRows:
     def test_an_unknown_set_of_fields_is_refused(self, client, admin_headers):
         resp = client.get("/api/systems?fields=everything", headers=admin_headers)
         assert resp.status_code == 422
+
+    def test_a_blank_name_is_still_sent(self, client, admin_headers):
+        """Only a hand-edited database can hold one, and the list sorts on it."""
+        blank = make_game_system(name="").id
+        try:
+            resp = client.get("/api/systems?fields=card", headers=admin_headers)
+            assert resp.status_code == 200
+            assert next(r for r in resp.json() if r["id"] == blank)["name"] == ""
+        finally:
+            with SessionLocal() as db:
+                db.query(GameSystem).filter_by(id=blank).delete()
+                db.commit()
