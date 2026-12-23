@@ -17,6 +17,7 @@ from ...auth import CurrentUser, get_current_user
 from ...config import get_db
 from ...models import WikiPage
 from ._helpers import can_view, get_campaign_or_404, campaign_secrets
+from ._wiki_fog import fog_columns
 from ._wiki_map_io import export_pins, pins_frontmatter, pins_markdown
 from ._wiki_helpers import PageAccess
 from ._wiki_maps import MAP_PAGE_TYPE, resolve_page_map
@@ -27,7 +28,11 @@ BUNDLE_VERSION = 1
 
 
 def _frontmatter(
-    page: WikiPage, parent_slug, pins: Optional[list] = None, show_map: bool = True
+    page: WikiPage,
+    parent_slug,
+    pins: Optional[list] = None,
+    show_map: bool = True,
+    fog: Optional[dict] = None,
 ) -> str:
     """A minimal YAML frontmatter block for a markdown export of a page."""
     lines = ["---", f"title: {_yaml_scalar(page.title)}", f"visibility: {page.visibility}"]
@@ -48,6 +53,8 @@ def _frontmatter(
             lines.append(f"map_file: {page.map_file_id}")
         if pins:
             lines.append(f"pins: {pins_frontmatter(pins)}")
+        if fog:
+            lines.append(f"fog: {pins_frontmatter(fog)}")
     lines.append("---")
     return "\n".join(lines)
 
@@ -187,7 +194,13 @@ def export_wiki(
         p.id
         for p in pages
         if p.page_type == MAP_PAGE_TYPE
-        and (resolve_page_map(db, p, c, current_user) or {}).get("source") == "hidden"
+        and (resolve_page_map(db, p, c, current_user) or {}).get("source") in ("hidden", "fogged")
+    }
+    # What has been revealed of each map, for the GMs.
+    fog_of = {
+        p.id: fog_columns(p.map_fog)
+        for p in pages
+        if p.page_type == MAP_PAGE_TYPE and access.runs_it
     }
 
     if format == "json":
@@ -210,6 +223,7 @@ def export_wiki(
                             "map_id": None if p.id in map_hidden else p.map_id,
                             "map_file_id": None if p.id in map_hidden else p.map_file_id,
                             "pins": pins_of.get(p.id, []),
+                            **({"fog": fog_of[p.id]} if fog_of.get(p.id) else {}),
                         }
                         if p.page_type == MAP_PAGE_TYPE
                         else {}
@@ -255,7 +269,11 @@ def export_wiki(
                 n += 1
             used.add(fname)
             fm = _frontmatter(
-                p, parent_slug[p.id], pins_of.get(p.id), show_map=p.id not in map_hidden
+                p,
+                parent_slug[p.id],
+                pins_of.get(p.id),
+                show_map=p.id not in map_hidden,
+                fog=fog_of.get(p.id),
             )
             zf.writestr(fname, f"{fm}\n\n{body_of(p)}\n")
     return Response(

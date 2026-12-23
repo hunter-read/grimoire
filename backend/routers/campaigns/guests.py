@@ -22,6 +22,7 @@ from ...models import Campaign, CampaignMember, User
 from ...sessions import revoke_user_sessions
 from ...services.app_settings import get_raw, guest_access_effective
 from ._helpers import assert_can_manage, get_campaign_or_404
+from ...services.campaigns.game_sessions import leave_game_sessions
 from ...services.campaigns.upload_files import member_upload_paths, remove_after_commit
 from ...services.campaigns.user_data import generate_guest_code, release_guest_membership
 from ._schemas import GuestCreate
@@ -176,6 +177,7 @@ def remove_guest(
     user_id, guest_code = member.user_id, member.guest_code
     remove_after_commit(db, member_upload_paths([member]))
     detach_member_characters(db, campaign_id, user_id)
+    leave_game_sessions(db, campaign_id, user_id)
     db.delete(member)
     # A guest in no other campaign loses its backing User and contributions too,
     # so no orphan account lingers; a merged guest keeps its other campaigns.

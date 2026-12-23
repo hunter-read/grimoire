@@ -66,7 +66,7 @@ const pages = [
   { id: 'port', title: 'Baldur' },
 ]
 
-function mount(page: Page = mapPage(), props: { isGm?: boolean } = {}) {
+function mount(page: Page = mapPage(), props: { isGm?: boolean; isGroup?: boolean } = {}) {
   const onPageChanged = vi.fn()
   const onPagesChanged = vi.fn()
   render(
@@ -76,6 +76,7 @@ function mount(page: Page = mapPage(), props: { isGm?: boolean } = {}) {
         page={page}
         pages={pages}
         isGm={props.isGm ?? true}
+        isGroup={props.isGroup ?? true}
         noteHref={(id) => `/campaigns/c1/notes?note=${id}`}
         onPageChanged={onPageChanged}
         onPagesChanged={onPagesChanged}

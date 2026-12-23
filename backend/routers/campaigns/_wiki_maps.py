@@ -5,11 +5,13 @@ picture is a library map, by id, or - once that map has left the library - the
 campaign's own copy of it (``map_file_id``). Neither is a path, so a map moved or
 renamed in the library, in the app or outside it, keeps its page.
 
-Pins are the places on the map. Two rules decide who sees one:
+Pins are the places on the map. Three rules decide who sees one:
 
 * a ``gm`` pin is the campaign's GMs' alone;
 * a pin linking a page is seen only by those who can see that page too, so a
-  public map never gives away a GM-only page's title, label or position.
+  public map never gives away a GM-only page's title, label or position;
+* a pin where the map is still hidden by fog is the GMs' alone until its spot
+  is revealed (``_wiki_fog.py``).
 
 Whoever can see the map page sees its unlinked pins - which is why deleting a
 pin's page must not simply unlink it (``release_pins_to``). The handlers live in
@@ -30,6 +32,7 @@ from ._helpers import can_see_resource, is_gm
 from ...services.campaigns.access import gm_ids
 from ._wiki_helpers import PageAccess, _ensure_unique_slug, can_edit_page, can_view_page
 from ._file_access import can_read_campaign_file
+from ._wiki_fog import Fog, fog_over
 
 MAP_PAGE_TYPE = "map"
 PIN_VISIBILITIES = ("page", "gm")
@@ -105,6 +108,14 @@ def apply_map_choice(
     """
     if page.page_type != MAP_PAGE_TYPE:
         return
+    # What is revealed stays revealed on the new picture, so only somebody who
+    # can see what that shows may choose it.
+    changes = any(
+        new is not None and new != (old or "")
+        for new, old in ((map_id, page.map_id), (map_file_id, page.map_file_id))
+    )
+    if changes and fog_over(db, page) is not None and not is_gm(db, campaign, user.id):
+        raise HTTPException(403, "Only a GM can change a map that is partly hidden")
     if map_id:
         if map_id != page.map_id:
             page.map_id = check_library_map(db, campaign, user, map_id)
@@ -153,7 +164,8 @@ def resolve_page_map(
     placeholder with *Replace map*, and its pins wait for the new picture.
     ``none`` is a map page that has not been given a picture yet, and
     ``hidden`` one whose picture ``user`` may not see - with neither its id nor
-    its name.
+    its name. ``fogged`` is one shown to them in part: they fetch it from the
+    page, by its ``version``.
     """
     if page.page_type != MAP_PAGE_TYPE:
         return None
@@ -161,6 +173,15 @@ def resolve_page_map(
         # Never given a picture (a page made from a template, say), as opposed
         # to one whose picture has gone - the UI words the two differently.
         return {"source": "none", "id": None, "name": None, "has_thumbnail": False}
+    fog = None if is_gm(db, campaign, user.id) else fog_over(db, page)
+    if fog is not None and fog.picture is not None:
+        return {
+            "source": "fogged",
+            "id": None,
+            "name": None,
+            "has_thumbnail": False,
+            "version": fog.version,
+        }
     if page.map_id:
         m = db.query(GenericMap).filter_by(id=page.map_id).first()
         if m is not None and not m.is_missing:
@@ -196,10 +217,13 @@ def pin_visible(
     pin: WikiMapPin,
     target: Optional[WikiPage],
     access: PageAccess,
+    fog: Optional[Fog],
 ) -> bool:
-    """Whether ``access``'s user may see ``pin``. The caller has checked the map page."""
-    if pin.visibility == "gm" and not access.runs_it:
-        return False
+    """Whether ``access``'s user may see ``pin``. The caller has checked the map page,
+    and passes the ``fog_over`` it."""
+    if not access.runs_it:
+        if pin.visibility == "gm" or (fog is not None and fog.hides(pin.x, pin.y)):
+            return False
     if pin.target_page_id:
         # Unreadable and nonexistent read the same, so a pin never confirms
         # that a page someone cannot see exists.
@@ -235,10 +259,11 @@ def visible_pins(
     targets = _targets(db, pins)
     # Asked once for them all, however many pins the map has.
     access = PageAccess(db, campaign, user)
+    fog = fog_over(db, page)
     out = []
     for pin in pins:
         target = targets.get(pin.target_page_id or "")
-        if pin_visible(pin, target, access):
+        if pin_visible(pin, target, access, fog):
             out.append((pin, target))
     return out
 
@@ -251,31 +276,47 @@ def pins_for(db: Session, campaign: Any, page: WikiPage, user: CurrentUser) -> l
     return [pin_out(pin, target, can_edit) for pin, target in visible_pins(db, campaign, page, user)]
 
 
-def pin_link_target_ids(db: Session, page_id: str) -> set[str]:
-    """Pages the pins on ``page_id`` link to, for its backlink rows.
+def pin_link_target_ids(db: Session, page: WikiPage) -> set[str]:
+    """Pages the pins on ``page`` link to, for its backlink rows.
 
-    GM pins are left out. A backlink is shown to whoever can see the map page,
-    so counting one would tell players that an unrevealed spot on a map they
-    can read leads to a page they can.
+    GM pins are left out, and so are pins the map's fog hides. A backlink is
+    shown to whoever can see the map page, so counting one would tell players
+    that an unrevealed spot on a map they can read leads to a page they can.
     """
-    return {
-        tid
-        for (tid,) in db.query(WikiMapPin.target_page_id).filter(
-            WikiMapPin.page_id == page_id,
+    pins = (
+        db.query(WikiMapPin)
+        .filter(
+            WikiMapPin.page_id == page.id,
             WikiMapPin.target_page_id.isnot(None),
             WikiMapPin.visibility != "gm",
         )
-        if tid
+        .all()
+    )
+    fog = fog_over(db, page) if pins else None
+    return {
+        pin.target_page_id
+        for pin in pins
+        if pin.target_page_id and not (fog is not None and fog.hides(pin.x, pin.y))
     }
 
 
 def pinned_source_ids(db: Session, target_page_id: str) -> set[str]:
-    """Map pages with a non-GM pin to ``target_page_id`` - the "pinned on" backlinks."""
+    """Map pages with a pin to ``target_page_id`` that is neither GM-only nor
+    hidden by fog - the "pinned on" backlinks."""
+    pins = (
+        db.query(WikiMapPin)
+        .filter(WikiMapPin.target_page_id == target_page_id, WikiMapPin.visibility != "gm")
+        .all()
+    )
+    if not pins:
+        return set()
+    maps = db.query(WikiPage).filter(WikiPage.id.in_({pin.page_id for pin in pins})).all()
+    fogs = {page.id: fog_over(db, page) for page in maps}
     return {
-        pid
-        for (pid,) in db.query(WikiMapPin.page_id).filter(
-            WikiMapPin.target_page_id == target_page_id, WikiMapPin.visibility != "gm"
-        )
+        pin.page_id
+        for pin in pins
+        if pin.page_id in fogs
+        and not ((fog := fogs[pin.page_id]) is not None and fog.hides(pin.x, pin.y))
     }
 
 

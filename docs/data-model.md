@@ -94,6 +94,11 @@ erDiagram
     campaigns ||--o{ session_notes : has
     campaigns ||--|| campaign_schedules : "scheduled by"
     campaigns ||--o{ session_availability : tracks
+    campaigns ||--o{ game_sessions : "outings of"
+    users |o--o{ game_sessions : "runs / proposed"
+    game_sessions ||--o{ game_session_people : "signed up / came"
+    users ||--o{ game_session_people : "plays in"
+    game_sessions ||--o{ game_session_reports : "reported in"
     campaigns ||--o{ wiki_pages : contains
     campaigns ||--o{ wiki_templates : owns
     campaigns ||--o{ wiki_page_links : "scoped to"
@@ -115,6 +120,7 @@ erDiagram
     wiki_pages ||--o{ wiki_page_links : "target of"
     wiki_pages ||--o{ wiki_map_pins : "pins on"
     wiki_pages |o--o{ wiki_map_pins : "pinned by"
+    wiki_pages ||--o| wiki_map_fog : "hidden by"
     campaigns ||--o{ wiki_page_revisions : "page history"
     campaigns ||--o{ wiki_trashed_pages : "wiki trash"
 
@@ -212,6 +218,12 @@ its migration in the same change (and the reverse).
 | `session_notes.campaign_id` | `campaigns.id` | |
 | `session_availability.campaign_id` | `campaigns.id` | |
 | `session_availability.user_id` | `users.id` | |
+| `game_sessions.campaign_id` | `campaigns.id` | `ON DELETE CASCADE`: a deleted campaign takes its sessions |
+| `game_sessions.gm_id` | `users.id` | nullable; cleared when the user is deleted |
+| `game_sessions.created_by_id` | `users.id` | nullable; attribution, cleared when the user is deleted |
+| `game_session_people.game_session_id` | `game_sessions.id` | `ON DELETE CASCADE` |
+| `game_session_people.user_id` | `users.id` | deleted with them |
+| `game_session_reports.game_session_id` | `game_sessions.id` | `ON DELETE CASCADE`; the page stays |
 | `player_session_notes.session_id` | `session_notes.id` | |
 | `player_session_notes.user_id` | `users.id` | |
 | `gm_session_notes.session_id` | `session_notes.id` | one-to-one (`unique`) |
@@ -233,6 +245,7 @@ its migration in the same change (and the reverse).
 | `wiki_map_pins.page_id` | `wiki_pages.id` | `ON DELETE CASCADE`: a map page takes its pins |
 | `wiki_map_pins.target_page_id` | `wiki_pages.id` | nullable; `ON DELETE SET NULL`. The app settles these pins before it deletes a page: a pin to a public page is left unlinked, one to a restricted page is made GM-only or deleted, so it is never shown to someone who could not see the page |
 | `wiki_map_pins.created_by_id` | `users.id` | nullable; attribution, cleared when the user is deleted |
+| `wiki_map_fog.page_id` | `wiki_pages.id` | primary key; `ON DELETE CASCADE`, the trash keeps a copy |
 | `wiki_page_revisions.campaign_id` | `campaigns.id` | `ON DELETE CASCADE`: a deleted campaign takes its wiki's history |
 | `wiki_page_revisions.edited_by_id` | `users.id` | nullable; attribution, cleared when the user is deleted |
 | `wiki_trashed_pages.campaign_id` | `campaigns.id` | `ON DELETE CASCADE`: a deleted campaign takes its wiki's trash |
@@ -385,13 +398,17 @@ path-keyed feature.
 | `player_session_notes` | Per-player scratch pad for a session. | FKs `session_id`, `user_id`. **Unique** `(session_id, user_id)`. |
 | `gm_session_notes` | GM internal + shared notes for a session. | FK `session_id` **unique** (one-to-one). |
 | `session_availability` | A user's availability for a session date. | FKs `campaign_id`, `user_id`. **Unique** `(campaign_id, user_id, session_date)`. |
+| `game_sessions` | One outing of a campaign, from proposal to attendance (issue #138; models in [`backend/models/game_sessions.py`](../backend/models/game_sessions.py), migration 0095). Separate from the recurring `campaign_schedules`. | FKs `campaign_id` (cascades), `gm_id` (which GM runs it), `created_by_id` (both nullable). `status` ∈ `proposed`/`scheduled`/`played`/`cancelled`. `session_date` and `time_local` are local to `timezone`; all three are nullable. `seats` is null for no limit. `updated_at` moves with every change, sign-ups included. |
+| `game_session_people` | A player's part in a session. | FKs `game_session_id` (cascades), `user_id`. **Unique** `(game_session_id, user_id)`. `signed_up_at` gives the order seats go in, and is null for someone who came without signing up; `attended` is whether they came. The waiting list is worked out from the order, not stored. |
+| `game_session_reports` | A wiki page written about a session. | `page_id` is the primary key but **not** a foreign key, so a page restored from the trash is the session's report again. FK `game_session_id` (cascades). |
 | `wiki_pages` | A markdown wiki page in a campaign. | FKs `campaign_id`, `created_by_id`, `parent_id` (self), `category_id` (legacy). **Unique** `(campaign_id, slug)`. `visibility` ∈ `gm`/`gms`/`group`/`members`, interpreted relative to `created_by_id`: `gm` is author-only (labelled "GM only" or "Self only" by who wrote it), `gms` is the author and every GM of the campaign, `group` is campaign-wide read+write, `members` is the share list. `page_type` ∈ `note`/`session`/`map`; a map page's picture is `map_id` (a library map) or `map_file_id` (a campaign file), both soft references with no FK so the page outlives a deleted map as a placeholder. |
 | `wiki_page_shares` | A user a `members` ("Private") wiki page is shared with. | FKs `page_id`, `user_id`. **Unique** `(page_id, user_id)`. The row grants read; `can_write` upgrades it to read+write. Write implies read, so there is no write-without-read state - revoking read deletes the row. Rows predating `can_write` default to read-only. |
 | `wiki_page_hidden` | A wiki page one user has hidden from their own view. | FKs `page_id`, `user_id`. **Unique** `(page_id, user_id)`. Per-user decluttering, not a permission: available on any page the user can see, and invisible to everyone else. Hiding a parent hides its subtree, derived at read time from `parent_id` rather than stored per descendant. |
 | `wiki_page_links` | Resolved `[[wiki link]]` for backlinks. | FKs `campaign_id`, `source_page_id`, `target_page_id`. **Unique** `(source_page_id, target_page_id)`. Rebuilt on every page save, and on a map page whenever its pins change: a non-GM pin's target counts as a link. |
 | `wiki_map_pins` | A pin on a map page. | FKs `page_id` (cascades), `target_page_id` (nullable; cleared when a public target is deleted, while a pin to a restricted page is made GM-only or deleted with it), `created_by_id`. `x`/`y` are fractions of the map (0-1). `visibility` ∈ `page` (whoever can see the map page and the target) / `gm` (the campaign's GMs only). |
+| `wiki_map_fog` | What a map page's players have not explored yet (issue #138, migration 0094). | One row per page: `page_id` is the primary key and a FK (cascades). `enabled`; the grid as `shape` ∈ `hex`/`hex_flat`/`square`, `size`, `offset_x` and `offset_y`, in fractions of the picture's width; `revealed` (JSON), the `[column, row]` cells players can see. |
 | `wiki_page_revisions` | One version of a wiki page: its `title` and `body` as one save, or a run of saves by one person within ten minutes, left it (model in [`backend/models/wiki_history.py`](../backend/models/wiki_history.py)). | FKs `campaign_id` (cascades), `edited_by_id` (nullable; null for a page's text from before history was kept). `page_id` is **not** a foreign key, so a trashed page keeps its history. `visibility` is the page's when saved: an author-only version stays its author's, and a `gms` one the GMs' as well. `shared_with` (JSON, nullable) is the user ids a `members` page was shared with when saved, null at any other visibility: such a version stays with them and the author; one with none, from before it was kept, is the author's alone. Once the page has passed from a GM who stopped being one to the campaign's owner, those two kinds have `visibility` `past`, and only the people in `shared_with`, the old author included, read them. The `gms` versions of pages that GM still has become `past_gms`: whoever is a GM of the campaign reads them, and the author only while they are one. `created_at` / `updated_at` are the first and last save folded in. At most 200 a page. |
-| `wiki_trashed_pages` | A deleted wiki page, kept for 30 days so it can be restored. | `id` is the page's own id. FKs `campaign_id` (cascades), `created_by_id`, `deleted_by_id` (both nullable). Holds the page's columns (`parent_id` not a foreign key) plus JSON `shares` (`[{user_id, can_write}]`), `pins` (a map page's own pins) and `inbound_pins` (pins elsewhere that linked it, each with the `outcome` of the delete - `unlinked` or `removed`). |
+| `wiki_trashed_pages` | A deleted wiki page, kept for 30 days so it can be restored. | `id` is the page's own id. FKs `campaign_id` (cascades), `created_by_id`, `deleted_by_id` (both nullable). Holds the page's columns (`parent_id` not a foreign key) plus JSON `shares` (`[{user_id, can_write}]`), `pins` (a map page's own pins), `inbound_pins` (pins elsewhere that linked it, each with the `outcome` of the delete - `unlinked` or `removed`), and `fog` (a map page's `wiki_map_fog` columns, null without any). |
 | `wiki_templates` | A reusable starting point for a wiki page, owned by one campaign. | FKs `campaign_id`, `created_by_id`. `body` holds the markdown (with frontmatter). `source_id`/`source_url`/`source_version` record a downloaded template's provenance and are null for authored/uploaded ones. Deliberately **not** unique on anything - a GM may keep several copies of the same community template. |
 | `gm_screen_panels` | One tool on a GM's screen for a campaign (issue #764; model in [`backend/models/gm_screen.py`](../backend/models/gm_screen.py)) - one row per panel, so ticking a countdown on one device does not overwrite a panel moved on another. Each GM has a board of their own, which nobody else reads or writes. | FKs `campaign_id` (cascades, migration 0068; index `ix_gm_screen_panels_campaign_id`) and `user_id` (whose board; migration 0093, which gave existing panels to the campaign's owner). `kind` ∈ `note`/`party`/`counter`/`clocks`/`pools`/`scratch`/`initiative`/`reference`/`table`. `x`/`y`/`w`/`h` place it on a twelve-column grid. `config` (the tool's setup, copied with the board) and `state` (what is on it now, reset when copied) are JSON whose shape depends on `kind`, rebuilt by [`backend/services/gm_screen/panels.py`](../backend/services/gm_screen/panels.py) on every write. |
 

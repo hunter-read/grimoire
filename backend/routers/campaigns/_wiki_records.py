@@ -6,7 +6,7 @@ bundle ``export_wiki`` writes.
 import re
 
 from ._schemas import clean_icon_color
-from ._wiki_map_io import clean_import_id, clean_import_pins
+from ._wiki_map_io import clean_import_fog, clean_import_id, clean_import_pins
 from ._wiki_import_models import Bundle, validate_import
 from ._wiki_maps import MAP_PAGE_TYPE
 from ...text.wiki_bodies import normalize_newlines
@@ -16,7 +16,7 @@ from ...text.wikilinks import clean_title
 # Frontmatter keys we read/write. Anything else in a foreign file is ignored.
 _FM_KEYS = (
     "title", "visibility", "parent", "icon", "icon_color", "page_type", "session_date",
-    "map", "map_file", "pins",
+    "map", "map_file", "pins", "fog",
 )
 _PAGE_TYPES = ("note", "session", MAP_PAGE_TYPE)
 _VALID_VIS = ("gm", "gms", "group", "members")
@@ -43,7 +43,7 @@ def _safe_icon_color(value) -> str | None:
 
 def _record(title, body, *, visibility="gm", icon=None, icon_color=None, page_type="note",
             session_date=None, source_key=None, parent_key=None, map_id=None,
-            map_file_id=None, pins=None):
+            map_file_id=None, pins=None, fog=None):
     if visibility not in _VALID_VIS:
         visibility = "gm"
     if page_type not in _PAGE_TYPES:
@@ -65,10 +65,11 @@ def _record(title, body, *, visibility="gm", icon=None, icon_color=None, page_ty
         "source_key": source_key if source_key is not None else title,
         # The source_key of the record this one nests under (None = top level).
         "parent_key": parent_key or None,
-        # A map page's picture and pins; see _wiki_map_io.
+        # A map page's picture, pins and fog; see _wiki_map_io.
         "map_id": clean_import_id(map_id) if is_map else None,
         "map_file_id": clean_import_id(map_file_id) if is_map else None,
         "pins": clean_import_pins(pins) if is_map else [],
+        "fog": clean_import_fog(fog) if is_map else None,
     }
 
 
@@ -140,6 +141,7 @@ def parse_markdown_file(
         map_id=fm.get("map"),
         map_file_id=fm.get("map_file"),
         pins=fm.get("pins"),
+        fog=fm.get("fog"),
     )
 
 
@@ -161,6 +163,7 @@ def parse_grimoire_bundle(obj: dict) -> list:
                 map_id=p.map_id,
                 map_file_id=p.map_file_id,
                 pins=p.pins,
+                fog=p.fog,
             )
         )
     return records

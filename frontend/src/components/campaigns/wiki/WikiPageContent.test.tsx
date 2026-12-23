@@ -17,6 +17,7 @@ vi.mock('../wikiMap/WikiMapView', () => ({
     onPagesChanged: () => void
   }) => (
     <div>
+      <input aria-label="work on the map" />
       <button onClick={onPageChanged}>map changed</button>
       <button onClick={onPagesChanged}>pin added</button>
     </div>
@@ -46,13 +47,14 @@ const mapPage = {
 function setup() {
   const setPage = vi.fn()
   const loadList = vi.fn()
-  render(
+  const view = (page = mapPage) => (
     <MemoryRouter>
       <WikiPageContent
         campaignId="c1"
         isOwner
+        isGroup
         userId="u1"
-        page={mapPage}
+        page={page}
         setPage={setPage}
         pages={[]}
         noteHref={(id) => `/n/${id}`}
@@ -62,7 +64,8 @@ function setup() {
       />
     </MemoryRouter>
   )
-  return { setPage, loadList }
+  const { rerender } = render(view())
+  return { setPage, loadList, show: (page: typeof mapPage) => rerender(view(page)) }
 }
 
 describe('WikiPageContent', () => {
@@ -73,10 +76,25 @@ describe('WikiPageContent', () => {
     getWikiPage.mockResolvedValue(reloaded)
     const { setPage, loadList } = setup()
     fireEvent.click(screen.getByText('map changed'))
-    await waitFor(() => expect(setPage).toHaveBeenCalledWith(reloaded))
+    await waitFor(() => expect(setPage).toHaveBeenCalled())
+    const change = setPage.mock.calls[0][0]
+    expect(change(mapPage)).toBe(reloaded)
+    // Unless another page has been opened since.
+    const other = { ...mapPage, id: 'm2' }
+    expect(change(other)).toBe(other)
     expect(getWikiPage).toHaveBeenCalledWith('c1', 'm1')
     fireEvent.click(screen.getByText('pin added'))
     expect(loadList).toHaveBeenCalledWith('m1')
+  })
+
+  it('starts each map page afresh', () => {
+    const { show } = setup()
+    const work = () => screen.getByLabelText<HTMLInputElement>('work on the map')
+    fireEvent.change(work(), { target: { value: 'half done' } })
+    show({ ...mapPage, title: 'Renamed' })
+    expect(work().value).toBe('half done')
+    show({ ...mapPage, id: 'm2' })
+    expect(work().value).toBe('')
   })
 
   it('leaves out the empty description of a map page and lists its backlinks', () => {

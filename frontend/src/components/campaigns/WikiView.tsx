@@ -417,6 +417,7 @@ export default function WikiView({ campaign, isOwner, onViewingNoteChange }: Wik
             <WikiPageContent
               campaignId={campaign.id}
               isOwner={isOwner}
+              isGroup={!!campaign.is_gm_campaign}
               userId={userId}
               page={page}
               setPage={setPage}

@@ -13,8 +13,18 @@ const IMAGE_MAP_RE = /\.(png|jpe?g|gif|webp|bmp)$/i
 
 export const isImageMapName = (name: string | null | undefined) => IMAGE_MAP_RE.test(name || '')
 
-/** The picture's URL, or null when there is nothing to draw. */
-export function mapImageUrl(campaignId: string, map: WikiMap | null | undefined): string | null {
+/**
+ * The picture's URL, or null when there is nothing to draw. One partly hidden
+ * from this viewer is drawn by the server for the page itself.
+ */
+export function mapImageUrl(
+  campaignId: string,
+  map: WikiMap | null | undefined,
+  pageId?: string
+): string | null {
+  if (map?.source === 'fogged' && pageId) {
+    return mediaUrl(`/campaigns/${campaignId}/wiki/${pageId}/map`, { v: map.version ?? '' })
+  }
   if (!map?.id) return null
   if (map.source === 'library') return mediaUrl(`/maps/${map.id}/page/1`, { width: 3000 })
   if (map.source === 'file') return campaigns.fileUrl(campaignId, map.id)

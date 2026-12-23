@@ -16,9 +16,9 @@ or goes with the page instead, since an unlinked pin is shown to everyone who
 sees the map (``release_pins_to`` in the campaigns router).
 """
 import datetime
-from typing import Optional
+from typing import Any, Optional
 
-from sqlalchemy import DateTime, Float, ForeignKey, Integer, String
+from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .base import Base, _utcnow, _uuid
@@ -52,4 +52,29 @@ class WikiMapPin(Base):
     created_by_id: Mapped[Optional[str]] = mapped_column(String(36), ForeignKey("users.id"), nullable=True)
 
     created_at: Mapped[Optional[datetime.datetime]] = mapped_column(DateTime, default=_utcnow)
+    updated_at: Mapped[Optional[datetime.datetime]] = mapped_column(DateTime, default=_utcnow, onupdate=_utcnow)
+
+
+class WikiMapFog(Base):
+    """What a map page's players have not discovered yet (issue #138).
+
+    A row of its own rather than columns on the page, so revealing a cell is not
+    an edit to the note. The grid and its units are described in
+    ``services/campaigns/map_fog.py``. Turned off, it is kept: turning it on
+    again brings back what had been revealed.
+    """
+
+    __tablename__ = "wiki_map_fog"
+
+    page_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("wiki_pages.id", ondelete="CASCADE"), primary_key=True
+    )
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    # hex | hex_flat | square
+    shape: Mapped[str] = mapped_column(String(20), nullable=False, default="hex")
+    size: Mapped[float] = mapped_column(Float, nullable=False, default=0.05)
+    offset_x: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    offset_y: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    # The cells players can see, as [column, row] pairs.
+    revealed: Mapped[Optional[list[Any]]] = mapped_column(JSON, default=list)
     updated_at: Mapped[Optional[datetime.datetime]] = mapped_column(DateTime, default=_utcnow, onupdate=_utcnow)

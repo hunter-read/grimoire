@@ -33,6 +33,7 @@ from ...services.campaigns.upload_files import (
 )
 from ...services.campaigns.user_data import release_guest_membership
 from ...services.campaigns.access import ROLE_GM
+from ...services.campaigns.game_sessions import leave_game_sessions, stop_running_sessions
 from ...services.campaigns.ownership import transfer_ownership
 from ...services.campaigns.wiki_pages import leave_gms_notes
 from ._schemas import CampaignTransfer, InvitePayload, MemberRoleUpdate, MemberStatusUpdate
@@ -95,6 +96,7 @@ def _end_membership(
     ):
         db.delete(panel)
     detach_member_characters(db, member.campaign_id, user_id)
+    leave_game_sessions(db, member.campaign_id, user_id)
     db.delete(member)
     if was_guest:
         release_guest_membership(db, user_id, guest_code, by_guest=by_self)
@@ -162,7 +164,8 @@ def set_member_role(
     it is this campaign they run, so it takes no GM account. One made while an
     invitation is open counts from when it is accepted. Somebody made a player
     again keeps their GM screen in case they are asked back, but not the notes
-    they wrote for all the GMs, which become the owner's.
+    they wrote for all the GMs, which become the owner's, nor the sessions
+    ahead they were to run.
     """
     c = get_campaign_or_404(db, campaign_id)
     assert_is_owner(c, current_user)
@@ -175,6 +178,7 @@ def set_member_role(
             raise HTTPException(403, "This user's campaign access is disabled")
     if data.role != ROLE_GM and member.role == ROLE_GM:
         leave_gms_notes(db, c.id, user_id, c.owner_id)
+        stop_running_sessions(db, c.id, user_id)
     member.role = data.role
     db.commit()
     return {"user_id": user_id, "status": member.status, "role": member.role}

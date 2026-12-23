@@ -6,8 +6,9 @@ same rule as its text. Two things are narrower:
 * Only a GM makes a pin GM-only, or makes a GM-only pin visible again. Every
   GM of the campaign sees and edits those.
 * A pin can only be edited by someone who can see it. Anyone else gets a 404,
-  so a GM-only pin, or one linking a page they can't read, stays invisible
-  rather than turning up as "forbidden".
+  so a GM-only pin, one linking a page they can't read, or one the map's fog
+  hides stays invisible rather than turning up as "forbidden". Nor can they put
+  a pin where the map is hidden from them.
 
 Visibility rules, serialisation and stub creation live in ``_wiki_maps.py``.
 """
@@ -18,8 +19,9 @@ from sqlalchemy.orm import Session
 from ...auth import CurrentUser, get_current_user
 from ...config import get_db
 from ...models import WikiMapPin, WikiPage
-from ._helpers import get_campaign_or_404, runs_now
+from ._helpers import get_campaign_or_404, is_gm, runs_now
 from ._schemas import WikiMapPinCreate, WikiMapPinUpdate
+from ._wiki_fog import fog_over
 from ._wiki_helpers import PageAccess, _rebuild_link_rows, can_edit_page, can_view_page
 from ._wiki_maps import (
     MAP_PAGE_TYPE,
@@ -50,6 +52,12 @@ def _check_visibility(db: Session, c, user: CurrentUser, value: str) -> str:
     return value
 
 
+def _check_revealed(db: Session, c, page: WikiPage, user: CurrentUser, x: float, y: float) -> None:
+    fog = fog_over(db, page)
+    if fog is not None and fog.hides(x, y) and not is_gm(db, c, user.id):
+        raise HTTPException(400, "That part of the map hasn't been revealed yet")
+
+
 def _target(db: Session, target_page_id):
     return db.query(WikiPage).filter_by(id=target_page_id).first() if target_page_id else None
 
@@ -63,6 +71,7 @@ def create_pin(
 ):
     c, page = _editable_map_page(db, campaign_id, page_id, current_user)
     visibility = _check_visibility(db, c, current_user, data.visibility or "page")
+    _check_revealed(db, c, page, current_user, data.x, data.y)
     target_id = resolve_pin_target(
         db, c, page, current_user, data.target_page_id, data.target_title, visibility
     )
@@ -89,7 +98,10 @@ def create_pin(
 def _pin_or_404(db: Session, c, page: WikiPage, pin_id: str, user: CurrentUser) -> WikiMapPin:
     pin = db.query(WikiMapPin).filter_by(id=pin_id, page_id=page.id).first()
     if pin is None or not pin_visible(
-        pin, _target(db, pin.target_page_id), PageAccess(db, c, user, campaign_checked=True)
+        pin,
+        _target(db, pin.target_page_id),
+        PageAccess(db, c, user, campaign_checked=True),
+        fog_over(db, page),
     ):
         raise HTTPException(404, "Pin not found")
     return pin
@@ -110,6 +122,7 @@ def update_pin(
         pin.x = data.x
     if data.y is not None:
         pin.y = data.y
+    _check_revealed(db, c, page, current_user, pin.x, pin.y)
     if data.label is not None:
         pin.label = data.label.strip()
     if data.icon is not None:

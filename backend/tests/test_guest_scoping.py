@@ -116,7 +116,8 @@ TTRPG_GUEST_REACHABLE = {
     "/api/campaigns/{campaign_id}": "DELETE GET PATCH",
     "/api/campaigns/{campaign_id}/archive": "PUT",
     "/api/campaigns/{campaign_id}/availability": "GET",
-    "/api/campaigns/{campaign_id}/availability/{session_date}": "PUT",
+    # Everybody's answers for one date, as the chart above shows them.
+    "/api/campaigns/{campaign_id}/availability/{session_date}": "GET PUT",
     "/api/campaigns/{campaign_id}/availability/{session_date}/cancel": "PUT",
     "/api/campaigns/{campaign_id}/banner": "DELETE GET POST",
     "/api/campaigns/{campaign_id}/banner/focus": "PUT",
@@ -167,6 +168,14 @@ TTRPG_GUEST_REACHABLE = {
     "/api/campaigns/{campaign_id}/wiki": "GET POST",
     # The GM screen (issue #764): every route answers 403 to anyone but the
     # campaign's owner, which a guest never is.
+    # Sessions (issue #138): a guest is a player like any other. They propose and
+    # sign themselves up; the rest is checked to be a GM's.
+    "/api/campaigns/{campaign_id}/game-sessions": "GET POST",
+    "/api/campaigns/{campaign_id}/game-sessions/{session_id}": "DELETE PATCH",
+    "/api/campaigns/{campaign_id}/game-sessions/{session_id}/attendance": "PUT",
+    "/api/campaigns/{campaign_id}/game-sessions/{session_id}/players": "PATCH",
+    "/api/campaigns/{campaign_id}/game-sessions/{session_id}/players/{user_id}": "DELETE PUT",
+    "/api/campaigns/{campaign_id}/game-sessions/{session_id}/reports": "POST",
     "/api/campaigns/{campaign_id}/gm-screen": "GET",
     "/api/campaigns/{campaign_id}/gm-screen/copy": "POST",
     "/api/campaigns/{campaign_id}/gm-screen/export": "GET",
@@ -202,6 +211,11 @@ TTRPG_GUEST_REACHABLE = {
     "/api/campaigns/{campaign_id}/wiki/{page_id}/history": "GET",
     "/api/campaigns/{campaign_id}/wiki/{page_id}/history/{revision_id}": "GET",
     "/api/campaigns/{campaign_id}/wiki/{page_id}/history/{revision_id}/restore": "POST",
+    # Fog on a map page (issue #138): a GM's to change, and the map as its
+    # players see it for whoever can read the page.
+    "/api/campaigns/{campaign_id}/wiki/{page_id}/fog": "PUT",
+    "/api/campaigns/{campaign_id}/wiki/{page_id}/fog/cells": "POST",
+    "/api/campaigns/{campaign_id}/wiki/{page_id}/map": "GET",
     # Pins on a map page (issue #578): the page's own edit rule, as for its text.
     "/api/campaigns/{campaign_id}/wiki/{page_id}/pins": "POST",
     "/api/campaigns/{campaign_id}/wiki/{page_id}/pins/{pin_id}": "DELETE PATCH",

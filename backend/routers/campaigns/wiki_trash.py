@@ -20,13 +20,14 @@ from sqlalchemy.orm import Session
 from ...auth import CurrentUser, get_current_user
 from ...clock import utcnow_naive
 from ...config import get_db
-from ...models import User, WikiPage, WikiPageShare, WikiTrashedPage
+from ...models import User, WikiMapFog, WikiPage, WikiPageShare, WikiTrashedPage
 from ...models.base import utc_iso
 from ...models.wiki_maps import WikiMapPin
 from ...services.campaigns.wiki_history import purge, purge_expired_trash, trash_expires_at
 from ...services.sql_like import icontains
 from ...text.wikilinks import slugify
 from ._helpers import assert_not_archived, assert_not_locked, can_view, get_campaign_or_404, is_gm
+from ._wiki_fog import fog_columns
 from ._wiki_helpers import (
     _ensure_unique_slug,
     _page_summary,
@@ -107,6 +108,7 @@ def trash_page(db: Session, campaign, page: WikiPage, user: CurrentUser) -> None
                 for share in db.query(WikiPageShare).filter_by(page_id=page.id)
             ],
             pins=own_pins,
+            fog=fog_columns(page.map_fog),
             inbound_pins=inbound,
             deleted_by_id=user.id,
             deleted_at=utcnow_naive(),
@@ -357,6 +359,9 @@ def restore_trashed_page(
                 db.add(
                     WikiPageShare(page_id=page.id, user_id=uid, can_write=bool(share.get("can_write")))
                 )
+    if row.fog:
+        db.add(WikiMapFog(page_id=page.id, **row.fog))
+        db.flush()
     map_pages = _restore_pins(db, row, page)
     db.delete(row)
     db.flush()

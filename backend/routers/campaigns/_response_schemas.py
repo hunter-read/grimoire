@@ -17,7 +17,7 @@ every field below is typed against what the handler actually builds:
 Where that reasoning isn't obvious from the field name, there's a comment.
 """
 
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, field_validator
 
@@ -611,14 +611,30 @@ class WikiMapOut(BaseModel):
     ``source`` is ``library`` (a library map, by ``id``), ``file`` (the
     campaign's own image, by ``id``), ``missing`` (its picture has gone, so
     the page renders a placeholder with Replace map and keeps its pins),
-    ``none`` (no picture chosen yet), or ``hidden`` (a picture this viewer may
-    not see, such as a map the campaign links as GM-only; no id or name).
+    ``none`` (no picture chosen yet), ``hidden`` (a picture this viewer may
+    not see, such as a map the campaign links as GM-only; no id or name), or
+    ``fogged`` (one they see part of, from the page's own ``/map``; ``version``
+    changes whenever that picture does).
     """
 
     source: str
     id: Optional[str] = None
     name: Optional[str] = None
     has_thumbnail: bool = False
+    version: Optional[str] = None
+
+
+class WikiMapFogOut(BaseModel):
+    """A map page's fog as its GMs work it, from ``_wiki_fog.fog_out``."""
+
+    enabled: bool
+    shape: Literal["hex", "hex_flat", "square"]
+    size: float
+    offset_x: float
+    offset_y: float
+    revealed: list[tuple[int, int]]
+    # A campaign resource through which players can still open the whole map.
+    open_resource_id: Optional[str] = None
 
 
 class WikiMapPinOut(BaseModel):
@@ -674,6 +690,8 @@ class WikiPageDetailOut(BaseModel):
     # viewer may see.
     map: Optional[WikiMapOut] = None
     pins: list[WikiMapPinOut] = []
+    # For the GMs, once a map page has been given fog.
+    fog: Optional[WikiMapFogOut] = None
     updated_at: Optional[str] = None
 
 
@@ -884,6 +902,7 @@ __all__ = [
     "WikiHeadingOut",
     "WikiImportOut",
     "WikiMapOut",
+    "WikiMapFogOut",
     "WikiMapPinOut",
     "WikiPageDetailOut",
     "WikiPageHiddenOut",

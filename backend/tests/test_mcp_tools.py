@@ -672,6 +672,42 @@ class TestGetCampaign:
         assert msg == "Not a member of this campaign"
 
 
+class TestListGameSessions:
+    def _list(self, mcp_client, key, campaign, **args):
+        return call_text(
+            mcp_client, key, "list_game_sessions", {"campaign_id": campaign["campaign"].id, **args}
+        )
+
+    def test_those_ahead_and_those_played(
+        self, mcp_client, client, admin_headers, admin_key, player_key, campaign, monkeypatch
+    ):
+        assert self._list(mcp_client, admin_key, campaign) == "No sessions proposed or scheduled."
+        assert self._list(mcp_client, admin_key, campaign, past=True) == "No sessions played yet."
+        url = f"/api/campaigns/{campaign['campaign'].id}/game-sessions"
+        me = client.get("/api/auth/me", headers=admin_headers).json()["id"]
+        for body in (
+            {"title": "The Keep", "join": True},
+            {
+                "title": "The Bridge",
+                "status": "played",
+                "session_date": "2026-02-05",
+                "time_local": "19:30",
+                "gm_id": me,
+            },
+        ):
+            made = client.post(url, json=body, headers=admin_headers)
+            assert made.status_code == 201, made.text
+        page = client.post(f"{url}/{made.json()['id']}/reports", headers=admin_headers).json()
+
+        assert "- The Keep (proposed; players " in self._list(mcp_client, player_key, campaign)
+        past = self._list(mcp_client, player_key, campaign, past=True)
+        assert "- The Bridge (played; 2026-02-05 19:30; GM " in past
+        assert f"report: The Bridge - 2026-02-05 [page_id: {page['page_id']}]" in past
+        monkeypatch.setattr(campaign_tools, "LIST_LIMIT", 1)
+        client.post(url, json={"title": "The Mill"}, headers=admin_headers)
+        assert "[1 more not listed]" in self._list(mcp_client, player_key, campaign)
+
+
 class TestReadWikiPage:
     def _read(self, mcp_client, key, campaign):
         return call_text(

@@ -27,6 +27,12 @@ describe('mapPages', () => {
     expect(mapImageUrl('c1', null)).toBeNull()
   })
 
+  it('asks the page itself for a map that is partly hidden', () => {
+    const map = { source: 'fogged', version: 'ab12', has_thumbnail: false }
+    expect(mapImageUrl('c1', map, 'p1')).toBe('/api/campaigns/c1/wiki/p1/map?v=ab12')
+    expect(mapImageUrl('c1', map)).toBeNull()
+  })
+
   it('turns a picker choice into the map the page will show', () => {
     expect(choiceToMap({ map_id: 'm1' }, 'coast.png')).toEqual({
       source: 'library',

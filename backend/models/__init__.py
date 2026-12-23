@@ -34,8 +34,9 @@ from .campaigns import (
     WikiTemplate,
 )
 from .db import init_db
+from .game_sessions import GameSession, GameSessionPerson, GameSessionReport
 from .gm_screen import GmScreenPanel
-from .wiki_maps import WikiMapPin
+from .wiki_maps import WikiMapFog, WikiMapPin
 from .wiki_history import WikiPageRevision, WikiTrashedPage
 from .duplicates import DuplicateDismissal, DuplicateGroup
 from .factions import Faction, book_factions
@@ -148,7 +149,11 @@ __all__ = [
     "WikiPageShare",
     "WikiPageHidden",
     "WikiTemplate",
+    "GameSession",
+    "GameSessionPerson",
+    "GameSessionReport",
     "GmScreenPanel",
+    "WikiMapFog",
     "WikiMapPin",
     "WikiPageRevision",
     "WikiTrashedPage",

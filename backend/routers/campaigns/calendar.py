@@ -26,9 +26,18 @@ from ...http_headers import content_disposition
 from ... import token_vault
 from ...auth import CurrentUser, get_current_user
 from ...config import BASE_URL, get_db
-from ...models import Campaign, CampaignMember, CampaignSchedule, SessionAvailability, User
-from ._calendar import build_calendar, build_event, session_uid
+from ...models import (
+    Campaign,
+    CampaignMember,
+    CampaignSchedule,
+    GameSession,
+    SessionAvailability,
+    User,
+)
+from ...models.game_sessions import CANCELLED
+from ._calendar import build_calendar, build_event, game_session_uid, session_uid
 from ._helpers import can_view, get_campaign_or_404
+from ...services.campaigns.game_sessions import upcoming_for
 from ...services.campaigns.schedule import compute_next_sessions, parse_clock
 from ...services.guest_access import guest_still_invited
 
@@ -102,7 +111,45 @@ def _campaign_events(
     user_id: str,
     dtstamp: datetime.datetime,
 ) -> List[List[str]]:
-    """Build the VEVENTs for one campaign, from the caller's point of view."""
+    """Build the VEVENTs for one campaign, from the caller's point of view: its
+    regular schedule, and the single sessions they run or have a seat in."""
+    return _schedule_events(db, campaign, user_id, dtstamp) + [
+        _game_session_event(campaign, session, dtstamp)
+        for session in upcoming_for(db, [campaign.id], user_id).get(campaign.id, [])
+    ]
+
+
+def _game_session_event(
+    campaign: Campaign, session: GameSession, dtstamp: datetime.datetime
+) -> List[str]:
+    cancelled = session.status == CANCELLED
+    link = f"{BASE_URL}/campaigns/{campaign.id}"
+    summary = f"{campaign.name}: {session.title}"
+    details = [session.details, ""] if session.details else []
+    changed = session.updated_at - session.created_at
+    return build_event(
+        uid=game_session_uid(session.id),
+        dtstamp=dtstamp,
+        session_date=session.session_date or "",
+        time_local=session.time_local,
+        timezone=session.timezone,
+        summary=f"{summary} - Cancelled" if cancelled else summary,
+        description="\n".join([*details, f"Open in Grimoire: {link}"]),
+        url=link,
+        cancelled=cancelled,
+        # Later than before every time the session changes, or a calendar may
+        # keep the date it already has.
+        sequence=max(1, int(changed.total_seconds())),
+    )
+
+
+def _schedule_events(
+    db: Session,
+    campaign: Campaign,
+    user_id: str,
+    dtstamp: datetime.datetime,
+) -> List[List[str]]:
+    """The VEVENTs of a campaign's recurring schedule."""
     sched = db.query(CampaignSchedule).filter_by(campaign_id=campaign.id).first()
     if not sched or not sched.enabled:
         return []

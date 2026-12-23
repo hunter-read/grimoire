@@ -33,6 +33,7 @@ class BundlePage(_Strict):
     map_id: Any = None
     map_file_id: Any = None
     pins: Any = None
+    fog: Any = None
 
 
 class Bundle(_Strict):

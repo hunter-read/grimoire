@@ -123,6 +123,7 @@ The assistant decides when to call these.
 | `view_page`          | Books: Read         | A page as an image, for maps, stat blocks and tables. An image file or comic page over 5 MB is refused          |
 | `list_campaigns`     | Campaigns: Read     | The campaigns you run or play in                                                                                |
 | `get_campaign`       | Campaigns: Read     | A campaign's description, players, and an outline of its wiki, including dated session notes                    |
+| `list_game_sessions` | Campaigns: Read     | A campaign's sessions: proposed and scheduled with who signed up, or past with who came and their reports           |
 | `read_wiki_page`     | Campaigns: Read     | One wiki page                                                                                                   |
 | `search_campaign_wiki` | Campaigns: Read   | The wiki pages that mention a name or phrase                                                                    |
 | `create_wiki_page`   | Campaigns: Write    | Adds a new wiki page, private to you. Never changes existing pages                                              |

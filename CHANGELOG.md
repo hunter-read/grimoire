@@ -13,6 +13,8 @@ Release candidates are omitted; their contents are rolled into the stable releas
 - **A campaign can have several GMs.** Its owner makes any member a GM, who then runs the campaign with them
 - A campaign can be handed over to one of its members, and the old owner stays on as a GM
 - **Campaign labels**: Online, In-person, Play by Post, West Marches, Multi-GM, GM-less and Solo, as many as fit, with a filter on the campaigns list
+- **Game sessions**: anyone in a campaign can propose one, players sign up for its seats, and a GM schedules it. Afterwards record who came, and let them write a report
+- **Maps in notes can be revealed as the party explores**: a GM uncovers hexes or squares, and players see only those and the pins in them
 - **Notes can be shared with all the GMs**, and `||@gms a secret like this||` inside a note is read by every GM
 - Rosters, share lists, guest lists and the availability chart can be searched in a large group
 - Send maps with their walls and lights, tokens, audio, wiki pages and characters to a virtual tabletop such as CozyVTT, using your own key for it
