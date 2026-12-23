@@ -165,8 +165,8 @@ in `structuredContent` and as JSON text:
 ```
 
 (shortened: every [theme token](themes.md) is there.) `mode` is `light`, `dark` or `system`, which
-follows the device. `id` is `""` for Grimoire's own default. A theme with only one palette gives the
-same colors under both, filled in from the built-in ones where it sets none.
+follows the device. `id` is `""` for Grimoire's own default. A theme with only one palette applies
+it under both, over the built-in light and dark colors for whatever it doesn't set.
 
 ### Resources
 
