@@ -15,6 +15,7 @@ class LiveEvent(BaseModel):
     # logs.changed   there are new log lines (admin)
     # library.updated    a scan finished, having found or changed something
     # character.removed  no longer in this campaign: moved out, or deleted
+    # note.deleted   deleted, or no longer shared with this user
     type: Literal[
         "hello",
         "ping",

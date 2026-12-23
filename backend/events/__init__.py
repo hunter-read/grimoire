@@ -13,7 +13,7 @@ can't open a note is not told it exists.
 * ``capture`` - watches database sessions, and publishes what a commit changed.
   Handlers therefore publish nothing themselves; the few bulk updates that skip
   the ORM say what they changed with :func:`character_left`,
-  :func:`account_changed` and the like.
+  :func:`note_sharing_changes` and the like.
 * ``publisher`` - :func:`publish`, safe from any thread and never slow, and
   :func:`touch` for something that changes many times a second.
 * ``relay`` - passing events between workers: Valkey, or files they all see.
@@ -23,7 +23,7 @@ can't open a note is not told it exists.
 An outbound integration (webhooks, issue #543) can listen to the same events
 with :func:`add_listener`.
 """
-from .capture import account_changed, character_left
+from .capture import account_changed, character_left, note_sharing_changes
 from .hub import Event, Hub, Subscription, hub
 from .logs import watch_logs
 from .origin import OriginMiddleware
@@ -42,6 +42,7 @@ __all__ = [
     "close_streams_on_shutdown",
     "hub",
     "multiple_workers",
+    "note_sharing_changes",
     "publish",
     "register_source",
     "remove_listener",

@@ -228,7 +228,32 @@ class TestNotes:
         (event,) = _of(published, "note.updated")
         assert _readers(event, *people) == {"gm", "player"}
 
-    def test_hiding_a_note_tells_the_players_nothing(
+    def test_sharing_with_one_more_player_tells_them_though_the_note_is_the_same(
+        self, client, gm_headers, player_id, table, published, people
+    ):
+        page = self._create(client, gm_headers, table, visibility="members")
+        published.clear()
+        self._save(client, gm_headers, table, page, shared_user_ids=[player_id])
+        (event,) = _of(published, "note.updated")
+        assert _readers(event, *people) == {"gm", "player"}
+        assert _of(published, "note.deleted") == []
+
+    @pytest.mark.parametrize("change", [{"visibility": "gm"}, {"shared_user_ids": []}])
+    def test_a_note_taken_back_is_gone_for_whoever_lost_it(
+        self, client, gm_headers, player_id, table, published, people, change
+    ):
+        page = self._create(
+            client, gm_headers, table, visibility="members", shared_user_ids=[player_id]
+        )
+        published.clear()
+        self._save(client, gm_headers, table, page, title="Secret plan", body="x", **change)
+        (event,) = _of(published, "note.updated")
+        assert _readers(event, *people) == {"gm"}
+        (event,) = _of(published, "note.deleted")
+        assert event.data == {"id": page, "campaign_id": table}
+        assert _readers(event, *people) == {"player"}
+
+    def test_a_save_that_shares_as_before_takes_it_from_nobody(
         self, client, gm_headers, player_id, table, published, people
     ):
         page = self._create(
@@ -236,10 +261,11 @@ class TestNotes:
         )
         published.clear()
         self._save(
-            client, gm_headers, table, page, title="Secret plan", body="x", visibility="gm"
+            client, gm_headers, table, page, body="More", visibility="members",
+            shared_user_ids=[player_id],
         )
-        (event,) = _of(published, "note.updated")
-        assert _readers(event, *people) == {"gm"}
+        assert _of(published, "note.deleted") == []
+        assert _readers(_of(published, "note.updated")[0], *people) == {"gm", "player"}
 
     def test_a_players_own_note_is_not_told_to_the_gm(
         self, client, player_headers, table, published, people

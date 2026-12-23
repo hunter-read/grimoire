@@ -8,7 +8,8 @@ while the transaction can still answer, and the events go out once it is saved.
 A rollback drops them.
 
 A bulk ``query.update()`` or ``.delete()`` never reaches the ORM, so the few that
-matter say so with :func:`character_left` or :func:`account_changed`.
+matter say so with :func:`character_left`, :func:`note_sharing_changes` or
+:func:`account_changed`.
 """
 import logging
 from dataclasses import dataclass, field
@@ -45,6 +46,8 @@ class _Changes:
     # (character, the campaign it left)
     departures: set[tuple[str, str]] = field(default_factory=set)
     notes: set[str] = field(default_factory=set)
+    # Note -> who could read it before its sharing changed.
+    readers_before: dict[str, frozenset[str]] = field(default_factory=dict)
     boards: set[str] = field(default_factory=set)
     accounts: set[str] = field(default_factory=set)
     # Events already worked out: a deleted row can't be asked about later.
@@ -62,6 +65,22 @@ def character_left(db: Session, character_ids: Iterable[str], campaign_id: str) 
     for character_id in character_ids:
         changes.characters.add(character_id)
         changes.departures.add((character_id, campaign_id))
+
+
+def note_sharing_changes(db: Session, page: WikiPage) -> None:
+    """Say who can read ``page`` is about to change. Call it before the change.
+
+    Its shares are rows of their own, so the page itself may not be written at
+    all; and whoever loses it has to be known before they do.
+    """
+    changes = _changes(db)
+    changes.notes.add(page.id)
+    if page.id not in changes.readers_before:
+        audiences = Audiences(db)
+        shared = audiences.shares([page.id]).get(page.id, ())
+        changes.readers_before[page.id] = audiences.note(
+            page.campaign_id, page.visibility, page.created_by_id, shared
+        )
 
 
 def account_changed(db: Session, user_id: str) -> None:
@@ -207,6 +226,14 @@ def _resolve(db: Session, changes: _Changes) -> list[Event]:
                 audiences.note(campaign_id, visibility, author_id, shared.get(page_id, ())),
             )
     events.extend(_note_events(NOTE_UPDATED, notes))
+    # To someone it is no longer shared with, a note is gone.
+    lost = {
+        page_id: (campaign_id, changes.readers_before.get(page_id, frozenset()) - readers)
+        for page_id, (campaign_id, readers) in notes.items()
+    }
+    events.extend(
+        _note_events(NOTE_DELETED, {page_id: gone for page_id, gone in lost.items() if gone[1]})
+    )
 
     for campaign_id in sorted(changes.boards):
         events.append(
