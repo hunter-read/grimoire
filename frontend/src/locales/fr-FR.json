@@ -1791,7 +1791,8 @@
         },
         "personal": {
           "label": "Personnel",
-          "description": "Vos favoris, marque-pages, filtres enregistrés, épingles, playlists et tables de sons enregistrées, et thèmes"
+          "description": "Vos favoris, marque-pages, filtres enregistrés, épingles, playlists et tables de sons enregistrées, et thèmes",
+          "mcpDescription": "Votre thème, et l'ajout de marque-pages"
         },
         "armies": {
           "label": "Armées et ligues",

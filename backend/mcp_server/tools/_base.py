@@ -9,7 +9,8 @@ so each one is:
 * **typed by a JSON Schema** - generated from the Pydantic model that also
   validates the arguments, so the two cannot drift;
 * **answered as content** - text the model reads (or an image it looks at),
-  not JSON a UI renders. Ids the model will need for a follow-up call are
+  not JSON a UI renders, unless the answer is data for an app (a theme's
+  colours). Ids the model will need for a follow-up call are
   spelled out in that text.
 """
 from __future__ import annotations
@@ -30,9 +31,10 @@ from ...auth import CurrentUser
 # anything past this is not one, and is refused before it reaches a query.
 ID_MAX_LENGTH = 64
 
-# A tool answers with plain text, or with a list of MCP content blocks when it
-# has something other than text to hand back (a page image).
-ToolOutput = Union[str, list[dict[str, Any]]]
+# A tool answers with plain text, with a list of MCP content blocks when it has
+# something other than text to hand back (a page image), or with an object when
+# the answer is data a program reads.
+ToolOutput = Union[str, list[dict[str, Any]], dict[str, Any]]
 
 
 @dataclass
@@ -97,7 +99,14 @@ def image_block(data: bytes, mime_type: str) -> dict[str, Any]:
 
 
 def result(output: ToolOutput, is_error: bool = False) -> dict[str, Any]:
-    """A ``tools/call`` result from a tool's output."""
+    """A ``tools/call`` result from a tool's output.
+
+    An object goes out as ``structuredContent``, and as JSON text too, which the
+    spec asks for so that a client without structured results still gets it.
+    """
+    if isinstance(output, dict):
+        text = json.dumps(output, ensure_ascii=False)
+        return {"content": [text_block(text)], "structuredContent": output, "isError": is_error}
     content = [text_block(output)] if isinstance(output, str) else output
     return {"content": content, "isError": is_error}
 

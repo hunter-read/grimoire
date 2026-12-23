@@ -5,7 +5,7 @@ import type { Schema } from '../../api'
 import ApiKeyPermissionGroup from './ApiKeyPermissionGroup'
 import ApiKeyPermissionRow from './ApiKeyPermissionRow'
 import type { PermissionRowData } from './ApiKeyPermissionRow'
-import { ALL, effectiveLevel, rank } from './apiKeyUtils'
+import { ALL, effectiveLevel, mcpPermissions, rank } from './apiKeyUtils'
 
 type Permission = Schema<'ApiKeyPermissionOut'>
 type PermissionRow = Permission & PermissionRowData
@@ -20,6 +20,8 @@ interface Props {
   permissions: Permission[]
   levels: Record<string, string>
   onChange: (id: string, level: string) => void
+  /** Choosing for an app connected over MCP: list only what MCP tools use. */
+  mcp?: boolean
 }
 
 const inputStyle: CSSProperties = {
@@ -39,8 +41,16 @@ const inputStyle: CSSProperties = {
 //
 // Permissions are listed in collapsible groups (the server says which), with a
 // filter box above them, so the list stays findable as more areas are added.
-export default function ApiKeyPermissionPicker({ permissions, levels, onChange }: Props) {
+export default function ApiKeyPermissionPicker({
+  permissions: all,
+  levels,
+  onChange,
+  mcp = false,
+}: Props) {
   const { t } = useTranslation()
+  // By the levels held on opening, so a row doesn't vanish as it is lowered.
+  const [held] = useState(levels)
+  const permissions = mcp ? mcpPermissions(all, held) : all
   const [query, setQuery] = useState('')
   // Groups start open where an area is set on its own, so an edit shows what it
   // picked out; a new key starts with everything folded. A level that comes only
@@ -59,10 +69,17 @@ export default function ApiKeyPermissionPicker({ permissions, levels, onChange }
     levels: ['none', 'read', 'write'],
     emphasis: true,
   }
+  // Over MCP an area can reach less than the REST API's description says; it
+  // then has one of its own.
+  const describe = (perm: Permission) => {
+    const key = `appSettings.apiKeys.permissions.${perm.id}`
+    const usual = t(`${key}.description`, perm.description)
+    return mcp && perm.mcp_levels.length > 0 ? t(`${key}.mcpDescription`, usual) : usual
+  }
   const rows: PermissionRow[] = permissions.map((perm) => ({
     ...perm,
     label: t(`appSettings.apiKeys.permissions.${perm.id}.label`, perm.id),
-    description: t(`appSettings.apiKeys.permissions.${perm.id}.description`, perm.description),
+    description: describe(perm),
   }))
 
   // Group in the order the server lists permissions (it lists them group by

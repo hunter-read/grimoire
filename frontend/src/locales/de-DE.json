@@ -1791,7 +1791,8 @@
         },
         "personal": {
           "label": "Persönlich",
-          "description": "Deine Favoriten, Lesezeichen, gespeicherten Filter, Anheftungen, gespeicherten Playlists und Soundboards sowie Designs"
+          "description": "Deine Favoriten, Lesezeichen, gespeicherten Filter, Anheftungen, gespeicherten Playlists und Soundboards sowie Designs",
+          "mcpDescription": "Dein Design und das Hinzufügen von Lesezeichen"
         },
         "armies": {
           "label": "Armeen und Ligen",

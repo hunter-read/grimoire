@@ -57,7 +57,8 @@ own Grimoire account instead, through OAuth 2.1:
    is Claude. If that isn't the site you expect, choose **Deny**: both buttons send you to that
    site, but Deny gives it nothing.
 3. Access is **Read only** unless you choose **Customize**, which opens the same permission picker
-   as an API key's. **Read and write** there only lets the app add things: no MCP tool edits or
+   as an API key's, listing only the permissions an MCP tool uses: an app can't call the REST API.
+   **Read and write** there only lets the app add things: no MCP tool edits or
    deletes anything. Choose **Allow**, and the app calls `/mcp` as you with that access, exactly as
    an API key with those permissions would.
 
@@ -127,6 +128,7 @@ The assistant decides when to call these.
 | `create_wiki_page`   | Campaigns: Write    | Adds a new wiki page, private to you. Never changes existing pages                                              |
 | `list_characters`    | Characters: Read    | Your characters and those in your campaigns, optionally one campaign's                                          |
 | `get_character`      | Characters: Read    | One character's sheet: its values, what the sheet calculates from them, and its warnings                        |
+| `get_theme`          | Personal: Read      | Your theme's name, your color mode, and its colors in light and in dark, as JSON                                 |
 | `add_bookmark`       | Personal: Write     | Bookmarks a page in your own bookmark list                                                                      |
 | `tag_books`          | Books: Write, GM+   | Adds tags to books; existing tags are kept                                                                      |
 
@@ -146,6 +148,25 @@ that is archived, or whose GM has campaign access turned off, takes no new pages
 An assistant reads the character sheets you can open in the app: your own, and everyone's in a
 campaign you run or have joined. A character in no campaign stays private to its player. The values
 are worked out with your copy of the sheet; without one, the assistant gets only what is stored.
+
+`get_theme` is there for apps that want to match how your Grimoire looks. It answers with an object,
+in `structuredContent` and as JSON text:
+
+```json
+{
+  "id": "",
+  "name": "Grimoire",
+  "mode": "system",
+  "colors": {
+    "light": { "bg-deep": "#f4f0e8", "accent": "#7a5f18", "text": "#2a2420" },
+    "dark": { "bg-deep": "#0d0b0a", "accent": "#c9a84c", "text": "#e8e0d4" }
+  }
+}
+```
+
+(shortened: every [theme token](themes.md) is there.) `mode` is `light`, `dark` or `system`, which
+follows the device. `id` is `""` for Grimoire's own default. A theme with only one palette gives the
+same colors under both, filled in from the built-in ones where it sets none.
 
 ### Resources
 

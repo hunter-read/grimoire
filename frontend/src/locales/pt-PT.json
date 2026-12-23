@@ -1791,7 +1791,8 @@
         },
         "personal": {
           "label": "Pessoal",
-          "description": "Os seus favoritos, marcadores, filtros guardados, itens fixados, listas de reprodução e mesas de som guardadas, e temas"
+          "description": "Os seus favoritos, marcadores, filtros guardados, itens fixados, listas de reprodução e mesas de som guardadas, e temas",
+          "mcpDescription": "O seu tema e a adição de marcadores"
         },
         "armies": {
           "label": "Exércitos e ligas",

@@ -202,6 +202,7 @@ export default function McpConsentView({ requestId }: McpConsentViewProps) {
                   <ApiKeyPermissionPicker
                     permissions={permissions}
                     levels={levels}
+                    mcp
                     onChange={(id, level) => setLevels((prev) => ({ ...prev, [id]: level }))}
                   />
                 </>

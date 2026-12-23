@@ -1791,7 +1791,8 @@
         },
         "personal": {
           "label": "Personal",
-          "description": "Your favourites, bookmarks, saved filters, pins, saved playlists and soundboards, and themes"
+          "description": "Your favourites, bookmarks, saved filters, pins, saved playlists and soundboards, and themes",
+          "mcpDescription": "Your theme, and adding bookmarks"
         },
         "armies": {
           "label": "Armies and leagues",

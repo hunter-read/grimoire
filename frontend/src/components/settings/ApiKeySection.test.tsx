@@ -22,6 +22,7 @@ const permissions = [
     tags: ['stats'],
     description: 'stats',
     levels: ['none', 'read'],
+    mcp_levels: [],
   },
   {
     id: 'books',
@@ -29,6 +30,7 @@ const permissions = [
     tags: ['books'],
     description: 'books',
     levels: ['none', 'read', 'write'],
+    mcp_levels: ['none', 'read', 'write'],
   },
 ]
 

@@ -9041,6 +9041,8 @@ export interface components {
             id: string;
             /** Levels */
             levels: string[];
+            /** Mcp Levels */
+            mcp_levels: string[];
             /** Tags */
             tags: string[];
         };

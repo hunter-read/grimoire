@@ -1791,7 +1791,8 @@
         },
         "personal": {
           "label": "Persoonlijk",
-          "description": "Je favorieten, bladwijzers, opgeslagen filters, vastgezette items, opgeslagen afspeellijsten en soundboards, en thema's"
+          "description": "Je favorieten, bladwijzers, opgeslagen filters, vastgezette items, opgeslagen afspeellijsten en soundboards, en thema's",
+          "mcpDescription": "Je thema, en bladwijzers toevoegen"
         },
         "armies": {
           "label": "Legers en competities",

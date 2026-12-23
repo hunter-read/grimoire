@@ -1791,7 +1791,8 @@
         },
         "personal": {
           "label": "Personale",
-          "description": "I tuoi preferiti, segnalibri, filtri salvati, elementi fissati, playlist e soundboard salvate, e temi"
+          "description": "I tuoi preferiti, segnalibri, filtri salvati, elementi fissati, playlist e soundboard salvate, e temi",
+          "mcpDescription": "Il tuo tema e l'aggiunta di segnalibri"
         },
         "armies": {
           "label": "Eserciti e leghe",

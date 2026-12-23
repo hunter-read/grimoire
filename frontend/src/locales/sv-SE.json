@@ -1791,7 +1791,8 @@
         },
         "personal": {
           "label": "Personligt",
-          "description": "Dina favoriter, bokmärken, sparade filter, fästa objekt, sparade spellistor och ljudtavlor, och teman"
+          "description": "Dina favoriter, bokmärken, sparade filter, fästa objekt, sparade spellistor och ljudtavlor, och teman",
+          "mcpDescription": "Ditt tema och att lägga till bokmärken"
         },
         "armies": {
           "label": "Arméer och ligor",

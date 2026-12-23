@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from ... import api_keys
 from ...auth import CurrentUser
 from ...config import get_db
+from ...mcp_server.tools import permission_levels
 from ...models import ApiKey
 from ._helpers import (
     issue_secret,
@@ -61,6 +62,7 @@ def list_permissions(
     current_user: CurrentUser = Depends(require_key_user),
 ):
     levels = api_keys.available_levels(request.app.routes, current_user.role)
+    over_mcp = permission_levels(current_user.role)
     return [
         {
             "id": perm,
@@ -68,6 +70,7 @@ def list_permissions(
             "description": spec.description,
             "group": spec.group,
             "levels": levels[perm],
+            "mcp_levels": [lv for lv in over_mcp.get(perm, []) if lv in levels[perm]],
         }
         for perm, spec in api_keys.PERMISSIONS.items()
         if perm in levels
