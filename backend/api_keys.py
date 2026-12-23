@@ -18,6 +18,8 @@ the matched route:
   marked :data:`EXCLUDED` on the route. Where such a field shares a route with
   ordinary ones (a user's password, the OIDC settings), the handler refuses it
   for a key with :func:`assert_session`.
+* ``GET /auth/me`` is marked :data:`ANY_KEY`: every key may ask whose it is,
+  whatever its permissions. An app signed in with a key starts from that answer.
 * :data:`ALL_PERMISSIONS` (``"*"``) in a key's permissions sets a floor for
   every permission at once, including ones added in later versions.
 
@@ -172,8 +174,8 @@ TAG_PERMISSIONS: dict[str, str] = {
 }
 
 # Tags a key can never reach, whatever its permissions (ALL_PERMISSIONS included):
-# sign-in and session flows, and key management itself - a key must never be
-# able to mint or widen keys.
+# sign-in and session flows (all but the ANY_KEY read of who is signed in), and
+# key management itself - a key must never be able to mint or widen keys.
 # "share" is the public share-link route (issue #541): it takes no login of any
 # kind - the token in the path is the credential - so a key has nothing to add.
 # "api-docs" is the signed-in API documentation (API_DOCS=signed-in): a page
@@ -192,6 +194,8 @@ ROLE_RANK = {"guest": 0, "player": 1, "gm": 2, "admin": 3}
 _MARKER = "x-api-key-access"
 READ_ONLY: dict[str, Any] = {_MARKER: LEVEL_READ}
 EXCLUDED: dict[str, Any] = {_MARKER: LEVEL_NONE}
+# Reads open to every working key, though their tag is in EXCLUDED_TAGS.
+ANY_KEY: dict[str, Any] = {_MARKER: "any"}
 
 KEY_PREFIX = "grim_"
 # Characters of a new key kept for display: "grim_" plus seven random ones.
@@ -266,6 +270,12 @@ def route_permission(route: Any) -> Optional[str]:
             return None
         perms.add(TAG_PERMISSIONS[tag])
     return perms.pop() if len(perms) == 1 else None
+
+
+def open_to_any_key(route: Any, method: str) -> bool:
+    """Whether a key needs no permission here: a read marked :data:`ANY_KEY`."""
+    marker = (getattr(route, "openapi_extra", None) or {}).get(_MARKER)
+    return marker == ANY_KEY[_MARKER] and method.upper() in ("GET", "HEAD")
 
 
 def required_level(route: Any, method: str) -> str:
@@ -514,7 +524,7 @@ def authenticate(presented: str, request: Request, *, check_route: bool = True) 
                 _refuse(request, refused.detail)
             raise HTTPException(refused.status, refused.detail)
 
-        if check_route:
+        if check_route and not open_to_any_key(route, method):
             permission = route_permission(route)
             if permission is None:
                 raise HTTPException(403, "API keys cannot be used for this endpoint")

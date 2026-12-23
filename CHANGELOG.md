@@ -55,6 +55,7 @@ Release candidates are omitted; their contents are rolled into the stable releas
 - A default saved filter set in the Library no longer applies in the Armory, or the other way round, for systems or for the books on a system's shelf
 - A slow search that finishes late no longer replaces the results of a newer one, on the Search page or inside a system
 - Approving or editing an app connected over MCP lists only the permissions that do something for it
+- The desktop and mobile apps can sign in with an API key, which every server refused until now
 
 ## [1.12.1] - 2026-12-17
 

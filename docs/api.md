@@ -109,7 +109,9 @@ Users create keys under **Settings → Connections → API Keys** (or through
 - **Guests** never hold keys.
 
 `GET /api/auth/me` (and the `user` block of every login response) says whether
-the caller may use keys right now, as `api_keys_allowed`.
+the caller may use keys right now, as `api_keys_allowed`. Any working key may read
+`/api/auth/me` whatever its permissions, so an app can tell whose key it holds;
+`email` is null there unless the key has Read on `users`.
 
 Each key has a name, an optional expiry, and a level per **permission**:
 
@@ -173,7 +175,7 @@ with `x-api-key-access: read`: `POST /api/books/{book_id}/metadata-search`,
 `/api/connectors/{connector_id}/connections/{connection_id}/test`.
 
 **Never available to a key**, whatever its permissions (these return `403`):
-the `auth` tag (sign-in, sessions, OIDC), `api-keys` and `oauth` (the MCP sign-in
+the `auth` tag (sign-in, sessions, OIDC; all but `GET /api/auth/me`), `api-keys` and `oauth` (the MCP sign-in
 consent page's API) - a key can never create or widen keys or grants - `share`
 (public share links, whose token is the credential), `api-docs` (the signed-in API
 documentation, a page for a person), `events` (the app's own

@@ -931,7 +931,7 @@ export interface paths {
         };
         /**
          * Get current user
-         * @description Returns the authenticated user's id, username, role, and preferences.
+         * @description Returns the authenticated user's id, username, role, and preferences. Open to every API key, whatever its permissions; `email` is null for a key without Read on users.
          */
         get: operations["auth_me_api_auth_me_get"];
         put?: never;

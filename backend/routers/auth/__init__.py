@@ -1,6 +1,7 @@
 """Auth package — registers public (unauthenticated) and authenticated routes."""
 from fastapi import APIRouter
 
+from ... import api_keys
 from .core import (
     auth_config,
     auth_login,
@@ -119,8 +120,13 @@ router.add_api_route(
     auth_me,
     methods=["GET"],
     summary="Get current user",
-    description="Returns the authenticated user's id, username, role, and preferences.",
+    description=(
+        "Returns the authenticated user's id, username, role, and preferences. "
+        "Open to every API key, whatever its permissions; `email` is null for a "
+        "key without Read on users."
+    ),
     response_model=AuthMeResponse,
+    openapi_extra=api_keys.ANY_KEY,
 )
 router.add_api_route(
     "/auth/sessions",
