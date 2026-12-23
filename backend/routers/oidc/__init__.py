@@ -96,8 +96,8 @@ public_router.add_api_route(
         "Public. Trades the one-time `code` an app was sent back with, and the PKCE "
         "`code_verifier` behind the challenge it gave `/login`, for a session. The "
         "code works once, within 60 seconds. Answers and sets cookies like "
-        "`/api/auth/login`; 400 for an unknown, expired or used code, or a verifier "
-        "that does not match."
+        "`/api/auth/login`; 400 for an unknown, expired or used code, a verifier "
+        "that does not match, or while signing apps in is turned off."
     ),
 )
 public_router.add_api_route(

@@ -953,7 +953,7 @@ export interface paths {
         put?: never;
         /**
          * Finish an app's OIDC sign-in
-         * @description Public. Trades the one-time `code` an app was sent back with, and the PKCE `code_verifier` behind the challenge it gave `/login`, for a session. The code works once, within 60 seconds. Answers and sets cookies like `/api/auth/login`; 400 for an unknown, expired or used code, or a verifier that does not match.
+         * @description Public. Trades the one-time `code` an app was sent back with, and the PKCE `code_verifier` behind the challenge it gave `/login`, for a session. The code works once, within 60 seconds. Answers and sets cookies like `/api/auth/login`; 400 for an unknown, expired or used code, a verifier that does not match, or while signing apps in is turned off.
          */
         post: operations["oidc_app_token_api_auth_openid_app_token_post"];
         delete?: never;
