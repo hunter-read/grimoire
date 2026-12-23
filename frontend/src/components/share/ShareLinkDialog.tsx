@@ -43,6 +43,18 @@ export default function ShareLinkDialog({
 
   const panelRef = useRef<HTMLDivElement>(null)
   useDialogFocus(panelRef, { onClose })
+  // Creating disables the button that was pressed, and revoking, deleting or
+  // cancelling removes it, which drops focus to the page behind. Take it back,
+  // or Escape and Tab would no longer reach this dialog.
+  useEffect(() => {
+    const panel = panelRef.current
+    if (!panel) return undefined
+    const observer = new MutationObserver(() => {
+      if (document.activeElement === document.body) panel.focus()
+    })
+    observer.observe(panel, { childList: true, subtree: true })
+    return () => observer.disconnect()
+  }, [])
 
   useEffect(() => {
     let live = true

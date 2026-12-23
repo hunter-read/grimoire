@@ -134,7 +134,7 @@ A permission is an area of the API, taken from each endpoint's OpenAPI tag:
 | `tokens` | `tokens`, `token-frames` | Tokens, token folders and token frames |
 | `audio` | `audio` | Audio tracks, covers and folders |
 | `models` | `models` | 3D models and model folders |
-| `share-links` | `share-links` | The owner's public share links to library items: create, list and revoke |
+| `share-links` | `share-links` | The owner's public share links: create, list and revoke |
 | `campaigns` | `campaigns` | The owner's campaigns: members, sessions, wiki, resources, schedule |
 | `characters` | `characters`, `content`, `rulesets` | Character sheets and the characters built on them, the content catalogue, and the rulesets a table plays with |
 | `downloads` | `downloads` | Zip archive downloads |
@@ -2526,10 +2526,12 @@ rendered to WebP; a Universal VTT map its embedded image; an archive the archive
 **Character pictures.** `resource_id` is the character's id for a `portrait`, the
 membership's id (`members[].id` of the campaign) for a `member_token`, and the
 campaign's id for an `owner_token`. The link serves whatever picture is there now,
-so it survives a replacement and answers `404` while there is none. A portrait is
-served with its `portrait_crop` applied, as a square PNG at most 512 px wide, and
-`file_size` is null; creating a link to one that can't be rendered is a `400`. A
-token serves its file.
+so it survives a replacement and answers `404` while there is none. Both are always
+served as PNG: a portrait with its `portrait_crop` applied, as a square at most
+512 px wide, and a token whole. A token uploaded as PNG is served as its file; one
+in another format is converted, at most 1024 px on its longer side. `file_size` is
+null for a picture that is rendered or converted, and creating a link to one that
+can't be is a `400`.
 
 Responses carry `Access-Control-Allow-Origin: *` and
 `Cross-Origin-Resource-Policy: cross-origin` (a WebGL canvas such as Owlbear

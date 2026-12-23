@@ -139,12 +139,12 @@ def create_share_link(
     _content.assert_readable(db, current_user, data.resource_type, record)
     if not os.path.exists(record.filepath):
         raise HTTPException(404, "File not found on disk")
-    if data.resource_type == _pictures.PORTRAIT:
+    if isinstance(record, _pictures.SharedPicture) and record.rendered:
         # Rendered now, so a picture that can't be served is refused here rather
         # than giving out a link that never works.
         try:
-            _pictures.portrait_png(record)
-        except _pictures.PortraitError as exc:
+            _pictures.picture_png(record)
+        except _pictures.PictureError as exc:
             raise HTTPException(400, str(exc)) from None
 
     filename = _content.served_filename(data.resource_type, record)

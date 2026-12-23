@@ -45,7 +45,8 @@ add_get_and_head_route(
     description=(
         "Serves the shared item inline (`?download=1` for an attachment). Image "
         "maps, tokens, books, audio and models serve their file (audio supports "
-        "Range requests); a character portrait serves its framed square as PNG; a PDF map serves its first page as WebP and a "
+        "Range requests); a character portrait serves its framed square and a "
+        "campaign token its picture, both as PNG; a PDF map serves its first page as WebP and a "
         "Universal VTT map its embedded image. 401 when the link needs a "
         "password; 404 for any link that does not work."
     ),

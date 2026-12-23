@@ -165,7 +165,7 @@ def served_media_type(resource_type: str, record: Any) -> str:
     The share page asks before anything is fetched; rendering a PDF map or
     decoding a ``.uvtt`` just to name its type would waste the work.
     """
-    if resource_type == _pictures.PORTRAIT:
+    if isinstance(record, SharedPicture):
         return "image/png"
     if resource_type == "map" and not archive_ext(record.filename):
         kind = _map_kind(record)
@@ -197,10 +197,12 @@ def shared_file(resource_type: str, record: Any) -> SharedFile:
     """What to serve for an item. 404s when its file is missing or unreadable."""
     if not os.path.exists(record.filepath):
         raise HTTPException(404, "Not found")
-    if resource_type == _pictures.PORTRAIT:
+    if isinstance(record, SharedPicture):
+        if not record.rendered:
+            return SharedFile(media_type="image/png", path=record.filepath)
         try:
-            return SharedFile(media_type="image/png", content=_pictures.portrait_png(record))
-        except _pictures.PortraitError:
+            return SharedFile(media_type="image/png", content=_pictures.picture_png(record))
+        except _pictures.PictureError:
             raise HTTPException(404, "Not found") from None
     arc = archive_ext(record.filename)
     if arc:
@@ -238,7 +240,7 @@ def shared_file(resource_type: str, record: Any) -> SharedFile:
     if resource_type == "model":
         return SharedFile(media_type=model_mime(record.filepath), path=record.filepath)
 
-    # token, or a campaign token: an animated one (.webm/.mp4) is shared as the video it is, so the share
+    # token: an animated one (.webm/.mp4) is shared as the video it is, so the share
     # page plays it rather than drawing a broken image.
     ext = Path(record.filepath).suffix.lower().lstrip(".")
     media = map_video_mime(f".{ext}") or {"jpg": "image/jpeg", "svg": "image/svg+xml"}.get(

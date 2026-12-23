@@ -194,6 +194,24 @@ describe('ShareLinkDialog', () => {
     expect(onClose).toHaveBeenCalledTimes(3)
   })
 
+  it('keeps focus when the pressed button goes away, so Escape still closes it', async () => {
+    const onClose = vi.fn()
+    vi.mocked(shareLinks.revoke).mockResolvedValue({ ...existing, state: 'revoked' })
+    renderDialog({ onClose })
+    const press = async (name: string) => {
+      const button = await screen.findByRole('button', { name })
+      button.focus()
+      fireEvent.click(button)
+      await waitFor(() => expect(button).not.toBeInTheDocument())
+      await waitFor(() => expect(screen.getByRole('dialog')).toHaveFocus())
+    }
+    await press('share.row.revoke')
+    await press('share.row.delete')
+    await press('common.cancel')
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
   it('says a picture link follows the picture, and only for a picture', async () => {
     const { unmount } = renderDialog({ resourceType: 'portrait', resourceId: 'c1' })
     expect(await screen.findByText(/share.dialog.pictureNote/)).toBeInTheDocument()

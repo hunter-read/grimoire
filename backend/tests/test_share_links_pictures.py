@@ -205,14 +205,16 @@ class TestPortrait:
 
     def test_a_portrait_lost_between_the_check_and_the_render(self):
         gone = pictures.SharedPicture("x", pictures.PORTRAIT, "X", "/nowhere/x.png")
-        with pytest.raises(pictures.PortraitError):
-            pictures.portrait_png(gone)
+        with pytest.raises(pictures.PictureError):
+            pictures.picture_png(gone)
 
 
 class TestPortraitAccess:
     def test_someone_elses_character_reads_as_missing(self, client, gm_headers, player_id):
         character_id = _make_character(player_id)
-        assert create(client, gm_headers, "portrait", character_id).status_code == 404
+        refused = create(client, gm_headers, "portrait", character_id)
+        assert refused.status_code == 404
+        assert refused.json() == create(client, gm_headers, "portrait", "nope").json()
 
     def test_a_gm_shares_a_party_members_portrait_while_it_is_in_the_campaign(
         self, client, gm_headers, player_headers, player_id, group
@@ -255,13 +257,26 @@ class TestCampaignTokens:
         path = f"{campaign_id}/members/{member_id}"
         _set_token(client, gm_headers, path)
         link = create(client, gm_headers, "member_token", member_id).json()
-        replacement = _image((32, 32), (BLUE,), "WEBP")
-        _set_token(client, gm_headers, path, replacement, "image/webp")
-        r = _fetch(client, link)
-        assert r.content == replacement
-        assert r.headers["content-type"] == "image/webp"
+        _set_token(client, gm_headers, path, _image((32, 48), (BLUE,), "WEBP"), "image/webp")
+        # Still the PNG its URL says it is, and all of it.
+        img = _served(client, link)
+        assert img.size == (32, 48)
+        assert img.getpixel((16, 24))[2] > 150
+        meta = _fetch(client, link, "/meta").json()
+        assert (meta["media_type"], meta["file_size"]) == ("image/png", None)
         client.delete(f"/api/campaigns/{path}/token", headers=gm_headers)
         assert _fetch(client, link).status_code == 404
+
+    def test_a_converted_token_is_shrunk_and_loses_its_metadata(self, client, gm_headers, group):
+        campaign_id, member_id = group
+        exif = Image.Exif()
+        exif[0x010E] = "taken at home"
+        photo = _image((2048, 1024), (RED,), "JPEG", exif=exif)
+        _set_token(client, gm_headers, f"{campaign_id}/members/{member_id}", photo, "image/jpeg")
+        link = create(client, gm_headers, "member_token", member_id).json()
+        assert link["file_url"].endswith("-token.png")
+        assert _served(client, link).size == (pictures.TOKEN_SIZE, pictures.TOKEN_SIZE // 2)
+        assert b"taken at home" not in _fetch(client, link).content
 
     def test_the_creator_leaving_the_campaign_stops_the_link(
         self, client, player_headers, group
