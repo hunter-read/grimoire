@@ -67,6 +67,8 @@ interface Options {
   allPages: Schema<'WikiPageListItem'>[]
   /** Hold autosave back, e.g. while the title is half typed. */
   held: boolean
+  /** The page as saved elsewhere since it was opened, if it was. */
+  newer?: PageDetail | null
   onStored?: (stored: StoredPage) => void
 }
 
@@ -94,6 +96,7 @@ export default function usePageSaver({
   fields,
   allPages,
   held,
+  newer,
   onStored,
 }: Options) {
   const { t } = useTranslation()
@@ -216,6 +219,20 @@ export default function usePageSaver({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [campaign.id, pageType, userId]
   )
+
+  // Changed somewhere else while it is open here: say so now, rather than when a
+  // save is refused. Asked after any save still out, which may be the change.
+  useEffect(() => {
+    if (!newer) return
+    void queue.current.then(() => {
+      const { id, fields: ours } = storedRef.current
+      if (!mounted.current || newer.id !== id) return
+      const theirs = { ...pageFields(newer), map: ours.map }
+      const title = ours.title.trim() || t('wiki.untitled')
+      if (contentChanged(theirs, { ...ours, title })) setState('conflict')
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [newer])
 
   // Autosave once typing pauses.
   useEffect(() => {

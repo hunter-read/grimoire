@@ -7,6 +7,8 @@ import { useAuth } from '../../context/AuthContext'
 import useIsMobile from '../../hooks/useIsMobile'
 import useKeepAwake from '../../hooks/useKeepAwake'
 import useCollapsedSet from '../../hooks/useCollapsedSet'
+import useLiveUpdates from '../../hooks/useLiveUpdates'
+import { isOwnChange } from '../../lib/liveEvents'
 import PageLoader from '../PageLoader'
 import LoadError from '../LoadError'
 import WikiImportModal from './WikiImportModal'
@@ -58,6 +60,7 @@ export default function WikiView({ campaign, isOwner, onViewingNoteChange }: Wik
     setShowHidden,
     filtersRef,
     loadList,
+    refreshList,
   } = useWikiPageList(campaign.id, isMobile, setSelectedId)
   const [query, setQuery] = useState('')
   const [importing, setImporting] = useState(false)
@@ -99,7 +102,7 @@ export default function WikiView({ campaign, isOwner, onViewingNoteChange }: Wik
   // (add-subpage, and the visibility glyph on fully-visible pages).
   const [hoveredRow, setHoveredRow] = useState<string | null>(null)
   const reorder = useWikiTreeReorder(campaign.id, pages, loadList, t)
-  const { page, setPage, editing, setEditing, openPage } = useWikiOpenPage(
+  const { page, setPage, editing, setEditing, openPage, newer, refreshPage } = useWikiOpenPage(
     campaign.id,
     selectedId,
     setSelectedId,
@@ -115,6 +118,15 @@ export default function WikiView({ campaign, isOwner, onViewingNoteChange }: Wik
     loadList,
   })
   const { creating } = editor
+  // Somebody else wrote, shared or deleted a note: follow it in the tree, and in
+  // the open page unless it is being edited here.
+  useLiveUpdates(
+    (event) =>
+      (event.type === 'note.updated' || event.type === 'note.deleted') &&
+      event.campaign_id === campaign.id &&
+      !isOwnChange(event),
+    () => Promise.all([refreshPage(creating || editing), refreshList()])
+  )
   // Notes open at the table stay on screen (issue #1092); the page list alone
   // is a place to pick one from.
   useKeepAwake(creating || editing || !!page)
@@ -360,6 +372,7 @@ export default function WikiView({ campaign, isOwner, onViewingNoteChange }: Wik
             // and creates it on save — it just starts pre-filled.
             page={editor.draft}
             allPages={pages}
+            newer={newer}
             defaultParentId={editor.createParentId}
             defaultPageType={editor.createPageType}
             onSaved={editor.handleSaved}
@@ -377,6 +390,7 @@ export default function WikiView({ campaign, isOwner, onViewingNoteChange }: Wik
             isOwner={isOwner}
             page={page}
             allPages={pages}
+            newer={newer}
             onSaved={editor.handleSaved}
             onStored={editor.handleStored}
             onCancel={() => setEditing(false)}

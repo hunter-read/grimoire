@@ -61,6 +61,14 @@ export default function useWikiPageList(
     [campaignId, setSelectedId]
   )
 
+  // The same list again after a change made elsewhere. Never moves the
+  // selection, and one that says nothing new is dropped: a new array redraws
+  // the open note, whose links are resolved against it.
+  const refreshList = useCallback(async () => {
+    const list = await campaigns.listWikiPages(campaignId, filtersRef.current)
+    setPages((shown) => (JSON.stringify(shown) === JSON.stringify(list) ? shown : list))
+  }, [campaignId])
+
   useEffect(() => {
     loadList()
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -88,5 +96,6 @@ export default function useWikiPageList(
     setShowHidden,
     filtersRef,
     loadList,
+    refreshList,
   }
 }

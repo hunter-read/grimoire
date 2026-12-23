@@ -4,6 +4,8 @@ import { characters as charactersApi } from '../../api'
 import type { Schema } from '../../api'
 import { accessTokenUser, getAccessToken } from '../../api/accessToken'
 import { useAuth } from '../../context/AuthContext'
+import useLiveUpdates from '../../hooks/useLiveUpdates'
+import { isOwnChange } from '../../lib/liveEvents'
 import { characterDraftKey, clearDraft, draftsForgotten } from '../../utils/noteDrafts'
 import type { DraftsForgotten } from '../../utils/noteDrafts'
 import { OVERRIDES_KEY } from './expressions'
@@ -68,7 +70,9 @@ function signedOutAnywhere(opening: Opening): boolean {
 
 /**
  * One character and its sheet's values: loaded for the route's character,
- * edited locally and saved on a debounce, one save after another.
+ * edited locally and saved on a debounce, one save after another. A change made
+ * elsewhere - the GM's, or this player's on another device - shows as it lands,
+ * except in a field with an edit here still to be saved.
  *
  * `clearQueues` empties the prompt and choice queues when the route moves to
  * another character, so nothing of the one before carries over.
@@ -265,6 +269,15 @@ export default function useCharacterData(characterId: string, clearQueues: () =>
     return next
   }, [])
 
+  // What the server holds, under the edits it has not seen yet.
+  const show = useCallback((loaded: Character) => {
+    const next: Values = { ...(loaded.data || {}), ...pendingRef.current }
+    for (const name of unsetRef.current) delete next[name]
+    dataRef.current = next
+    setCharacter(loaded)
+    setData(next)
+  }, [])
+
   const save = useCallback(
     async (opening: Opening) => {
       // Queued for a sheet that has since closed: what is waiting now is the
@@ -287,11 +300,7 @@ export default function useCharacterData(characterId: string, clearQueues: () =>
         // take its version of the data back rather than keeping the local guess -
         // except for edits made since this save went out, which it has not seen
         // yet and the next save will send.
-        const next: Values = { ...(updated.data || {}), ...pendingRef.current }
-        for (const name of unsetRef.current) delete next[name]
-        dataRef.current = next
-        setCharacter(updated)
-        setData(next)
+        show(updated)
         setSavedAt(Date.now())
         setError('')
       } catch (e) {
@@ -317,7 +326,23 @@ export default function useCharacterData(characterId: string, clearQueues: () =>
         if (!opening.closed) setSaving(false)
       }
     },
-    [takePending, putBack]
+    [takePending, putBack, show]
+  )
+
+  useLiveUpdates(
+    (event) =>
+      (event.type === 'character.updated' || event.type === 'character.removed') &&
+      event.id === characterId &&
+      !isOwnChange(event),
+    () => {
+      const opening = openingRef.current
+      // Behind any save still out, whose answer would be newer than this one.
+      return enqueue(characterId, async () => {
+        if (opening.closed) return
+        const loaded = await charactersApi.get(characterId)
+        if (!opening.closed) show(loaded)
+      })
+    }
   )
 
   const schedule = useCallback(() => {

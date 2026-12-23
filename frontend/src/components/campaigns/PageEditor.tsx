@@ -71,6 +71,8 @@ export interface PageEditorProps {
   // A template draft has no `id`, which is what makes this create a page.
   page: Partial<WikiPageDetail> | null
   allPages: Schema<'WikiPageListItem'>[]
+  /** The page as saved elsewhere since this editor opened, if it was. */
+  newer?: WikiPageDetail | null
   defaultParentId?: string
   /** A new page's type: "map" for New map page (issue #578). */
   defaultPageType?: string
@@ -91,6 +93,7 @@ export default function PageEditor({
   isOwner,
   page,
   allPages,
+  newer = null,
   defaultParentId,
   defaultPageType = 'note',
   restored = null,
@@ -163,6 +166,7 @@ export default function PageEditor({
     fields,
     allPages,
     held: titling,
+    newer,
     onStored,
   })
   useLeaveGuard({
