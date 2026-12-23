@@ -30,8 +30,8 @@ export interface SystemCompendiumProps extends CompendiumRef {
  *
  * Every content type with entries is listed with its count; one opens as a
  * filtered, searchable list and each entry on its own URL. A search box above
- * looks across every type at once. The packs' credits close every view, since
- * their licences require them wherever the content is shown.
+ * looks across every type at once. An entry closes with its own credits, as its
+ * licence requires; every other view lists the linked packs and their licences.
  */
 export default function SystemCompendium({
   systemId,
@@ -47,6 +47,12 @@ export default function SystemCompendium({
   const [searching, setSearching] = useState(false)
   const ref = { systemId, gameType }
   const types = summary.content_types || []
+  const packs = summary.packs || []
+  // With a single pack, naming it on every row says nothing.
+  const packNames =
+    packs.filter((pack) => pack.installed).length > 1
+      ? Object.fromEntries(packs.map((pack) => [pack.pack_id, pack.name]))
+      : undefined
 
   useEffect(() => {
     const text = query.trim()
@@ -107,6 +113,7 @@ export default function SystemCompendium({
             systemId={systemId}
             gameType={gameType}
             showType
+            packNames={packNames}
           />
         ) : null}
       </section>
@@ -116,7 +123,14 @@ export default function SystemCompendium({
       <CompendiumEntryView {...ref} contentType={contentType} entryId={entryId} origin={origin} />
     )
   } else if (contentType) {
-    body = <CompendiumBrowse key={contentType} {...ref} contentType={contentType} />
+    body = (
+      <CompendiumBrowse
+        key={contentType}
+        {...ref}
+        contentType={contentType}
+        packNames={packNames}
+      />
+    )
   } else if (!types.length) {
     body = (
       <p style={{ color: 'var(--text-muted)' }}>
@@ -232,7 +246,7 @@ export default function SystemCompendium({
           }}
         >
           <div style={{ flex: '1 0 auto' }}>{body}</div>
-          <CompendiumCredits packs={summary.packs || []} />
+          {entryId && !results ? null : <CompendiumCredits packs={packs} />}
         </div>
       </div>
     </div>

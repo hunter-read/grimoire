@@ -160,7 +160,7 @@ def get_compendium_entry(
     current_user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """One entry in full, with the definition it renders by."""
+    """One entry in full, with its credits and the definition it renders by."""
     system = svc.readable_system(db, system_id, current_user)
     entry = svc.find_entry(db, svc.load(db, system, current_user.id), content_type, entry_id, origin)
     if entry is None:

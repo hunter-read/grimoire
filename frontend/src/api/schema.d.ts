@@ -7877,7 +7877,7 @@ export interface paths {
         };
         /**
          * One compendium entry
-         * @description One entry in full, with the definition it renders by.
+         * @description One entry in full, with its credits and the definition it renders by.
          */
         get: operations["get_compendium_entry_api_systems__system_id__compendium__content_type___entry_id__get"];
         put?: never;
@@ -12382,6 +12382,29 @@ export interface components {
             total: number;
         };
         /**
+         * CompendiumCredit
+         * @description A credit an entry must be shown under, from the pack or ruleset ``name``.
+         */
+        CompendiumCredit: {
+            /**
+             * Attribution
+             * @default
+             */
+            attribution?: string;
+            /**
+             * License
+             * @default
+             */
+            license?: string;
+            /**
+             * License Url
+             * @default
+             */
+            license_url?: string;
+            /** Name */
+            name: string;
+        };
+        /**
          * CompendiumEntry
          * @description One compendium entry, from a pack or a ruleset.
          */
@@ -12435,11 +12458,13 @@ export interface components {
         };
         /**
          * CompendiumEntryDetail
-         * @description An entry with the definition it renders by.
+         * @description An entry with the definition it renders by and the credits it needs.
          */
         CompendiumEntryDetail: {
             /** Content Type */
             content_type: string;
+            /** Credits */
+            credits?: components["schemas"]["CompendiumCredit"][];
             /** Data */
             data?: {
                 [key: string]: unknown;

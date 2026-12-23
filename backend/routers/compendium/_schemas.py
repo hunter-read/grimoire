@@ -14,8 +14,8 @@ class CompendiumPack(BaseModel):
     description: str = ""
     license: str = ""
     license_url: str = ""
-    # Rendered verbatim wherever the pack's content is shown. Several open
-    # licences mandate exact wording.
+    # Rendered verbatim on each of the pack's entries (`CompendiumCredit`).
+    # Several open licences mandate exact wording.
     attribution: str = ""
     source_url: str = ""
     entry_count: int = 0
@@ -96,10 +96,21 @@ class CompendiumEntry(BaseModel):
     origin: str = ""
 
 
+class CompendiumCredit(BaseModel):
+    """A credit an entry must be shown under, from the pack or ruleset ``name``."""
+
+    name: str
+    license: str = ""
+    license_url: str = ""
+    # Rendered verbatim: several open licences mandate exact wording.
+    attribution: str = ""
+
+
 class CompendiumEntryDetail(CompendiumEntry):
-    """An entry with the definition it renders by."""
+    """An entry with the definition it renders by and the credits it needs."""
 
     type_definition: CompendiumType
+    credits: list[CompendiumCredit] = Field(default_factory=list)
 
 
 class CompendiumSearchResult(CompendiumEntry):

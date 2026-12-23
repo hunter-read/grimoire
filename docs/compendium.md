@@ -61,9 +61,11 @@ Entries also turn up in the global **Search**, in a **Compendium** section
 beside the books. The **System** filter there narrows them too, and an entry
 opens in the system you picked.
 
-The credit each pack must be shown under is printed at the foot of every
-compendium page, word for word. Open game licences such as CC BY 4.0 require it
-wherever the content appears.
+Each entry's page ends with the credit of the pack or ruleset it comes from, word
+for word, as open game licences such as ORC and CC BY 4.0 require. An entry in a
+ruleset that may be a copy of a pack's keeps that pack's credit too. The other
+pages list the linked packs, each with its licence, and when several packs are
+linked each entry in a list says which one it is from.
 
 ## Character sheets for a system
 

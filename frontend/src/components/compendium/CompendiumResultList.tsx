@@ -15,6 +15,8 @@ export interface CompendiumResultListProps {
   showType?: boolean
   // Name the system each entry is in (global search does).
   showSystem?: boolean
+  // Pack id -> name, to say which pack each entry is from.
+  packNames?: Record<string, string>
 }
 
 /** Compendium entries as a list of links, for browsing and for search. */
@@ -24,6 +26,7 @@ export default function CompendiumResultList({
   gameType,
   showType = false,
   showSystem = false,
+  packNames,
 }: CompendiumResultListProps) {
   const { t } = useTranslation()
   return (
@@ -35,6 +38,7 @@ export default function CompendiumResultList({
         const meta = [
           showType && 'type_label' in entry ? entry.type_label : '',
           entry.display,
+          packNames?.[entry.origin || ''],
           entry.ruleset ? t('compendium.fromRuleset', { name: entry.ruleset_name }) : '',
           showSystem ? systems.map((s) => s.name).join(', ') : '',
         ].filter(Boolean)
