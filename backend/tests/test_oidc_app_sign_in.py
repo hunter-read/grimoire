@@ -332,7 +332,9 @@ class TestAppCallbackErrors:
         grant = idp.authorize(start.headers["location"])
         client.cookies.clear()
         cb = client.get(CALLBACK, params=grant, follow_redirects=False)
-        assert cb.headers["location"].startswith(f"{APP_URI}?error=")
+        assert cb.headers["location"].startswith(f"{APP_URI}?")
+        error = _query(cb.headers["location"])["error"]
+        assert error == f"to sign in this way, connect the app to {config.BASE_URL}"
 
     def test_turned_off_mid_flow_signs_nobody_in(self, client, idp, monkeypatch):
         _new_sub(idp)

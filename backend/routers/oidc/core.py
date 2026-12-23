@@ -362,6 +362,11 @@ def _finish_sign_in(
         # A callback link opened in a browser other than the one that went to
         # the provider. Its state is spent, so the link is now dead.
         logger.warning("OIDC callback refused: it did not come from the browser that started it")
+        if app_redirect_uri(saved):
+            # The usual cause is an app connected at another address of this
+            # server, whose cookie this one never gets.
+            base = oidc_redirect_uri().removesuffix("/api/auth/openid/callback")
+            return _redirect_with_error(f"to sign in this way, connect the app to {base}", saved)
         return _redirect_with_error("sign-in was started in another browser - please try again", saved)
     if error:
         # IdP refused before we even got a code (user denied, mis-config, etc.)
