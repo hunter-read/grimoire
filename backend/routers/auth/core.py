@@ -47,13 +47,14 @@ from ...sessions import (
 from ...services.app_settings import (
     get_raw,
     guest_access_effective,
+    oidc_app_sign_in_enabled,
     oidc_button_icon_url,
     oidc_effective,
     oidc_is_configured,
     password_auth_effective,
 )
 from ...services.campaigns.user_data import guest_member_by_code, league_guest_by_code
-from ._helpers import issue_login
+from .._login import issue_login
 from ._schemas import GuestLoginRequest, LoginRequest, SetupRequest
 
 
@@ -332,6 +333,7 @@ def auth_config(db: Session = Depends(get_db)):
         ),
         "oidc_button_icon_url": oidc_button_icon_url(raw) if oidc_ready else "",
         "oidc_auto_launch": eff["oidc_auto_launch"] and oidc_ready,
+        "oidc_app_sign_in": oidc_app_sign_in_enabled(raw),
     }
 
 

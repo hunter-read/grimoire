@@ -9,7 +9,9 @@ from ._helpers import (
     _resolve_user,
     _role_from_groups,
 )
+from .._login import LoginResponse
 from ._schemas import DiscoverResponse, LinksResponse
+from .app_sign_in import oidc_app_token
 from .button_icon import serve_oidc_button_icon
 from .core import discover, forget_links, keep_links, oidc_callback, oidc_login
 
@@ -63,7 +65,14 @@ public_router.add_api_route(
     oidc_login,
     methods=["GET"],
     summary="Start an OIDC login",
-    description="Redirects the user-agent to the IdP authorization endpoint.",
+    description=(
+        "Redirects the user-agent to the IdP authorization endpoint. A Grimoire app "
+        "adds `redirect_uri` (`grimoire://oauth`, or `http://127.0.0.1:<port>/oauth` "
+        "for one listening on its own computer), `code_challenge`, "
+        "`code_challenge_method=S256` and its own `state`; the callback then sends "
+        "the browser there with a one-time `code` for `/app-token` instead of "
+        "setting cookies."
+    ),
 )
 public_router.add_api_route(
     "/callback",
@@ -73,7 +82,22 @@ public_router.add_api_route(
     description=(
         "Receives the authorization code from the IdP, exchanges it for "
         "tokens, validates the ID token, resolves or creates the local user, "
-        "and redirects to the frontend with a one-time grimoire token."
+        "and redirects to the frontend with the session cookies set - or, for an "
+        "app's sign-in, to the app with a one-time `code` or an `error`."
+    ),
+)
+public_router.add_api_route(
+    "/app-token",
+    oidc_app_token,
+    methods=["POST"],
+    summary="Finish an app's OIDC sign-in",
+    response_model=LoginResponse,
+    description=(
+        "Public. Trades the one-time `code` an app was sent back with, and the PKCE "
+        "`code_verifier` behind the challenge it gave `/login`, for a session. The "
+        "code works once, within 60 seconds. Answers and sets cookies like "
+        "`/api/auth/login`; 400 for an unknown, expired or used code, or a verifier "
+        "that does not match."
     ),
 )
 public_router.add_api_route(

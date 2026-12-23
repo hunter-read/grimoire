@@ -1,7 +1,7 @@
 """Pydantic schemas for the OIDC API."""
 from typing import Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class DiscoverRequest(BaseModel):
@@ -30,3 +30,11 @@ class LinksResponse(BaseModel):
     """How many OIDC links a link action kept or cleared."""
 
     links: int
+
+
+class AppTokenRequest(BaseModel):
+    """The one-time code an app was sent back with, and the PKCE verifier
+    behind the challenge it gave `/login`."""
+
+    code: str = Field(max_length=256)
+    code_verifier: str = Field(min_length=43, max_length=128)

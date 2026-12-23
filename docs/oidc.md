@@ -99,6 +99,28 @@ references are ignored). Either way the result is stored as a PNG no larger than
 payload. Colors and the radius are checked against a strict format on save, and again when the
 page renders, so no setting can inject arbitrary CSS.
 
+## Desktop and mobile apps
+
+The Grimoire desktop and mobile apps can sign in through your provider too. The app opens your
+server's normal sign-in in the device's browser, you sign in there as usual, and the browser hands
+the app a one-time code that it trades for a session. The provider still sends the browser back to
+Grimoire's usual callback URL, so **there is no extra redirect URI to register**.
+
+Connect the app to the same address you open Grimoire at in a browser (`BASE_URL`). Signing in
+starts and ends there, and a sign-in that changes address on the way is refused.
+
+It works as soon as OpenID Connect does. To allow it only in a browser, set:
+
+```yaml
+environment:
+  - OIDC_APP_SIGN_IN=false
+```
+
+The code is only ever sent to `grimoire://oauth`, which opens the mobile app, or to `127.0.0.1` -
+the same computer - where the desktop app is waiting for it. It works once, for 60 seconds, and only
+together with a secret the app kept to itself (PKCE), so another program that catches it can't sign
+in with it. The endpoints are in the [API reference](api.md#auth).
+
 ## Notes
 
 - First-run setup always uses username + password. The OIDC button only appears after the IdP is fully configured.

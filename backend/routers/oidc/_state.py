@@ -40,7 +40,7 @@ _JWKS_PREFIX = "oidc:jwks:"
 class StateStore(Protocol):
     """Single-use store for the per-flow OAuth state payload."""
 
-    def put(self, state: str, payload: dict) -> None: ...
+    def put(self, state: str, payload: dict, ttl: int = _STATE_TTL) -> None: ...
 
     def pop(self, state: str) -> Optional[dict]: ...
 
@@ -59,13 +59,14 @@ class JWKSCache(Protocol):
 
 
 class MemoryStateStore:
-    """Process-local state store. Entries expire after ``_STATE_TTL``."""
+    """Process-local state store. Entries expire after their ``ttl``."""
 
     def __init__(self) -> None:
         self._d: dict[str, dict] = {}
 
-    def put(self, state: str, payload: dict) -> None:
+    def put(self, state: str, payload: dict, ttl: int = _STATE_TTL) -> None:
         payload["_ts"] = time.time()
+        payload["_ttl"] = ttl
         self._d[state] = payload
         self._gc()
         # Insertion order is age order, so the first keys are the oldest.
@@ -77,9 +78,9 @@ class MemoryStateStore:
         return self._d.pop(state, None)
 
     def _gc(self) -> None:
-        cutoff = time.time() - _STATE_TTL
+        now = time.time()
         for k, v in list(self._d.items()):
-            if v.get("_ts", 0) < cutoff:
+            if v.get("_ts", 0) + v.get("_ttl", _STATE_TTL) < now:
                 self._d.pop(k, None)
 
 
@@ -120,10 +121,10 @@ class ValkeyStateStore:
     def __init__(self, client: object) -> None:
         self._client = client
 
-    def put(self, state: str, payload: dict) -> None:
+    def put(self, state: str, payload: dict, ttl: int = _STATE_TTL) -> None:
         payload["_ts"] = time.time()
         self._client.set(  # type: ignore[attr-defined]
-            f"{_STATE_PREFIX}{state}", json.dumps(payload), ex=_STATE_TTL
+            f"{_STATE_PREFIX}{state}", json.dumps(payload), ex=ttl
         )
 
     def pop(self, state: str) -> Optional[dict]:
@@ -217,8 +218,8 @@ class _LazyStateStore:
             self._store = make_state_store()
         return self._store
 
-    def put(self, state: str, payload: dict) -> None:
-        self._backend().put(state, payload)
+    def put(self, state: str, payload: dict, ttl: int = _STATE_TTL) -> None:
+        self._backend().put(state, payload, ttl)
 
     def pop(self, state: str) -> Optional[dict]:
         return self._backend().pop(state)

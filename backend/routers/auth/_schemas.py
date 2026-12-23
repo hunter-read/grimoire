@@ -6,6 +6,7 @@ from pydantic import BaseModel, field_validator
 
 from ...passwords import check_account_password
 from ...usernames import clean_username
+from .._login import LoginResponse, LoginUser  # noqa: F401  (re-exported)
 
 # C0 controls and DEL, plus C1 controls.
 _CONTROL = re.compile("[\x00-\x1f\x7f-\x9f]")
@@ -55,37 +56,6 @@ class AuthStatusResponse(BaseModel):
     # before the server refuses (PASSWORD_MIN_LENGTH, SHARE_LINK_PASSWORD_MIN_LENGTH).
     password_min_length: int
     share_link_password_min_length: int
-
-
-class LoginUser(BaseModel):
-    """The abbreviated user block returned by every login-ish endpoint."""
-
-    id: str
-    username: str
-    # `display_name` is an explicitly nullable column (users may never set one).
-    display_name: Optional[str] = None
-    # `role` is `default="player"` rather than NOT NULL, so legacy rows can be NULL.
-    role: Optional[str] = None
-    # Whether this user may create and use API keys right now (issue #489): the
-    # instance switch and their own, admins always. Drives the Account tab.
-    api_keys_allowed: bool = False
-    # Whether this user may create share links right now (issue #541): the
-    # instance switch, their override, then their role. Drives the Share menus.
-    share_links_allowed: bool = False
-    # ``ttrpg`` or ``wargame`` for a guest - which side of the app they reach -
-    # and None for everyone else.
-    guest_scope: Optional[str] = None
-
-
-class LoginResponse(BaseModel):
-    """Body shared by setup/login/refresh, as built by `_helpers.issue_login`.
-
-    The refresh token is deliberately absent — it travels only as an HttpOnly
-    cookie, so it must not appear in the schema either.
-    """
-
-    token: str
-    user: LoginUser
 
 
 class GuestLoginResponse(LoginResponse):
@@ -147,6 +117,8 @@ class AuthConfigResponse(BaseModel):
     oidc_button_radius: Optional[int] = None
     oidc_button_icon_url: str = ""
     oidc_auto_launch: bool
+    # Whether the desktop and mobile apps can sign in through the provider.
+    oidc_app_sign_in: bool = False
 
 
 class AuthMeResponse(BaseModel):

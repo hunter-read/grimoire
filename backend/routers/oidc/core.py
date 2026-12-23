@@ -32,6 +32,7 @@ from ...config import get_db, release_connection
 from .._client import client_ip, client_user_agent
 from ...services.app_settings import (
     get_raw,
+    oidc_app_sign_in_enabled,
     oidc_effective,
     oidc_effective_client_secret,
     oidc_is_configured,
@@ -57,6 +58,7 @@ from ._helpers import (
 )
 from ._schemas import DiscoverRequest
 from ._state import _STATE_TTL
+from .app_sign_in import app_flow_payload, app_redirect_uri, issue_app_code, redirect_to_app
 
 
 # Starting a sign-in stores state server-side before anything is checked, so
@@ -201,12 +203,20 @@ def discover(data: DiscoverRequest, _: CurrentUser = Depends(require_admin)):
 def oidc_login(
     request: Request,
     return_to: Optional[str] = Query(None),
+    # An app's sign-in (see app_sign_in.py). Absent for the web flow.
+    redirect_uri: Optional[str] = Query(None),
+    code_challenge: Optional[str] = Query(None),
+    code_challenge_method: Optional[str] = Query(None),
+    app_state: Optional[str] = Query(None, alias="state"),
     db: Session = Depends(get_db),
 ):
     raw = get_raw(db)
 
     if not oidc_is_configured(raw):
         raise HTTPException(503, "OIDC is not configured")
+    app_flow = app_flow_payload(
+        raw, redirect_uri, code_challenge, code_challenge_method, app_state
+    )
 
     eff = oidc_effective(raw)
     auth_url = eff["oidc_authorization_endpoint"] or _try_endpoint(
@@ -219,7 +229,7 @@ def oidc_login(
         # the reason, as the callback does, rather than a bare error response.
         # The login page doesn't auto-launch again while it shows an error.
         logger.warning("OIDC sign-in not started: no authorization endpoint configured or discovered")
-        return _redirect_with_error("authorization endpoint not configured")
+        return _redirect_with_error("authorization endpoint not configured", app_flow)
 
     state = secrets.token_urlsafe(24)
     nonce = secrets.token_urlsafe(24)
@@ -232,6 +242,7 @@ def oidc_login(
             "code_verifier": verifier,
             "return_to": _safe_return_to(return_to),
             "browser": browser,
+            **app_flow,
         },
     )
 
@@ -276,7 +287,11 @@ _IDP_ERRORS = {
 _IDP_ERROR_FALLBACK = "the identity provider refused the sign-in"
 
 
-def _redirect_with_error(msg: str) -> RedirectResponse:
+def _redirect_with_error(msg: str, saved: Optional[dict] = None) -> RedirectResponse:
+    # An app's sign-in reports failure to the app, not the web login page.
+    app_uri = app_redirect_uri(saved)
+    if app_uri and saved:
+        return redirect_to_app(app_uri, saved, error=msg)
     return RedirectResponse(f"/login?{urlencode({'oidc_error': msg})}", status_code=302)
 
 
@@ -347,20 +362,20 @@ def _finish_sign_in(
         # A callback link opened in a browser other than the one that went to
         # the provider. Its state is spent, so the link is now dead.
         logger.warning("OIDC callback refused: it did not come from the browser that started it")
-        return _redirect_with_error("sign-in was started in another browser - please try again")
+        return _redirect_with_error("sign-in was started in another browser - please try again", saved)
     if error:
         # IdP refused before we even got a code (user denied, mis-config, etc.)
         logger.info("OIDC provider returned %s: %s", error, error_description or "")
-        return _redirect_with_error(_IDP_ERRORS.get(error, _IDP_ERROR_FALLBACK))
+        return _redirect_with_error(_IDP_ERRORS.get(error, _IDP_ERROR_FALLBACK), saved)
     if not code:
-        return _redirect_with_error("missing code or state")
+        return _redirect_with_error("missing code or state", saved)
 
     raw = get_raw(db)
     eff = oidc_effective(raw)
     secret = oidc_effective_client_secret(raw)
 
     if not oidc_is_configured(raw):
-        return _redirect_with_error("OIDC is not configured")
+        return _redirect_with_error("OIDC is not configured", saved)
     # The calls to the provider below can take seconds each; don't hold a
     # pooled connection through them (issue #701).
     release_connection(db)
@@ -369,7 +384,7 @@ def _finish_sign_in(
         eff["oidc_issuer_url"], "token_endpoint"
     )
     if not token_url:
-        return _redirect_with_error("token endpoint not configured")
+        return _redirect_with_error("token endpoint not configured", saved)
 
     # Token exchange
     try:
@@ -389,13 +404,13 @@ def _finish_sign_in(
         tokens = _provider_json(token_resp, "token")
     except PROVIDER_ERRORS as e:
         logger.warning("OIDC token exchange failed: %s", e)
-        return _redirect_with_error("token exchange failed")
+        return _redirect_with_error("token exchange failed", saved)
 
     id_token = tokens.get("id_token")
     access_token = tokens.get("access_token")
     # A JWT is a string; anything else in its place can't be one.
     if not id_token or not isinstance(id_token, str):
-        return _redirect_with_error("no id_token returned")
+        return _redirect_with_error("no id_token returned", saved)
     if not isinstance(access_token, str):
         access_token = None
 
@@ -417,7 +432,7 @@ def _finish_sign_in(
         # The reason stays in the log: it can name the identity provider's
         # hosts or carry network errors, and this redirect is shown to anyone.
         logger.warning("OIDC id_token validation failed: %s", e)
-        return _redirect_with_error(e.public or "the sign-in could not be verified")
+        return _redirect_with_error(e.public or "the sign-in could not be verified", saved)
 
     # Resolve / fetch userinfo (some IdPs put groups only in /userinfo)
     userinfo = _fetch_userinfo(
@@ -432,7 +447,15 @@ def _finish_sign_in(
         user = _resolve_user(db, merged, eff)
     except _OIDCError as e:
         logger.info("OIDC login rejected: %s", e)
-        return _redirect_with_error(str(e))
+        return _redirect_with_error(str(e), saved)
+
+    # An app gets a one-time code for /app-token rather than cookies in the
+    # browser, which it can't read.
+    app_uri = app_redirect_uri(saved)
+    if app_uri:
+        if not oidc_app_sign_in_enabled(raw):
+            return _redirect_with_error("signing apps in through the browser is turned off", saved)
+        return redirect_to_app(app_uri, saved, code=issue_app_code(user.id, saved))
 
     # OIDC logins get a real session like every other login path, so they are
     # equally revocable (issue #157).

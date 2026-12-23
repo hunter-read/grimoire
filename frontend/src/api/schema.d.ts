@@ -942,6 +942,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/openid/app-token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish an app's OIDC sign-in
+         * @description Public. Trades the one-time `code` an app was sent back with, and the PKCE `code_verifier` behind the challenge it gave `/login`, for a session. The code works once, within 60 seconds. Answers and sets cookies like `/api/auth/login`; 400 for an unknown, expired or used code, or a verifier that does not match.
+         */
+        post: operations["oidc_app_token_api_auth_openid_app_token_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/openid/button-icon": {
         parameters: {
             query?: never;
@@ -971,7 +991,7 @@ export interface paths {
         };
         /**
          * OIDC callback
-         * @description Receives the authorization code from the IdP, exchanges it for tokens, validates the ID token, resolves or creates the local user, and redirects to the frontend with a one-time grimoire token.
+         * @description Receives the authorization code from the IdP, exchanges it for tokens, validates the ID token, resolves or creates the local user, and redirects to the frontend with the session cookies set - or, for an app's sign-in, to the app with a one-time `code` or an `error`.
          */
         get: operations["oidc_callback_api_auth_openid_callback_get"];
         put?: never;
@@ -1051,7 +1071,7 @@ export interface paths {
         };
         /**
          * Start an OIDC login
-         * @description Redirects the user-agent to the IdP authorization endpoint.
+         * @description Redirects the user-agent to the IdP authorization endpoint. A Grimoire app adds `redirect_uri` (`grimoire://oauth`, or `http://127.0.0.1:<port>/oauth` for one listening on its own computer), `code_challenge`, `code_challenge_method=S256` and its own `state`; the callback then sends the browser there with a one-time `code` for `/app-token` instead of setting cookies.
          */
         get: operations["oidc_login_api_auth_openid_login_get"];
         put?: never;
@@ -9282,6 +9302,17 @@ export interface components {
             /** Key */
             key: string;
         };
+        /**
+         * AppTokenRequest
+         * @description The one-time code an app was sent back with, and the PKCE verifier
+         *     behind the challenge it gave `/login`.
+         */
+        AppTokenRequest: {
+            /** Code */
+            code: string;
+            /** Code Verifier */
+            code_verifier: string;
+        };
         /** ApplyRequest */
         ApplyRequest: {
             /** Ids */
@@ -9813,6 +9844,11 @@ export interface components {
             custom_login_message_enabled: boolean;
             /** Guest Access Enabled */
             guest_access_enabled: boolean;
+            /**
+             * Oidc App Sign In
+             * @default false
+             */
+            oidc_app_sign_in?: boolean;
             /** Oidc Auto Launch */
             oidc_auto_launch: boolean;
             /**
@@ -16043,7 +16079,7 @@ export interface components {
         };
         /**
          * LoginResponse
-         * @description Body shared by setup/login/refresh, as built by `_helpers.issue_login`.
+         * @description Body shared by setup/login/refresh, as built by `issue_login`.
          *
          *     The refresh token is deliberately absent — it travels only as an HttpOnly
          *     cookie, so it must not appear in the schema either.
@@ -24654,6 +24690,39 @@ export interface operations {
             };
         };
     };
+    oidc_app_token_api_auth_openid_app_token_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppTokenRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoginResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     serve_oidc_button_icon_api_auth_openid_button_icon_get: {
         parameters: {
             query?: {
@@ -24827,6 +24896,10 @@ export interface operations {
         parameters: {
             query?: {
                 return_to?: string | null;
+                redirect_uri?: string | null;
+                code_challenge?: string | null;
+                code_challenge_method?: string | null;
+                state?: string | null;
             };
             header?: never;
             path?: never;
