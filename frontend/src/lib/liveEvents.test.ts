@@ -13,6 +13,7 @@ import {
   HELLO_MS,
   LINGER_MS,
   RETRY_MS,
+  STEADY_MS,
   SILENCE_MS,
   isLive,
   isOwnChange,
@@ -181,6 +182,23 @@ describe('whether it is live', () => {
     expect(isLive()).toBe(true)
     await wait(1)
     expect(isLive()).toBe(false)
+  })
+
+  it('is tried ever less when each stream is cut soon after its hello', async () => {
+    listen()
+    for (let attempt = 0; attempt < 3; attempt++) {
+      sayHello()
+      openStreams()[0].onerror!()
+      await wait(RETRY_MS[attempt] - 1)
+      expect(openStreams()).toHaveLength(0)
+      await waitForRetry(attempt)
+      expect(openStreams()).toHaveLength(1)
+    }
+    sayHello()
+    await wait(STEADY_MS)
+    openStreams()[0].onerror!()
+    await waitForRetry(0)
+    expect(openStreams()).toHaveLength(1)
   })
 
   it('is tried again at once when the network is back', async () => {

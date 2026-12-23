@@ -1,7 +1,7 @@
 """Library rescans, the deferred OCR and model-thumbnail queues, and the scan status they share."""
 import os
 from contextlib import contextmanager
-from typing import Iterator
+from typing import Any, Iterator
 
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import SQLAlchemyError
@@ -543,16 +543,30 @@ _LIBRARY_CHANGES = (
     "indexed",
     "thumbs_done",
 )
+# The same of what its file walk found gone or back, which the status leaves out.
+_LIBRARY_LOSSES = (
+    "missing_books",
+    "missing_maps",
+    "missing_tokens",
+    "missing_audio",
+    "missing_models",
+    "found_again",
+    "removed_systems",
+    "removed_book_media",
+)
 
 
-def _announce_library_change() -> None:
+def _announce_library_change(walked: dict[str, Any]) -> None:
     """Tell open library pages to look again, if the scan found or changed anything.
 
     Everyone browses the library, while the scan's own status is an admin's, so
     this says only that something changed. A guest has no library to look at.
+    ``walked`` is what the file walk counted, empty if it never got to the end.
     """
     status = get_status()
-    if any(status.get(count) for count in _LIBRARY_CHANGES):
+    if any(status.get(count) for count in _LIBRARY_CHANGES) or any(
+        walked.get(count) for count in _LIBRARY_LOSSES
+    ):
         events.publish(
             events.Event("library.updated", roles=frozenset({"admin", "gm", "player"}))
         )
@@ -633,6 +647,7 @@ def _rescan(scope_path: str | None, metadata_mode: str) -> bool:
     # Strikes the file the last scan died on, if it did, and notes each
     # thumbnail this one makes in-process until it ends (issue #762).
     quarantine.begin_scan()
+    stats: dict[str, Any] = {}
     try:
         invalidate_book_cache()
         with _scan_session() as db:
@@ -802,7 +817,7 @@ def _rescan(scope_path: str | None, metadata_mode: str) -> bool:
         isolation.shutdown()
         set_status({"running": False, "phase": None})
         heartbeat.set()
-        _announce_library_change()
+        _announce_library_change(stats)
         # A scan leaves this process well above its idle size; give that back
         # now rather than when the server next goes quiet.
         _release_scan_memory()

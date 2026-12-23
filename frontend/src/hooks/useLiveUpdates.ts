@@ -8,6 +8,11 @@ export const GATHER_MS = 250
 interface Options {
   /** Hold refreshes back while nobody is using the tab, and catch up after. */
   whileActive?: boolean
+  /**
+   * Whether to refresh when events may have been missed. Always, unless this
+   * says otherwise: a refresh that costs a lot can leave out a short gap.
+   */
+  afterGap?: () => boolean
 }
 
 /**
@@ -22,10 +27,10 @@ interface Options {
 export default function useLiveUpdates(
   matches: (event: LiveEvent) => boolean,
   refresh: () => Promise<unknown> | void,
-  { whileActive = false }: Options = {}
+  { whileActive = false, afterGap }: Options = {}
 ): void {
-  const latest = useRef({ matches, refresh })
-  latest.current = { matches, refresh }
+  const latest = useRef({ matches, refresh, afterGap })
+  latest.current = { matches, refresh, afterGap }
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -58,7 +63,8 @@ export default function useLiveUpdates(
     }
     const stopListening = listenLive({
       onEvent: (event) => {
-        if (event.type === 'resync' || latest.current.matches(event)) ask()
+        const { matches: wanted, afterGap: worthIt } = latest.current
+        if (event.type === 'resync' ? (worthIt?.() ?? true) : wanted(event)) ask()
       },
     })
     const stopWatching = whileActive

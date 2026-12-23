@@ -194,10 +194,11 @@ has arrived, so a proxy that holds the stream back is noticed. After a gap it te
 listener to ask again. Use it through these hooks:
 
 - [`useLiveUpdates(matches, refresh)`](../frontend/src/hooks/useLiveUpdates.ts) calls
-  `refresh` when an event matches, gathering a burst into one call, and after a gap. It skips
-  changes made by this tab, which every request names in `X-Client-Id`.
-- [`useLiveStatus`](../frontend/src/hooks/useLiveStatus.ts) follows a job's status from the
-  stream, and polls its endpoint only while the stream is down.
+  `refresh` when an event matches, gathering a burst into one call, and after a gap. A page
+  that already shows its own changes leaves them out with `isOwnChange`: every request names
+  its tab in `X-Client-Id`, and the event repeats it.
+- [`useLiveStatus`](../frontend/src/hooks/useLiveStatus.ts) follows a job's status, and says
+  whether the stream is telling it. While it isn't, the page polls.
 
 A page must not overwrite what somebody is changing: the GM screen holds back a refresh while
 a value is being saved or a panel dragged, and the note editor says the note has changed and

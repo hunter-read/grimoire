@@ -91,6 +91,8 @@ class Job:
         self._status: dict[str, Any] = dict(default_status)
         self._stop_requested = False
         self._heartbeat: Optional[str] = None
+        # When this worker last changed the status (monotonic).
+        self._changed_at = 0.0
         # Keeps two runs in this process apart even when the lock file can't be
         # opened (see run_lock). The file lock alone already does when it can.
         self._run_guard = threading.Lock()
@@ -291,9 +293,13 @@ class Job:
         if remote is None:
             return {**status, "running": True} if self.lock_held() else status
         theirs: dict[str, Any] = remote.data["status"]
-        return theirs if theirs.get("running") and age < _REMOTE_STATUS_SECONDS else status
+        if theirs.get("running"):
+            return theirs if age < _REMOTE_STATUS_SECONDS else status
+        # Finished there: how it went, unless this worker has run one since.
+        return theirs if time.monotonic() - age > self._changed_at else status
 
     def _announce(self) -> None:
+        self._changed_at = time.monotonic()
         if self.event is not None:
             events.touch(self.event)
 

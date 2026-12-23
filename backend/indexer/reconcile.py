@@ -200,6 +200,9 @@ def _reconcile_missing(
     ctx.stats["missing_maps"] = missing_maps
     ctx.stats["missing_tokens"] = missing_tokens
     ctx.stats["missing_audio"] = missing_audio
+    ctx.stats["missing_models"] = counts["models"]
+    # Files that are back where they were.
+    ctx.stats["found_again"] = sum(len(ids) for _model, ids, value in flags if not value)
     ctx.stats["moved_books"] = moved["books"]
     ctx.stats["moved_maps"] = moved["maps"]
     ctx.stats["moved_tokens"] = moved["tokens"]

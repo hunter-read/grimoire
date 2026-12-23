@@ -52,6 +52,17 @@ def multiple_workers() -> bool:
     return multiprocessing.parent_process() is not None
 
 
+def _channel(client: Any) -> str:
+    """The channel for this server's Valkey database.
+
+    Channels ignore the database number, so two servers kept apart by it on one
+    Valkey would otherwise hear each other's scans.
+    """
+    pool = getattr(client, "connection_pool", None)
+    database = getattr(pool, "connection_kwargs", {}).get("db") or 0
+    return f"{CHANNEL}:{database}"
+
+
 def _encode(events: list[Event]) -> bytes:
     body = {"node": NODE, "events": [event.to_wire() for event in events]}
     return json.dumps(body, separators=(",", ":")).encode("utf-8")
@@ -82,7 +93,7 @@ class Reader(Protocol):
 class ValkeyReader:
     def __init__(self, client: Any) -> None:
         self._pubsub = client.pubsub(ignore_subscribe_messages=False)
-        self._pubsub.subscribe(CHANNEL)
+        self._pubsub.subscribe(_channel(client))
         # The server's confirmation: nothing published from here on is missed.
         self._pubsub.get_message(timeout=_VALKEY_WAIT_SECONDS)
 
@@ -225,7 +236,7 @@ class Relay:
         message = _encode(events)
         try:
             if (client := valkey_client()) is not None:
-                client.publish(CHANNEL, message)
+                client.publish(_channel(client), message)
             else:
                 self._writer.write(message)
         except Exception as e:  # noqa: BLE001 - live updates must not fail what they report

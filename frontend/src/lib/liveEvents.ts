@@ -34,6 +34,12 @@ export const HELLO_MS = 10_000
 export const LINGER_MS = 10_000
 /** Waits between attempts, the last of them repeated. */
 export const RETRY_MS = [1_000, 2_000, 5_000, 15_000, 60_000, 300_000]
+/**
+ * A stream that lasted this long worked. One cut sooner counts as a failed
+ * attempt even after its hello, or a proxy that ends each after a moment would
+ * have every page connect, and load again, once a second.
+ */
+export const STEADY_MS = 30_000
 // Events between a page's own first request and the hello are missed. Within
 // this long of each other that is a moment; past it the page asks again.
 const FRESH_MS = 2_000
@@ -48,6 +54,7 @@ const statuses = new Map<JobStatusType, NonNullable<LiveEvent['status']>>()
 let source: EventSource | null = null
 let live = false
 let attempts = 0
+let liveSince = 0
 // Bumped to abandon an attempt still waiting on a token.
 let attempt = 0
 let connecting = false
@@ -98,6 +105,7 @@ function disconnect(): void {
 const wanted = (): boolean => listeners.size > 0 && !document.hidden
 
 function retry(): void {
+  if (live && Date.now() - liveSince >= STEADY_MS) attempts = 0
   disconnect()
   if (!wanted()) return
   const wait = RETRY_MS[Math.min(attempts, RETRY_MS.length - 1)]
@@ -112,9 +120,9 @@ function expectWithin(ms: number): void {
 }
 
 function onHello(): void {
-  attempts = 0
   setLive(true)
   const now = Date.now()
+  liveSince = now
   for (const [listener, since] of [...listeners]) {
     listeners.set(listener, now)
     if (now - since > FRESH_MS) listener.onEvent?.({ type: 'resync' })

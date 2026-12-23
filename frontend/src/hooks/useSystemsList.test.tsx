@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest'
 import { act, renderHook, waitFor } from '@testing-library/react'
-import useSystemsList from './useSystemsList'
+import useSystemsList, { LIST_AGE_MS } from './useSystemsList'
+import { GATHER_MS } from './useLiveUpdates'
 import { LIBRARY_CHANGED } from './useFileActions'
 import { forgetSystems } from '../utils/systemsListCache'
 import api from '../api'
@@ -171,5 +172,22 @@ describe('useSystemsList with live updates', () => {
       ])
     )
     expect(names(result.current)).toEqual(['A', 'B'])
+  })
+
+  it('is loaded again after a gap only once it is old', async () => {
+    vi.useFakeTimers()
+    try {
+      mockGet.mockResolvedValue([{ id: 'a', name: 'A' }])
+      renderHook(() => useSystemsList('ttrpg'))
+      sayHello({ type: 'resync' })
+      await act(() => vi.advanceTimersByTimeAsync(GATHER_MS))
+      expect(mockGet).toHaveBeenCalledTimes(1)
+      vi.setSystemTime(Date.now() + LIST_AGE_MS)
+      tell({ type: 'resync' })
+      await act(() => vi.advanceTimersByTimeAsync(GATHER_MS))
+      expect(mockGet).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

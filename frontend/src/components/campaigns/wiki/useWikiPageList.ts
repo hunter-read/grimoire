@@ -36,8 +36,11 @@ export default function useWikiPageList(
   // the same identity-stability reason as `isMobile` above.
   const filtersRef = useRef({ mine: onlyMine, includeHidden: showHidden })
   filtersRef.current = { mine: onlyMine, includeHidden: showHidden }
+  // Counts requests for the list: a refresh overtaken by another is dropped.
+  const ticket = useRef(0)
   const loadList: LoadList = useCallback(
     (selectId?: string | null) => {
+      ticket.current += 1
       campaigns
         .listWikiPages(campaignId, filtersRef.current)
         .then((list) => {
@@ -65,7 +68,9 @@ export default function useWikiPageList(
   // selection, and one that says nothing new is dropped: a new array redraws
   // the open note, whose links are resolved against it.
   const refreshList = useCallback(async () => {
+    const mine = ++ticket.current
     const list = await campaigns.listWikiPages(campaignId, filtersRef.current)
+    if (mine !== ticket.current) return
     setPages((shown) => (JSON.stringify(shown) === JSON.stringify(list) ? shown : list))
   }, [campaignId])
 

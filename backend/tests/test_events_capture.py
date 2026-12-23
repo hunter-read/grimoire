@@ -4,13 +4,16 @@ The GM runs a table with one player at it. The admin is at no table, and an
 outsider is a player of nothing here. An event is judged by whether each of
 them would receive it, and none may hear of a thing they can't open.
 """
+import io
 import uuid
 
 import pytest
+from PIL import Image
 
 from backend.config import SessionLocal
 from backend.events import capture
 from backend.models import Character, CharacterSchema, GmScreenPanel, User, WikiPage
+from backend.services.campaigns.user_data import reassign_user_data
 from backend.tests.conftest import make_campaign
 
 SCHEMA_ID = "events-demo"
@@ -159,6 +162,41 @@ class TestCharacters:
         finally:
             db.close()
         assert published == []
+
+    def test_a_new_portrait_of_the_same_type(
+        self, client, player_headers, character, published
+    ):
+        for colour in ("red", "blue"):
+            published.clear()
+            picture = io.BytesIO()
+            Image.new("RGB", (8, 8), colour).save(picture, "PNG")
+            assert client.post(
+                f"/api/characters/{character}/portrait",
+                files={"file": ("a.png", picture.getvalue(), "image/png")},
+                headers=player_headers,
+            ).status_code < 300
+            assert len(_of(published, "character.updated")) == 1
+
+    def test_a_merged_account_takes_its_characters_from_a_table_it_is_not_at(
+        self, client, gm_headers, player_id, outsider, table, character, published, people
+    ):
+        # Invited but not yet playing, which wins over the other's membership.
+        assert client.post(
+            f"/api/campaigns/{table}/invite", json={"user_id": outsider["id"]}, headers=gm_headers
+        ).status_code < 300
+        published.clear()
+        db = SessionLocal()
+        try:
+            reassign_user_data(db, player_id, outsider["id"])
+            db.flush()
+            capture._before_commit(db)
+            events = db.info[capture._KEY].events
+            db.rollback()
+        finally:
+            db.close()
+        (event,) = _of(events, "character.removed")
+        assert event.data == {"id": character, "campaign_id": table}
+        assert "gm" in _readers(event, *people)
 
     def test_a_savepoint_does_not_tell_early(self, character, published):
         published.clear()

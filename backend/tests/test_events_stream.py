@@ -13,6 +13,7 @@ import socket
 import threading
 import time
 import uuid
+from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
@@ -395,6 +396,13 @@ class TestJobs:
         theirs = Event(job.event, {"status": {"running": True, "done": 7}})
         monkeypatch.setattr(events.hub, "remote_status", lambda _name: (1.0, theirs))
         assert job.status_anywhere()["done"] == 7
+        # Finished there, which its last word tells; this worker knows nothing of it.
+        ended = Event(job.event, {"status": {"running": False, "done": 9}})
+        monkeypatch.setattr(events.hub, "remote_status", lambda _name: (999.0, ended))
+        job._changed_at = time.monotonic() - 2000
+        assert job.status_anywhere()["done"] == 9
+        job._changed_at = time.monotonic()  # One has run here since.
+        assert job.status_anywhere().get("done") != 9
         # Not heard from since: whatever ran there is gone.
         monkeypatch.setattr(events.hub, "remote_status", lambda _name: (999.0, theirs))
         assert job.status_anywhere()["running"] is False
@@ -405,12 +413,21 @@ class TestJobs:
         from backend.services.library_scan import runner
 
         monkeypatch.setattr(runner, "get_status", lambda: {"new_books": 0})
-        runner._announce_library_change()
+        runner._announce_library_change({"missing_books": 0})
         monkeypatch.setattr(runner, "get_status", lambda: {"new_books": 2})
-        runner._announce_library_change()
+        runner._announce_library_change({})
         assert publisher_module.publisher.flush()
         (event,) = [e for e in listened if e.type == "library.updated"]
         assert event.reaches("x", "player") and not event.reaches("x", "guest")
+
+    @pytest.mark.parametrize("walked", [{"missing_maps": 1}, {"removed_systems": 1}])
+    def test_a_scan_that_only_found_things_gone_is_told_too(self, listened, monkeypatch, walked):
+        from backend.services.library_scan import runner
+
+        monkeypatch.setattr(runner, "get_status", lambda: {"new_books": 0})
+        runner._announce_library_change(walked)
+        assert publisher_module.publisher.flush()
+        assert [e.type for e in listened].count("library.updated") == 1
 
     def test_new_log_lines_are_told_to_admins(self, listened):
         events.watch_logs()
@@ -507,6 +524,8 @@ class TestRelay:
         pubsub = _FakePubSub([{"type": "subscribe"}, {"type": "message", "data": message}])
 
         class Client:
+            connection_pool = SimpleNamespace(connection_kwargs={"db": 3})
+
             def pubsub(self, **_kwargs):
                 return pubsub
 
@@ -514,7 +533,7 @@ class TestRelay:
         reader.read()
         reader.read()
         reader.close()
-        assert pubsub.channel == relay.CHANNEL and pubsub.closed
+        assert pubsub.channel == f"{relay.CHANNEL}:3" and pubsub.closed
         assert delivered == [("x", True)]
 
     def test_sending_uses_valkey_and_never_raises(self, monkeypatch, caplog):
@@ -532,7 +551,7 @@ class TestRelay:
         monkeypatch.setattr(relay, "valkey_client", lambda: client)
         assert sender.needed()
         sender.send([Event("x")])
-        assert sent == [relay.CHANNEL]
+        assert sent == [f"{relay.CHANNEL}:0"]
         Client.fail = True
         sender.send([Event("x")])
         sender.send([Event("x")])

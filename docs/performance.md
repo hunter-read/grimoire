@@ -234,16 +234,22 @@ If your proxy holds the connection back, nothing breaks: pages notice within ten
 - **doesn't compress it.** Grimoire marks it `no-transform`, which most proxies respect. If yours compresses everything, leave out `text/event-stream`.
 - **waits more than 20 seconds for data.** Grimoire sends something at least that often. The nginx default (`proxy_read_timeout 60s`) is enough.
 
-With nginx, use HTTP/2 between the browser and the proxy (`http2 on;`). Browsers allow only six connections per site over HTTP/1.1, and each visible tab uses one of them. This setup covers it all:
+With nginx, use HTTP/2 between the browser and the proxy (`http2 on;`). Browsers allow only six connections per site over HTTP/1.1, and each visible tab uses one of them. The rest of the setup is the usual one:
 
 ```nginx
-location / {
-    proxy_pass http://grimoire:9481;
-    proxy_http_version 1.1;
-    proxy_set_header Connection "";
-    proxy_set_header Host $host;
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-    proxy_set_header X-Forwarded-Proto $scheme;
+server {
+    listen 443 ssl;
+    http2 on;
+    # server_name and certificates as usual
+
+    location / {
+        proxy_pass http://grimoire:9481;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
 }
 ```
 
