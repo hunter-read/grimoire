@@ -6,8 +6,10 @@ import {
   expiryFromDays,
   formatWhen,
   grantedPermissions,
+  mcpPermissions,
   rank,
 } from './apiKeyUtils'
+import type { Schema } from '../../api'
 
 describe('apiKeyUtils', () => {
   it('offers 30 / 90 / 365 days and never', () => {
@@ -57,6 +59,28 @@ describe('apiKeyUtils', () => {
     expect(effectiveLevel({ [ALL]: 'read' }, books)).toBe('read')
     expect(effectiveLevel({ [ALL]: 'read', books: 'write' }, books)).toBe('write')
     expect(effectiveLevel({ [ALL]: 'write' }, stats)).toBe('read')
+  })
+
+  it('lists over MCP only what a tool uses, plus what the app already holds', () => {
+    const all = ['none', 'read', 'write']
+    const perms = [
+      { id: 'books', levels: all, mcp_levels: all },
+      { id: 'systems', levels: all, mcp_levels: ['none', 'read'] },
+      { id: 'maps', levels: all, mcp_levels: [] },
+    ] as unknown as Schema<'ApiKeyPermissionOut'>[]
+    const listed = (held?: Record<string, string>) =>
+      mcpPermissions(perms, held).map((p) => [p.id, p.levels.length])
+    expect(listed()).toEqual([
+      ['books', 3],
+      ['systems', 2],
+    ])
+    // All permissions reaches everything, but names no area of its own.
+    expect(listed({ [ALL]: 'write' })).toHaveLength(2)
+    expect(listed({ maps: 'read', systems: 'write' })).toEqual([
+      ['books', 3],
+      ['systems', 3],
+      ['maps', 3],
+    ])
   })
 
   it('summarises All permissions first, then only areas raised above it', () => {

@@ -33,6 +33,23 @@ const permissions = [
     tags: ['books'],
     description: 'books',
     levels: ['none', 'read', 'write'],
+    mcp_levels: ['none', 'read', 'write'],
+  },
+  {
+    id: 'maps',
+    group: 'media',
+    tags: ['maps'],
+    description: 'maps',
+    levels: ['none', 'read', 'write'],
+    mcp_levels: [],
+  },
+  {
+    id: 'personal',
+    group: 'campaigns',
+    tags: ['themes'],
+    description: 'personal',
+    levels: ['none', 'read', 'write'],
+    mcp_levels: ['none', 'read', 'write'],
   },
 ] as Schema<'ApiKeyPermissionOut'>[]
 
@@ -84,6 +101,16 @@ describe('McpConsentView', () => {
     await waitFor(() =>
       expect(mcpSignIns.approve).toHaveBeenCalledWith('r1', { '*': 'read', books: 'write' })
     )
+  })
+
+  it('offers only what an app can use over MCP, and says what that is', async () => {
+    vi.mocked(mcpSignIns.get).mockResolvedValue(signIn())
+    render(<McpConsentView requestId="r1" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Customize' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Campaigns & personal/ }))
+    expect(screen.getByText('Your theme, and adding bookmarks')).toBeInTheDocument()
+    expect(screen.queryByText(/saved filters/)).toBeNull()
+    expect(screen.queryByRole('button', { name: /Media/ })).toBeNull()
   })
 
   it('says under Customize that write access only adds things', async () => {

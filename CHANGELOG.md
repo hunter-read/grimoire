@@ -18,6 +18,7 @@ Release candidates are omitted; their contents are rolled into the stable releas
 - Send maps with their walls and lights, tokens, audio, wiki pages and characters to a virtual tabletop such as CozyVTT, using your own key for it
 - **Open pages stay up to date by themselves**: campaign notes and character sheets show other people's changes as they are saved, and library pages offer to show what a scan found
 - Share links for character portraits and campaign tokens, which always show the current picture
+- An app connected over MCP can read your theme and its colors, to match how your Grimoire looks
 
 ### Changed
 
@@ -53,6 +54,7 @@ Release candidates are omitted; their contents are rolled into the stable releas
 - Moving or deleting library files no longer stops half-way when the change can't be saved
 - A default saved filter set in the Library no longer applies in the Armory, or the other way round, for systems or for the books on a system's shelf
 - A slow search that finishes late no longer replaces the results of a newer one, on the Search page or inside a system
+- Approving or editing an app connected over MCP lists only the permissions that do something for it
 
 ## [1.12.1] - 2026-12-17
 

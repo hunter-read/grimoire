@@ -88,3 +88,6 @@ class ApiKeyPermissionOut(BaseModel):
     # The levels the caller's role can use here: a player sees game systems as
     # ["none", "read"], and permissions their role can't reach are left out.
     levels: list[str]
+    # Those of the levels an MCP tool uses: all an app connected over MCP can
+    # do anything with. Empty for a permission no tool needs.
+    mcp_levels: list[str]

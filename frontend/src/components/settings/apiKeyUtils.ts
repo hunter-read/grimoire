@@ -49,6 +49,21 @@ export function effectiveLevel(
   return [...perm.levels].reverse().find((l) => rank(l) <= rank(wanted)) || 'none'
 }
 
+// The permissions worth choosing for an app connected over MCP, each with the
+// levels an MCP tool uses. An app can only call /mcp, so anything else would be
+// granted for nothing (issue #1162). What the app already holds beyond that
+// (`held`) stays listed in full, so it can still be seen and taken away.
+export function mcpPermissions(
+  permissions: Permission[],
+  held: Record<string, string | undefined> = {}
+): Permission[] {
+  return permissions.flatMap((perm) => {
+    const highest = perm.mcp_levels[perm.mcp_levels.length - 1]
+    if (rank(held[perm.id]) > rank(highest)) return [perm]
+    return highest ? [{ ...perm, levels: perm.mcp_levels }] : []
+  })
+}
+
 // What a key holds, for its summary line: All permissions first, then any area
 // raised above it, in the order the server lists them.
 export function grantedPermissions(

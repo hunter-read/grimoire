@@ -2,7 +2,7 @@
 
 What makes a tool different from an endpoint is in ``_base.py``; the tools
 themselves are grouped by area (``library``, ``pages``, ``campaigns``,
-``characters``).
+``characters``, ``personal``).
 
 A tool that runs and fails (bad arguments, missing book, a permission the key
 lacks) answers with ``isError: true`` and a sentence saying what went wrong,
@@ -20,17 +20,39 @@ from typing import Any, Optional
 from fastapi import HTTPException
 from pydantic import ValidationError
 
-from . import campaigns, characters, library, pages
+from ... import api_keys
+from . import campaigns, characters, library, pages, personal
 from ._base import Tool, ToolContext, result
 
-__all__ = ["TOOLS", "Tool", "ToolContext", "call_tool", "list_tools"]
+__all__ = ["TOOLS", "Tool", "ToolContext", "call_tool", "list_tools", "permission_levels"]
 
 logger = logging.getLogger("grimoire.mcp")
 
 TOOLS: dict[str, Tool] = {
     tool.name: tool
-    for tool in (*library.TOOLS, *pages.TOOLS, *campaigns.TOOLS, *characters.TOOLS)
+    for tool in (
+        *library.TOOLS,
+        *pages.TOOLS,
+        *campaigns.TOOLS,
+        *characters.TOOLS,
+        *personal.TOOLS,
+    )
 }
+
+
+def permission_levels(role: str) -> dict[str, list[str]]:
+    """The levels that do something over MCP for ``role``, per permission.
+
+    For the consent page: a permission no tool uses is left out, since granting
+    it to an app would give the app nothing. Resources and prompts need no
+    permission a tool doesn't.
+    """
+    rank = api_keys.ROLE_RANK.get(role, -1)
+    used: dict[str, set[str]] = {}
+    for tool in TOOLS.values():
+        if rank >= api_keys.ROLE_RANK[tool.min_role]:
+            used.setdefault(tool.permission, {api_keys.LEVEL_NONE}).add(tool.level)
+    return {perm: [lv for lv in api_keys.LEVELS if lv in levels] for perm, levels in used.items()}
 
 
 def list_tools(ctx: ToolContext) -> list[dict[str, Any]]:

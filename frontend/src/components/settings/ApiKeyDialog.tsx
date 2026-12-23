@@ -157,7 +157,12 @@ export default function ApiKeyDialog({ apiKey, permissions, onSave, onClose }: P
         <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 0, marginBottom: 10 }}>
           {t('appSettings.apiKeys.dialog.permissionsHint')}
         </p>
-        <ApiKeyPermissionPicker permissions={permissions} levels={levels} onChange={setLevel} />
+        <ApiKeyPermissionPicker
+          permissions={permissions}
+          levels={levels}
+          onChange={setLevel}
+          mcp={apiKey?.kind === 'app'}
+        />
 
         {error && (
           <div role="alert" style={{ fontSize: 13, color: 'var(--danger)', marginBottom: 12 }}>

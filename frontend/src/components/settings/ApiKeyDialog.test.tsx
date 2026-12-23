@@ -289,4 +289,41 @@ describe('ApiKeyDialog', () => {
       expect(screen.queryByLabelText('Maps')).toBeNull()
     })
   })
+
+  it('offers a connected app only what MCP tools use, keeping what it already holds', () => {
+    const all = ['none', 'read', 'write']
+    const listed = [
+      { id: 'books', group: 'library', description: '', levels: all, mcp_levels: all },
+      { id: 'stats', group: 'library', description: '', levels: all, mcp_levels: [] },
+      { id: 'maps', group: 'media', description: '', levels: all, mcp_levels: [] },
+    ] as unknown as Schema<'ApiKeyPermissionOut'>[]
+    const app = { id: 'a', name: 'Claude', kind: 'app', permissions: { maps: 'read' } }
+    const { rerender } = render(
+      <ApiKeyDialog
+        key="app"
+        apiKey={app as unknown as ApiKey}
+        permissions={listed}
+        onSave={vi.fn()}
+        onClose={vi.fn()}
+      />
+    )
+    openAll()
+    expect(screen.getByLabelText('Books')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Statistics')).toBeNull()
+    // Taking away what it holds leaves the row there to give it back.
+    fireEvent.change(screen.getByLabelText('Maps'), { target: { value: 'none' } })
+    expect(screen.getByLabelText('Maps')).toHaveValue('none')
+
+    rerender(
+      <ApiKeyDialog
+        key="key"
+        apiKey={{ ...app, kind: 'key' } as unknown as ApiKey}
+        permissions={listed}
+        onSave={vi.fn()}
+        onClose={vi.fn()}
+      />
+    )
+    openAll()
+    expect(screen.getByLabelText('Statistics')).toBeInTheDocument()
+  })
 })
