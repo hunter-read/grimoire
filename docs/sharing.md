@@ -1,12 +1,12 @@
 # Share links
 
-A share link is a public URL for one book, map, token, audio track or 3D model. Anyone who has it can open that item - no account, no login - until the link expires or you revoke it. It is how you get a handout to a player who does not use Grimoire, a battlemap into a virtual tabletop, or a track into a Discord channel.
+A share link is a public URL for one book, map, token, audio track, 3D model, character portrait or campaign token. Anyone who has it can open that item - no account, no login - until the link expires or you revoke it. It is how you get a handout to a player who does not use Grimoire, a battlemap into a virtual tabletop, or a track into a Discord channel.
 
 A link opens exactly one item and nothing else. It is not a login and it reveals nothing about the rest of your library.
 
 ## Making a link
 
-Choose **Share** from an item's **⋮** menu - on a map, token, audio or model page, on a book in the library, and in the reader for a PDF (other books have a Share button in the reader's toolbar). Give the link an optional label, pick how long it lasts (1, 7, 30, 90 or 365 days, or never), and optionally set a password. The dialog lists every link you have made for that item, with buttons to copy each one or revoke it.
+Choose **Share** from an item's **⋮** menu - on a map, token, audio or model page, on a book in the library, and in the reader for a PDF (other books have a Share button in the reader's toolbar). For a character's portrait, open the art from the character's page and choose **Share**; a token in a campaign has a Share button beside it. Give the link an optional label, pick how long it lasts (1, 7, 30, 90 or 365 days, or never), and optionally set a password. The dialog lists every link you have made for that item, with buttons to copy each one or revoke it.
 
 Each link has two addresses:
 
@@ -21,8 +21,18 @@ What the file address serves:
 - **Image maps** - the original image.
 - **PDF maps** - the first page, as an image.
 - **Universal VTT maps** (`.uvtt`, `.dd2vtt`) - the battlemap image inside them.
+- **Character portraits** - the part of the picture its saved framing shows, as a square PNG up to 512 pixels wide.
+- **Campaign tokens** - the token, as a PNG.
 
 A map's OTFBM setup (in its **⋮** menu) makes a special kind of share link: one that serves the map resized to match OTFBM's grid rather than the original image. It is listed with your other links, labelled "OTFBM background", and revoked the same way. See [OTFBM and Avrae](otfbm.md).
+
+### Portraits and campaign tokens
+
+A link to a character's portrait or a campaign token points at whoever the picture belongs to, not at one file. Replace the picture, or change the portrait's framing, and the same link shows the new one. That suits an avatar on another service, though a service that keeps its own copy won't see the change. Browsers may also show the old picture for up to 5 minutes. An animated picture is served as a still.
+
+Anyone who can see the picture and may create links can share it, so a GM can share a player's portrait. The link stops working if they can no longer see it, such as after leaving the campaign.
+
+The share page shows the character's name - or, for a token on your own personal campaign, the campaign's name.
 
 ### Passwords
 
@@ -39,7 +49,7 @@ A link also stops working, without anyone touching it, when:
 - it reaches its expiry date;
 - you are no longer allowed to create share links;
 - you can no longer open the item yourself - for example it has been given a higher [access level](users-and-permissions.md), or it is flagged explicit and you have turned explicit content off;
-- the item is deleted or its file goes missing.
+- the item is deleted or its file goes missing, or a character's picture is removed.
 
 The middle two are not permanent. The link is *suspended*, not deleted, and works again if your access comes back. Your links, with each one's state, are under **Settings → Connections → Share links**, and you can still revoke them there after losing the right to make new ones.
 

@@ -34,7 +34,6 @@ const NOT_YET = new Set([
   'components/reader/BookmarkDialog.tsx',
   'components/reader/ReaderToolbar.tsx',
   'components/search/SearchHelp.tsx',
-  'components/share/ShareLinkDialog.tsx',
   'components/system/ApplyToAllDialog.tsx',
   'components/system/BookDetailsModal.tsx',
   'components/system/MetadataFetchDialog.tsx',

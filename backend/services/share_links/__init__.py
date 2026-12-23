@@ -29,7 +29,16 @@ from ...models import AppSetting
 ROLE_SETTING_KEYS = {"gm": "share_links_role_gm", "player": "share_links_role_player"}
 ROLE_DEFAULTS = {"gm": True, "player": False}
 
-RESOURCE_TYPES = ("book", "map", "token", "audio", "model")
+RESOURCE_TYPES = (
+    "book",
+    "map",
+    "token",
+    "audio",
+    "model",
+    "portrait",
+    "member_token",
+    "owner_token",
+)
 
 # Where the decision came from, for the admin UI's "allowed (from role)".
 Source = Literal["disabled", "guest", "role", "user"]

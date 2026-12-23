@@ -9,6 +9,8 @@ import { CENTRED, MAX_ZOOM, framedImageStyle, framingOf } from './portraitCrop'
 import type { Framing } from './portraitCrop'
 import usePortraitUpload, { IMAGE_ACCEPT } from './usePortraitUpload'
 import { ghostBtn, goldBtn } from './characterStyles'
+import ShareLinkButton from '../share/ShareLinkButton'
+import useCanShare from '../share/useCanShare'
 
 interface Props {
   character: PortraitCharacter
@@ -33,7 +35,7 @@ const ARROW_STEP = 2
  * The owner frames it here: a click or drag on the picture sets the point every
  * frame keeps in view, and the zoom magnifies about it, so a full-length
  * portrait can show its face in the square header instead of its belt. A party
- * member sees the picture and nothing else.
+ * member sees the picture, and may share it if they may create share links.
  */
 export default function PortraitDialog({
   character,
@@ -63,6 +65,7 @@ export default function PortraitDialog({
 
   const name = character.name || t('characters.untitled')
   const hasArt = Boolean(character.portrait_path)
+  const canShare = useCanShare()
   const src = hasArt ? charactersApi.portraitUrl(character.id, character.portrait_version) : null
   const changed = draft.x !== saved.x || draft.y !== saved.y || draft.zoom !== saved.zoom
   const editable = !readOnly && hasArt
@@ -226,8 +229,23 @@ export default function PortraitDialog({
     </div>
   ) : null
 
-  const footer = readOnly ? null : (
+  const share =
+    hasArt && canShare ? (
+      <ShareLinkButton
+        resourceType="portrait"
+        resourceId={character.id}
+        title={name}
+        label={t('characters.sharePortrait')}
+        style={ghostBtn}
+        iconSize={14}
+      />
+    ) : null
+
+  const footer = readOnly ? (
+    share
+  ) : (
     <>
+      {share}
       {hasArt ? (
         <button type="button" onClick={() => void removeArt()} disabled={busy} style={ghostBtn}>
           <LuTrash2 size={14} aria-hidden="true" />

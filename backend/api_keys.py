@@ -103,7 +103,7 @@ PERMISSIONS: dict[str, Permission] = {
     "models": Permission(("models",), "3D models and model folders", "media"),
     "share-links": Permission(
         ("share-links",),
-        "Create, list and revoke your public share links to library items",
+        "Create, list and revoke your public share links",
         "media",
     ),
     # Campaigns and the owner's own data

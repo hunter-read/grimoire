@@ -19,9 +19,13 @@ vi.mock('../../api', () => ({
     deleteMemberToken: vi.fn(),
     deleteOwnerToken: vi.fn(),
   },
+  auth: { status: vi.fn(() => Promise.resolve({})) },
+  shareLinks: { list: vi.fn(() => Promise.resolve([])) },
 }))
+let canShare = false
+vi.mock('../share/useCanShare', () => ({ default: () => canShare }))
 
-import { campaigns as campaignsApi } from '../../api'
+import { campaigns as campaignsApi, shareLinks } from '../../api'
 import CharacterToken from './CharacterToken'
 
 const campaigns = campaignsApi as unknown as Record<string, Mock>
@@ -41,6 +45,7 @@ const setup = (props: Partial<Parameters<typeof CharacterToken>[0]> = {}) =>
 beforeEach(() => {
   vi.clearAllMocks()
   routeState = null
+  canShare = false
   vi.spyOn(window, 'confirm').mockReturnValue(true)
   vi.spyOn(window, 'alert').mockImplementation(() => {})
 })
@@ -155,5 +160,23 @@ describe('CharacterToken', () => {
     expect(screen.queryByRole('button', { name: /^Edit/ })).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: /Make a new token/ }))
     expect(navigate.mock.calls[0][1].state).not.toHaveProperty('recipe')
+  })
+
+  it.each([
+    ['m1', 'member_token', 'm1'],
+    [null, 'owner_token', 'c1'],
+  ])('shares the token of membership %s as a %s', async (memberId, type, id) => {
+    canShare = true
+    // Someone who can only see the token may still share it.
+    setup({ memberId, canEdit: false })
+    await userEvent.click(screen.getByRole('button', { name: "Share Ireena Kolyana's token" }))
+    expect(await screen.findByRole('dialog', { name: 'Share link' })).toBeInTheDocument()
+    expect(shareLinks.list).toHaveBeenCalledWith({ resource_type: type, resource_id: id })
+  })
+
+  it('has nothing to share without a token', () => {
+    canShare = true
+    setup({ hasToken: false })
+    expect(screen.queryByRole('button', { name: /^Share/ })).not.toBeInTheDocument()
   })
 })

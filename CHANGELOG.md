@@ -12,6 +12,7 @@ Release candidates are omitted; their contents are rolled into the stable releas
 
 - Send maps with their walls and lights, tokens, audio, wiki pages and characters to a virtual tabletop such as CozyVTT, using your own key for it
 - **Open pages stay up to date by themselves**: campaign notes and character sheets show other people's changes as they are saved, and library pages offer to show what a scan found
+- Share links for character portraits and campaign tokens, which always show the current picture
 
 ### Changed
 
