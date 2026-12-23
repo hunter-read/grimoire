@@ -196,7 +196,7 @@ def picture_png(picture: SharedPicture) -> bytes:
 # Held in memory rather than in the page cache on disk, so removing a picture
 # leaves no copy behind. ``version`` is the file's mtime, so a replaced picture
 # is rendered afresh.
-@lru_cache(maxsize=64)
+@lru_cache(maxsize=32)
 def _render(path: str, version: int, frame: Optional[tuple[float, float, float]]) -> bytes:
     """The picture's framed square, or all of it when ``frame`` is None."""
     from PIL import Image, ImageOps
