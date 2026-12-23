@@ -23,6 +23,8 @@ from ...indexer.models3d import model_mime
 from ...models import Audio, Book, GenericMap, Model3D, Token
 from ...services.media.access import assert_media_access
 from ...services.media.audio import AUDIO_MIME
+from . import pictures as _pictures
+from .pictures import SharedPicture
 
 _TABLES: dict[str, Any] = {
     "book": Book,
@@ -39,6 +41,9 @@ AREAS: dict[str, str] = {
     "token": "tokens",
     "audio": "audio",
     "model": "models",
+    _pictures.PORTRAIT: "characters",
+    _pictures.MEMBER_TOKEN: "campaigns",
+    _pictures.OWNER_TOKEN: "campaigns",
 }
 
 # A rendered PDF map page, as wide as the largest the map viewer asks for.
@@ -56,6 +61,8 @@ class SharedFile:
 
 def load_record(db: Session, resource_type: str, resource_id: str) -> Any:
     """The item a link points at, or None if the type is unknown or it is gone."""
+    if resource_type in _pictures.PICTURE_TYPES:
+        return _pictures.load(db, resource_type, resource_id)
     table = _TABLES.get(resource_type)
     if table is None:
         return None
@@ -70,8 +77,12 @@ def as_current_user(user: Any) -> CurrentUser:
 def assert_readable(db: Session, user: CurrentUser, resource_type: str, record: Any) -> None:
     """Raise 403 unless ``user`` may read ``record``'s content.
 
-    Exactly the check the item's own ``/file`` route makes.
+    Exactly the check the item's own ``/file`` route makes; for a portrait that
+    is a 404, as its route answers.
     """
+    if isinstance(record, SharedPicture):
+        _pictures.assert_readable(db, user, record)
+        return
     if resource_type == "book":
         from ...services.books.access import assert_book_access
 
@@ -99,6 +110,8 @@ def display_name(resource_type: str, record: Any) -> str:
     """How the item is named to someone opening the link."""
     if record is None:
         return ""
+    if isinstance(record, SharedPicture):
+        return record.title
     title = getattr(record, "title", None)
     if resource_type in ("book", "audio") and title:
         return str(title)
@@ -123,6 +136,8 @@ def served_filename(resource_type: str, record: Any) -> str:
     picture, so their links end in the extension of what actually arrives -
     some tools choose a decoder from the URL alone.
     """
+    if isinstance(record, SharedPicture):
+        return record.filename
     stem = slugify(Path(record.filename).stem) or resource_type
     ext = Path(record.filename).suffix.lower()
     if resource_type == "map":
@@ -150,6 +165,8 @@ def served_media_type(resource_type: str, record: Any) -> str:
     The share page asks before anything is fetched; rendering a PDF map or
     decoding a ``.uvtt`` just to name its type would waste the work.
     """
+    if resource_type == _pictures.PORTRAIT:
+        return "image/png"
     if resource_type == "map" and not archive_ext(record.filename):
         kind = _map_kind(record)
         if kind == "pdf":
@@ -180,6 +197,11 @@ def shared_file(resource_type: str, record: Any) -> SharedFile:
     """What to serve for an item. 404s when its file is missing or unreadable."""
     if not os.path.exists(record.filepath):
         raise HTTPException(404, "Not found")
+    if resource_type == _pictures.PORTRAIT:
+        try:
+            return SharedFile(media_type="image/png", content=_pictures.portrait_png(record))
+        except _pictures.PortraitError:
+            raise HTTPException(404, "Not found") from None
     arc = archive_ext(record.filename)
     if arc:
         return SharedFile(media_type=archive_mime(arc), path=record.filepath)
@@ -216,7 +238,7 @@ def shared_file(resource_type: str, record: Any) -> SharedFile:
     if resource_type == "model":
         return SharedFile(media_type=model_mime(record.filepath), path=record.filepath)
 
-    # token: an animated one (.webm/.mp4) is shared as the video it is, so the share
+    # token, or a campaign token: an animated one (.webm/.mp4) is shared as the video it is, so the share
     # page plays it rather than drawing a broken image.
     ext = Path(record.filepath).suffix.lower().lstrip(".")
     media = map_video_mime(f".{ext}") or {"jpg": "image/jpeg", "svg": "image/svg+xml"}.get(

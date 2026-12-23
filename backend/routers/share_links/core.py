@@ -17,7 +17,7 @@ from ...config import get_db
 from ...models import ShareLink, User
 from ...passwords import check_share_link_password
 from ...services import share_links as policy
-from ...services.share_links import content as _content, links as _links
+from ...services.share_links import content as _content, links as _links, pictures as _pictures
 from ._schemas import ShareLinkCreate, ShareLinkUpdate
 
 
@@ -139,6 +139,13 @@ def create_share_link(
     _content.assert_readable(db, current_user, data.resource_type, record)
     if not os.path.exists(record.filepath):
         raise HTTPException(404, "File not found on disk")
+    if data.resource_type == _pictures.PORTRAIT:
+        # Rendered now, so a picture that can't be served is refused here rather
+        # than giving out a link that never works.
+        try:
+            _pictures.portrait_png(record)
+        except _pictures.PortraitError as exc:
+            raise HTTPException(400, str(exc)) from None
 
     filename = _content.served_filename(data.resource_type, record)
     options = None

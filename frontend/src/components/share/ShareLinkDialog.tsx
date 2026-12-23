@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { LuX } from 'react-icons/lu'
 import { shareLinks, type Schema } from '../../api'
+import useDialogFocus from '../../hooks/useDialogFocus'
 import ShareLinkCreateForm from './ShareLinkCreateForm'
 import ShareLinkList from './ShareLinkList'
 
@@ -12,10 +14,20 @@ export interface ShareLinkDialogProps {
   onClose: () => void
 }
 
+// Links to these follow whatever picture is there, unlike a library item's file.
+const PICTURE_TYPES: ShareLinkDialogProps['resourceType'][] = [
+  'portrait',
+  'member_token',
+  'owner_token',
+]
+
 /**
  * Share one item (issue #541): make a new link, and see, copy or revoke the
  * links you already made for it. A newly created link goes to the top of the
  * list, where its Copy buttons are.
+ *
+ * Portalled to the body, since it can open from inside another dialog: that way
+ * neither its position nor its keys go through the one underneath.
  */
 export default function ShareLinkDialog({
   resourceType,
@@ -29,13 +41,8 @@ export default function ShareLinkDialog({
   // null until a load fails; then the server's message, or '' for the fallback.
   const [loadError, setLoadError] = useState<string | null>(null)
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+  const panelRef = useRef<HTMLDivElement>(null)
+  useDialogFocus(panelRef, { onClose })
 
   useEffect(() => {
     let live = true
@@ -52,11 +59,8 @@ export default function ShareLinkDialog({
     }
   }, [resourceType, resourceId])
 
-  return (
+  return createPortal(
     <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="share-dialog-title"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose()
       }}
@@ -71,6 +75,11 @@ export default function ShareLinkDialog({
       }}
     >
       <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="share-dialog-title"
+        tabIndex={-1}
         style={{
           background: 'var(--bg-panel)',
           border: '1px solid var(--border)',
@@ -117,6 +126,7 @@ export default function ShareLinkDialog({
         )}
         <p style={{ fontSize: 13, lineHeight: 1.5, margin: '12px 0 20px' }}>
           {t('share.dialog.intro')}
+          {PICTURE_TYPES.includes(resourceType) && ` ${t('share.dialog.pictureNote')}`}
         </p>
 
         <ShareLinkCreateForm
@@ -156,6 +166,7 @@ export default function ShareLinkDialog({
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   )
 }

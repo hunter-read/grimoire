@@ -2502,6 +2502,7 @@
     "remakeTokenFor": "Crea un nuovo token per {{name}}",
     "downloadToken": "Scarica il token",
     "downloadTokenFor": "Scarica il token di {{name}}",
+    "shareTokenFor": "Condividi il token di {{name}}",
     "removeToken": "Rimuovi il token",
     "removeTokenFor": "Rimuovi il token di {{name}}",
     "removeTokenConfirm": "Rimuovere il token di {{name}}? L'operazione non può essere annullata.",
@@ -4276,6 +4277,7 @@
     "removePortrait": "Rimuovi immagine",
     "confirmRemovePortrait": "Rimuovere l'immagine di «{{name}}»?",
     "viewPortrait": "Vedi illustrazione",
+    "sharePortrait": "Condividi illustrazione",
     "portraitTitle": "Illustrazione di {{name}}",
     "noPortrait": "Ancora nessuna illustrazione.",
     "framingFocus": "Punto focale - spostalo con le frecce",
@@ -4468,7 +4470,10 @@
       "map": "Mappa",
       "token": "Pedina",
       "audio": "Audio",
-      "model": "Modello 3D"
+      "model": "Modello 3D",
+      "portrait": "Ritratto del personaggio",
+      "member_token": "Token della campagna",
+      "owner_token": "Token della campagna"
     },
     "state": {
       "active": "Attivo",
@@ -4525,6 +4530,7 @@
     "dialog": {
       "title": "Link di condivisione",
       "intro": "Chiunque abbia un link di condivisione può aprire questo elemento senza account, finché non scade o non lo revochi.",
+      "pictureNote": "Se sostituisci l'immagine, il link mostra quella nuova.",
       "existing": "I tuoi link per questo elemento",
       "none": "Non l'hai ancora condiviso."
     },

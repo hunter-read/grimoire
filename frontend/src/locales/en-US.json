@@ -2502,6 +2502,7 @@
     "remakeTokenFor": "Make a new token for {{name}}",
     "downloadToken": "Download token",
     "downloadTokenFor": "Download {{name}}'s token",
+    "shareTokenFor": "Share {{name}}'s token",
     "removeToken": "Remove token",
     "removeTokenFor": "Remove {{name}}'s token",
     "removeTokenConfirm": "Remove {{name}}'s token? This cannot be undone.",
@@ -4276,6 +4277,7 @@
     "removePortrait": "Remove art",
     "confirmRemovePortrait": "Remove the art for \"{{name}}\"?",
     "viewPortrait": "View art",
+    "sharePortrait": "Share art",
     "portraitTitle": "Art for {{name}}",
     "noPortrait": "No art yet.",
     "framingFocus": "Focus point - use the arrow keys to move it",
@@ -4468,7 +4470,10 @@
       "map": "Map",
       "token": "Token",
       "audio": "Audio",
-      "model": "3D model"
+      "model": "3D model",
+      "portrait": "Character portrait",
+      "member_token": "Campaign token",
+      "owner_token": "Campaign token"
     },
     "state": {
       "active": "Active",
@@ -4525,6 +4530,7 @@
     "dialog": {
       "title": "Share link",
       "intro": "Anyone with a share link can open this item without an account, until it expires or you revoke it.",
+      "pictureNote": "If you replace the picture, the link shows the new one.",
       "existing": "Your links for this item",
       "none": "You haven't shared this yet."
     },

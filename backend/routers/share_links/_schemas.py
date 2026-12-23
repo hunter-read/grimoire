@@ -3,7 +3,12 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
-ShareableType = Literal["book", "map", "token", "audio", "model"]
+# The last three are a character's pictures. `resource_id` is the character for a
+# portrait, the campaign membership for a member's token, and the campaign for
+# its owner's token.
+ShareableType = Literal[
+    "book", "map", "token", "audio", "model", "portrait", "member_token", "owner_token"
+]
 
 
 class ShareLinkCreate(BaseModel):

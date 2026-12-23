@@ -9,7 +9,7 @@ from .base import Base, _utcnow, _uuid
 
 
 class ShareLink(Base):
-    """A public URL for one library item, usable without logging in.
+    """A public URL for one item, usable without logging in.
 
     The token is a capability: anyone holding the URL can fetch the item, and
     nothing else. Whether the link still works is decided on every request,
@@ -40,7 +40,9 @@ class ShareLink(Base):
     token_sealed: Mapped[str] = mapped_column(Text, nullable=False)
     # The creator. Links are deleted with their user.
     user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False, index=True)
-    # book | map | token | audio | model
+    # book | map | token | audio | model | portrait | member_token | owner_token.
+    # The last three are pictures, not library rows: ``resource_id`` is then the
+    # character, the campaign membership or the campaign.
     resource_type: Mapped[str] = mapped_column(String(20), nullable=False)
     resource_id: Mapped[str] = mapped_column(String(36), nullable=False)
     label: Mapped[Optional[str]] = mapped_column(String(200), default="")
