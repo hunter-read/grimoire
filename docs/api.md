@@ -134,7 +134,7 @@ A permission is an area of the API, taken from each endpoint's OpenAPI tag:
 | `tokens` | `tokens`, `token-frames` | Tokens, token folders and token frames |
 | `audio` | `audio` | Audio tracks, covers and folders |
 | `models` | `models` | 3D models and model folders |
-| `share-links` | `share-links` | The owner's public share links to library items: create, list and revoke |
+| `share-links` | `share-links` | The owner's public share links: create, list and revoke |
 | `campaigns` | `campaigns` | The owner's campaigns: members, sessions, wiki, resources, schedule |
 | `characters` | `characters`, `content`, `rulesets` | Character sheets and the characters built on them, the content catalogue, and the rulesets a table plays with |
 | `downloads` | `downloads` | Zip archive downloads |
@@ -218,7 +218,8 @@ Campaign and league responses never carry a guest's `guest_code` to a key.
 
 **Share links with a key.** Creating a share link or changing one in any way
 also needs the key to hold Read on the item's own area - `books`,
-`maps`, `tokens`, `audio` or `models` - besides `share-links: Read and write`.
+`maps`, `tokens`, `audio` or `models`, `characters` for a portrait and `campaigns`
+for a campaign token - besides `share-links: Read and write`.
 
 **Responses.** An unknown or expired key gets `401`. A valid key on an excluded
 route, without the level the request needs, or whose owner may no longer hold
@@ -268,8 +269,8 @@ also applies to renewal, so a refusal can't be renewed around.
 
 ### Share links
 
-A [share link](sharing.md) is a public URL for one book, map, token, audio track
-or 3D model, so a player's browser, a VTT or a Discord bot can load it with no
+A [share link](sharing.md) is a public URL for one book, map, token, audio track,
+3D model, character portrait or campaign token, so a player's browser, a VTT or a Discord bot can load it with no
 account. The token in the path is the only credential: `/api/share/*` takes no
 session, cookie (other than a password unlock) or API key, and grants nothing but
 that one item. See [Share links](#share-links-1) below.
@@ -2513,7 +2514,7 @@ an admin can list and revoke anyone's.
 | Endpoint | Method | Auth | Description |
 |----------|--------|------|-------------|
 | `/api/share-links` | GET | any | Your links, newest first. Filter with `resource_type`, `resource_id` and `variant`. Each: `{id, url, file_url, resource_type, resource_id, resource_name, label, filename, has_password, variant, variant_options, state, created_at, expires_at, revoked_at, last_used_at, use_count}`. `url` is the share page; `file_url` the raw file. |
-| `/api/share-links` | POST | may share | Create a link. Body: `{resource_type: "book"\|"map"\|"token"\|"audio"\|"model", resource_id, label?, expires_in_days? (1-3650, null = never), password? (4-200 chars), variant? ("otfbm"), cell? (20-100)}`. `variant: "otfbm"` (maps with a single picture only, `400` otherwise) makes the link serve the map resized as an [OTFBM background](#otfbm-export) at `cell` pixels per cell (the suggested size when omitted); the link then carries `variant: "otfbm"` and `variant_options: {cell}`. `403` when share links are off, you may not share, or you cannot read the item; `404` for an unknown item or a file missing on disk. |
+| `/api/share-links` | POST | may share | Create a link. Body: `{resource_type: "book"\|"map"\|"token"\|"audio"\|"model"\|"portrait"\|"member_token"\|"owner_token", resource_id, label?, expires_in_days? (1-3650, null = never), password? (4-200 chars), variant? ("otfbm"), cell? (20-100)}`. `variant: "otfbm"` (maps with a single picture only, `400` otherwise) makes the link serve the map resized as an [OTFBM background](#otfbm-export) at `cell` pixels per cell (the suggested size when omitted); the link then carries `variant: "otfbm"` and `variant_options: {cell}`. `403` when share links are off, you may not share, or you cannot read the item; `404` for an unknown item or a file missing on disk. |
 | `/api/share-links/permission` | GET | any | `{enabled, allowed, source, override, role_allows}` for you. |
 | `/api/share-links/all` | GET | admin | Every user's links, with `user_id` and `username`. Signed-in session only: `403` with an API key. |
 | `/api/share-links/users/:user_id` | GET | admin | One user's links, with `user_id` and `username`. Signed-in session only: `403` with an API key. |
@@ -2537,6 +2538,17 @@ No authentication. Every way a link can fail to work is the same `404`.
 What is served: a book, token, audio track (with `Range` support) or 3D model
 serves its file; an image map serves the original image; a PDF map its first page
 rendered to WebP; a Universal VTT map its embedded image; an archive the archive.
+
+**Character pictures.** `resource_id` is the character's id for a `portrait`, the
+membership's id (`members[].id` of the campaign) for a `member_token`, and the
+campaign's id for an `owner_token`. The link serves whatever picture is there now,
+so it survives a replacement and answers `404` while there is none. Handing the
+campaign on moves the links to the two owners' tokens along with the tokens. Both are always
+served as PNG: a portrait with its `portrait_crop` applied, as a square at most
+512 px wide, and a token whole. A token uploaded as PNG is served as its file; one
+in another format is converted, at most 1024 px on its longer side. `file_size` is
+null for a picture that is rendered or converted, and creating a link to one that
+can't be is a `400`.
 
 Responses carry `Access-Control-Allow-Origin: *` and
 `Cross-Origin-Resource-Policy: cross-origin` (a WebGL canvas such as Owlbear

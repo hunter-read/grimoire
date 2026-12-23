@@ -2505,6 +2505,7 @@
     "remakeTokenFor": "Crear una ficha nueva para {{name}}",
     "downloadToken": "Descargar ficha",
     "downloadTokenFor": "Descargar la ficha de {{name}}",
+    "shareTokenFor": "Compartir la ficha de {{name}}",
     "removeToken": "Quitar ficha",
     "removeTokenFor": "Quitar la ficha de {{name}}",
     "removeTokenConfirm": "¿Quitar la ficha de {{name}}? No se puede deshacer.",
@@ -4300,6 +4301,7 @@
     "removePortrait": "Quitar imagen",
     "confirmRemovePortrait": "¿Quitar la imagen de «{{name}}»?",
     "viewPortrait": "Ver ilustración",
+    "sharePortrait": "Compartir ilustración",
     "portraitTitle": "Ilustración de {{name}}",
     "noPortrait": "Aún no hay ilustración.",
     "framingFocus": "Punto de enfoque - muévelo con las flechas",
@@ -4492,7 +4494,10 @@
       "map": "Mapa",
       "token": "Ficha",
       "audio": "Audio",
-      "model": "Modelo 3D"
+      "model": "Modelo 3D",
+      "portrait": "Retrato de personaje",
+      "member_token": "Ficha de campaña",
+      "owner_token": "Ficha de campaña"
     },
     "state": {
       "active": "Activo",
@@ -4549,6 +4554,7 @@
     "dialog": {
       "title": "Enlace para compartir",
       "intro": "Cualquiera con un enlace para compartir puede abrir este elemento sin cuenta, hasta que caduque o lo revoques.",
+      "pictureNote": "Si cambias la imagen, el enlace muestra la nueva.",
       "existing": "Tus enlaces para este elemento",
       "none": "Aún no lo has compartido."
     },

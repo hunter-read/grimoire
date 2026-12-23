@@ -36,8 +36,10 @@ router.add_api_route(
     methods=["POST"],
     summary="Create a share link",
     description=(
-        "Creates a public link to one book, map, token, audio track or model you "
-        "can read. Optional `label`, `expires_in_days` (null for never) and "
+        "Creates a public link to one book, map, token, audio track, model, "
+        "character portrait or campaign token you can read. `resource_id` is the "
+        "character for a `portrait`, the membership for a `member_token` and the "
+        "campaign for an `owner_token`. Optional `label`, `expires_in_days` (null for never) and "
         "`password`. `variant: \"otfbm\"` (maps only, with an optional `cell` "
         "of 20-100) makes the link serve the map resized as an OTFBM "
         "background instead of the original. 403 when share links are off or "

@@ -14,7 +14,11 @@ vi.mock('../../api', () => ({
     uploadPortrait: (...a: unknown[]) => mockUpload(...a),
     deletePortrait: (...a: unknown[]) => mockDelete(...a),
   },
+  auth: { status: () => Promise.resolve({}) },
+  shareLinks: { list: () => Promise.resolve([]) },
 }))
+let canShare = false
+vi.mock('../share/useCanShare', () => ({ default: () => canShare }))
 
 const WITH_ART: PortraitCharacter = {
   id: 'c1',
@@ -38,7 +42,10 @@ const sizePicture = () => {
   return image
 }
 
-beforeEach(() => vi.clearAllMocks())
+beforeEach(() => {
+  vi.clearAllMocks()
+  canShare = false
+})
 
 describe('PortraitDialog', () => {
   it('shows a party member the art large, with nothing to change', () => {
@@ -182,5 +189,27 @@ describe('PortraitDialog', () => {
     expect(screen.getByText('No art yet.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Add art' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Remove art' })).not.toBeInTheDocument()
+  })
+
+  it('shares the art over the dialog, and Escape closes only the share dialog', async () => {
+    canShare = true
+    const { onClose } = renderDialog({ readOnly: true })
+    const open = screen.getByRole('button', { name: 'Share art' })
+    await userEvent.click(open)
+    const share = await screen.findByRole('dialog', { name: 'Share link' })
+    expect(share).toContainElement(document.activeElement as HTMLElement)
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog', { name: 'Share link' })).not.toBeInTheDocument()
+    expect(onClose).not.toHaveBeenCalled()
+    expect(open).toHaveFocus()
+  })
+
+  it('offers no sharing without the right to, or without art', () => {
+    const { unmount } = renderDialog()
+    expect(screen.queryByRole('button', { name: 'Share art' })).not.toBeInTheDocument()
+    unmount()
+    canShare = true
+    renderDialog({ character: { ...WITH_ART, portrait_path: null, portrait_version: null } })
+    expect(screen.queryByRole('button', { name: 'Share art' })).not.toBeInTheDocument()
   })
 })

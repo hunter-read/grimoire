@@ -7413,7 +7413,7 @@ export interface paths {
         put?: never;
         /**
          * Create a share link
-         * @description Creates a public link to one book, map, token, audio track or model you can read. Optional `label`, `expires_in_days` (null for never) and `password`. `variant: "otfbm"` (maps only, with an optional `cell` of 20-100) makes the link serve the map resized as an OTFBM background instead of the original. 403 when share links are off or you may not create them.
+         * @description Creates a public link to one book, map, token, audio track, model, character portrait or campaign token you can read. `resource_id` is the character for a `portrait`, the membership for a `member_token` and the campaign for an `owner_token`. Optional `label`, `expires_in_days` (null for never) and `password`. `variant: "otfbm"` (maps only, with an optional `cell` of 20-100) makes the link serve the map resized as an OTFBM background instead of the original. 403 when share links are off or you may not create them.
          */
         post: operations["create_share_link_api_share_links_post"];
         delete?: never;
@@ -7535,7 +7535,7 @@ export interface paths {
         };
         /**
          * Fetch a shared item
-         * @description Serves the shared item inline (`?download=1` for an attachment). Image maps, tokens, books, audio and models serve their file (audio supports Range requests); a PDF map serves its first page as WebP and a Universal VTT map its embedded image. 401 when the link needs a password; 404 for any link that does not work.
+         * @description Serves the shared item inline (`?download=1` for an attachment). Image maps, tokens, books, audio and models serve their file (audio supports Range requests); a character portrait serves its framed square and a campaign token its picture, both as PNG; a PDF map serves its first page as WebP and a Universal VTT map its embedded image. 401 when the link needs a password; 404 for any link that does not work.
          */
         get: operations["share_content_api_share__token__get"];
         put?: never;
@@ -19007,7 +19007,7 @@ export interface components {
              * Resource Type
              * @enum {string}
              */
-            resource_type: "book" | "map" | "token" | "audio" | "model";
+            resource_type: "book" | "map" | "token" | "audio" | "model" | "portrait" | "member_token" | "owner_token";
             /** Variant */
             variant?: "otfbm" | null;
         };

@@ -2505,6 +2505,7 @@
     "remakeTokenFor": "Nieuwe token maken voor {{name}}",
     "downloadToken": "Token downloaden",
     "downloadTokenFor": "Token van {{name}} downloaden",
+    "shareTokenFor": "Token van {{name}} delen",
     "removeToken": "Token verwijderen",
     "removeTokenFor": "Token van {{name}} verwijderen",
     "removeTokenConfirm": "Token van {{name}} verwijderen? Dit kan niet ongedaan worden gemaakt.",
@@ -4300,6 +4301,7 @@
     "removePortrait": "Afbeelding verwijderen",
     "confirmRemovePortrait": "De afbeelding van \"{{name}}\" verwijderen?",
     "viewPortrait": "Afbeelding bekijken",
+    "sharePortrait": "Afbeelding delen",
     "portraitTitle": "Afbeelding van {{name}}",
     "noPortrait": "Nog geen afbeelding.",
     "framingFocus": "Focuspunt - verplaats het met de pijltjestoetsen",
@@ -4492,7 +4494,10 @@
       "map": "Kaart",
       "token": "Token",
       "audio": "Audio",
-      "model": "3D-model"
+      "model": "3D-model",
+      "portrait": "Personageportret",
+      "member_token": "Campagnetoken",
+      "owner_token": "Campagnetoken"
     },
     "state": {
       "active": "Actief",
@@ -4549,6 +4554,7 @@
     "dialog": {
       "title": "Deellink",
       "intro": "Iedereen met een deellink kan dit item zonder account openen, totdat de link verloopt of je hem intrekt.",
+      "pictureNote": "Als je de afbeelding vervangt, toont de link de nieuwe.",
       "existing": "Jouw links voor dit item",
       "none": "Je hebt dit nog niet gedeeld."
     },

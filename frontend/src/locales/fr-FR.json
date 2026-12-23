@@ -2505,6 +2505,7 @@
     "remakeTokenFor": "Créer un nouveau pion pour {{name}}",
     "downloadToken": "Télécharger le pion",
     "downloadTokenFor": "Télécharger le pion de {{name}}",
+    "shareTokenFor": "Partager le pion de {{name}}",
     "removeToken": "Retirer le pion",
     "removeTokenFor": "Retirer le pion de {{name}}",
     "removeTokenConfirm": "Retirer le pion de {{name}} ? Cette action est irréversible.",
@@ -4300,6 +4301,7 @@
     "removePortrait": "Retirer l'illustration",
     "confirmRemovePortrait": "Retirer l'illustration de « {{name}} » ?",
     "viewPortrait": "Voir l'illustration",
+    "sharePortrait": "Partager l'illustration",
     "portraitTitle": "Illustration de {{name}}",
     "noPortrait": "Pas encore d'illustration.",
     "framingFocus": "Point focal - déplacez-le avec les flèches",
@@ -4492,7 +4494,10 @@
       "map": "Carte",
       "token": "Jeton",
       "audio": "Audio",
-      "model": "Modèle 3D"
+      "model": "Modèle 3D",
+      "portrait": "Portrait de personnage",
+      "member_token": "Pion de campagne",
+      "owner_token": "Pion de campagne"
     },
     "state": {
       "active": "Actif",
@@ -4549,6 +4554,7 @@
     "dialog": {
       "title": "Lien de partage",
       "intro": "Toute personne disposant d'un lien de partage peut ouvrir cet élément sans compte, jusqu'à son expiration ou sa révocation.",
+      "pictureNote": "Si vous remplacez l'image, le lien affiche la nouvelle.",
       "existing": "Vos liens pour cet élément",
       "none": "Vous ne l'avez pas encore partagé."
     },

@@ -2505,6 +2505,7 @@
     "remakeTokenFor": "Skapa en ny token för {{name}}",
     "downloadToken": "Ladda ner token",
     "downloadTokenFor": "Ladda ner {{name}}s token",
+    "shareTokenFor": "Dela {{name}}s token",
     "removeToken": "Ta bort token",
     "removeTokenFor": "Ta bort {{name}}s token",
     "removeTokenConfirm": "Ta bort {{name}}s token? Det går inte att ångra.",
@@ -4300,6 +4301,7 @@
     "removePortrait": "Ta bort bild",
     "confirmRemovePortrait": "Ta bort bilden för \"{{name}}\"?",
     "viewPortrait": "Visa bild",
+    "sharePortrait": "Dela bild",
     "portraitTitle": "Bild för {{name}}",
     "noPortrait": "Ingen bild än.",
     "framingFocus": "Fokuspunkt - flytta den med piltangenterna",
@@ -4492,7 +4494,10 @@
       "map": "Karta",
       "token": "Token",
       "audio": "Ljud",
-      "model": "3D-modell"
+      "model": "3D-modell",
+      "portrait": "Karaktärsporträtt",
+      "member_token": "Kampanjtoken",
+      "owner_token": "Kampanjtoken"
     },
     "state": {
       "active": "Aktiv",
@@ -4549,6 +4554,7 @@
     "dialog": {
       "title": "Delningslänk",
       "intro": "Alla med en delningslänk kan öppna objektet utan konto, tills länken går ut eller du återkallar den.",
+      "pictureNote": "Om du byter ut bilden visar länken den nya.",
       "existing": "Dina länkar för det här objektet",
       "none": "Du har inte delat det här än."
     },

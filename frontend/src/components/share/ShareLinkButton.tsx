@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LuShare2 } from 'react-icons/lu'
 import useCanShare from './useCanShare'
@@ -9,10 +10,28 @@ export interface ShareLinkButtonProps {
   resourceId: string
   title?: string | null
   compact?: boolean
+  /** The accessible name, where "Share" alone would not say what is shared. */
+  label?: string
+  /** Replaces the toolbar look, to match the buttons it sits among. */
+  style?: CSSProperties
+  iconSize?: number
+}
+
+const toolbarStyle: CSSProperties = {
+  background: 'var(--bg-card)',
+  border: '1px solid var(--border)',
+  color: 'var(--text-dim)',
+  borderRadius: 4,
+  padding: '4px 10px',
+  fontSize: 14,
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: 5,
+  cursor: 'pointer',
 }
 
 /**
- * The detail toolbar's Share button (issue #541). Renders nothing for anyone
+ * A Share button for a toolbar or a row of actions (issue #541). Renders nothing for anyone
  * who may not create share links, so there is never a button that only fails.
  */
 export default function ShareLinkButton({
@@ -20,6 +39,9 @@ export default function ShareLinkButton({
   resourceId,
   title,
   compact = false,
+  label,
+  style = toolbarStyle,
+  iconSize = 13,
 }: ShareLinkButtonProps) {
   const { t } = useTranslation()
   const canShare = useCanShare()
@@ -31,21 +53,10 @@ export default function ShareLinkButton({
         type="button"
         onClick={() => setOpen(true)}
         title={t('share.button')}
-        aria-label={t('share.button')}
-        style={{
-          background: 'var(--bg-card)',
-          border: '1px solid var(--border)',
-          color: 'var(--text-dim)',
-          borderRadius: 4,
-          padding: '4px 10px',
-          fontSize: 14,
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: 5,
-          cursor: 'pointer',
-        }}
+        aria-label={label ?? t('share.button')}
+        style={style}
       >
-        <LuShare2 size={13} aria-hidden="true" />
+        <LuShare2 size={iconSize} aria-hidden="true" />
         {!compact && t('share.button')}
       </button>
       {open && (

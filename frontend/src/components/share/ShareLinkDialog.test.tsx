@@ -181,10 +181,45 @@ describe('ShareLinkDialog', () => {
     const onClose = vi.fn()
     renderDialog({ onClose })
     await screen.findByText('Old one')
-    fireEvent.keyDown(window, { key: 'Escape' })
+    const dialog = screen.getByRole('dialog')
+    // Focus is inside, so a real Escape reaches the dialog.
+    expect(dialog).toContainElement(document.activeElement as HTMLElement)
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+    expect(onClose).toHaveBeenCalledTimes(1)
     fireEvent.click(screen.getByLabelText('common.close'))
-    fireEvent.click(screen.getByRole('dialog'))
+    expect(onClose).toHaveBeenCalledTimes(2)
+    fireEvent.click(dialog)
+    expect(onClose).toHaveBeenCalledTimes(2)
+    fireEvent.click(dialog.parentElement!)
     expect(onClose).toHaveBeenCalledTimes(3)
+  })
+
+  it('keeps focus when the pressed button goes away, so Escape still closes it', async () => {
+    const onClose = vi.fn()
+    vi.mocked(shareLinks.revoke).mockResolvedValue({ ...existing, state: 'revoked' })
+    renderDialog({ onClose })
+    const press = async (name: string) => {
+      const button = await screen.findByRole('button', { name })
+      button.focus()
+      fireEvent.click(button)
+      await waitFor(() => expect(button).not.toBeInTheDocument())
+      await waitFor(() => expect(screen.getByRole('dialog')).toHaveFocus())
+    }
+    await press('share.row.revoke')
+    await press('share.row.delete')
+    await press('common.cancel')
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('says a picture link follows the picture, and only for a picture', async () => {
+    const { unmount } = renderDialog({ resourceType: 'portrait', resourceId: 'c1' })
+    expect(await screen.findByText(/share.dialog.pictureNote/)).toBeInTheDocument()
+    expect(shareLinks.list).toHaveBeenCalledWith({ resource_type: 'portrait', resource_id: 'c1' })
+    unmount()
+    renderDialog()
+    await screen.findByText('Old one')
+    expect(screen.queryByText(/share.dialog.pictureNote/)).toBeNull()
   })
 })
 

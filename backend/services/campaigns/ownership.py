@@ -8,7 +8,7 @@ notes, their GM screen and their own ``||secrets||`` still theirs. What hangs of
   kept but unused (``CampaignMember``) - their character art and sheet are there
   again if the campaign is ever handed on;
 * the owner's VTT token is kept on the campaign and a member's on their
-  membership, so the two change places;
+  membership, so the two change places, and share links to them follow;
 * a campaign only sits under another of its owner's, so it stands on its own
   afterwards, and so do the ones under it.
 
@@ -19,7 +19,8 @@ from typing import Any, NamedTuple, Optional
 
 from sqlalchemy.orm import Session
 
-from ...models import Campaign, CampaignMember
+from ...models import Campaign, CampaignMember, ShareLink
+from ..share_links.pictures import MEMBER_TOKEN, OWNER_TOKEN
 from .access import ROLE_GM
 from .token_recipes import TOKEN_SOURCE_DIR
 from .upload_files import TOKEN_DIR, remove_after_commit
@@ -101,6 +102,23 @@ def _swap_tokens(
     remove_after_commit(db, [path for path in old if path not in kept])
 
 
+def _swap_token_links(
+    db: Session, campaign: Campaign, incoming: CampaignMember, outgoing: CampaignMember
+) -> None:
+    """Keep each share link on the token it was made for.
+
+    A link names where a token is kept, so once the tokens have changed places
+    it would show the other person's.
+    """
+    links = db.query(ShareLink)
+    ours = links.filter_by(resource_type=OWNER_TOKEN, resource_id=campaign.id).all()
+    theirs = links.filter_by(resource_type=MEMBER_TOKEN, resource_id=incoming.id).all()
+    for link in ours:
+        link.resource_type, link.resource_id = MEMBER_TOKEN, outgoing.id
+    for link in theirs:
+        link.resource_type, link.resource_id = OWNER_TOKEN, campaign.id
+
+
 def _source_name(recipe: Optional[dict[str, Any]]) -> Optional[str]:
     return ((recipe or {}).get("source") or {}).get("path")
 
@@ -126,3 +144,4 @@ def transfer_ownership(db: Session, campaign: Campaign, member: CampaignMember) 
     detach_child_campaigns(db, [campaign.id])
     db.flush()
     _swap_tokens(db, campaign, member, outgoing)
+    _swap_token_links(db, campaign, member, outgoing)

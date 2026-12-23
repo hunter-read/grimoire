@@ -9,6 +9,7 @@ from PIL import Image
 from backend.services.campaigns.token_recipes import TOKEN_SOURCE_DIR
 from backend.services.campaigns.upload_files import TOKEN_DIR
 from backend.tests._tables import make_person, make_table
+from backend.tests.share_link_helpers import create, token_of
 
 
 @pytest.fixture
@@ -166,6 +167,30 @@ class TestWhatGoesWithIt:
         assert token("/owner/token", table.owner) == ours
         assert _stored(TOKEN_SOURCE_DIR, f"owner-{table.id}")
         assert not _stored(TOKEN_SOURCE_DIR, f"member-{row}")
+
+    def test_a_share_link_stays_on_the_token_it_was_made_for(self, table, client):
+        theirs, ours = _png((200, 0, 0)), _png((0, 0, 200))
+        member = table.member_row(table.cogm, table.owner)["id"]
+        links = []
+        for rest, who, data, kind, picture in (
+            ("/owner/token", table.owner, ours, "owner_token", table.id),
+            (f"/members/{member}/token", table.cogm, theirs, "member_token", member),
+        ):
+            files = {"file": ("t.png", data, "image/png")}
+            sent = client.post(table.url(rest), files=files, headers=who.headers)
+            assert sent.status_code < 300, sent.text
+            made = create(client, who.headers, kind, picture)
+            assert made.status_code == 200, made.text
+            links.append(token_of(made.json()))
+
+        def served():
+            return [client.get(f"/api/share/{link}").content for link in links]
+
+        assert served() == [ours, theirs]
+        _hand_on(table, table.cogm)
+        assert served() == [ours, theirs]
+        table.call("POST", "/transfer", table.cogm, user_id=table.owner.id)
+        assert served() == [ours, theirs]
 
     def test_without_tokens_there_is_nothing_to_move(self, table):
         _hand_on(table, table.cogm)

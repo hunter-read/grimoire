@@ -6,6 +6,7 @@ import { LuWand, LuX } from 'react-icons/lu'
 
 import { campaigns } from '../../api'
 import LazyImg from '../LazyImg'
+import ShareLinkButton from '../share/ShareLinkButton'
 
 /**
  * A character's VTT token in a campaign: the framed disc made in the token
@@ -19,8 +20,9 @@ import LazyImg from '../LazyImg'
  * straight back here, or remove it. A token made in the editor kept its recipe
  * (`tokenEditable`), so that button becomes "Edit token" and reopens it as it
  * was (issue #948). `canEdit` must match the server: the
- * member themselves or the campaign owner for a membership, the owner alone for
- * their own. With no token and no right to make one, nothing renders.
+ * member themselves or a GM of the campaign for a membership, the owner alone for
+ * their own. With no token and no right to make one, nothing renders. Anyone who
+ * may create share links can share a token they can see.
  */
 interface CharacterTokenProps {
   campaignId: string
@@ -120,6 +122,15 @@ export default function CharacterToken({
       >
         <LazyImg src={url} alt="" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
       </a>
+      <ShareLinkButton
+        resourceType={memberId ? 'member_token' : 'owner_token'}
+        resourceId={memberId ?? campaignId}
+        title={name}
+        label={t('members.shareTokenFor', { name })}
+        compact
+        style={iconBtn}
+        iconSize={12}
+      />
       {canEdit && (
         <>
           <button
