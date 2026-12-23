@@ -12,6 +12,7 @@ import type {
 } from './types'
 import type { components } from './schema'
 import { getAccessToken, setAccessToken } from './accessToken'
+import { CLIENT_ID } from './clientId'
 
 /** A schema model by name, e.g. `Schema<'CampaignOut'>`. */
 export type Schema<N extends keyof components['schemas']> = components['schemas'][N]
@@ -30,6 +31,7 @@ const getToken = getAccessToken
 function authHeaders(includeContentType = false): Record<string, string> {
   const token = getToken()
   return {
+    'X-Client-Id': CLIENT_ID,
     ...(includeContentType ? { 'Content-Type': 'application/json' } : {}),
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
   }

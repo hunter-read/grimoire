@@ -28,6 +28,7 @@ import CategoryGroupToggle from '../components/system/CategoryGroupToggle'
 import SystemHeaderInfo from '../components/system/SystemHeaderInfo'
 import SystemHeaderActions from '../components/system/SystemHeaderActions'
 import SystemShelf from '../components/system/SystemShelf'
+import LibraryChangedNotice from '../components/library/LibraryChangedNotice'
 import SystemShelfOverlays from '../components/system/SystemShelfOverlays'
 import {
   DEFAULT_BOOK_FILTER,
@@ -273,6 +274,8 @@ export default function SystemDetailView() {
     />
   )
 
+  const changedNotice = shelfData.outdated && <LibraryChangedNotice onShow={reload} />
+
   // Container folders hold systems, not categories (issues #261, #262), so they
   // render their children as a system grid instead of a book list. A container
   // with no children yet falls through to the normal view rather than showing an
@@ -297,6 +300,7 @@ export default function SystemDetailView() {
         onChildrenChange={(update: (children: System['children']) => System['children']) =>
           setSystem((s) => (s ? { ...s, children: update(s.children) } : s))
         }
+        notice={changedNotice}
         booksSelecting={bulkMode}
         onSelectingChange={(selecting) => {
           if (selecting && bulkMode) bulk.exit()
@@ -398,6 +402,8 @@ export default function SystemDetailView() {
             />
           </div>
         </div>
+
+        {changedNotice}
 
         {/* Edit Panel (system metadata) — never for special collections. */}
         {editing && canEditSystemMeta && (

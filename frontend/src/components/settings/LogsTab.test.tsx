@@ -5,6 +5,7 @@ import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import LogsTab, { ANNOUNCE_MS } from './LogsTab'
 import api from '../../api'
+import { installLive, sayHello, tell, uninstallLive } from '../../test/fakeLive'
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k }) }))
 vi.mock('../../api', () => ({ default: { get: vi.fn() } }))
@@ -367,5 +368,48 @@ describe('LogsTab', () => {
       })
       expect(announcer()).toHaveTextContent('a11y.settingsAdmin.newLogEntries')
     })
+  })
+})
+
+describe('LogsTab with live updates', () => {
+  const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    installLive()
+  })
+  afterEach(uninstallLive)
+
+  it('asks for new lines when told of them, and not every second', async () => {
+    vi.mocked(api.get).mockResolvedValue(page([entry('first')]))
+    render(<LogsTab />, { wrapper: MemoryRouter })
+    await advance(0)
+    sayHello()
+    vi.mocked(api.get).mockClear()
+    await advance(5_000)
+    expect(api.get).not.toHaveBeenCalled()
+
+    vi.mocked(api.get).mockResolvedValue(page([entry('second')], { max_seq: 2, total: 2 }))
+    tell({ type: 'logs.changed' })
+    await advance(1_000)
+    expect(api.get).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('after_seq=1'))
+    expect(screen.getByText('second')).toBeInTheDocument()
+  })
+
+  it('fetches what came during a pause when it is resumed', async () => {
+    vi.mocked(api.get).mockResolvedValue(page([entry('first')]))
+    render(<LogsTab />, { wrapper: MemoryRouter })
+    await advance(0)
+    sayHello()
+    act(() => screen.getByText('logs.liveButton').click())
+    vi.mocked(api.get).mockClear()
+    tell({ type: 'logs.changed' })
+    await advance(1_000)
+    expect(api.get).not.toHaveBeenCalled()
+
+    vi.mocked(api.get).mockResolvedValue(page([entry('meanwhile')], { max_seq: 2, total: 2 }))
+    act(() => screen.getByText('logs.pausedButton').click())
+    await advance(0)
+    expect(screen.getByText('meanwhile')).toBeInTheDocument()
   })
 })

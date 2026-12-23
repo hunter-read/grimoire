@@ -214,7 +214,11 @@
     "noTagMatch": "Ningún sistema coincide con las etiquetas seleccionadas.",
     "filterByTag": "Filtrar por {{tag}}",
     "groupContainers": "Agrupar colecciones",
-    "searchPlaceholder": "Buscar un sistema…"
+    "searchPlaceholder": "Buscar un sistema…",
+    "changed": {
+      "message": "La biblioteca ha cambiado desde que se cargó esta página.",
+      "show": "Mostrar cambios"
+    }
   },
   "armory": {
     "title": "Tu armería",

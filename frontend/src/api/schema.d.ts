@@ -5118,6 +5118,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Live updates
+         * @description A Server-Sent Events stream telling the signed-in user what changed, so a page can ask for it again. Each message's `data` is a JSON object with a `type`, and an `id` and `campaign_id` where they apply. Only events about things the user can open are sent. Starts with `hello`, then (for an admin) the current scan statuses; `ping` follows every 20 seconds of silence. Events missed while disconnected are not replayed: after reconnecting, or on `resync`, ask again for what is on screen. Ends when the session does. Needs a session: an API key polls the ordinary endpoints instead.
+         */
+        get: operations["stream_events_api_events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/favorites": {
         parameters: {
             query?: never;
@@ -15476,6 +15496,27 @@ export interface components {
         LinksResponse: {
             /** Links */
             links: number;
+        };
+        /**
+         * LiveEvent
+         * @description One event: the JSON in a message's ``data``. Says what changed, not to what.
+         */
+        LiveEvent: {
+            /** Campaign Id */
+            campaign_id?: string | null;
+            /** Id */
+            id?: string | null;
+            /** Origin */
+            origin?: string | null;
+            /** Status */
+            status?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "hello" | "ping" | "resync" | "scan.status" | "duplicates.status" | "logs.changed" | "library.updated" | "character.updated" | "character.removed" | "note.updated" | "note.deleted" | "gm_screen.updated";
         };
         /**
          * LogEntry
@@ -33234,6 +33275,54 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    stream_events_api_events_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description An API key, for external integrations (instead of a session). */
+                "X-API-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                grimoire_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A `text/event-stream` whose messages are each one event. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": components["schemas"]["LiveEvent"];
+                };
+            };
+            /** @description Not signed in, or the session has ended. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The account has too many streams open. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

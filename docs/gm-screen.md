@@ -8,8 +8,11 @@ points at a glance, and the notes you want open during play.
 Only the campaign's GM sees it. Players never do, so a hidden countdown stays
 hidden. Open it from **GM screen** beside **Open Notes** on the campaign page.
 
-The GM screen is marked **Beta** while it settles in: expect its tools and layout
-to keep changing.
+The screen keeps itself up to date while you play. When a player changes their
+hit points, the party panel shows it a moment later; a pinned note follows edits
+made to it elsewhere; and a board open on a laptop and a tablet stays the same on
+both. A value you are changing, or a panel you are dragging, is never replaced
+under your hands.
 
 ---
 

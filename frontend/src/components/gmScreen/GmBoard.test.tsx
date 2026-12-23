@@ -175,3 +175,24 @@ describe('GmPanelFrame', () => {
     expect(screen.queryByRole('heading')).not.toBeInTheDocument()
   })
 })
+
+describe('GmBoard drags', () => {
+  it('says when one starts and ends', () => {
+    const onDragging = vi.fn()
+    const { container } = render(
+      <GmBoard
+        panels={[panel('a', 'counter', 0, 0)]}
+        onMove={vi.fn()}
+        onDragging={onDragging}
+        renderPanel={(_, handles) => (
+          <button onPointerDown={handles.onMovePointerDown}>grip</button>
+        )}
+      />
+    )
+    expect(onDragging).not.toHaveBeenCalled()
+    fireEvent.pointerDown(screen.getByText('grip'), { button: 0, clientX: 0, clientY: 0 })
+    expect(onDragging.mock.calls).toEqual([[true]])
+    fireEvent.pointerUp(container.querySelector('.gm-board')!)
+    expect(onDragging.mock.calls).toEqual([[true], [false]])
+  })
+})

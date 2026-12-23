@@ -401,7 +401,7 @@ describe('CampaignDetailView permissions', () => {
     mockLoad()
     const { unmount } = renderView()
     await screen.findByText('Lost Mines')
-    expect(screen.getByRole('link', { name: 'GM screen Beta' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'GM screen' })).toHaveAttribute(
       'href',
       '/campaigns/c1/gm-screen'
     )

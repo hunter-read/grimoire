@@ -1,5 +1,5 @@
-import { useState, useEffect, useCallback } from 'react'
-import { campaigns, type Schema } from '../../../api'
+import { useState, useEffect, useCallback, useRef } from 'react'
+import { campaigns, type ApiError, type Schema } from '../../../api'
 import { headingDomId } from '../wikiHeadings'
 import type { SetSelectedId } from './useWikiNoteParam'
 import type { LoadList } from './useWikiPageList'
@@ -18,6 +18,8 @@ export default function useWikiOpenPage(
 ) {
   const [page, setPage] = useState<WikiPageDetail | null>(null)
   const [editing, setEditing] = useState(false)
+  // The page as somebody else has since saved it, while an editor is open here.
+  const [newer, setNewer] = useState<WikiPageDetail | null>(null)
   // Heading a [[Page:#Heading]] link asked for, pending the target page loading.
   const [pendingHeading, setPendingHeading] = useState<string | null>(null)
 
@@ -27,6 +29,7 @@ export default function useWikiOpenPage(
       return
     }
     setEditing(false)
+    setNewer(null)
     // Switching notes (or campaigns) before the last request answers would let
     // a slow response for the old note land after the new one, showing it under
     // the new selection - and saving to it (issue #705). Drop any response the
@@ -44,6 +47,39 @@ export default function useWikiOpenPage(
       ignore = true
     }
   }, [campaignId, selectedId])
+
+  // Read again after a change made elsewhere. Reading, the new text shows; with
+  // an editor open it is only kept to be told about, and the draft stays.
+  const selectedRef = useRef(selectedId)
+  selectedRef.current = selectedId
+  const refreshPage = useCallback(
+    async (inEditor: boolean) => {
+      if (!selectedId) return
+      let loaded: WikiPageDetail
+      try {
+        loaded = await campaigns.getWikiPage(campaignId, selectedId)
+      } catch (e) {
+        // Deleted (404), or no longer shared (403). What is being written is
+        // still theirs.
+        const gone = [403, 404].includes((e as ApiError).status ?? 0)
+        if (!gone || inEditor || selectedRef.current !== selectedId) return
+        setPage(null)
+        setSelectedId(null)
+        return
+      }
+      if (selectedRef.current !== selectedId) return
+      if (inEditor) setNewer(loaded)
+      else setPage((shown) => (shown?.id === loaded.id ? keepUnchanged(shown, loaded) : loaded))
+    },
+    [campaignId, selectedId, setSelectedId]
+  )
+
+  // The editor closed: show what the page says now, whichever version stood.
+  useEffect(() => {
+    if (editing || !newer) return
+    setNewer(null)
+    void refreshPage(false)
+  }, [editing, newer, refreshPage])
 
   // Follow a [[link]]. WikiMarkdown has already resolved the target page (by id
   // when the link is pinned, else by title); a null target means it isn't visible
@@ -82,5 +118,13 @@ export default function useWikiOpenPage(
     return () => cancelAnimationFrame(raf)
   }, [pendingHeading, page])
 
-  return { page, setPage, editing, setEditing, openPage }
+  return { page, setPage, editing, setEditing, openPage, newer, refreshPage }
+}
+
+// The same object when nothing differs, and the same pins when those don't, so
+// a change to one part of the page leaves the rest of it undisturbed.
+function keepUnchanged(shown: WikiPageDetail, loaded: WikiPageDetail): WikiPageDetail {
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+  if (same(shown, loaded)) return shown
+  return same(shown.pins, loaded.pins) ? { ...loaded, pins: shown.pins } : loaded
 }

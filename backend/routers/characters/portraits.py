@@ -12,6 +12,7 @@ from fastapi import Depends, File, HTTPException, Request, UploadFile
 from sqlalchemy.orm import Session
 
 from ...auth import CurrentUser, get_current_user
+from ...clock import utcnow_naive
 from ...config import CHARACTER_PORTRAIT_DIR, get_db
 from ...file_cache import cached_file_response
 from ...models import Character
@@ -115,6 +116,9 @@ def store_portrait(character: Character, data: bytes, extension: str) -> str:
         handle.write(data)
     _keep_mtime_moving(path, previous_ns)
     character.portrait_path = filename
+    # A new picture of the same type leaves every other column as it was, and
+    # an unchanged row tells nobody the character changed.
+    character.updated_at = utcnow_naive()
     return filename
 
 

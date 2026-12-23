@@ -1,13 +1,13 @@
 """Library rescans, the deferred OCR and model-thumbnail queues, and the scan status they share."""
 import os
 from contextlib import contextmanager
-from typing import Iterator
+from typing import Any, Iterator
 
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from ... import config
+from ... import config, events
 from ...config import SessionLocal, LIBRARY_PATH, DATA_PATH, logger
 from ...models import Book, Model3D
 from ...indexer import isolation, quarantine, scan_library, index_book_text, ocr_book
@@ -72,7 +72,7 @@ DEFAULT_STATUS: dict = {
 # WORKERS > 1 that is often not the one running the scan. The run lock,
 # DATA_PATH/.scan.lock, is held by every library scan for as long as it runs,
 # and by the worker that runs the startup scan from the moment it starts.
-SCAN_JOB = Job("scan", DEFAULT_STATUS)
+SCAN_JOB = Job("scan", DEFAULT_STATUS, event="scan.status")
 
 request_stop = SCAN_JOB.request_stop
 clear_stop = SCAN_JOB.clear_stop
@@ -530,6 +530,48 @@ def _scan_session() -> Iterator[Session]:
         conn.close()
 
 
+# What a finished scan counts that changes what a library page shows.
+_LIBRARY_CHANGES = (
+    "new_books",
+    "new_maps",
+    "new_tokens",
+    "new_audio",
+    "new_models",
+    "updated_books",
+    "replaced_books",
+    "moved_files",
+    "indexed",
+    "thumbs_done",
+)
+# The same of what its file walk found gone or back, which the status leaves out.
+_LIBRARY_LOSSES = (
+    "missing_books",
+    "missing_maps",
+    "missing_tokens",
+    "missing_audio",
+    "missing_models",
+    "found_again",
+    "removed_systems",
+    "removed_book_media",
+)
+
+
+def _announce_library_change(walked: dict[str, Any]) -> None:
+    """Tell open library pages to look again, if the scan found or changed anything.
+
+    Everyone browses the library, while the scan's own status is an admin's, so
+    this says only that something changed. A guest has no library to look at.
+    ``walked`` is what the file walk counted, empty if it never got to the end.
+    """
+    status = get_status()
+    if any(status.get(count) for count in _LIBRARY_CHANGES) or any(
+        walked.get(count) for count in _LIBRARY_LOSSES
+    ):
+        events.publish(
+            events.Event("library.updated", roles=frozenset({"admin", "gm", "player"}))
+        )
+
+
 def _release_scan_memory() -> None:
     """Hand the memory a scan freed back to the operating system."""
     from ... import idle
@@ -605,6 +647,7 @@ def _rescan(scope_path: str | None, metadata_mode: str) -> bool:
     # Strikes the file the last scan died on, if it did, and notes each
     # thumbnail this one makes in-process until it ends (issue #762).
     quarantine.begin_scan()
+    stats: dict[str, Any] = {}
     try:
         invalidate_book_cache()
         with _scan_session() as db:
@@ -774,6 +817,7 @@ def _rescan(scope_path: str | None, metadata_mode: str) -> bool:
         isolation.shutdown()
         set_status({"running": False, "phase": None})
         heartbeat.set()
+        _announce_library_change(stats)
         # A scan leaves this process well above its idle size; give that back
         # now rather than when the server next goes quiet.
         _release_scan_memory()

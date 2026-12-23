@@ -22,6 +22,7 @@ from ...models import (
     Ruleset,
     User,
 )
+from ...events import character_left
 from ...sessions import delete_user_sessions, revoke_user_sessions
 from ..armies import storage as roster_storage
 from ..characters.images import remove_files_after_commit
@@ -217,14 +218,18 @@ def reassign_user_data(db: Session, source_id: str, target_id: str) -> int:
     # A source membership dropped for the target's own row (an invitation the
     # target has not accepted, say) leaves the moved characters in a campaign
     # the target is not playing in; they leave it, as when a player leaves.
+    leaving = (
+        "WHERE user_id = :tgt AND campaign_id IS NOT NULL "
+        "AND campaign_id NOT IN (SELECT id FROM campaigns WHERE owner_id = :tgt) "
+        "AND campaign_id NOT IN (SELECT campaign_id FROM campaign_members "
+        "WHERE user_id = :tgt AND status = 'accepted')"
+    )
+    for character_id, campaign_id in db.execute(
+        text(f"SELECT id, campaign_id FROM characters {leaving}"), {"tgt": target_id}
+    ).all():
+        character_left(db, [character_id], campaign_id)
     db.execute(
-        text(
-            "UPDATE characters SET campaign_id = NULL, gm_can_edit = :no "
-            "WHERE user_id = :tgt AND campaign_id IS NOT NULL "
-            "AND campaign_id NOT IN (SELECT id FROM campaigns WHERE owner_id = :tgt) "
-            "AND campaign_id NOT IN (SELECT campaign_id FROM campaign_members "
-            "WHERE user_id = :tgt AND status = 'accepted')"
-        ),
+        text(f"UPDATE characters SET campaign_id = NULL, gm_can_edit = :no {leaving}"),
         {"tgt": target_id, "no": False},
     )
     return int(moved)
@@ -325,7 +330,11 @@ def detach_campaign_characters(db: Session, campaign_ids: List[str]) -> None:
     """
     if not campaign_ids:
         return
-    db.query(Character).filter(Character.campaign_id.in_(campaign_ids)).update(
+    played = db.query(Character).filter(Character.campaign_id.in_(campaign_ids))
+    for character_id, campaign_id in played.with_entities(Character.id, Character.campaign_id):
+        if campaign_id:
+            character_left(db, [character_id], campaign_id)
+    played.update(
         {Character.campaign_id: None, Character.gm_can_edit: False},
         synchronize_session=False,
     )

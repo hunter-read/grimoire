@@ -1,7 +1,8 @@
-import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest'
 import { renderHook, act, waitFor } from '@testing-library/react'
 import useShelf, { FLAT, type ShelfOptions } from './useShelf'
 import api from '../api'
+import { installLive, sayHello, tell, uninstallLive } from '../test/fakeLive'
 import { fakeShelfGet } from '../test/fakeBrowseApi'
 import { nodeKey } from '../components/system/shelfTree'
 
@@ -130,5 +131,42 @@ describe('useShelf', () => {
     await waitFor(() => expect(result.current.groups).not.toBeNull())
     expect(result.current.matchCount).toBe(0)
     expect(result.current.facets.tags).toEqual([])
+  })
+})
+
+describe('useShelf after a scan', () => {
+  beforeEach(() => installLive())
+  afterEach(uninstallLive)
+
+  const answer = (count: number, list = books) => {
+    const counted = { ...system, book_count: count }
+    mockGet.mockImplementation(fakeShelfGet({ system: counted, books: list }))
+  }
+
+  it('offers the new books, and loads them when asked', async () => {
+    answer(3)
+    const { result } = render()
+    await waitFor(() => expect(result.current.matchCount).toBe(3))
+    sayHello()
+    answer(4, [...books, book('b4', 'Delta', '')])
+    tell({ type: 'library.updated' })
+    await waitFor(() => expect(result.current.outdated).toBe(true))
+    expect(result.current.matchCount).toBe(3)
+
+    act(() => result.current.reload())
+    expect(result.current.outdated).toBe(false)
+    await waitFor(() => expect(result.current.matchCount).toBe(4))
+  })
+
+  it('offers nothing when the change was elsewhere in the library', async () => {
+    answer(3)
+    const { result } = render()
+    await waitFor(() => expect(result.current.system?.book_count).toBe(3))
+    sayHello()
+    const before = calls('/systems/s1?').length
+    tell({ type: 'library.updated' })
+    await waitFor(() => expect(calls('/systems/s1?')).toHaveLength(before + 1))
+    await act(async () => {})
+    expect(result.current.outdated).toBe(false)
   })
 })

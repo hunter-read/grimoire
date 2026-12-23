@@ -44,6 +44,7 @@ backend on port 9481.
 | [`backend/routers/`](../backend/routers/) | One package per feature area (see the router shape below). |
 | [`backend/services/`](../backend/services/) | Domain logic shared by more than one router, or used outside the HTTP layer: access control, app settings, book documents and access, campaign data, the library scan and cleanup, media access, share links, search, and more. Routers, the render pool, the scheduler, the library watcher and the MCP server all call into it. |
 | [`backend/library_watch/`](../backend/library_watch/) | Watching the library for changes: `changes.py` decides which filesystem events matter and whether a scoped or full scan covers them, `settings.py` resolves the env pins and detects network shares, `watcher.py` runs the `watchdog` observer, the quiet-period queue, and the supervisor that follows the settings. Started from `lifespan` in the worker that holds the scan lock. |
+| [`backend/events/`](../backend/events/__init__.py) | Live updates: telling open pages what changed. `capture.py` turns database commits into events, `audience.py` decides who may be told, `publisher.py` queues them, `hub.py` holds the streams open on this worker, `relay.py` passes events between workers. The stream itself is `routers/events`. See [Live updates](#live-updates). |
 | [`backend/scheduler.py`](../backend/scheduler.py), [`backend/backup_scheduler.py`](../backend/backup_scheduler.py) | The scheduled library rescan and the scheduled backup: a thread each, sleeping until the next run. |
 | [`backend/session_creator.py`](../backend/session_creator.py) | Campaign session scheduling - apply recurrence on startup and auto-create upcoming sessions. |
 | [`backend/sessions.py`](../backend/sessions.py) | Login-session lifecycle behind refresh tokens: issue, rotate, revoke. Access tokens stay stateless; this is what makes a session revocable. |
@@ -139,6 +140,69 @@ Key points:
   `/api`, its dependencies and the OpenAPI schema. The SDK speaks the protocol; Grimoire's
   provider stores clients, requests and grants in the database, and a grant is an `api_keys`
   row. See [`backend/mcp_oauth`](../backend/mcp_oauth/__init__.py).
+
+### Live updates
+
+An open page keeps one `EventSource` on `GET /api/events` and is told *what* changed,
+never the new content. It then asks the ordinary endpoint, so access rules are not
+written twice. Job progress is the exception: `scan.status` and `duplicates.status`
+carry the status itself. The events are listed in the
+[API reference](api.md#live-updates).
+
+```mermaid
+flowchart LR
+    W[Handler, import,<br/>MCP tool] -->|commit| C[capture.py]
+    J[Scan, duplicate scan,<br/>log lines] -->|touch| P
+    C -->|publish| P[publisher.py]
+    P --> H[hub.py<br/>this worker's streams]
+    P --> R[relay.py<br/>Valkey or files]
+    R --> H2[hub.py<br/>other workers]
+    H --> E1[open pages]
+    H2 --> E2[open pages]
+```
+
+**On the server** ([`backend/events/`](../backend/events/__init__.py)):
+
+- **Commits publish by themselves.** `capture.py` listens to every SQLAlchemy session. A
+  flush notes which characters, notes and GM screen panels changed, the commit works out who
+  may be told, and the events go out once it has succeeded; a rollback drops them. A new
+  handler therefore publishes nothing. The exception is a bulk `query.update()` or
+  `.delete()`, which skips the ORM: say what it changed with `character_left`,
+  `note_sharing_changes` or `account_changed`.
+- **Each event names its audience**, worked out in `audience.py` by the same rules as the
+  endpoint that serves the content: the table for a character, a note's readers for a note,
+  the owner for a GM screen, admins for jobs and logs. Someone who can't open a note isn't
+  told it exists. Change one of those access rules, and change its audience with it.
+- **Publishing never blocks or raises.** Scans, OCR and the logger publish from background
+  threads, so events are queued and handed to the event loop by a thread of their own.
+  Something that changes many times a second calls `touch`, which sends its latest state at
+  most once a second.
+- **Between workers**, events go through Valkey's publish/subscribe (`grimoire:events:<database number>`), or
+  without Valkey through files in the local temp directory: each worker appends to its own
+  and reads the others' twice a second, only while it has a stream open. A lone worker does
+  neither.
+- **A stream outlives its access token**, so it is tied to the login session: it checks that
+  every minute, and at once when the session or the account's role changes.
+- **Shutdown** closes the streams first (`shutdown.py`). uvicorn otherwise waits for every
+  open response, and a stream never ends. An open stream isn't activity either:
+  [`backend/idle.py`](../backend/idle.py) ignores it.
+
+**In the browser**, [`lib/liveEvents.ts`](../frontend/src/lib/liveEvents.ts) shares one
+connection per tab between everything on the page. It is open only while something listens
+and the tab is visible, reconnects with growing waits, and counts as live only once `hello`
+has arrived, so a proxy that holds the stream back is noticed. After a gap it tells every
+listener to ask again. Use it through these hooks:
+
+- [`useLiveUpdates(matches, refresh)`](../frontend/src/hooks/useLiveUpdates.ts) calls
+  `refresh` when an event matches, gathering a burst into one call, and after a gap. A page
+  that already shows its own changes leaves them out with `isOwnChange`: every request names
+  its tab in `X-Client-Id`, and the event repeats it.
+- [`useLiveStatus`](../frontend/src/hooks/useLiveStatus.ts) follows a job's status, and says
+  whether the stream is telling it. While it isn't, the page polls.
+
+A page must not overwrite what somebody is changing: the GM screen holds back a refresh while
+a value is being saved or a panel dragged, and the note editor says the note has changed and
+keeps the draft.
 
 ### Page images and caching
 

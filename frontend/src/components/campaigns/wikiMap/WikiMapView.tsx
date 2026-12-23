@@ -59,9 +59,13 @@ export default function WikiMapView({
 
   useEffect(() => {
     setPins(page.pins ?? [])
+  }, [page.pins])
+  // Not with the pins: they also change under an open pin editor, when somebody
+  // else saves the page.
+  useEffect(() => {
     setSelectedId(null)
     setDraft(null)
-  }, [page.id, page.pins])
+  }, [page.id])
 
   const canEdit = page.can_edit
   const map = page.map

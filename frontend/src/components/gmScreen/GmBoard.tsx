@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import type { KeyboardEvent, PointerEvent, ReactNode } from 'react'
 import useIsMobile from '../../hooks/useIsMobile'
 import { boardRows, GAP, readingOrder, ROW_HEIGHT, type Cell } from './gridLayout'
@@ -17,6 +17,8 @@ export interface PanelHandles {
 interface GmBoardProps {
   panels: Panel[]
   onMove: (cells: Cell[]) => void
+  /** A drag started or ended: hold the panels as they are while one lasts. */
+  onDragging?: (dragging: boolean) => void
   renderPanel: (panel: Panel, handles: PanelHandles) => ReactNode
 }
 
@@ -27,7 +29,7 @@ interface GmBoardProps {
  * A phone has no room for a twelve-column board, so there the panels stack in
  * reading order at full width, and moving them waits for a bigger screen.
  */
-export default function GmBoard({ panels, onMove, renderPanel }: GmBoardProps) {
+export default function GmBoard({ panels, onMove, onDragging, renderPanel }: GmBoardProps) {
   const mobile = useIsMobile()
   const boardRef = useRef<HTMLDivElement>(null)
   const cells = useMemo<Cell[]>(
@@ -35,6 +37,12 @@ export default function GmBoard({ panels, onMove, renderPanel }: GmBoardProps) {
     [panels]
   )
   const drag = useBoardDrag(cells, boardRef, onMove)
+  const { dragging } = drag
+  useEffect(() => {
+    if (!dragging) return undefined
+    onDragging?.(true)
+    return () => onDragging?.(false)
+  }, [dragging, onDragging])
   const shown = new Map((drag.preview ?? cells).map((cell) => [cell.id, cell]))
 
   const handles = (id: string): PanelHandles => ({

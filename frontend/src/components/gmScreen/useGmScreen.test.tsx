@@ -1,7 +1,9 @@
-import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import useGmScreen from './useGmScreen'
 import type { Panel } from './types'
+import { CLIENT_ID } from '../../api/clientId'
+import { installLive, sayHello, tell, uninstallLive } from '../../test/fakeLive'
 
 vi.mock('../../api', () => ({
   gmScreen: {
@@ -241,5 +243,157 @@ describe('useGmScreen', () => {
     api.get.mockRejectedValue(new Error('Only the campaign GM'))
     const { result } = renderHook(() => useGmScreen('camp'))
     await waitFor(() => expect(result.current.error).toBe('Only the campaign GM'))
+  })
+})
+
+describe('useGmScreen with live updates', () => {
+  beforeEach(() => installLive())
+  afterEach(uninstallLive)
+
+  const member = (values: Record<string, unknown>) => ({
+    ...party,
+    characters: [{ ...party.characters[0], values }],
+  })
+  const boardChanged = { type: 'gm_screen.updated', campaign_id: 'camp' } as const
+  const characterChanged = { type: 'character.updated', id: 'c1', campaign_id: 'camp' } as const
+  // Long enough for a change to have been fetched, had it been going to be.
+  const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 400)))
+
+  async function live() {
+    const hook = await loaded()
+    await waitFor(() => expect(hook.result.current.party.characters).toHaveLength(1))
+    sayHello()
+    api.get.mockClear()
+    api.party.mockClear()
+    return hook
+  }
+
+  it('shows a value a player changed', async () => {
+    const { result } = await live()
+    api.party.mockResolvedValue(member({ hp: 0 }))
+    tell(characterChanged)
+    await waitFor(() => expect(result.current.party.characters[0].values.hp).toBe(0))
+    expect(api.get).not.toHaveBeenCalled()
+  })
+
+  it('drops a character who left the campaign', async () => {
+    const { result } = await live()
+    api.party.mockResolvedValue({ ...party, characters: [] })
+    tell({ type: 'character.removed', id: 'c1', campaign_id: 'camp' })
+    await waitFor(() => expect(result.current.party.characters).toHaveLength(0))
+  })
+
+  it('ignores another campaign', async () => {
+    await live()
+    tell({ ...characterChanged, campaign_id: 'other' }, { ...boardChanged, campaign_id: 'other' })
+    await settle()
+    expect(api.party).not.toHaveBeenCalled()
+    expect(api.get).not.toHaveBeenCalled()
+  })
+
+  it('never puts an older value over one the GM is setting', async () => {
+    const { result } = await live()
+    let saved!: () => void
+    charactersApi.update.mockReturnValue(new Promise<void>((resolve) => (saved = resolve)))
+    let done!: Promise<boolean>
+    act(() => {
+      done = result.current.setCharacterValue('c1', 'hp', 5)
+    })
+    // The player changed something else; the answer still has the old Hit Points.
+    api.party.mockResolvedValue(member({ hp: 1, stress: 3 }))
+    tell(characterChanged)
+    await waitFor(() => expect(result.current.party.characters[0].values.stress).toBe(3))
+    expect(result.current.party.characters[0].values.hp).toBe(5)
+
+    api.party.mockResolvedValue(member({ hp: 5, stress: 3, wounded: true }))
+    await act(async () => {
+      saved()
+      expect(await done).toBe(true)
+    })
+    expect(result.current.party.characters[0].values).toEqual({ hp: 5, stress: 3, wounded: true })
+  })
+
+  it('keeps only the latest answer about the party', async () => {
+    const { result } = await live()
+    let slow!: (value: unknown) => void
+    api.party.mockReturnValueOnce(new Promise((resolve) => (slow = resolve)))
+    act(() => void result.current.loadParty())
+    api.party.mockResolvedValue(member({ hp: 7 }))
+    await act(() => result.current.loadParty())
+    await act(async () => slow(member({ hp: 2 })))
+    expect(result.current.party.characters[0].values.hp).toBe(7)
+  })
+
+  it('shows the board as another device left it', async () => {
+    const { result } = await live()
+    api.get.mockResolvedValue({ panels: [panel('a', { state: { value: 9 } })] })
+    tell(boardChanged)
+    await waitFor(() => expect(result.current.panels).toHaveLength(1))
+    expect(result.current.panels![0].state).toEqual({ value: 9 })
+  })
+
+  it('does not fetch the board again for its own changes', async () => {
+    await live()
+    tell({ ...boardChanged, origin: CLIENT_ID })
+    await settle()
+    expect(api.get).not.toHaveBeenCalled()
+  })
+
+  it('waits for a save here before following another device', async () => {
+    const { result } = await live()
+    let answer!: (value: Panel) => void
+    api.updatePanel.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    act(() => void result.current.savePanel('a', { state: { value: 1 } }))
+    api.get.mockResolvedValue({
+      panels: [panel('a', { state: { value: 1 } }), panel('b', { x: 3, state: { value: 4 } })],
+    })
+    tell(boardChanged)
+    await settle()
+    expect(api.get).not.toHaveBeenCalled()
+    expect(result.current.panels![0].state).toEqual({ value: 1 })
+
+    await act(async () => answer(panel('a', { state: { value: 1 } })))
+    await waitFor(() => expect(result.current.panels![1].state).toEqual({ value: 4 }))
+  })
+
+  it('throws away a board fetched while something was changed here', async () => {
+    const { result } = await live()
+    let stale!: (value: unknown) => void
+    api.get.mockReturnValueOnce(new Promise((resolve) => (stale = resolve)))
+    tell(boardChanged)
+    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(1))
+    api.updatePanel.mockResolvedValue(panel('a', { state: { value: 6 } }))
+    await act(async () => void (await result.current.savePanel('a', { state: { value: 6 } })))
+    api.get.mockResolvedValue({ panels: [panel('a', { state: { value: 6 } })] })
+    await act(async () => stale({ panels: [panel('a', { state: { value: 0 } })] }))
+    await waitFor(() => expect(result.current.panels).toHaveLength(1))
+    expect(result.current.panels![0].state).toEqual({ value: 6 })
+  })
+
+  it('holds the board still under a drag', async () => {
+    const { result } = await live()
+    api.get.mockResolvedValue({ panels: [panel('a')] })
+    act(() => {
+      result.current.holdBoard(true)
+      result.current.holdBoard(true)
+    })
+    tell(boardChanged)
+    await settle()
+    expect(result.current.panels).toHaveLength(2)
+    act(() => result.current.holdBoard(false))
+    await waitFor(() => expect(result.current.panels).toHaveLength(1))
+  })
+
+  it('keeps the board when a refresh fails, without an error', async () => {
+    const { result } = await live()
+    api.get.mockRejectedValue(new Error('offline'))
+    act(() => result.current.holdBoard(true))
+    tell(boardChanged)
+    await settle()
+    act(() => result.current.holdBoard(false))
+    await waitFor(() => expect(api.get).toHaveBeenCalled())
+    await settle()
+    expect(result.current.panels).toHaveLength(2)
+    expect(result.current.error).toBe('')
   })
 })

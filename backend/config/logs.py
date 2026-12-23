@@ -9,7 +9,7 @@ import logging
 import os
 import sys
 import threading
-from typing import Optional
+from typing import Callable, Optional
 
 from ..filenames import display_name
 from ..log_context import current_log_user
@@ -130,6 +130,9 @@ class _MemoryLogHandler(logging.Handler):
         self._buf: collections.deque[_LogEntry] = collections.deque(maxlen=maxlen)
         self._lock = threading.Lock()
         self._seq = 0
+        # Called after each new line, for the log viewer's live updates (see
+        # backend/events). Must be quick, and must not log.
+        self.on_entry: Optional[Callable[[], None]] = None
 
     def emit(self, record: logging.LogRecord) -> None:
         try:
@@ -154,6 +157,8 @@ class _MemoryLogHandler(logging.Handler):
                     user=current_log_user(),
                 )
                 self._buf.append(entry)
+            if self.on_entry is not None:
+                self.on_entry()
         except Exception:
             self.handleError(record)
 

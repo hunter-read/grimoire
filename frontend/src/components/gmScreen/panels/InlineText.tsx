@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 
 interface InlineTextProps {
@@ -25,7 +25,8 @@ const base: CSSProperties = {
 /**
  * Text edited where it sits - a countdown's name, a pool's note. What is typed
  * is kept locally and saved when the box is left or Enter is pressed, so a
- * name is one save rather than one per letter.
+ * name is one save rather than one per letter. A change from elsewhere shows
+ * unless something is being typed here, which wins.
  */
 export default function InlineText({
   value,
@@ -37,9 +38,18 @@ export default function InlineText({
   style,
 }: InlineTextProps) {
   const [draft, setDraft] = useState(value)
-  useEffect(() => setDraft(value), [value])
+  const typing = useRef(false)
+  useEffect(() => {
+    if (!typing.current) setDraft(value)
+  }, [value])
 
+  const type = (text: string) => {
+    typing.current = true
+    setDraft(text)
+  }
   const commit = () => {
+    if (!typing.current) return
+    typing.current = false
     if (draft !== value) onCommit(draft)
   }
   const shared = {
@@ -56,7 +66,7 @@ export default function InlineText({
       <textarea
         {...shared}
         rows={2}
-        onChange={(event) => setDraft(event.target.value)}
+        onChange={(event) => type(event.target.value)}
         style={{ ...shared.style, resize: 'vertical' }}
       />
     )
@@ -64,12 +74,13 @@ export default function InlineText({
   return (
     <input
       {...shared}
-      onChange={(event) => setDraft(event.target.value)}
+      onChange={(event) => type(event.target.value)}
       onKeyDown={(event) => {
         if (event.key === 'Enter') {
           event.preventDefault()
           commit()
         } else if (event.key === 'Escape') {
+          typing.current = false
           setDraft(value)
         }
       }}

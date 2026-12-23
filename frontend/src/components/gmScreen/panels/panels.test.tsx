@@ -40,6 +40,8 @@ vi.mock('../../campaigns/WikiMarkdown', () => ({
 }))
 
 import { campaigns } from '../../../api'
+import { installLive, sayHello, tell, uninstallLive } from '../../../test/fakeLive'
+import InlineText from './InlineText'
 const mockCampaigns = campaigns as unknown as Record<'getWikiPage' | 'wikiTitles', Mock>
 
 const panel = (kind: string, config = {}, state = {}, title = ''): Panel => ({
@@ -470,5 +472,98 @@ describe('NotePanel', () => {
     mockCampaigns.getWikiPage.mockRejectedValue(new Error('404'))
     renderWith(<NotePanel panel={panel('note', { page_id: 'gone' })} onState={vi.fn()} />)
     expect(await screen.findByText(/The pinned note is gone/)).toBeInTheDocument()
+  })
+})
+
+describe('InlineText and a change from elsewhere', () => {
+  const box = () => screen.getByLabelText('Name')
+  const show = (value: string, onCommit = vi.fn()) => (
+    <InlineText value={value} label="Name" onCommit={onCommit} />
+  )
+
+  it('follows it while nothing is being typed, and saves nothing back', () => {
+    const onCommit = vi.fn()
+    const { rerender } = render(show('Fear', onCommit))
+    fireEvent.focus(box())
+    rerender(show('Malice', onCommit))
+    expect(box()).toHaveValue('Malice')
+    fireEvent.blur(box())
+    expect(onCommit).not.toHaveBeenCalled()
+  })
+
+  it('keeps what is being typed, which wins when it is saved', () => {
+    const onCommit = vi.fn()
+    const { rerender } = render(show('Fear', onCommit))
+    fireEvent.change(box(), { target: { value: 'Dread' } })
+    rerender(show('Malice', onCommit))
+    expect(box()).toHaveValue('Dread')
+    fireEvent.blur(box())
+    expect(onCommit).toHaveBeenCalledExactlyOnceWith('Dread')
+  })
+
+  it('takes it once the typing is given up', () => {
+    const onCommit = vi.fn()
+    const { rerender } = render(show('Fear', onCommit))
+    fireEvent.change(box(), { target: { value: 'Dread' } })
+    rerender(show('Malice', onCommit))
+    fireEvent.keyDown(box(), { key: 'Escape' })
+    expect(box()).toHaveValue('Malice')
+    fireEvent.blur(box())
+    expect(onCommit).not.toHaveBeenCalled()
+  })
+})
+
+describe('NotePanel with live updates', () => {
+  const note = (body: string) => ({ id: 'n1', title: 'Plan', body })
+  const pinned = () =>
+    render(
+      <MemoryRouter>
+        <GmScreenContext.Provider
+          value={{ campaignId: 'camp', party, setCharacterValue: vi.fn() } as GmScreenContextValue}
+        >
+          <NotePanel panel={panel('note', { page_id: 'n1' })} onState={vi.fn()} />
+        </GmScreenContext.Provider>
+      </MemoryRouter>
+    )
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockCampaigns.wikiTitles.mockResolvedValue([])
+    mockCampaigns.getWikiPage.mockResolvedValue(note('Old plan'))
+    installLive()
+  })
+  afterEach(uninstallLive)
+
+  it('shows the new text of the note it holds', async () => {
+    pinned()
+    await screen.findByText(/Old plan/)
+    sayHello()
+    mockCampaigns.getWikiPage.mockResolvedValue(note('New plan'))
+    tell({ type: 'note.updated', id: 'n1', campaign_id: 'camp' })
+    expect(await screen.findByText(/New plan/)).toBeInTheDocument()
+    expect(mockCampaigns.wikiTitles).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([404, 403])('says a note is gone (%i), but not when a fetch failed', async (status) => {
+    pinned()
+    await screen.findByText(/Old plan/)
+    sayHello()
+    mockCampaigns.getWikiPage.mockRejectedValue(new Error('offline'))
+    tell({ type: 'note.updated', id: 'n1', campaign_id: 'camp' })
+    await vi.waitFor(() => expect(mockCampaigns.getWikiPage).toHaveBeenCalledTimes(2))
+    expect(screen.getByText(/Old plan/)).toBeInTheDocument()
+
+    mockCampaigns.getWikiPage.mockRejectedValue(Object.assign(new Error(), { status }))
+    tell({ type: 'note.deleted', id: null, campaign_id: 'camp' })
+    await vi.waitFor(() => expect(screen.queryByText(/Old plan/)).toBeNull())
+  })
+
+  it('leaves another note’s change alone', async () => {
+    pinned()
+    await screen.findByText(/Old plan/)
+    sayHello()
+    tell({ type: 'note.updated', id: 'n2', campaign_id: 'camp' })
+    await vi.waitFor(() => expect(mockCampaigns.wikiTitles).toHaveBeenCalledTimes(2))
+    expect(mockCampaigns.getWikiPage).toHaveBeenCalledTimes(1)
   })
 })

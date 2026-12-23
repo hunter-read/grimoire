@@ -176,7 +176,8 @@ with `x-api-key-access: read`: `POST /api/books/{book_id}/metadata-search`,
 the `auth` tag (sign-in, sessions, OIDC), `api-keys` and `oauth` (the MCP sign-in
 consent page's API) - a key can never create or widen keys or grants - `share`
 (public share links, whose token is the credential), `api-docs` (the signed-in API
-documentation, a page for a person), plus routes marked `x-api-key-access: none` because they change a
+documentation, a page for a person), `events` (the app's own
+[live updates](#live-updates)), plus routes marked `x-api-key-access: none` because they change a
 credential or the account itself: `/api/users/me/password`, `DELETE /api/users/me`,
 `/api/users/me/opds*`, `/api/campaigns/calendar/subscription`, the guest invite
 code routes (`POST`/`GET /api/campaigns/{id}/guests`,
@@ -599,6 +600,55 @@ Returns `{"status": "scan_started"}`, or `{"status": "already_running"}` if a sc
 Returns `{"status": "not_running"}` if no scan is in progress. Cancellation is cooperative - the running scan checks for the stop signal after each file and exits at the next safe checkpoint. Poll `/api/scan-status` until `running` is `false` to confirm it has stopped.
 
 Returns `{"status": "cleared_stale"}` when the status claimed a scan was running but its `heartbeat` had not moved for five minutes: the process behind it died before it could clear its own status (issue #524), so there is no thread left to notice a stop request. The status is reset on the spot and `running` is `false` immediately. Rescans, single-book rescans, the OCR trigger, cleanup, sidecar export, and duplicate detection likewise treat such a status as not running rather than refusing.
+
+### Live updates
+
+| Endpoint | Method | Auth | Description |
+|----------|--------|------|-------------|
+| `/api/events` | GET | any (not an API key) | A stream of [Server-Sent Events](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events) that tells the app's open pages what changed. `401` when the session has ended, `429` when the account already has 30 streams open on the worker that answered. |
+
+**External apps should keep polling.** `/api/scan-status`,
+`/api/duplicates/scan-status` and `/api/logs?after_seq=` work as they always
+have, accept an [API key](#api-keys), and stay supported. The stream is for the
+web app: API keys are refused (`403`), because one connection spans campaigns,
+scans and logs, which a key's permissions keep apart. The app itself falls back
+to the same polling when it can't hold a stream open.
+
+Each message is a JSON object in the `data` field, with the default event type
+(`message`):
+
+```
+data: {"type": "character.updated", "id": "3f0c...", "campaign_id": "a81b...", "origin": "k2v9..."}
+```
+
+An event says *what* changed, never the new content. Fetch that from its usual
+endpoint, which applies its usual access checks. Only the two job statuses carry
+their content.
+
+| `type` | Sent to | Meaning |
+|--------|---------|---------|
+| `hello` | everyone | First message: the stream works, and what follows is live. |
+| `ping` | everyone | Nothing happened for 20 seconds. A client that hears nothing for much longer than that should reconnect. |
+| `resync` | everyone | Events were missed, so ask again for whatever is on screen. |
+| `scan.status` | admins | The library scan's state, in `status`, as `/api/scan-status` returns it. Sent on connecting and at most once a second while a scan runs. |
+| `duplicates.status` | admins | The same for `/api/duplicates/scan-status`. |
+| `logs.changed` | admins | There are new log lines: ask `/api/logs?after_seq=`. At most once a second. |
+| `library.updated` | everyone but guests | A scan finished, having found or changed something. |
+| `character.updated` | the character's player, and the GM and members of its campaign | Character `id` was created or changed. |
+| `character.removed` | the same | Character `id` was deleted, or left `campaign_id`. |
+| `note.updated`, `note.deleted` | whoever can read the note | Note `id` in `campaign_id`. `id` is `null` when many notes changed at once, such as an import. Whoever a note is no longer shared with gets `note.deleted`. |
+| `gm_screen.updated` | the campaign's owner | The [GM screen](#gm-screen) of `campaign_id` changed. |
+
+`origin` repeats the `X-Client-Id` header of the request that made the change,
+when it sent one, so a page can ignore its own changes. It is any short random
+string, made up by the client.
+
+The stream follows the login session rather than the access token it was opened
+with: it stays open past the token's expiry, and ends when the session is signed
+out, revoked or expired, or when the account's role changes. Nothing is kept for
+a client that was away, so after reconnecting, ask again for what is on screen.
+A reverse proxy has to pass the stream on as it is written - see
+[Live updates behind a reverse proxy](performance.md#live-updates-behind-a-reverse-proxy).
 
 ### Bulk operations
 

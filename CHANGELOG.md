@@ -11,9 +11,12 @@ Release candidates are omitted; their contents are rolled into the stable releas
 ### Added
 
 - Send maps with their walls and lights, tokens, audio, wiki pages and characters to a virtual tabletop such as CozyVTT, using your own key for it
+- **Open pages stay up to date by themselves**: campaign notes and character sheets show other people's changes as they are saved, and library pages offer to show what a scan found
 
 ### Changed
 
+- **The GM screen is out of beta** and follows play live: players' hit points, pinned notes and changes made on your other devices appear within a moment
+- Scan progress, duplicate scans and the log view are sent to open pages instead of being asked for every few seconds. Other apps can still poll the same endpoints
 - Each Compendium entry now ends with the full credit of its own pack or ruleset, and other Compendium pages just list the packs and their licenses
 - Character sheets with many formulas recalculate faster, as each formula is read once rather than on every update
 - Lists and the app itself load faster without a reverse proxy, as Grimoire now compresses them itself. Set `COMPRESS_RESPONSES=false` to leave that to your proxy

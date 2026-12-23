@@ -5,6 +5,7 @@ import {
   useEffect,
   useCallback,
   useMemo,
+  useRef,
   type ReactNode,
 } from 'react'
 import {
@@ -18,6 +19,7 @@ import { rememberAuthStatus } from '../hooks/usePasswordRules'
 import { clearRecentBooks, setRecentAccount } from '../hooks/useBookPrefs'
 import { clearAllDrafts } from '../utils/noteDrafts'
 import { forgetSystems } from '../utils/systemsListCache'
+import { restartLive } from '../lib/liveEvents'
 
 export type AuthStatus = 'loading' | 'uninitialized' | 'unauthenticated' | 'authenticated'
 
@@ -68,8 +70,12 @@ export function AuthProvider({ children }: { children?: ReactNode }) {
 
   // Every account-scoped store follows the signed-in user. Set before the state
   // update so the views that mount for this user already read their own data.
+  const accountRef = useRef<string | undefined>(undefined)
   const setUser = useCallback((next: AuthUser | null) => {
     setRecentAccount(next?.id)
+    // Live updates belong to an account too, and outlast the page a moment.
+    if (accountRef.current !== next?.id) restartLive()
+    accountRef.current = next?.id
     setUserState(next)
   }, [])
 

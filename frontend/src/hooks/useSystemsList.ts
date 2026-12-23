@@ -6,11 +6,18 @@ import { fillSystemRows, type SystemRow } from '../utils/systemRows'
 import { forgetSystems, keepSystems, keptSystems } from '../utils/systemsListCache'
 import { LIBRARY_CHANGED } from './useFileActions'
 import useLibraryChanged from './useLibraryChanged'
+import useLiveUpdates from './useLiveUpdates'
 
 // How much of each description the grid asks for: enough to fill the three
 // lines a card shows at its widest (a one-column grid just under 460px, some
 // 70 characters a line).
 const CARD_DESCRIPTION_CHARS = 280
+
+/**
+ * Coming back to the tab loads the list again only once it is this old. It is
+ * too large to fetch at every return for the odd scan that ended meanwhile.
+ */
+export const LIST_AGE_MS = 10 * 60_000
 
 // For the module's life, not the hook's: files are moved and deleted from pages
 // where no list is on screen to hear about it.
@@ -57,6 +64,7 @@ export default function useSystemsList(gameType: GameType): SystemsList {
   const latest = useRef(systems)
   latest.current = systems
   const patches = useRef(0)
+  const askedAt = useRef(0)
 
   const show = useCallback(
     (rows: SystemRow[]) => {
@@ -74,6 +82,7 @@ export default function useSystemsList(gameType: GameType): SystemsList {
     setFailed(false)
     const load = () => {
       const before = patches.current
+      askedAt.current = Date.now()
       api
         .get(
           `/systems?include_children=true&game_type=${gameType}&description_chars=${CARD_DESCRIPTION_CHARS}&fields=card`
@@ -96,6 +105,10 @@ export default function useSystemsList(gameType: GameType): SystemsList {
 
   const retry = useCallback(() => setAttempt((n) => n + 1), [])
   useLibraryChanged(retry)
+  // A scan found something: the fresh list replaces this one when it arrives.
+  useLiveUpdates((event) => event.type === 'library.updated', retry, {
+    afterGap: () => Date.now() - askedAt.current >= LIST_AGE_MS,
+  })
 
   const setSystems = useCallback<SystemsList['setSystems']>(
     (update) => {

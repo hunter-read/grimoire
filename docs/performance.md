@@ -128,7 +128,7 @@ Grimoire is meant to be left running, so it is built to do next to nothing while
 
 - Its background jobs (the scheduled rescan and backup, the library watcher, session clean-up) sleep until their next run instead of checking the clock.
 - The web server wakes once a second, not ten times.
-- A browser tab left open stops asking the server for scan progress and new log lines once it is hidden, or after five minutes without a click, key press or mouse movement. It asks again the moment you come back.
+- An open page is told when something changes instead of asking again and again, and a hidden browser tab closes that connection until you come back. An open connection doesn't count as somebody using Grimoire, so memory is still handed back.
 - The container's health check runs every 30 seconds and is kept as light as it can be.
 
 Two settings do keep an idle server busy, and both are worth a look if `docker stats` shows Grimoire using CPU with nobody on it:
@@ -153,7 +153,7 @@ Raise it to `2` when all of these hold:
 - Page turns feel slow when they do, and `docker stats` shows Grimoire at about 100% CPU (one full core) while other cores sit idle.
 - The host has 4 or more CPU cores and ~200 MB of RAM to spare.
 
-More workers than CPU cores never helps. With more than one worker, set `VALKEY_URL` too: otherwise each worker keeps its own page cache, sign-in rate limits and scan progress, and the scan status can look stuck while the other worker runs the scan. **Stop** still reaches the startup scan whichever worker runs it, but a rescan started from the app can be stopped only through the worker running it. Grimoire does not scale workers on its own - a new worker takes seconds and 125-190 MB to start, so it would arrive after a burst had passed.
+More workers than CPU cores never helps. With more than one worker, set `VALKEY_URL` too: otherwise each worker keeps its own page cache, sign-in rate limits and scan progress. Open pages still follow a scan that another worker runs, but an app that asks `/api/scan-status` can be answered by a worker that knows nothing of it. **Stop** still reaches the startup scan whichever worker runs it, but a rescan started from the app can be stopped only through the worker running it. Grimoire does not scale workers on its own - a new worker takes seconds and 125-190 MB to start, so it would arrive after a burst had passed.
 
 ## Memory after a backup or a large upload
 
@@ -223,6 +223,37 @@ tokens, 18,000 maps, and a single system holding 30,000 books, every browse
 request answers in well under half a second. Upgrading to the release that
 introduced this builds those indexes once on startup, which takes a few seconds
 per hundred thousand files.
+
+## Live updates behind a reverse proxy
+
+Open pages hold one connection to `/api/events`, over which Grimoire tells them what changed: scan progress, a player's hit points on the GM's screen, an edited note. It is ordinary HTTP (Server-Sent Events, not WebSockets), so most proxies need no setup. Traefik, Caddy, Cloudflare and Nginx Proxy Manager pass it on as they are, and Grimoire asks nginx not to buffer it.
+
+If your proxy holds the connection back, nothing breaks: pages notice within ten seconds and go back to asking for scan progress and new log lines on a timer. The GM screen, notes and character sheets then show other people's changes only when you reload the page. To get live updates back, check that for `/api/events` the proxy:
+
+- **doesn't buffer or cache the response.** In nginx that is the default for this path, unless your configuration ignores the header Grimoire sends (`proxy_ignore_headers X-Accel-Buffering`).
+- **doesn't compress it.** Grimoire marks it `no-transform`, which most proxies respect. If yours compresses everything, leave out `text/event-stream`.
+- **waits more than 20 seconds for data.** Grimoire sends something at least that often. The nginx default (`proxy_read_timeout 60s`) is enough.
+
+With nginx, use HTTP/2 between the browser and the proxy (`http2 on;`). Browsers allow only six connections per site over HTTP/1.1, and each visible tab uses one of them. The rest of the setup is the usual one:
+
+```nginx
+server {
+    listen 443 ssl;
+    http2 on;
+    # server_name and certificates as usual
+
+    location / {
+        proxy_pass http://grimoire:9481;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+```
+
+With more than one [worker](#workers), a change made through one reaches pages connected to another through Valkey, or, without `VALKEY_URL`, through small files in the container's temp folder, about half a second later.
 
 ## Compression
 

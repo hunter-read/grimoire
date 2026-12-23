@@ -36,13 +36,16 @@ export default function useWikiPageList(
   // the same identity-stability reason as `isMobile` above.
   const filtersRef = useRef({ mine: onlyMine, includeHidden: showHidden })
   filtersRef.current = { mine: onlyMine, includeHidden: showHidden }
+  // Counts requests for the list: an answer overtaken by another is dropped.
+  const ticket = useRef(0)
   const loadList: LoadList = useCallback(
     (selectId?: string | null) => {
+      const mine = ++ticket.current
       campaigns
         .listWikiPages(campaignId, filtersRef.current)
         .then((list) => {
           setListFailed(false)
-          setPages(list)
+          setPages((shown) => (shown === null || mine === ticket.current ? list : shown))
           setSelectedId((current) => {
             if (selectId) return selectId
             // Desktop auto-opens the first page so the pane isn't empty. On mobile the
@@ -60,6 +63,16 @@ export default function useWikiPageList(
     // listing it here doesn't cost this callback its identity stability.
     [campaignId, setSelectedId]
   )
+
+  // The same list again after a change made elsewhere. Never moves the
+  // selection, and one that says nothing new is dropped: a new array redraws
+  // the open note, whose links are resolved against it.
+  const refreshList = useCallback(async () => {
+    const mine = ++ticket.current
+    const list = await campaigns.listWikiPages(campaignId, filtersRef.current)
+    if (mine !== ticket.current) return
+    setPages((shown) => (JSON.stringify(shown) === JSON.stringify(list) ? shown : list))
+  }, [campaignId])
 
   useEffect(() => {
     loadList()
@@ -88,5 +101,6 @@ export default function useWikiPageList(
     setShowHidden,
     filtersRef,
     loadList,
+    refreshList,
   }
 }

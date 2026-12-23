@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import api, { type Schema } from '../api'
+import { listenLive, liveStatus, type LiveEvent } from '../lib/liveEvents'
 import { startIdleAwareInterval } from '../lib/userActivity'
 
 export type ScanStatus = Schema<'ScanStatusResponse'>
@@ -70,6 +71,7 @@ let snapshot = INITIAL
 const subscribers = new Set<() => void>()
 let stopPolling: (() => void) | undefined
 let polledAsRunning: boolean | undefined
+let stopListening: (() => void) | undefined
 // Bumped when the last subscriber leaves, so a reply still in flight from
 // before then is dropped instead of landing in the next mount's state.
 let generation = 0
@@ -91,24 +93,41 @@ function found(s: ScanStatus): boolean {
   return total > 0 || s.indexed! > 0
 }
 
+function receive(s: ScanStatus): void {
+  update(!s.running && found(s) ? { status: s, lastResult: s } : { status: s })
+}
+
 function poll(): void {
   const asked = generation
   api
     .get('/scan-status')
     .then((s) => {
-      if (asked !== generation) return
-      update(!s.running && found(s) ? { status: s, lastResult: s } : { status: s })
+      if (asked === generation) receive(s)
     })
     .catch(() => {})
 }
 
+// The scan's status as live updates tell it. A poll still in flight is older.
+function onLiveEvent(event: LiveEvent): void {
+  if (event.type !== 'scan.status' || !event.status) return
+  generation++
+  receive(event.status as ScanStatus)
+}
+
+function endPolling(): void {
+  stopPolling?.()
+  stopPolling = undefined
+  polledAsRunning = undefined
+}
+
 /**
- * Poll at the pace the current state calls for. A scan starting or ending
- * changes the pace, and polls once straight away so the first answer at the new
- * one is not a whole interval off.
+ * Poll at the pace the current state calls for, unless live updates are telling
+ * us already. A scan starting or ending changes the pace, and polls once
+ * straight away so the first answer at the new one is not a whole interval off.
  */
 function schedule(): void {
   if (subscribers.size === 0) return
+  if (liveStatus('scan.status')) return endPolling()
   const running = snapshot.status.running
   if (polledAsRunning === running) return
   polledAsRunning = running
@@ -130,15 +149,17 @@ function subscribe(notify: () => void): () => void {
   subscribers.add(notify)
   if (subscribers.size === 1) {
     window.addEventListener(SCAN_STARTED, onStartedElsewhere)
-    schedule()
+    stopListening = listenLive({ onEvent: onLiveEvent, onLive: schedule })
+    const told = liveStatus('scan.status')
+    if (told) receive(told as ScanStatus)
+    else schedule()
   }
   return () => {
     subscribers.delete(notify)
     if (subscribers.size > 0) return
     window.removeEventListener(SCAN_STARTED, onStartedElsewhere)
-    stopPolling?.()
-    stopPolling = undefined
-    polledAsRunning = undefined
+    stopListening?.()
+    endPolling()
     generation++
     snapshot = INITIAL
   }
@@ -186,10 +207,11 @@ async function stopScan(): Promise<void> {
 
 /**
  * The current library scan, plus helpers to start a (optionally scoped) rescan
- * and to stop one. Every instance on the page shares one state and one poll of
- * /scan-status, so there is a single notion of "is a scan running".
+ * and to stop one. Every instance on the page shares one state, so there is a
+ * single notion of "is a scan running".
  *
- * Polls every second while a scan is running, every 30s when idle, and not at
+ * Told by live updates while they are arriving. Without them it polls
+ * /scan-status every second while a scan is running, every 30s when idle, and not at
  * all while nobody is using the tab (see `startIdleAwareInterval`).
  */
 export default function useScanStatus(): ScanStatusHandle {

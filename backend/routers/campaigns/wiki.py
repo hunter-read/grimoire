@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 
 from ...auth import CurrentUser, get_current_user
 from ...config import get_db
+from ...events import note_sharing_changes
 from ...models import User, WikiPage, WikiPageHidden, WikiPageLink, WikiPageShare
 from ._helpers import (
     assert_not_archived,
@@ -515,6 +516,7 @@ def apply_page_update(
         if not is_author:
             raise HTTPException(403, "Only the page's author can change its visibility")
         _claim_authorless(page, current_user)
+        note_sharing_changes(db, page)
         page.visibility = data.visibility
     if data.session_date is not None:
         page.session_date = data.session_date or None
@@ -576,6 +578,7 @@ def apply_page_update(
             if not is_author:
                 raise HTTPException(403, "Only the page's author can change its sharing")
             _claim_authorless(page, current_user)
+            note_sharing_changes(db, page)
             _apply_shares(db, page, reads, writes)
     # If no longer members-visibility, drop any stale shares.
     if page.visibility != "members":

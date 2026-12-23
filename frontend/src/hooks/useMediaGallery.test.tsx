@@ -1,11 +1,12 @@
 import { useState, type ReactNode } from 'react'
-import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest'
 import { renderHook, act, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import useMediaGallery, { FLAT, ROOT_FOLDER, folderTreeOf, splitFolder } from './useMediaGallery'
 import api, { bulk, tags as tagsApi } from '../api'
 import { MEDIA_CONFIGS } from '../components/media/mediaConfig'
 import { fakeMediaGet } from '../test/fakeBrowseApi'
+import { installLive, sayHello, tell, uninstallLive } from '../test/fakeLive'
 
 vi.mock('../api', () => ({
   default: {
@@ -601,5 +602,41 @@ describe('useMediaGallery (flat jump index)', () => {
     act(() => result.current.loadEarlierFlat())
     await waitFor(() => expect(result.current.flatStart).toBe(0))
     expect(result.current.flatItems).toHaveLength(6)
+  })
+})
+
+describe('useMediaGallery after a scan', () => {
+  beforeEach(() => installLive())
+  afterEach(uninstallLive)
+
+  const tokens = ['a', 'b', 'c'].map((id) => item({ id, filename: `${id}.png` }))
+
+  it('offers what was added, and loads it when asked', async () => {
+    setup(tokens.slice(0, 2))
+    const { result } = renderGallery()
+    await waitFor(() => expect(result.current.filteredCount).toBe(2))
+    await waitFor(() => expect(result.current.totalCount).toBe(2))
+    sayHello()
+    setup(tokens)
+    tell({ type: 'library.updated' })
+    await waitFor(() => expect(result.current.outdated).toBe(true))
+    expect(result.current.filteredCount).toBe(2)
+
+    act(() => result.current.reload())
+    expect(result.current.outdated).toBe(false)
+    await waitFor(() => expect(result.current.filteredCount).toBe(3))
+    await waitFor(() => expect(result.current.totalCount).toBe(3))
+  })
+
+  it('offers nothing when only other collections changed', async () => {
+    setup(tokens)
+    const { result } = renderGallery()
+    await waitFor(() => expect(result.current.totalCount).toBe(3))
+    sayHello()
+    const before = calls('/maps').length
+    tell({ type: 'library.updated' })
+    await waitFor(() => expect(calls('/maps')).toHaveLength(before + 1))
+    await act(async () => {})
+    expect(result.current.outdated).toBe(false)
   })
 })

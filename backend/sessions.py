@@ -31,6 +31,7 @@ from sqlalchemy.orm import Session
 
 from .clock import utcnow_naive
 from .config import REFRESH_TOKEN_EXPIRE_DAYS
+from .events import account_changed
 from .models import AuthSession
 from .services.user_activity import record_activity, record_login
 
@@ -200,6 +201,7 @@ def delete_user_sessions(db: Session, user_id: str) -> int:
     Does not commit: it runs partway through deleting or merging a user, which
     must land or roll back as one.
     """
+    account_changed(db, user_id)
     deleted = (
         db.query(AuthSession)
         .filter(AuthSession.user_id == str(user_id))
