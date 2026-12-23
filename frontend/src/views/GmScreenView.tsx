@@ -14,7 +14,6 @@ import {
   LuUpload,
 } from 'react-icons/lu'
 import { campaigns, gmScreen, type Schema } from '../api'
-import BetaBadge from '../components/BetaBadge'
 import PageLoader from '../components/PageLoader'
 import { emptyState, ghostBtn, goldBtn } from '../components/characters/characterStyles'
 import CopyBoardDialog from '../components/gmScreen/CopyBoardDialog'
@@ -155,7 +154,6 @@ export default function GmScreenView() {
           </Link>
           <h1 style={{ fontSize: 22, fontWeight: 700, margin: 0 }}>
             {t('gmScreen.heading')}
-            <BetaBadge style={{ marginRight: 2 }} />
             <span
               style={{ fontSize: 15, fontWeight: 400, color: 'var(--text-muted)', marginLeft: 10 }}
             >
@@ -297,6 +295,7 @@ export default function GmScreenView() {
           <GmBoard
             panels={panels}
             onMove={(cells) => void screen.moveCells(cells)}
+            onDragging={screen.holdBoard}
             renderPanel={(panel, handles) => (
               <GmPanel
                 panel={panel}

@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { LuExternalLink } from 'react-icons/lu'
-import { campaigns, type ResponseOf } from '../../../api'
+import { campaigns, type ApiError, type ResponseOf } from '../../../api'
+import useLiveUpdates from '../../../hooks/useLiveUpdates'
 import Spinner from '../../Spinner'
 import WikiMarkdown from '../../campaigns/WikiMarkdown'
 import { useGmScreenContext } from '../gmScreenContext'
@@ -24,6 +25,8 @@ export default function NotePanel({ panel }: PanelBodyProps) {
   const pageId = typeof panel.config.page_id === 'string' ? panel.config.page_id : null
   const [page, setPage] = useState<Page | null>(null)
   const [missing, setMissing] = useState(false)
+  const pageRef = useRef(pageId)
+  pageRef.current = pageId
 
   useEffect(() => {
     let cancelled = false
@@ -42,6 +45,26 @@ export default function NotePanel({ panel }: PanelBodyProps) {
       cancelled = true
     }
   }, [campaignId, pageId])
+
+  // Edited, or taken away, while it is pinned here. What is shown stays until
+  // the new text is in.
+  useLiveUpdates(
+    (event) =>
+      (event.type === 'note.updated' || event.type === 'note.deleted') &&
+      event.campaign_id === campaignId &&
+      (!event.id || event.id === pageId),
+    async () => {
+      if (!pageId) return
+      try {
+        const loaded = await campaigns.getWikiPage(campaignId, pageId)
+        if (pageRef.current !== pageId) return
+        setPage(loaded)
+        setMissing(false)
+      } catch (e) {
+        if (pageRef.current === pageId && (e as ApiError).status === 404) setMissing(true)
+      }
+    }
+  )
 
   if (!pageId || missing) {
     return (

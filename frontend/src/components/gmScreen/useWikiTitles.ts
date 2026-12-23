@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { campaigns, type Schema } from '../../api'
+import useLiveUpdates from '../../hooks/useLiveUpdates'
 
 type Title = Schema<'WikiPageTitleOut'>
 
@@ -20,5 +21,12 @@ export default function useWikiTitles(campaignId: string): Title[] {
       cancelled = true
     }
   }, [campaignId])
+
+  useLiveUpdates(
+    (event) =>
+      (event.type === 'note.updated' || event.type === 'note.deleted') &&
+      event.campaign_id === campaignId,
+    () => campaigns.wikiTitles(campaignId).then(setTitles)
+  )
   return titles
 }
