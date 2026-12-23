@@ -186,6 +186,10 @@ plain connection. (Behind a proxy that passes on `X-Forwarded-Proto`, Grimoire
 does this for HTTPS requests anyway, but setting `BASE_URL` makes sure.) It is
 also the address used in OPDS feeds, calendar subscriptions and single sign-on.
 
+Behind a reverse proxy, open pages also need it to pass on
+[live updates](performance.md#live-updates-behind-a-reverse-proxy), which most do
+without any setup.
+
 ### Secret key
 
 `SECRET_KEY` is the internal password Grimoire uses to sign login sessions. You do
