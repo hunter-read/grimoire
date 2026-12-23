@@ -10,7 +10,7 @@ import {
   useSearchParams,
 } from 'react-router-dom'
 import SystemCompendium from './SystemCompendium'
-import { CONDITION_TYPE, SPELL_TYPE, entry, summary } from '../../test/compendiumFixtures'
+import { CONDITION_TYPE, PACK, SPELL_TYPE, entry, summary } from '../../test/compendiumFixtures'
 
 const mockSearch = vi.fn()
 const mockBrowse = vi.fn()
@@ -50,9 +50,9 @@ describe('SystemCompendium', () => {
     expect(screen.getByText(/Pick a content type/)).toBeInTheDocument()
   })
 
-  it('shows the packs’ credits', () => {
+  it('lists the packs and their licenses', () => {
     renderIt()
-    expect(screen.getByText('This work includes material from the Demo SRD.')).toBeInTheDocument()
+    expect(screen.getByText('Demo SRD')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /CC-BY-4.0/ })).toHaveAttribute(
       'href',
       'https://creativecommons.org/licenses/by/4.0/'
@@ -71,6 +71,54 @@ describe('SystemCompendium', () => {
     renderIt({ contentType: 'spell' })
     expect(screen.getByRole('link', { name: /Spells/ })).toHaveAttribute('aria-current', 'page')
     expect(await screen.findByRole('link', { name: /Fireball/ })).toBeInTheDocument()
+  })
+
+  it('says which pack an entry is from only when several are linked', async () => {
+    const browse = {
+      content_type: SPELL_TYPE,
+      entries: [entry()],
+      total: 1,
+      page: 1,
+      page_size: 50,
+      filters_available: {},
+    }
+    mockBrowse.mockResolvedValue(browse)
+    const { unmount } = renderIt({ contentType: 'spell' })
+    expect(await screen.findByRole('link', { name: /Fireball/ })).not.toHaveTextContent('Demo SRD')
+    unmount()
+
+    const other = { ...PACK, pack_id: 'other', name: 'Other pack' }
+    renderIt({ contentType: 'spell', summary: summary({ packs: [PACK, other] }) })
+    expect(await screen.findByRole('link', { name: /Fireball/ })).toHaveTextContent(
+      'Evocation 3 · Demo SRD'
+    )
+  })
+
+  it('closes an entry with its own credits rather than the list of packs', async () => {
+    mockEntry.mockResolvedValue({
+      ...entry(),
+      type_definition: SPELL_TYPE,
+      credits: [
+        { name: 'Demo SRD', license: 'ORC', license_url: '', attribution: 'The Demo SRD notice.' },
+      ],
+    })
+    const other = { ...PACK, pack_id: 'other', name: 'Other pack' }
+    renderIt({
+      contentType: 'spell',
+      entryId: 'fireball',
+      summary: summary({ packs: [PACK, other] }),
+    })
+    expect(await screen.findByText('The Demo SRD notice.')).toBeInTheDocument()
+    expect(screen.queryByText('Other pack')).toBeNull()
+
+    // Searching from an entry shows a list again, and with it the packs.
+    mockSearch.mockResolvedValue({
+      results: [{ ...entry({ name: 'Prone' }), type_label: 'Condition', systems: [] }],
+    })
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search the compendium' }), 'pro')
+    expect(await screen.findByText('Other pack')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Prone/ })).toHaveTextContent('· Demo SRD')
+    expect(screen.queryByText('The Demo SRD notice.')).toBeNull()
   })
 
   it('opens an entry on its own URL', async () => {
@@ -237,10 +285,7 @@ describe('scrolling to what was opened (issue #1050)', () => {
   // Without it a spinner leaves the page too short to stay scrolled to the entry.
   it('keeps the content a screen tall while something is open', async () => {
     renderAt('/c/spell/fireball')
-    const column = () =>
-      screen
-        .getByText(/material from the Demo SRD/)
-        .closest<HTMLElement>('[style*="scroll-margin"]')!
+    const column = () => document.querySelector<HTMLElement>('[style*="scroll-margin"]')!
     expect(column().style.minHeight).toContain('100vh')
     await open('/c')
     expect(column().style.minHeight).toBe('')

@@ -43,6 +43,7 @@ from .. import access_control, json_fields
 from . import catalog_query as query
 from . import rulesets as rs
 from .catalog_query import CatalogRow
+from .compendium_credits import entry_credits
 from .user_schemas import catalog_document
 
 __all__ = [
@@ -685,7 +686,7 @@ def find_entry(
     entry_id: str,
     origin: Optional[str] = None,
 ) -> Optional[dict]:
-    """One entry in full, with the definition it renders by.
+    """One entry in full, with its credits and the definition it renders by.
 
     ``origin`` (a pack id, or ``ruleset:<id>``) picks between two entries with
     the same id; without it, a linked pack's entry wins, in link order.
@@ -700,6 +701,7 @@ def find_entry(
     payload = _serialize(comp, row, fallback)
     definition = _row_definition(comp, row, fallback)
     payload["type_definition"] = _summary(content_type, definition, 0)
+    payload["credits"] = entry_credits(db, row)
     return payload
 
 

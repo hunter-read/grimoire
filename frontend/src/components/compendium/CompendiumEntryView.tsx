@@ -6,6 +6,7 @@ import { compendium as compendiumApi, type Schema } from '../../api'
 import Spinner from '../Spinner'
 import ContentEntryDetail from '../characters/ContentEntryDetail'
 import type { ContentTypeDefinition } from '../characters/ContentEntryDetail'
+import CompendiumEntryCredits from './CompendiumEntryCredits'
 import { compendiumTypePath, type CompendiumRef } from './compendiumPaths'
 
 export interface CompendiumEntryViewProps extends CompendiumRef {
@@ -18,7 +19,8 @@ export interface CompendiumEntryViewProps extends CompendiumRef {
  * One compendium entry, on its own URL so entries can be linked and shared.
  *
  * Drawn by the same read-only renderer the sheet's catalogue uses, against the
- * definition the entry's own sheet or pack gives it.
+ * definition the entry's own sheet or pack gives it, and closed by the credits
+ * it must be shown under.
  */
 export default function CompendiumEntryView({
   systemId,
@@ -87,6 +89,7 @@ export default function CompendiumEntryView({
             typeDefinition={definition as ContentTypeDefinition}
             hideEmpty
           />
+          <CompendiumEntryCredits credits={entry.credits || []} />
         </>
       )}
     </article>

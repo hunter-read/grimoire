@@ -470,6 +470,95 @@ class TestCompendium:
         assert conditions(gm_headers) == 3
         assert conditions(player_headers) == 2
 
+    def test_an_entry_carries_its_own_packs_credit(
+        self, client, admin_headers, player_headers, pack_root, srd
+    ):
+        _sync(pack_root, "demo-srd", "other-pack")
+        _link(client, admin_headers, srd.id, pack_ids=["demo-srd", "other-pack"])
+        url = f"/api/systems/{srd.id}/compendium/spell/fireball"
+        for origin in ("demo-srd", "other-pack"):
+            body = client.get(url, params={"origin": origin}, headers=player_headers).json()
+            assert body["credits"] == [{
+                "name": f"Pack {origin}", "license": "CC-BY-4.0", "license_url": "",
+                "attribution": f"{origin} credit, CC BY 4.0.",
+            }]
+
+    def test_a_pack_with_no_credit_gives_its_entries_none(
+        self, client, admin_headers, player_headers, pack_root, srd
+    ):
+        _sync(pack_root, "bare", meta={"license": None, "attribution": None})
+        _link(client, admin_headers, srd.id, pack_ids=["bare"])
+        body = client.get(
+            f"/api/systems/{srd.id}/compendium/spell/wish", headers=player_headers
+        ).json()
+        assert body["credits"] == []
+
+    @pytest.mark.parametrize(
+        "ruleset, entry, expected",
+        [
+            # Imported and edited: the ruleset took on the pack's words, said once.
+            ({"license": "CC-BY-4.0", "attribution": "demo-srd credit, CC BY 4.0."},
+             {"entry_id": "fireball"}, ["demo-srd credit, CC BY 4.0."]),
+            # Imported second, so the ruleset only has the first pack's credit.
+            ({"attribution": "First pack."}, {"entry_id": "fireball"},
+             ["demo-srd credit, CC BY 4.0.", "First pack."]),
+            # An import or a fork that found its id taken had a number added.
+            ({}, {"entry_id": "fireball-2"}, ["demo-srd credit, CC BY 4.0."]),
+            ({}, {"entry_id": "hellfire", "forked_from": "ruleset:fireball"},
+             ["demo-srd credit, CC BY 4.0."]),
+            ({}, {"entry_id": "fireball-2-2", "forked_from": "ruleset:fireball-2"},
+             ["demo-srd credit, CC BY 4.0."]),
+            ({}, {"entry_id": "hellfire", "forked_from": "Core: Book:fireball-2"},
+             ["demo-srd credit, CC BY 4.0."]),
+            # The table's own: its ruleset's credit, or none.
+            ({"attribution": "By the table."}, {"entry_id": "hellfire"}, ["By the table."]),
+            ({}, {"entry_id": "hellfire"}, []),
+        ],
+    )
+    def test_a_rulesets_entry_keeps_the_credit_of_the_pack_it_copies(
+        self, client, player_headers, srd, ruleset, entry, expected
+    ):
+        db = SessionLocal()
+        try:
+            house = Ruleset(name="House", schema_id=SHEET_ID, **ruleset)
+            db.add(house)
+            db.flush()
+            db.add(RulesetEntry(ruleset_id=house.id, schema_id=SHEET_ID, content_type="spell",
+                                name="Edited", data={"name": "Edited", "level": 7}, **entry))
+            db.commit()
+            origin = f"ruleset:{house.id}"
+        finally:
+            db.close()
+        body = client.get(
+            f"/api/systems/{srd.id}/compendium/spell/{entry['entry_id']}",
+            params={"origin": origin}, headers=player_headers,
+        ).json()
+        assert body["name"] == "Edited"
+        assert [credit["attribution"] for credit in body["credits"]] == expected
+
+    def test_a_fork_credits_the_pack_it_names(
+        self, client, admin_headers, player_headers, pack_root, srd
+    ):
+        """Two packs have the spell; the fork says which one it was taken from."""
+        for pack_id in ("demo-srd", "other-pack"):
+            _sync(pack_root, pack_id, meta={"source": pack_id})
+        ruleset = client.post(
+            "/api/rulesets", json={"name": "House", "schema_id": SHEET_ID, "server_wide": True},
+            headers=admin_headers,
+        ).json()
+        forked = client.post(
+            f"/api/rulesets/{ruleset['id']}/fork",
+            json={"content_type": "spell", "entry_id": "fireball", "source": "other-pack"},
+            headers=admin_headers,
+        ).json()
+        assert forked["forked_from"] == "other-pack:fireball"
+        body = client.get(
+            f"/api/systems/{srd.id}/compendium/spell/{forked['entry_id']}",
+            params={"origin": f"ruleset:{ruleset['id']}"}, headers=admin_headers,
+        ).json()
+        # Not linked to this system, but its content is on the page all the same.
+        assert [credit["name"] for credit in body["credits"]] == ["Pack other-pack"]
+
     def test_search_covers_every_type(self, client, player_headers, srd):
         body = client.get(
             f"/api/systems/{srd.id}/compendium/search", params={"q": "ground"},

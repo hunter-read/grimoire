@@ -21,6 +21,8 @@ const PAGE_SIZE = 50
 
 export interface CompendiumBrowseProps extends CompendiumRef {
   contentType: string
+  // Pack id -> name, to say which pack each entry is from.
+  packNames?: Record<string, string>
 }
 
 /**
@@ -36,6 +38,7 @@ export default function CompendiumBrowse({
   systemId,
   gameType,
   contentType,
+  packNames,
 }: CompendiumBrowseProps) {
   const { t } = useTranslation()
   const [state, setState] = useSessionState<BrowseState>(
@@ -173,7 +176,12 @@ export default function CompendiumBrowse({
       ) : !result?.entries.length ? (
         <p style={{ color: 'var(--text-muted)' }}>{t('compendium.noEntries')}</p>
       ) : (
-        <CompendiumResultList results={result.entries} systemId={systemId} gameType={gameType} />
+        <CompendiumResultList
+          results={result.entries}
+          systemId={systemId}
+          gameType={gameType}
+          packNames={packNames}
+        />
       )}
 
       {pages > 1 ? (

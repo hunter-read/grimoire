@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import CompendiumCredits from './CompendiumCredits'
+import CompendiumEntryCredits from './CompendiumEntryCredits'
 import CompendiumResultList from './CompendiumResultList'
 import SystemSheetLinks from './SystemSheetLinks'
 import { compendiumEntryPath, compendiumPath, compendiumTypePath } from './compendiumPaths'
@@ -22,24 +23,63 @@ describe('compendiumPaths', () => {
 })
 
 describe('CompendiumCredits', () => {
-  it('credits each installed pack, verbatim', () => {
+  it('lists each installed pack and its license, leaving the notices to the entries', () => {
     render(
       <CompendiumCredits
         packs={[
           PACK,
           { ...PACK, pack_id: 'plain', name: 'Plain', license: 'OGL', license_url: '' },
+          { pack_id: 'home', name: 'Home rules', license: '', attribution: 'By me.' },
+          { pack_id: 'bare', name: 'Bare' },
           { pack_id: 'gone', name: 'gone', installed: false, attribution: 'never shown' },
-        ]}
+        ].map((pack) => ({ installed: true, ...pack }))}
       />
     )
-    expect(screen.getByRole('contentinfo', { name: 'Credits' })).toBeInTheDocument()
-    expect(screen.getAllByText('This work includes material from the Demo SRD.')).toHaveLength(2)
-    expect(screen.getByText(/OGL/)).toBeInTheDocument()
-    expect(screen.queryByText('never shown')).toBeNull()
+    expect(screen.getByRole('region', { name: 'Credits' })).toBeInTheDocument()
+    expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      expect.stringMatching(/^Demo SRDCC-BY-4\.0/),
+      'PlainOGL',
+      'Home rulesNo license stated',
+    ])
+    expect(screen.getByRole('link', { name: /CC-BY-4.0/ })).toHaveAttribute(
+      'href',
+      PACK.license_url
+    )
+    expect(screen.getByText(/Open an entry to read the full notice/)).toBeInTheDocument()
+    expect(screen.queryByText(PACK.attribution)).toBeNull()
   })
 
   it('renders nothing with nothing to credit', () => {
     const { container } = render(<CompendiumCredits packs={[]} />)
+    expect(container).toBeEmptyDOMElement()
+  })
+})
+
+describe('CompendiumEntryCredits', () => {
+  it('shows each credit in full, word for word', () => {
+    render(
+      <CompendiumEntryCredits
+        credits={[
+          {
+            name: 'Demo SRD',
+            license: 'ORC',
+            license_url: 'https://x.test/orc',
+            attribution: 'A.\nB.',
+          },
+          { name: 'House', license: '', license_url: '', attribution: 'By the table.' },
+          { name: 'Short', license: 'CC0-1.0', license_url: '', attribution: '' },
+        ]}
+      />
+    )
+    const credits = screen.getByRole('region', { name: 'Credits' })
+    expect(credits).toHaveTextContent(/From Demo SRD.*ORC.*A\.\s*B\..*From House.*By the table\./)
+    expect(screen.getByText(/^A\./).style.whiteSpace).toBe('pre-line')
+    expect(screen.getByRole('link', { name: /ORC/ })).toHaveAttribute('href', 'https://x.test/orc')
+    expect(credits).toHaveTextContent(/From Short\s*CC0-1\.0$/)
+  })
+
+  it('renders nothing with nothing to credit', () => {
+    const { container } = render(<CompendiumEntryCredits credits={[]} />)
     expect(container).toBeEmptyDOMElement()
   })
 })
