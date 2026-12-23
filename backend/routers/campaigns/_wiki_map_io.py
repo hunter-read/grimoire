@@ -2,10 +2,11 @@
 
 A map page round-trips with its picture and its pins:
 
-* The JSON bundle carries ``map_id``, ``map_file_id`` and a ``pins`` list.
+* The JSON bundle carries ``map_id``, ``map_file_id`` and a ``pins`` list, and
+  for a GM what has been revealed of the map, as ``fog``.
 * The markdown zip carries the same in frontmatter - ``map:``, ``map_file:``,
-  and ``pins:`` as a one-line JSON list, which is also a valid YAML flow
-  sequence, so an Obsidian vault reads it as a list.
+  ``pins:`` as a one-line JSON list, which is also a valid YAML flow
+  sequence, so an Obsidian vault reads it as a list, and ``fog:`` likewise.
 * The single-file export, which is for reading rather than re-importing, lists
   each pin under the page as a linked location.
 
@@ -27,8 +28,9 @@ from typing import Any, Callable, Optional
 from sqlalchemy.orm import Session
 
 from ...auth import CurrentUser
-from ...models import CampaignFile, WikiMapPin, WikiPage
-from ._schemas import clean_icon_color
+from ...models import CampaignFile, WikiMapFog, WikiMapPin, WikiPage
+from ...services.campaigns.map_fog import MAX_CELLS, clean_cells
+from ._schemas import WikiMapFogUpdate, clean_icon_color
 from ._wiki_maps import MAP_PAGE_TYPE, PIN_VISIBILITIES, visible_pins
 
 # Bounds a single imported page. A region map with a thousand places is
@@ -36,6 +38,8 @@ from ._wiki_maps import MAP_PAGE_TYPE, PIN_VISIBILITIES, visible_pins
 _MAX_IMPORT_PINS = 1000
 # Room for that many pins written out in full in a page's frontmatter.
 _MAX_PINS_JSON = _MAX_IMPORT_PINS * 1024
+# And for a map with every cell it can have revealed.
+_MAX_FOG_JSON = MAX_CELLS * 16
 
 
 def export_pins(
@@ -66,8 +70,8 @@ def export_pins(
     return out
 
 
-def pins_frontmatter(pins: list[dict]) -> str:
-    """``pins`` as one frontmatter value: compact JSON, a YAML flow sequence."""
+def pins_frontmatter(pins: Any) -> str:
+    """``pins`` (or a map's fog) as one frontmatter value: compact JSON, which is YAML too."""
     return json.dumps(pins, ensure_ascii=False, separators=(",", ":"))
 
 
@@ -151,6 +155,38 @@ def clean_import_pins(raw: Any) -> list[dict]:
     return out
 
 
+def clean_import_fog(raw: Any) -> Optional[dict]:
+    """A map's fog from an imported file, or None if the file has none.
+
+    One that can't be read is replaced by a grid with nothing revealed: the map
+    was partly hidden, and must not arrive with all of it showing.
+    """
+    if raw is None or raw == "":
+        return None
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw) if len(raw) <= _MAX_FOG_JSON else None
+        except (ValueError, RecursionError):
+            raw = None
+    if isinstance(raw, dict):
+        try:
+            grid = WikiMapFogUpdate(
+                **{k: raw.get(k) for k in ("shape", "size", "offset_x", "offset_y")}
+            )
+        except ValueError:
+            grid = None
+        if grid is not None and grid.shape and grid.size:
+            return {
+                "enabled": raw.get("enabled") is not False,
+                "shape": grid.shape,
+                "size": grid.size,
+                "offset_x": grid.offset_x or 0.0,
+                "offset_y": grid.offset_y or 0.0,
+                "revealed": [list(cell) for cell in clean_cells(raw.get("revealed"))],
+            }
+    return {"enabled": True, "revealed": []}
+
+
 def clean_import_id(value: Any) -> Optional[str]:
     """An imported map or file id, or None for anything that isn't one."""
     text = _text(value, 36)
@@ -185,6 +221,8 @@ def apply_imported_map(
         is not None
     ):
         page.map_file_id = file_id
+    if record.get("fog"):
+        db.add(WikiMapFog(page_id=page.id, **record["fog"]))
     for order, pin in enumerate(record.get("pins") or []):
         target_id = page_id_for(pin["target"]) if pin.get("target") else None
         db.add(

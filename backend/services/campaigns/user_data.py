@@ -27,6 +27,7 @@ from ...sessions import delete_user_sessions, revoke_user_sessions
 from ..armies import storage as roster_storage
 from ..characters.images import remove_files_after_commit
 from .upload_files import campaign_upload_paths, member_upload_paths, remove_after_commit
+from .game_sessions import merge_places, settle_after_merge
 from .wiki_pages import (
     delete_unreadable_pages,
     reassign_revision_audiences,
@@ -49,6 +50,8 @@ _USER_SCOPED_TABLES = (
     "campaign_resource_shares",
     # Wiki pages a member hid from their own sidebar.
     "wiki_page_hidden",
+    # The game sessions they signed up for or played in.
+    "game_session_people",
     # The character builder: a user's characters and the sheets they installed.
     "characters",
     "character_schemas",
@@ -99,6 +102,9 @@ _USER_ATTRIBUTION_COLUMNS = (
     ("wiki_trashed_pages", "created_by_id"),
     ("wiki_trashed_pages", "deleted_by_id"),
     ("campaign_files", "uploaded_by_id"),
+    # A session keeps its place in the campaign's record.
+    ("game_sessions", "gm_id"),
+    ("game_sessions", "created_by_id"),
     # A campaign or server ruleset serves a table, not its author. A personal
     # one is owned through `owner_id` instead, handled below.
     ("rulesets", "created_by_id"),
@@ -119,6 +125,8 @@ _USER_SCOPED_UNIQUE = (
     ("wiki_page_shares", "page_id"),
     ("wiki_page_hidden", "page_id"),
     ("campaign_resource_shares", "resource_id"),
+    # One place in each game session.
+    ("game_session_people", "game_session_id"),
     # One installed copy of each sheet per user; the target's copy wins.
     ("character_schemas", "schema_id"),
     # Likewise one copy of each theme or importer, and one set per kind and name.
@@ -169,6 +177,7 @@ def reassign_user_data(db: Session, source_id: str, target_id: str) -> int:
             .all()
         ),
     )
+    merge_places(db, source_id, target_id)
     for table, scope in _USER_SCOPED_UNIQUE:
         # Drop the source rows that would collide with an existing target row.
         db.execute(
@@ -219,6 +228,7 @@ def reassign_user_data(db: Session, source_id: str, target_id: str) -> int:
     _reassign_leagues(db, source_id, target_id)
     for table in _USER_DELETE_ONLY_TABLES:
         db.execute(text(f"DELETE FROM {table} WHERE user_id = :src"), {"src": source_id})
+    settle_after_merge(db, target_id)
     # A source membership dropped for the target's own row (an invitation the
     # target has not accepted, say) leaves the moved characters in a campaign
     # the target is not playing in; they leave it, as when a player leaves.

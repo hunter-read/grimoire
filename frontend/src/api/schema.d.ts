@@ -2071,7 +2071,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Get everybody's availability for one date
+         * @description What everybody answered for one date of the regular schedule, past ones too:
+         *     who to expect on it, when recording who came.
+         */
+        get: operations["get_availability_on_api_campaigns__campaign_id__availability__session_date__get"];
         /** Set availability for a session date */
         put: operations["set_availability_api_campaigns__campaign_id__availability__session_date__put"];
         post?: never;
@@ -2350,6 +2355,147 @@ export interface paths {
          */
         put: operations["update_token_file_api_campaigns__campaign_id__files__file_id__token_put"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/campaigns/{campaign_id}/game-sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List a campaign's sessions ahead, or its past ones
+         * @description A campaign's sessions: scheduled ones by date, then proposals, newest
+         *     first; or the past ones, latest first.
+         */
+        get: operations["list_game_sessions_api_campaigns__campaign_id__game_sessions_get"];
+        put?: never;
+        /**
+         * Propose a session, or as a GM schedule or record one
+         * @description Propose a session or, as a GM, schedule one or write down one already played.
+         */
+        post: operations["create_game_session_api_campaigns__campaign_id__game_sessions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/campaigns/{campaign_id}/game-sessions/{session_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Withdraw or remove a session
+         * @description Withdraw a proposal, or as a GM remove any session. Its reports stay in the wiki.
+         */
+        delete: operations["delete_game_session_api_campaigns__campaign_id__game_sessions__session_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Change, schedule or call off a session
+         * @description Change a session, or move it on: schedule it, call it off, or back.
+         *
+         *     Whoever proposed it may rewrite it until it is scheduled. The rest is a
+         *     GM's. One that was played goes back to being ahead without its attendance.
+         */
+        patch: operations["update_game_session_api_campaigns__campaign_id__game_sessions__session_id__patch"];
+        trace?: never;
+    };
+    "/api/campaigns/{campaign_id}/game-sessions/{session_id}/attendance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * GM: record who came to a session
+         * @description Record who came and who ran it, which makes the session one that was played (GMs).
+         */
+        put: operations["record_attendance_api_campaigns__campaign_id__game_sessions__session_id__attendance_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/campaigns/{campaign_id}/game-sessions/{session_id}/players": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * GM: sign several players up or off at once
+         * @description Sign several players up and take others off at once (GMs).
+         *
+         *     Sent as changes, so that somebody signing up in the meantime stays.
+         */
+        patch: operations["choose_players_api_campaigns__campaign_id__game_sessions__session_id__players_patch"];
+        trace?: never;
+    };
+    "/api/campaigns/{campaign_id}/game-sessions/{session_id}/players/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Sign up for a session
+         * @description Sign up for a session, or as a GM sign a player up. Past its seats, they wait.
+         */
+        put: operations["join_game_session_api_campaigns__campaign_id__game_sessions__session_id__players__user_id__put"];
+        post?: never;
+        /**
+         * Drop out of a session
+         * @description Drop out of a session, or as a GM take a player off it. The next waiting is in.
+         */
+        delete: operations["leave_game_session_api_campaigns__campaign_id__game_sessions__session_id__players__user_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/campaigns/{campaign_id}/game-sessions/{session_id}/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a report on a session in the campaign's notes
+         * @description Start a report on a session: a wiki page the whole table reads.
+         *
+         *     For whoever was there, and the GMs. Several may write their own; asking
+         *     again gives the one already started.
+         */
+        post: operations["create_game_session_report_api_campaigns__campaign_id__game_sessions__session_id__reports_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2844,7 +2990,8 @@ export interface paths {
          *     it is this campaign they run, so it takes no GM account. One made while an
          *     invitation is open counts from when it is accepted. Somebody made a player
          *     again keeps their GM screen in case they are asked back, but not the notes
-         *     they wrote for all the GMs, which become the owner's.
+         *     they wrote for all the GMs, which become the owner's, nor the sessions
+         *     ahead they were to run.
          */
         put: operations["set_member_role_api_campaigns__campaign_id__members__user_id__role_put"];
         post?: never;
@@ -3588,6 +3735,52 @@ export interface paths {
         patch: operations["update_page_api_campaigns__campaign_id__wiki__page_id__patch"];
         trace?: never;
     };
+    "/api/campaigns/{campaign_id}/wiki/{page_id}/fog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Turn a map page's fog on or off, or change its grid
+         * @description Turn a map page's fog on or off, or change its grid.
+         *
+         *     Changing the grid hides everything again: a cell of the new one would
+         *     otherwise show ground that no cell of the old one did.
+         */
+        put: operations["update_fog_api_campaigns__campaign_id__wiki__page_id__fog_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/campaigns/{campaign_id}/wiki/{page_id}/fog/cells": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reveal or hide parts of a map page
+         * @description Reveal some cells and hide others, leaving the rest as they are.
+         *
+         *     Sent as changes rather than as the whole map, so two GMs painting at once
+         *     don't undo each other.
+         */
+        post: operations["paint_fog_api_campaigns__campaign_id__wiki__page_id__fog_cells_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/campaigns/{campaign_id}/wiki/{page_id}/hide": {
         parameters: {
             query?: never;
@@ -3694,6 +3887,26 @@ export interface paths {
          *     own saves, so a restore cannot drop or bring back a secret they never saw.
          */
         post: operations["restore_revision_api_campaigns__campaign_id__wiki__page_id__history__revision_id__restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/campaigns/{campaign_id}/wiki/{page_id}/map": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A map page's picture with the hidden part covered
+         * @description The page's map as its players see it, as WebP. 404 while its fog is off.
+         */
+        get: operations["get_fogged_map_api_campaigns__campaign_id__wiki__page_id__map_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -9286,6 +9499,16 @@ export interface components {
             units?: components["schemas"]["ManualUnitIn"][] | null;
         };
         /**
+         * AttendanceUpdate
+         * @description Who was there: the whole list, replacing the last one.
+         */
+        AttendanceUpdate: {
+            /** Gm Id */
+            gm_id?: string | null;
+            /** User Ids */
+            user_ids: string[];
+        };
+        /**
          * AudioBulkItem
          * @description One Audio entry in a bulk update.
          */
@@ -9665,6 +9888,13 @@ export interface components {
             /** Share Link Password Min Length */
             share_link_password_min_length: number;
         };
+        /** AvailabilityAnswerOut */
+        AvailabilityAnswerOut: {
+            /** Status */
+            status?: string | null;
+            /** User Id */
+            user_id: string;
+        };
         /**
          * AvailabilityCell
          * @description One member's answer for one date. Both keys are null/False when they have
@@ -9675,6 +9905,13 @@ export interface components {
             is_cancelled?: boolean | null;
             /** Status */
             status?: string | null;
+        };
+        /** AvailabilityOnDateOut */
+        AvailabilityOnDateOut: {
+            /** Answers */
+            answers: components["schemas"]["AvailabilityAnswerOut"][];
+            /** Session Date */
+            session_date: string;
         };
         /** AvailabilityOut */
         AvailabilityOut: {
@@ -14057,6 +14294,172 @@ export interface components {
             /** Score B */
             score_b?: number | null;
         };
+        /** GameSessionCreate */
+        GameSessionCreate: {
+            /** Attended */
+            attended?: string[];
+            /**
+             * Details
+             * @description Markdown, read by the whole table
+             * @default
+             */
+            details?: string;
+            /** Gm Id */
+            gm_id?: string | null;
+            /**
+             * Join
+             * @default false
+             */
+            join?: boolean;
+            /** Seats */
+            seats?: number | null;
+            /**
+             * Session Date
+             * @description YYYY-MM-DD
+             */
+            session_date?: string | null;
+            /**
+             * Status
+             * @default proposed
+             * @enum {string}
+             */
+            status?: "proposed" | "scheduled" | "played";
+            /**
+             * Time Local
+             * @description HH:MM, in `timezone`
+             */
+            time_local?: string | null;
+            /**
+             * Timezone
+             * @description IANA zone name
+             */
+            timezone?: string | null;
+            /** Title */
+            title: string;
+        };
+        /** GameSessionListOut */
+        GameSessionListOut: {
+            /** Sessions */
+            sessions: components["schemas"]["GameSessionOut"][];
+            /** Total */
+            total: number;
+        };
+        /** GameSessionOut */
+        GameSessionOut: {
+            /** Can Edit */
+            can_edit: boolean;
+            /** Can Report */
+            can_report: boolean;
+            created_by?: components["schemas"]["GameSessionPersonOut"] | null;
+            /** Details */
+            details: string;
+            gm?: components["schemas"]["GameSessionPersonOut"] | null;
+            /** Id */
+            id: string;
+            /** Players */
+            players: components["schemas"]["GameSessionPlayerOut"][];
+            /** Reports */
+            reports: components["schemas"]["GameSessionReportOut"][];
+            /** Seats */
+            seats?: number | null;
+            /** Session Date */
+            session_date?: string | null;
+            /** Starts At */
+            starts_at?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "proposed" | "scheduled" | "played" | "cancelled";
+            /** Time Local */
+            time_local?: string | null;
+            /** Timezone */
+            timezone?: string | null;
+            /** Title */
+            title: string;
+        };
+        /** GameSessionPersonOut */
+        GameSessionPersonOut: {
+            /** Character Name */
+            character_name?: string | null;
+            /** Name */
+            name: string;
+            /** User Id */
+            user_id: string;
+        };
+        /** GameSessionPlayerOut */
+        GameSessionPlayerOut: {
+            /** Attended */
+            attended: boolean;
+            /** Character Name */
+            character_name?: string | null;
+            /** Name */
+            name: string;
+            /** Signed Up */
+            signed_up: boolean;
+            /** User Id */
+            user_id: string;
+            /** Waiting */
+            waiting: boolean;
+        };
+        /**
+         * GameSessionPlayersUpdate
+         * @description Who to sign up and who to take off; everybody else stays as they are.
+         */
+        GameSessionPlayersUpdate: {
+            /** Add */
+            add?: string[];
+            /** Remove */
+            remove?: string[];
+        };
+        /** GameSessionReportCreatedOut */
+        GameSessionReportCreatedOut: {
+            /** Page Id */
+            page_id: string;
+        };
+        /** GameSessionReportOut */
+        GameSessionReportOut: {
+            /** Author Name */
+            author_name?: string | null;
+            /** Page Id */
+            page_id: string;
+            /** Title */
+            title: string;
+        };
+        /**
+         * GameSessionUpdate
+         * @description Only what is sent changes; null clears a date, time, seats or GM.
+         */
+        GameSessionUpdate: {
+            /**
+             * Details
+             * @description Markdown, read by the whole table
+             */
+            details?: string | null;
+            /** Gm Id */
+            gm_id?: string | null;
+            /** Seats */
+            seats?: number | null;
+            /**
+             * Session Date
+             * @description YYYY-MM-DD
+             */
+            session_date?: string | null;
+            /** Status */
+            status?: ("proposed" | "scheduled" | "cancelled") | null;
+            /**
+             * Time Local
+             * @description HH:MM, in `timezone`
+             */
+            time_local?: string | null;
+            /**
+             * Timezone
+             * @description IANA zone name
+             */
+            timezone?: string | null;
+            /** Title */
+            title?: string | null;
+        };
         /**
          * GameSystemBulkItem
          * @description One GameSystem entry in a bulk update.
@@ -15611,7 +16014,7 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "hello" | "ping" | "resync" | "scan.status" | "duplicates.status" | "logs.changed" | "library.updated" | "character.updated" | "character.removed" | "note.updated" | "note.deleted" | "gm_screen.updated";
+            type: "hello" | "ping" | "resync" | "scan.status" | "duplicates.status" | "logs.changed" | "library.updated" | "character.updated" | "character.removed" | "note.updated" | "note.deleted" | "gm_screen.updated" | "game_sessions.updated";
         };
         /**
          * LogEntry
@@ -21044,6 +21447,79 @@ export interface components {
             /** Pages */
             pages: components["schemas"]["WikiPageSummaryOut"][];
         };
+        /** WikiMapFogCells */
+        WikiMapFogCells: {
+            grid?: components["schemas"]["WikiMapFogGrid"] | null;
+            /**
+             * Hide
+             * @default []
+             */
+            hide?: [
+                number,
+                number
+            ][];
+            /**
+             * Reveal
+             * @default []
+             */
+            reveal?: [
+                number,
+                number
+            ][];
+        };
+        /** WikiMapFogGrid */
+        WikiMapFogGrid: {
+            /** Offset X */
+            offset_x: number;
+            /** Offset Y */
+            offset_y: number;
+            /**
+             * Shape
+             * @enum {string}
+             */
+            shape: "hex" | "hex_flat" | "square";
+            /** Size */
+            size: number;
+        };
+        /**
+         * WikiMapFogOut
+         * @description A map page's fog as its GMs work it, from ``_wiki_fog.fog_out``.
+         */
+        WikiMapFogOut: {
+            /** Enabled */
+            enabled: boolean;
+            /** Offset X */
+            offset_x: number;
+            /** Offset Y */
+            offset_y: number;
+            /** Open Resource Id */
+            open_resource_id?: string | null;
+            /** Revealed */
+            revealed: [
+                number,
+                number
+            ][];
+            /**
+             * Shape
+             * @enum {string}
+             */
+            shape: "hex" | "hex_flat" | "square";
+            /** Size */
+            size: number;
+        };
+        /** WikiMapFogUpdate */
+        WikiMapFogUpdate: {
+            /** Enabled */
+            enabled?: boolean | null;
+            /** Offset X */
+            offset_x?: number | null;
+            /** Offset Y */
+            offset_y?: number | null;
+            /** Shape */
+            shape?: ("hex" | "hex_flat" | "square") | null;
+            /** Size */
+            size?: number | null;
+        };
         /**
          * WikiMapOut
          * @description What a map page shows, from ``_wiki_maps.resolve_page_map``.
@@ -21051,8 +21527,10 @@ export interface components {
          *     ``source`` is ``library`` (a library map, by ``id``), ``file`` (the
          *     campaign's own image, by ``id``), ``missing`` (its picture has gone, so
          *     the page renders a placeholder with Replace map and keeps its pins),
-         *     ``none`` (no picture chosen yet), or ``hidden`` (a picture this viewer may
-         *     not see, such as a map the campaign links as GM-only; no id or name).
+         *     ``none`` (no picture chosen yet), ``hidden`` (a picture this viewer may
+         *     not see, such as a map the campaign links as GM-only; no id or name), or
+         *     ``fogged`` (one they see part of, from the page's own ``/map``; ``version``
+         *     changes whenever that picture does).
          */
         WikiMapOut: {
             /**
@@ -21066,6 +21544,8 @@ export interface components {
             name?: string | null;
             /** Source */
             source: string;
+            /** Version */
+            version?: string | null;
         };
         /** WikiMapPinCreate */
         WikiMapPinCreate: {
@@ -21211,6 +21691,7 @@ export interface components {
             created_by_id?: string | null;
             /** Created By Name */
             created_by_name?: string | null;
+            fog?: components["schemas"]["WikiMapFogOut"] | null;
             /** Icon */
             icon?: string | null;
             /** Icon Color */
@@ -26571,6 +27052,43 @@ export interface operations {
             };
         };
     };
+    get_availability_on_api_campaigns__campaign_id__availability__session_date__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description An API key, for external integrations (instead of a session). */
+                "X-API-Key"?: string | null;
+            };
+            path: {
+                campaign_id: string;
+                session_date: string;
+            };
+            cookie?: {
+                grimoire_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AvailabilityOnDateOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     set_availability_api_campaigns__campaign_id__availability__session_date__put: {
         parameters: {
             query?: never;
@@ -27252,6 +27770,358 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TokenFileUpdateOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_game_sessions_api_campaigns__campaign_id__game_sessions_get: {
+        parameters: {
+            query?: {
+                /** @description Those still ahead, or those played or called off */
+                state?: "open" | "past";
+                limit?: number;
+                offset?: number;
+            };
+            header?: {
+                /** @description An API key, for external integrations (instead of a session). */
+                "X-API-Key"?: string | null;
+            };
+            path: {
+                campaign_id: string;
+            };
+            cookie?: {
+                grimoire_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GameSessionListOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_game_session_api_campaigns__campaign_id__game_sessions_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description An API key, for external integrations (instead of a session). */
+                "X-API-Key"?: string | null;
+            };
+            path: {
+                campaign_id: string;
+            };
+            cookie?: {
+                grimoire_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GameSessionCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GameSessionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_game_session_api_campaigns__campaign_id__game_sessions__session_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description An API key, for external integrations (instead of a session). */
+                "X-API-Key"?: string | null;
+            };
+            path: {
+                campaign_id: string;
+                session_id: string;
+            };
+            cookie?: {
+                grimoire_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_game_session_api_campaigns__campaign_id__game_sessions__session_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description An API key, for external integrations (instead of a session). */
+                "X-API-Key"?: string | null;
+            };
+            path: {
+                campaign_id: string;
+                session_id: string;
+            };
+            cookie?: {
+                grimoire_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GameSessionUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GameSessionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    record_attendance_api_campaigns__campaign_id__game_sessions__session_id__attendance_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description An API key, for external integrations (instead of a session). */
+                "X-API-Key"?: string | null;
+            };
+            path: {
+                campaign_id: string;
+                session_id: string;
+            };
+            cookie?: {
+                grimoire_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GameSessionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    choose_players_api_campaigns__campaign_id__game_sessions__session_id__players_patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description An API key, for external integrations (instead of a session). */
+                "X-API-Key"?: string | null;
+            };
+            path: {
+                campaign_id: string;
+                session_id: string;
+            };
+            cookie?: {
+                grimoire_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GameSessionPlayersUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GameSessionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    join_game_session_api_campaigns__campaign_id__game_sessions__session_id__players__user_id__put: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description An API key, for external integrations (instead of a session). */
+                "X-API-Key"?: string | null;
+            };
+            path: {
+                campaign_id: string;
+                session_id: string;
+                user_id: string;
+            };
+            cookie?: {
+                grimoire_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GameSessionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    leave_game_session_api_campaigns__campaign_id__game_sessions__session_id__players__user_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description An API key, for external integrations (instead of a session). */
+                "X-API-Key"?: string | null;
+            };
+            path: {
+                campaign_id: string;
+                session_id: string;
+                user_id: string;
+            };
+            cookie?: {
+                grimoire_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GameSessionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_game_session_report_api_campaigns__campaign_id__game_sessions__session_id__reports_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description An API key, for external integrations (instead of a session). */
+                "X-API-Key"?: string | null;
+            };
+            path: {
+                campaign_id: string;
+                session_id: string;
+            };
+            cookie?: {
+                grimoire_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GameSessionReportCreatedOut"];
                 };
             };
             /** @description Validation Error */
@@ -30352,6 +31222,88 @@ export interface operations {
             };
         };
     };
+    update_fog_api_campaigns__campaign_id__wiki__page_id__fog_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description An API key, for external integrations (instead of a session). */
+                "X-API-Key"?: string | null;
+            };
+            path: {
+                campaign_id: string;
+                page_id: string;
+            };
+            cookie?: {
+                grimoire_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WikiMapFogUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WikiMapFogOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    paint_fog_api_campaigns__campaign_id__wiki__page_id__fog_cells_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description An API key, for external integrations (instead of a session). */
+                "X-API-Key"?: string | null;
+            };
+            path: {
+                campaign_id: string;
+                page_id: string;
+            };
+            cookie?: {
+                grimoire_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WikiMapFogCells"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WikiMapFogOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     hide_page_api_campaigns__campaign_id__wiki__page_id__hide_post: {
         parameters: {
             query?: never;
@@ -30527,6 +31479,41 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["WikiPageSummaryOut"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_fogged_map_api_campaigns__campaign_id__wiki__page_id__map_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description An API key, for external integrations (instead of a session). */
+                "X-API-Key"?: string | null;
+            };
+            path: {
+                campaign_id: string;
+                page_id: string;
+            };
+            cookie?: {
+                grimoire_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

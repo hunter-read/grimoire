@@ -2,6 +2,7 @@
 hiding. Registered on the package's router by ``register``."""
 
 from fastapi import APIRouter
+from fastapi.responses import Response
 
 from .wiki import (
     list_pages,
@@ -18,6 +19,7 @@ from .wiki import (
 from .wiki_export import export_wiki
 from .wiki_send import send_wiki_page
 from .._connector_send import SEND_DESCRIPTION, ConnectorSendResult
+from .wiki_fog import get_fogged_map, paint_fog, update_fog
 from .wiki_history import get_revision, list_history, restore_revision
 from .wiki_trash import list_trash, purge_trashed_page, restore_trashed_page
 from .wiki_io import import_wiki
@@ -42,6 +44,7 @@ from ._wiki_history_schemas import (
 from ._response_schemas import (
     OkResponse,
     WikiImportOut,
+    WikiMapFogOut,
     WikiMapPinOut,
     WikiPageDetailOut,
     WikiPageHiddenOut,
@@ -279,6 +282,27 @@ def register(router: APIRouter) -> None:
         methods=["DELETE"],
         summary="Remove a pin from a map page",
         status_code=204,
+    )
+    router.add_api_route(
+        "/{campaign_id}/wiki/{page_id}/fog",
+        update_fog,
+        methods=["PUT"],
+        summary="Turn a map page's fog on or off, or change its grid",
+        response_model=WikiMapFogOut,
+    )
+    router.add_api_route(
+        "/{campaign_id}/wiki/{page_id}/fog/cells",
+        paint_fog,
+        methods=["POST"],
+        summary="Reveal or hide parts of a map page",
+        response_model=WikiMapFogOut,
+    )
+    router.add_api_route(
+        "/{campaign_id}/wiki/{page_id}/map",
+        get_fogged_map,
+        methods=["GET"],
+        summary="A map page's picture with the hidden part covered",
+        response_class=Response,
     )
     router.add_api_route(
         "/{campaign_id}/wiki/{page_id}/hide",

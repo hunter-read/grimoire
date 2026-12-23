@@ -14,6 +14,7 @@ from ...services.campaigns.access import (
     is_gm as is_gm,
     is_member,
 )
+from ...services.campaigns.game_sessions import next_date, upcoming_for
 from ...services.campaigns.labels import known_labels
 from ...services.campaigns.schedule import compute_next_sessions
 from ...services.systems import browsable_system_ids, system_browsable
@@ -410,6 +411,8 @@ class CampaignLookups(NamedTuple):
     systems: dict
     # Campaign id -> everyone who runs it.
     gm_ids: dict
+    # Campaign id -> the dated sessions ahead the viewer runs or has a seat in.
+    sessions: dict
 
 
 def campaign_lookups(db, campaigns: list[Campaign], viewer) -> CampaignLookups:
@@ -440,7 +443,8 @@ def campaign_lookups(db, campaigns: list[Campaign], viewer) -> CampaignLookups:
         linked = db.query(GameSystem).filter(GameSystem.id.in_(system_ids)).all()
         visible = browsable_system_ids(db, linked, viewer)
         systems = {s.id: s for s in linked if s.id in visible}
-    return CampaignLookups(owners, schedules, systems, gms)
+    sessions = upcoming_for(db, campaign_ids, viewer.id)
+    return CampaignLookups(owners, schedules, systems, gms, sessions)
 
 
 def visible_campaign_system(db, c: Campaign, viewer) -> Optional[GameSystem]:
@@ -481,11 +485,12 @@ def serialize_campaign(
     system = lookups.systems.get(c.system_id) if c.system_id else None
     system_display = system.name if system else (c.system_name or "")
 
-    # Next upcoming scheduled session date (YYYY-MM-DD), if an enabled schedule exists.
-    next_session = None
+    # The viewer's next session date (YYYY-MM-DD): the enabled schedule's, or that
+    # of a session they run or have a seat in, whichever is first.
+    next_session = next_date(lookups.sessions.get(c.id, ()))
     if schedule and schedule.enabled and schedule.definition:
         upcoming = compute_next_sessions(schedule.definition, n=1)
-        next_session = upcoming[0] if upcoming else None
+        next_session = min(filter(None, (next_session, *upcoming)), default=None)
 
     gms = lookups.gm_ids.get(c.id, frozenset({c.owner_id}))
     names = {

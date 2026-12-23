@@ -326,3 +326,8 @@ def session_uid(campaign_id: str, session_date: str) -> str:
     someone sets availability for them.
     """
     return f"grimoire-session-{campaign_id}-{session_date}@grimoire"
+
+
+def game_session_uid(session_id: str) -> str:
+    """The UID of a single session, which has a row of its own to be known by."""
+    return f"grimoire-game-session-{session_id}@grimoire"

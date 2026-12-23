@@ -11,7 +11,13 @@ from typing import Optional
 from sqlalchemy.orm import Session
 
 from ...clock import to_naive_utc, utcnow_naive
-from ...models import WikiPage, WikiPageRevision, WikiPageShare, WikiTrashedPage
+from ...models import (
+    GameSessionReport,
+    WikiPage,
+    WikiPageRevision,
+    WikiPageShare,
+    WikiTrashedPage,
+)
 
 # Saves by one person within this long of the first fold into one revision: an
 # editor that autosaves as they type would otherwise leave one per keystroke.
@@ -180,9 +186,19 @@ def trash_expires_at(row: WikiTrashedPage) -> datetime.datetime:
     return (_stored(row.deleted_at) or utcnow_naive()) + datetime.timedelta(days=TRASH_DAYS)
 
 
+def forget_reports(db: Session, page_ids: list[str]) -> None:
+    """Drop the links from game sessions to pages that are gone for good. Does not commit."""
+    if page_ids:
+        db.query(GameSessionReport).filter(GameSessionReport.page_id.in_(page_ids)).delete(
+            synchronize_session=False
+        )
+
+
 def purge(db: Session, rows: list[WikiTrashedPage]) -> None:
     """Delete trashed pages for good, with their revisions. Does not commit."""
-    delete_revisions(db, [row.id for row in rows])
+    ids = [row.id for row in rows]
+    delete_revisions(db, ids)
+    forget_reports(db, ids)
     for row in rows:
         db.delete(row)
 

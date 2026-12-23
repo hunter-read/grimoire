@@ -1,8 +1,8 @@
 """Pydantic request schemas for the campaigns package."""
 
 import re
-from typing import Annotated, List, Literal, Optional
-from pydantic import AfterValidator, BaseModel, Field, field_validator
+from typing import Annotated, List, Literal, Optional, Tuple
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator
 from pydantic.json_schema import JsonDict
 
 from ...display_names import clean_display_name
@@ -10,6 +10,7 @@ from .._link_urls import require_http_url
 from .._names import Name, OptionalId
 from ...services.bulk_service import MAX_BULK_ITEMS
 from ...services.campaigns.labels import LABELS, clean_labels
+from ...services.campaigns.map_fog import MAX_CELLS, MAX_INDEX, MAX_SIZE, MIN_SIZE
 from ...text.wiki_bodies import WIKI_BODY_MAX_LENGTH, normalize_newlines
 
 # Who a private resource is shared with: a campaign's own members.
@@ -340,6 +341,40 @@ class WikiMapPinUpdate(BaseModel):
     visibility: Optional[str] = None
 
     _check_icon_color = field_validator("icon_color")(clean_icon_color)
+
+
+# Fog over a map page (issue #138). Lengths are fractions of the picture's width.
+class WikiMapFogUpdate(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
+
+    enabled: Optional[bool] = None
+    # Changing any of these hides the whole map again.
+    shape: Optional[Literal["hex", "hex_flat", "square"]] = None
+    # The distance between the middles of two neighbouring cells.
+    size: Optional[float] = Field(None, ge=MIN_SIZE, le=MAX_SIZE)
+    # The middle of the cell numbered [0, 0].
+    offset_x: Optional[float] = Field(None, ge=-1, le=1)
+    offset_y: Optional[float] = Field(None, ge=-1, le=1)
+
+
+_CellIndex = Annotated[int, Field(ge=-MAX_INDEX, le=MAX_INDEX)]
+
+
+class WikiMapFogGrid(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
+
+    shape: Literal["hex", "hex_flat", "square"]
+    size: float
+    offset_x: float
+    offset_y: float
+
+
+class WikiMapFogCells(BaseModel):
+    # [column, row] pairs. A cell in both lists is revealed.
+    reveal: List[Tuple[_CellIndex, _CellIndex]] = Field(default=[], max_length=MAX_CELLS)
+    hide: List[Tuple[_CellIndex, _CellIndex]] = Field(default=[], max_length=MAX_CELLS)
+    # The grid they were picked on. Refused (409) once the page has another one.
+    grid: Optional[WikiMapFogGrid] = None
 
 
 # Note templates. `name` and `body` are the substance; system/category are free

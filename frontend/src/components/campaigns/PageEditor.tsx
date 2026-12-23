@@ -133,7 +133,7 @@ export default function PageEditor({
   const [pickingMap, setPickingMap] = useState(false)
   // The map drawn above the text: the one just picked, else the page's own.
   const previewMap = mapChoice ? choiceToMap(mapChoice, mapChoiceName) : page?.map
-  const previewSrc = isMap ? mapImageUrl(campaign.id, previewMap) : null
+  const previewSrc = isMap ? mapImageUrl(campaign.id, previewMap, page?.id) : null
 
   const fields = useMemo<PageFields>(
     () => ({

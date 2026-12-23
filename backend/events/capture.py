@@ -18,7 +18,16 @@ from typing import Any, Iterable, Optional
 from sqlalchemy import event, inspect
 from sqlalchemy.orm import Session, SessionTransaction
 
-from ..models import AuthSession, Campaign, Character, GmScreenPanel, User, WikiPage
+from ..models import (
+    AuthSession,
+    Campaign,
+    Character,
+    GameSession,
+    GmScreenPanel,
+    User,
+    WikiMapFog,
+    WikiPage,
+)
 from .audience import Audiences, chunks
 from .hub import RECHECK, Event
 from .publisher import publish
@@ -31,6 +40,7 @@ CHARACTER_REMOVED = "character.removed"
 NOTE_UPDATED = "note.updated"
 NOTE_DELETED = "note.deleted"
 GM_SCREEN_UPDATED = "gm_screen.updated"
+GAME_SESSIONS_UPDATED = "game_sessions.updated"
 
 _KEY = "grimoire.events"
 # More notes than this in one commit (an import) are told as one event with no
@@ -50,6 +60,8 @@ class _Changes:
     readers_before: dict[str, frozenset[str]] = field(default_factory=dict)
     # (campaign, the GM whose board it is)
     boards: set[tuple[str, str]] = field(default_factory=set)
+    # Campaigns with a session added, changed or removed.
+    game_sessions: set[str] = field(default_factory=set)
     accounts: set[str] = field(default_factory=set)
     # Events already worked out: a deleted row can't be asked about later.
     events: list[Event] = field(default_factory=list)
@@ -107,8 +119,14 @@ def _note_change(session: Session, row: Any, *, new: bool) -> None:
             changes.departures.add((row.id, left))
     elif isinstance(row, WikiPage):
         _changes(session).notes.add(row.id)
+    elif isinstance(row, WikiMapFog):
+        # Players watch the map open up as the GM reveals it.
+        _changes(session).notes.add(row.page_id)
     elif isinstance(row, GmScreenPanel):
         _changes(session).boards.add((row.campaign_id, row.user_id))
+    elif isinstance(row, GameSession):
+        # Its players' rows are not watched: whatever changes them touches it.
+        _changes(session).game_sessions.add(row.campaign_id)
     elif isinstance(row, AuthSession):
         if not new and row.revoked_at is not None:
             account_changed(session, row.user_id)
@@ -126,7 +144,7 @@ def _after_flush(session: Session, _context: Any) -> None:
             _note_change(session, row, new=False)
 
 
-_WATCHED = (Character, WikiPage, GmScreenPanel, AuthSession, User)
+_WATCHED = (Character, WikiPage, WikiMapFog, GmScreenPanel, GameSession, AuthSession, User)
 
 
 @event.listens_for(Session, "before_flush")
@@ -164,6 +182,8 @@ def _before_flush(session: Session, _context: Any, _instances: Any) -> None:
             )
         elif isinstance(row, GmScreenPanel) and row.campaign_id not in campaigns:
             changes.boards.add((row.campaign_id, row.user_id))
+        elif isinstance(row, GameSession) and row.campaign_id not in campaigns:
+            changes.game_sessions.add(row.campaign_id)
         elif isinstance(row, AuthSession):
             changes.accounts.add(row.user_id)
         elif isinstance(row, User):
@@ -244,6 +264,14 @@ def _resolve(db: Session, changes: _Changes) -> list[Event]:
                 users=audiences.gms(campaign_id) & {user_id},
             )
         )
+    events.extend(
+        Event(
+            GAME_SESSIONS_UPDATED,
+            {"campaign_id": campaign_id},
+            users=audiences.table(campaign_id),
+        )
+        for campaign_id in sorted(changes.game_sessions)
+    )
     events.extend(Event(RECHECK, users=frozenset({user_id})) for user_id in changes.accounts)
     return events
 

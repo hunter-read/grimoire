@@ -81,6 +81,7 @@ class TestMapPage:
             "id": m.id,
             "name": m.filename,
             "has_thumbnail": False,
+            "version": None,
         }
         assert got["pins"] == []
 

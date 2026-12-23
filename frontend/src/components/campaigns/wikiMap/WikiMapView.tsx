@@ -1,15 +1,28 @@
 import { useEffect, useState, type CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { LuEyeOff, LuMap, LuMapPin, LuMapPinned, LuPencil, LuPlus, LuReplace } from 'react-icons/lu'
+import {
+  LuCloudFog,
+  LuEyeOff,
+  LuMap,
+  LuMapPin,
+  LuMapPinned,
+  LuPencil,
+  LuPlus,
+  LuReplace,
+} from 'react-icons/lu'
 import { campaigns, type ApiError, type Schema } from '../../../api'
 import { CampaignIcon } from '../campaignIcons'
 import { resolveIconColor } from '../iconColors'
 import { ghostBtn } from '../wikiShared'
+import FogLayer, { type FogTool } from './FogLayer'
+import FogPanel from './FogPanel'
+import { DEFAULT_GRID, allCells, type FogGrid } from './fogGeometry'
 import MapPicker, { type MapChoice } from './MapPicker'
 import PinEditor from './PinEditor'
 import WikiMapCanvas from './WikiMapCanvas'
 import { mapImageUrl, pinName, type WikiPin } from './mapPages'
+import useMapFog from './useMapFog'
 
 type PageDetail = Schema<'WikiPageDetailOut'>
 
@@ -19,6 +32,8 @@ interface WikiMapViewProps {
   /** The wiki's pages this user can see, for linking pins. */
   pages: Pick<Schema<'WikiPageListItem'>, 'id' | 'title'>[]
   isGm: boolean
+  /** A group campaign, so there are players to hide part of the map from. */
+  isGroup: boolean
   noteHref: (pageId: string) => string
   /** The page itself changed (a new map) - reload it. */
   onPageChanged: () => void
@@ -32,7 +47,8 @@ type Draft = { x: number; y: number }
 /**
  * The map half of a map page (issue #578): the picture with its pins, a list of
  * the same pins for keyboard and screen-reader users, and - for those who may
- * edit the page - placing, moving and editing pins.
+ * edit the page - placing, moving and editing pins. Its GMs can also hide the
+ * map and reveal it bit by bit as the party explores (`FogPanel`).
  *
  * A page whose map has left the library, or that has none yet, shows a
  * placeholder with Replace map instead. Its pins are kept and listed, so
@@ -43,6 +59,7 @@ export default function WikiMapView({
   page,
   pages,
   isGm,
+  isGroup,
   noteHref,
   onPageChanged,
   onPagesChanged,
@@ -60,16 +77,37 @@ export default function WikiMapView({
   useEffect(() => {
     setPins(page.pins ?? [])
   }, [page.pins])
-  // Not with the pins: they also change under an open pin editor, when somebody
-  // else saves the page.
-  useEffect(() => {
-    setSelectedId(null)
-    setDraft(null)
-  }, [page.id])
 
   const canEdit = page.can_edit
   const map = page.map
-  const src = mapImageUrl(campaignId, map)
+  const src = mapImageUrl(campaignId, map, page.id)
+  const fogged = map?.source === 'fogged'
+
+  const {
+    fog,
+    revealed,
+    error: fogError,
+    paint,
+    saveStroke,
+    dropStroke,
+    update,
+  } = useMapFog(campaignId, page.id, page.fog ?? null)
+  const [fogOpen, setFogOpen] = useState(false)
+  const [tool, setTool] = useState<FogTool>('reveal')
+  const [reach, setReach] = useState(0)
+  // Not known until the picture has loaded.
+  const [aspect, setAspect] = useState<number | null>(null)
+  // A grid being tried out. Nothing is revealed on it yet.
+  const [draftGrid, setDraftGrid] = useState<FogGrid | null>(null)
+  const grid = draftGrid ?? fog ?? DEFAULT_GRID
+  const canFog = isGm && isGroup && canEdit && !!src
+
+  const closeFog = () => {
+    setFogOpen(false)
+    setDraftGrid(null)
+    // The page as this tab holds it is from before the painting.
+    onPageChanged()
+  }
   const selected = pins.find((p) => p.id === selectedId) ?? null
   const hrefFor = (pin: WikiPin) => (pin.target_page_id ? noteHref(pin.target_page_id) : null)
 
@@ -168,6 +206,7 @@ export default function WikiMapView({
               onClick={() => {
                 setEditing((v) => !v)
                 closeEditor()
+                if (fogOpen) closeFog()
               }}
               aria-pressed={editing}
               style={
@@ -184,7 +223,26 @@ export default function WikiMapView({
               <LuPlus size={13} aria-hidden="true" /> {t('wikiMap.addPin')}
             </button>
           )}
-          {src && (
+          {canFog && (
+            <button
+              type="button"
+              onClick={() => {
+                if (fogOpen) return closeFog()
+                setFogOpen(true)
+                setEditing(false)
+                closeEditor()
+              }}
+              aria-pressed={fogOpen}
+              style={
+                fogOpen
+                  ? { ...ghostBtn, borderColor: 'var(--gold)', color: 'var(--gold)' }
+                  : ghostBtn
+              }
+            >
+              <LuCloudFog size={13} aria-hidden="true" /> {t('wikiMap.fog.button')}
+            </button>
+          )}
+          {src && !fogged && (
             <button type="button" onClick={() => setPicking(true)} style={ghostBtn}>
               <LuReplace size={13} aria-hidden="true" /> {t('wikiMap.replaceMap')}
             </button>
@@ -198,9 +256,49 @@ export default function WikiMapView({
         </p>
       )}
 
+      {canFog && fogOpen && (
+        <FogPanel
+          campaignId={campaignId}
+          fog={fog}
+          anyRevealed={revealed.size > 0}
+          error={fogError}
+          tool={tool}
+          onTool={setTool}
+          reach={reach}
+          onReach={setReach}
+          draftGrid={draftGrid}
+          onDraftGrid={setDraftGrid}
+          onUpdate={update}
+          aspect={aspect}
+          onPaintAll={(kind) => {
+            paint(allCells(grid, aspect ?? 1), kind)
+            saveStroke()
+          }}
+          onDone={closeFog}
+        />
+      )}
+
       {src ? (
         <WikiMapCanvas
           src={src}
+          pictureKey={fogged ? page.id : src}
+          onAspect={setAspect}
+          overlay={
+            // Only the GMs are sent any, also while the campaign can't be changed.
+            fog?.enabled ? (
+              <FogLayer
+                grid={grid}
+                aspect={aspect ?? 1}
+                revealed={draftGrid ? NOTHING : revealed}
+                working={fogOpen}
+                tool={draftGrid ? 'move' : tool}
+                reach={reach}
+                onPaint={paint}
+                onStrokeEnd={saveStroke}
+                onStrokeDrop={dropStroke}
+              />
+            ) : null
+          }
           alt={map?.name || page.title}
           pins={draft ? [...pins, draftPin(draft)] : pins}
           editing={editing}
@@ -241,6 +339,12 @@ export default function WikiMapView({
             </button>
           )}
         </div>
+      )}
+
+      {fogged && (
+        <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '8px 0 0' }}>
+          {t('wikiMap.fog.forPlayers')}
+        </p>
       )}
 
       {error && !editorOpen && (
@@ -339,6 +443,8 @@ export default function WikiMapView({
     </section>
   )
 }
+
+const NOTHING: ReadonlySet<string> = new Set()
 
 // The not-yet-saved pin a click on the map places, drawn like any other.
 const DRAFT_ID = '__new_pin__'

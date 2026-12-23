@@ -100,6 +100,8 @@ class WikiTrashedPage(Base):
     shares: Mapped[Optional[list[Any]]] = mapped_column(JSON, default=list)
     # A map page's own pins, each as its columns.
     pins: Mapped[Optional[list[Any]]] = mapped_column(JSON, default=list)
+    # What of its map had been revealed, as its columns; null without any fog.
+    fog: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
     # Pins on other maps that linked here, as they were before the delete
     # unlinked or removed them, each with an "outcome" of "unlinked" or
     # "removed" saying which.

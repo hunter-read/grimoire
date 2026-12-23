@@ -471,6 +471,25 @@ export const campaigns = {
     client.delete('/campaigns/{campaign_id}/wiki/{page_id}/pins/{pin_id}', {
       path: { campaign_id: id, page_id: pageId, pin_id: pinId },
     }),
+  // Fog over a map page (issue #138).
+  updateWikiFog: (
+    id: Id,
+    pageId: Id,
+    data: BodyOf<'/campaigns/{campaign_id}/wiki/{page_id}/fog', 'put'>
+  ) =>
+    client.put('/campaigns/{campaign_id}/wiki/{page_id}/fog', {
+      path: { campaign_id: id, page_id: pageId },
+      body: data,
+    }),
+  paintWikiFog: (
+    id: Id,
+    pageId: Id,
+    data: BodyOf<'/campaigns/{campaign_id}/wiki/{page_id}/fog/cells', 'post'>
+  ) =>
+    client.post('/campaigns/{campaign_id}/wiki/{page_id}/fog/cells', {
+      path: { campaign_id: id, page_id: pageId },
+      body: data,
+    }),
   searchWiki: (id: Id, q: string) =>
     client.get('/campaigns/{campaign_id}/wiki/search', { path: campaign(id), query: { q } }),
   wikiTitles: (id: Id) =>
@@ -610,6 +629,62 @@ export const campaigns = {
     client.put('/campaigns/{campaign_id}/schedule', { path: campaign(id), body: data }),
   deleteSchedule: (id: Id) =>
     client.delete('/campaigns/{campaign_id}/schedule', { path: campaign(id) }),
+
+  // Game sessions: proposed, scheduled and played
+  listGameSessions: (id: Id, state: 'open' | 'past', offset = 0, limit = 200) =>
+    client.get('/campaigns/{campaign_id}/game-sessions', {
+      path: campaign(id),
+      query: { state, offset, limit },
+    }),
+  createGameSession: (id: Id, data: BodyOf<'/campaigns/{campaign_id}/game-sessions', 'post'>) =>
+    client.post('/campaigns/{campaign_id}/game-sessions', { path: campaign(id), body: data }),
+  updateGameSession: (
+    id: Id,
+    sessionId: Id,
+    data: BodyOf<'/campaigns/{campaign_id}/game-sessions/{session_id}', 'patch'>
+  ) =>
+    client.patch('/campaigns/{campaign_id}/game-sessions/{session_id}', {
+      path: { campaign_id: id, session_id: sessionId },
+      body: data,
+    }),
+  deleteGameSession: (id: Id, sessionId: Id) =>
+    client.delete('/campaigns/{campaign_id}/game-sessions/{session_id}', {
+      path: { campaign_id: id, session_id: sessionId },
+    }),
+  joinGameSession: (id: Id, sessionId: Id, userId: Id) =>
+    client.put('/campaigns/{campaign_id}/game-sessions/{session_id}/players/{user_id}', {
+      path: { campaign_id: id, session_id: sessionId, user_id: userId },
+    }),
+  leaveGameSession: (id: Id, sessionId: Id, userId: Id) =>
+    client.delete('/campaigns/{campaign_id}/game-sessions/{session_id}/players/{user_id}', {
+      path: { campaign_id: id, session_id: sessionId, user_id: userId },
+    }),
+  choosePlayers: (
+    id: Id,
+    sessionId: Id,
+    data: BodyOf<'/campaigns/{campaign_id}/game-sessions/{session_id}/players', 'patch'>
+  ) =>
+    client.patch('/campaigns/{campaign_id}/game-sessions/{session_id}/players', {
+      path: { campaign_id: id, session_id: sessionId },
+      body: data,
+    }),
+  recordAttendance: (
+    id: Id,
+    sessionId: Id,
+    data: BodyOf<'/campaigns/{campaign_id}/game-sessions/{session_id}/attendance', 'put'>
+  ) =>
+    client.put('/campaigns/{campaign_id}/game-sessions/{session_id}/attendance', {
+      path: { campaign_id: id, session_id: sessionId },
+      body: data,
+    }),
+  startSessionReport: (id: Id, sessionId: Id) =>
+    client.post('/campaigns/{campaign_id}/game-sessions/{session_id}/reports', {
+      path: { campaign_id: id, session_id: sessionId },
+    }),
+  getAvailabilityOn: (id: Id, date: string) =>
+    client.get('/campaigns/{campaign_id}/availability/{session_date}', {
+      path: { campaign_id: id, session_date: date },
+    }),
 
   // Availability
   getAvailability: (id: Id) =>

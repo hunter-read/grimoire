@@ -35,6 +35,7 @@ from ._helpers import (
 )
 from ._schemas import WikiPageCreate, WikiPageUpdate, WikiReorder
 from ._writable import ACCESS_DISABLED, ARCHIVED, writable_while
+from ._wiki_fog import fog_out
 from ._wiki_maps import (
     MAP_PAGE_TYPE,
     apply_map_choice,
@@ -305,6 +306,8 @@ def get_page(
         "backlinks": backlinks,
         "map": resolve_page_map(db, page, c, current_user),
         "pins": pins_for(db, c, page, current_user),
+        # The GMs' to work; anyone else only gets a map with some of it hidden.
+        "fog": fog_out(db, page) if runs_it else None,
         "updated_at": page.updated_at.isoformat() if page.updated_at else None,
     }
 

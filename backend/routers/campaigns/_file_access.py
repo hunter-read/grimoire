@@ -6,7 +6,7 @@ a file with no linking resource is the GMs' alone. Pages can share a file
 further:
 
 * the picture of a map page the user can read - putting a picture on a shared
-  map page is sharing it;
+  map page is sharing it - unless fog hides part of it (``_wiki_fog.py``);
 * for the copy a campaign keeps of a library map that was never linked as a
   resource, a page the user can read that embeds it (``[[image:<id>]]``): the
   embed was the map's, rewritten to point at the copy when the map was deleted.
@@ -32,6 +32,7 @@ from ...models import (
 )
 from ...text.wikilinks import iter_links
 from ._helpers import is_gm, strip_gm_secrets
+from ._wiki_fog import fog_over
 from ._wiki_helpers import PageAccess
 
 _EMBED_PREFIXES = ("image:", "file:")
@@ -84,7 +85,7 @@ def _shown_on_readable_map_page(
     if not pages:
         return False
     access = PageAccess(db, campaign, viewer)
-    return any(access.can_view(p) for p in pages)
+    return any(access.can_view(p) and fog_over(db, p) is None for p in pages)
 
 
 def _embeds(body: str, file_id: str) -> bool:

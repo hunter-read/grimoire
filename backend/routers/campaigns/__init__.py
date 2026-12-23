@@ -12,6 +12,7 @@ from ...auth import require_ttrpg_access
 from . import (
     _routes_campaigns,
     _routes_files,
+    _routes_game_sessions,
     _routes_gm_screen,
     _routes_sessions,
     _routes_wiki,
@@ -41,3 +42,4 @@ _routes_sessions.register(router)
 _routes_wiki.register(router)
 _routes_files.register_categories(router)
 _routes_gm_screen.register(router)
+_routes_game_sessions.register(router)

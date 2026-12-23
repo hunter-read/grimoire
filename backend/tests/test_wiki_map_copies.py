@@ -470,7 +470,13 @@ class TestWhoReadsTheCopy:
         # Also embedded in a public note: the link still decides.
         _page(client, gm_headers, cid, title="Coast", visibility="group", body=f"[[map:{m.id}]]")
 
-        hidden = {"source": "hidden", "id": None, "name": None, "has_thumbnail": False}
+        hidden = {
+            "source": "hidden",
+            "id": None,
+            "name": None,
+            "has_thumbnail": False,
+            "version": None,
+        }
         for headers in (player_headers, guest_headers):
             assert _get(client, headers, cid, page["id"])["map"] == hidden
         assert client.get(f"/api/maps/{m.id}/page/1", headers=guest_headers).status_code == 403

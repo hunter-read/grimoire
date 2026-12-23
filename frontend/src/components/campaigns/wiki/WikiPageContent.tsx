@@ -16,6 +16,7 @@ type WikiPageDetail = Schema<'WikiPageDetailOut'>
 interface WikiPageContentProps {
   campaignId: string
   isOwner: boolean
+  isGroup: boolean
   userId: string | undefined
   page: WikiPageDetail
   setPage: Dispatch<SetStateAction<WikiPageDetail | null>>
@@ -33,6 +34,7 @@ interface WikiPageContentProps {
 export default function WikiPageContent({
   campaignId,
   isOwner,
+  isGroup,
   userId,
   page,
   setPage,
@@ -51,13 +53,19 @@ export default function WikiPageContent({
 
       {page.page_type === 'map' && (
         <WikiMapView
+          // What is being painted or placed belongs to this page's map only.
+          key={page.id}
           campaignId={campaignId}
           page={page}
           pages={pages}
           isGm={isOwner}
+          isGroup={isGroup}
           noteHref={noteHref}
           onPageChanged={() => {
-            campaigns.getWikiPage(campaignId, page.id).then(setPage).catch(reportError)
+            campaigns
+              .getWikiPage(campaignId, page.id)
+              .then((loaded) => setPage((shown) => (shown?.id === loaded.id ? loaded : shown)))
+              .catch(reportError)
           }}
           onPagesChanged={() => loadList(page.id)}
         />

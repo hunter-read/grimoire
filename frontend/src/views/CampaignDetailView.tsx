@@ -30,6 +30,7 @@ import CampaignCharacters from '../components/campaigns/CampaignCharacters'
 import BannerHero from '../components/campaigns/BannerHero'
 import CampaignLabelChips from '../components/campaigns/CampaignLabelChips'
 import CampaignRoster from '../components/campaigns/CampaignRoster'
+import GameSessions from '../components/campaigns/sessions/GameSessions'
 import {
   formatScheduleTime,
   rotationPattern,
@@ -246,10 +247,10 @@ export default function CampaignDetailView() {
   )
   const canLeave = !isOwner && isAcceptedMember
 
-  // Bringing a character to the table is for the people at it - its GMs and
-  // accepted players, not an admin looking in - and not while it is read-only.
-  const canAddCharacter =
-    (isGm || isAcceptedMember) && !campaign.locked && !isArchived && !selfDisabled
+  // Bringing a character to the table, and signing up for sessions, are for the
+  // people at it - its GMs and accepted players, not an admin looking in - and
+  // not while it is read-only.
+  const canTakePart = (isGm || isAcceptedMember) && !campaign.locked && !isArchived && !selfDisabled
 
   // A personal campaign's character is its owner's, and their token is kept on
   // the campaign - the server lets the owner alone set it, so an admin looking
@@ -614,12 +615,23 @@ export default function CampaignDetailView() {
         )}
       </div>
 
+      {/* Sessions proposed, scheduled and played, beside the regular schedule. */}
+      {isGmCampaign && (
+        <GameSessions
+          campaign={campaign}
+          viewerId={user?.id}
+          canTakePart={canTakePart}
+          canManage={canManage}
+          style={{ ...CARD, marginBottom: 20 }}
+        />
+      )}
+
       {/* Characters — every sheet played in the campaign, under its player. */}
       <CampaignCharacters
         campaignId={campaign.id}
         gmIds={campaign.gms.map((gm) => gm.user_id)}
         viewerId={user?.id}
-        canAdd={canAddCharacter}
+        canAdd={canTakePart}
         ownerToken={ownerToken}
         style={{ ...CARD, marginBottom: 20 }}
       />

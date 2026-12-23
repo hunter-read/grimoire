@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { campaigns, type ApiError, type Schema } from '../../../api'
 import { headingDomId } from '../wikiHeadings'
 import type { SetSelectedId } from './useWikiNoteParam'
@@ -18,6 +19,16 @@ export default function useWikiOpenPage(
 ) {
   const [page, setPage] = useState<WikiPageDetail | null>(null)
   const [editing, setEditing] = useState(false)
+  // A page just made elsewhere to be written in - a session report - opens in
+  // the editor, the once.
+  const location = useLocation()
+  const navigate = useNavigate()
+  const state = location.state as { editNote?: string } | null
+  const editOnOpen = useRef(state?.editNote)
+  // Used up at once, or going back to this entry would open the editor again.
+  useEffect(() => {
+    if (state?.editNote) void navigate(location, { replace: true, state: null })
+  }, [state, location, navigate])
   // The page as somebody else has since saved it, while an editor is open here.
   const [newer, setNewer] = useState<WikiPageDetail | null>(null)
   // Heading a [[Page:#Heading]] link asked for, pending the target page loading.
@@ -38,7 +49,10 @@ export default function useWikiOpenPage(
     campaigns
       .getWikiPage(campaignId, selectedId)
       .then((loaded) => {
-        if (!ignore) setPage(loaded)
+        if (ignore) return
+        setPage(loaded)
+        if (editOnOpen.current === loaded.id && loaded.can_edit) setEditing(true)
+        editOnOpen.current = undefined
       })
       .catch(() => {
         if (!ignore) setPage(null)

@@ -19,8 +19,9 @@ from ..text.wiki_bodies import normalize_newlines
 from .base import BYTES_TYPE, Base, _utcnow, _uuid
 
 if TYPE_CHECKING:
+    from .game_sessions import GameSession
     from .gm_screen import GmScreenPanel
-    from .wiki_maps import WikiMapPin
+    from .wiki_maps import WikiMapFog, WikiMapPin
 
 
 def newlines_normalized(_target: Any, _key: str, value: Optional[str]) -> Optional[str]:
@@ -131,6 +132,10 @@ class Campaign(Base):
     )
     files: Mapped[list["CampaignFile"]] = relationship(
         "CampaignFile", back_populates="campaign", cascade="all, delete-orphan"
+    )
+    # Outings proposed, scheduled and played, with who went (issue #138).
+    game_sessions: Mapped[list["GameSession"]] = relationship(
+        "GameSession", cascade="all, delete-orphan"
     )
     # The GM screen's panels go with the campaign (issue #764).
     gm_panels: Mapped[list["GmScreenPanel"]] = relationship(
@@ -383,6 +388,10 @@ class WikiPage(Base):
         cascade="all, delete-orphan",
         primaryjoin="WikiPage.id==WikiMapPin.page_id",
         order_by="WikiMapPin.sort_order",
+    )
+    # What the map's players have yet to discover; goes with the page too.
+    map_fog: Mapped[Optional["WikiMapFog"]] = relationship(
+        "WikiMapFog", cascade="all, delete-orphan", uselist=False
     )
     # Orders a legacy-filed page's delete before its category's, as
     # CampaignResource.category does.

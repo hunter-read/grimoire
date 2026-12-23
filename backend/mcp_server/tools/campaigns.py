@@ -202,6 +202,49 @@ def create_wiki_page(args: CreateWikiPageArgs, ctx: ToolContext) -> str:
     return f"Created wiki page {quoted(inline(page['title']))} [page_id: {page['id']}]."
 
 
+class GameSessionsArgs(BaseModel):
+    campaign_id: str = Field(max_length=ID_MAX_LENGTH, description="The campaign's id, from list_campaigns.")
+    past: bool = Field(False, description="List those already played or called off instead.")
+
+
+def list_game_sessions(args: GameSessionsArgs, ctx: ToolContext) -> str:
+    from ...routers.campaigns.game_sessions import list_game_sessions as list_sessions
+
+    found = list_sessions(
+        campaign_id=args.campaign_id,
+        state="past" if args.past else "open",
+        limit=LIST_LIMIT,
+        offset=0,
+        current_user=ctx.user,
+        db=ctx.db,
+    )
+    if not found["sessions"]:
+        return "No sessions played yet." if args.past else "No sessions proposed or scheduled."
+    lines = [f"Sessions ({found['total']}):"]
+    for s in found["sessions"]:
+        lines.append(f"- {inline(s['title'])} ({_session_bits(s)})")
+        lines += [
+            f"  report: {inline(r['title'])} [page_id: {r['page_id']}]" for r in s["reports"]
+        ]
+    if found["total"] > LIST_LIMIT:
+        lines.append(f"[{found['total'] - LIST_LIMIT} more not listed]")
+    return "\n".join(lines)
+
+
+def _session_bits(session: dict[str, Any]) -> str:
+    """A session in a line: "scheduled; 2026-12-29 19:30; GM Ana; players Ben, Cho"."""
+    bits = [session["status"]]
+    if session["session_date"]:
+        bits.append(" ".join(filter(None, (session["session_date"], session["time_local"]))))
+    if session["gm"]:
+        bits.append(f"GM {inline(session['gm']['name'])}")
+    played = session["status"] == "played"
+    there = [p for p in session["players"] if (p["attended"] if played else not p["waiting"])]
+    if there:
+        bits.append(f"players {', '.join(inline(p['name']) for p in there)}")
+    return "; ".join(bits)
+
+
 TOOLS = (
     Tool(
         name="list_campaigns",
@@ -227,6 +270,19 @@ TOOLS = (
         permission="campaigns",
         level=api_keys.LEVEL_READ,
         run=get_campaign,
+    ),
+    Tool(
+        name="list_game_sessions",
+        title="List a campaign's sessions",
+        description=(
+            "The single sessions of a campaign: those proposed and scheduled with who "
+            "signed up, or the past ones with who came and the reports on them. The "
+            "next date of a campaign with a regular schedule is in get_campaign."
+        ),
+        arguments=GameSessionsArgs,
+        permission="campaigns",
+        level=api_keys.LEVEL_READ,
+        run=list_game_sessions,
     ),
     Tool(
         name="read_wiki_page",

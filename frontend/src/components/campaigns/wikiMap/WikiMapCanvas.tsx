@@ -5,6 +5,7 @@ import {
   type CSSProperties,
   type KeyboardEvent,
   type PointerEvent,
+  type ReactNode,
 } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LuMinus, LuPlus, LuScan } from 'react-icons/lu'
@@ -37,6 +38,15 @@ interface WikiMapCanvasProps {
   /** Editing: a click on the map itself, at fractions of it. */
   onAddPin: (x: number, y: number) => void
   onMovePin: (id: string, x: number, y: number) => void
+  /** Drawn over the picture, moving and zooming with it. */
+  overlay?: ReactNode
+  /** The picture has loaded: its height over its width. */
+  onAspect?: (aspect: number) => void
+  /**
+   * What picture this is, when `src` also changes for a new version of the same
+   * one. The old version then stays, view and all, until the new one is here.
+   */
+  pictureKey?: string
 }
 
 interface Drag {
@@ -67,6 +77,9 @@ export default function WikiMapCanvas({
   onSelectPin,
   onAddPin,
   onMovePin,
+  overlay,
+  onAspect,
+  pictureKey = src,
 }: WikiMapCanvasProps) {
   const { t } = useTranslation()
   const viewportRef = useRef<HTMLDivElement>(null)
@@ -89,7 +102,7 @@ export default function WikiMapCanvas({
     setLoaded(false)
     setFailed(false)
     setView(IDENTITY)
-  }, [src])
+  }, [pictureKey])
 
   // The point under the pointer, measured from the wrapper's untransformed
   // top-left - the frame zoomAt works in.
@@ -267,11 +280,15 @@ export default function WikiMapCanvas({
           }}
         >
           <img
-            key={src}
+            key={pictureKey}
             src={src}
             alt={alt}
             draggable={false}
-            onLoad={() => setLoaded(true)}
+            onLoad={(e) => {
+              const { naturalWidth, naturalHeight } = e.currentTarget
+              onAspect?.(naturalHeight / naturalWidth || 1)
+              setLoaded(true)
+            }}
             onError={() => setFailed(true)}
             style={{
               display: 'block',
@@ -281,6 +298,7 @@ export default function WikiMapCanvas({
               transition: 'opacity 0.15s ease-in',
             }}
           />
+          {loaded && overlay}
           {loaded &&
             pins.map((pin) => {
               const at = live?.id === pin.id ? live : pin

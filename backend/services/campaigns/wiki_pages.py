@@ -24,8 +24,8 @@ from ...models import (
     WikiPageShare,
     WikiTrashedPage,
 )
-from ...models.wiki_maps import WikiMapPin
-from .wiki_history import GMS_ALONE, PAST_AUTHORS, delete_revisions, purge
+from ...models.wiki_maps import WikiMapFog, WikiMapPin
+from .wiki_history import GMS_ALONE, PAST_AUTHORS, delete_revisions, forget_reports, purge
 
 
 def delete_unreadable_pages(db: Session, user_id: str) -> None:
@@ -79,6 +79,7 @@ def delete_unreadable_pages(db: Session, user_id: str) -> None:
     db.query(WikiMapPin).filter(
         WikiMapPin.page_id.in_(ids) | WikiMapPin.target_page_id.in_(ids)
     ).delete(synchronize_session=False)
+    db.query(WikiMapFog).filter(WikiMapFog.page_id.in_(ids)).delete(synchronize_session=False)
     db.query(WikiPageLink).filter(
         WikiPageLink.source_page_id.in_(ids) | WikiPageLink.target_page_id.in_(ids)
     ).delete(synchronize_session=False)
@@ -89,6 +90,7 @@ def delete_unreadable_pages(db: Session, user_id: str) -> None:
         synchronize_session=False
     )
     delete_revisions(db, ids)
+    forget_reports(db, ids)
     db.query(WikiPage).filter(WikiPage.id.in_(ids)).delete(synchronize_session=False)
 
 

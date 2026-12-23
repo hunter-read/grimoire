@@ -67,8 +67,8 @@ never writes to it.
 
 ### Campaigns
 
-- **Campaigns** - Track GM-run and personal campaigns with character art and sheets, linked resources, and scheduling, including rotating weeks.
-- **Wiki** - A markdown notes wiki with deep linking, map pages with pins that link to other pages, Mermaid diagrams, and Markdown/JSON/LegendKeeper import and export. Notes save as you write, keep their history, and go to a trash for 30 days when deleted.
+- **Campaigns** - Track GM-run and personal campaigns with character art and sheets, linked resources, and scheduling, including rotating weeks. Players can propose sessions and sign up for them, and GMs keep track of who came - see [Campaigns](docs/campaigns.md#sessions-and-sign-ups).
+- **Wiki** - A markdown notes wiki with deep linking, map pages with pins that link to other pages and fog that lifts as the party explores, Mermaid diagrams, and Markdown/JSON/LegendKeeper import and export. Notes save as you write, keep their history, and go to a trash for 30 days when deleted.
 - **GM screen** - A GM-only board of tools for each campaign: party stats, counters, clocks, an initiative tracker, a rules reference and random tables, with community presets. See [GM screen](docs/gm-screen.md).
 - **Wiki note templates** - Start a page from a community template, write your own, or upload a Markdown file or `.zip`. Templates belong to the campaign, so downloaded ones are yours to edit. See [Wiki note templates](docs/wiki-templates.md).
 - **Character sheets** - A schema-driven character builder: install a sheet for your system, build characters against it, browse a content catalogue, and give each table its own ruleset of allowed content. Sheets can carry buttons and step-by-step questions, such as for a level gained. Anyone can install their own, and an admin can install one for everyone. Import characters from Forge Steel, Pathbuilder and other tools through community importers. See [Character sheets](docs/characters.md).

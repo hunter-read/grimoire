@@ -394,7 +394,7 @@ def _pin_targets(db, page: WikiPage) -> set:
 
     if page.page_type != MAP_PAGE_TYPE:
         return set()
-    return pin_link_target_ids(db, page.id) - {page.id}
+    return pin_link_target_ids(db, page) - {page.id}
 
 
 def _rebuild_link_rows(db, campaign_id: str, page: WikiPage) -> None:

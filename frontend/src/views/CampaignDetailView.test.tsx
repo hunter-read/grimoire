@@ -76,6 +76,11 @@ vi.mock('../components/campaigns/AvailabilityChart', () => ({
     </div>
   ),
 }))
+vi.mock('../components/campaigns/sessions/GameSessions', () => ({
+  default: ({ canTakePart, canManage }: { canTakePart?: boolean; canManage: boolean }) => (
+    <div data-testid="game-sessions">{`part: ${String(!!canTakePart)}, manage: ${String(canManage)}`}</div>
+  ),
+}))
 vi.mock('../components/campaigns/ResourcesPanel', () => ({
   default: () => <div data-testid="resources-panel" />,
 }))
@@ -423,6 +428,20 @@ describe('CampaignDetailView permissions', () => {
       const view = renderView()
       await screen.findByText('Lost Mines')
       expect(screen.queryByRole('link', { name: /GM screen/ })).not.toBeInTheDocument()
+      view.unmount()
+    }
+  })
+
+  it('lets everybody at the table take part in sessions, and its GM run them', async () => {
+    for (const [user, text] of [
+      [{ id: 'owner1', role: 'gm', campaign_access: true }, 'part: true, manage: true'],
+      [{ id: 'p1', role: 'player', campaign_access: true }, 'part: true, manage: false'],
+      [{ id: 'someadmin', role: 'admin', campaign_access: true }, 'part: false, manage: false'],
+    ] as const) {
+      mockUser = user
+      mockLoad()
+      const view = renderView()
+      expect(await screen.findByTestId('game-sessions')).toHaveTextContent(text)
       view.unmount()
     }
   })

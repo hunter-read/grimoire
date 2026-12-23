@@ -29,6 +29,7 @@ class LiveEvent(BaseModel):
         "note.updated",
         "note.deleted",
         "gm_screen.updated",
+        "game_sessions.updated",
     ]
     # The character or note. Null on a note event when many changed at once.
     id: Optional[str] = None
