@@ -2329,7 +2329,6 @@
     "players_other": "{{count}} jugadores",
     "accept": "Aceptar",
     "decline": "Rechazar",
-    "gm": "DJ: {{name}}",
     "unknownGm": "Desconocido",
     "nextSession": "Próxima sesión",
     "openNotes": "Notas",
@@ -2344,7 +2343,10 @@
     "showArchivedHint": "Mostrar campañas archivadas junto a las activas",
     "archivedCampaigns": "Campañas archivadas",
     "archivedBadge": "Archivada",
-    "readOnlyArchived": "Esta campaña está archivada y es de solo lectura. Desarchívala para hacer cambios."
+    "readOnlyArchived": "Esta campaña está archivada y es de solo lectura. Desarchívala para hacer cambios.",
+    "gms_one": "DJ: {{names}}",
+    "gms_other": "DJ: {{names}}",
+    "gmsAndMore": "DJ: {{names}} y {{count}} más"
   },
   "campaignDetail": {
     "backToCampaigns": "Campañas",
@@ -2367,11 +2369,12 @@
       "members": "Miembros",
       "invite": "Invitar",
       "noMembers": "Aún no hay miembros. Invita a jugadores arriba.",
-      "gameMaster": "Director de juego",
       "players": "Jugadores",
       "availability": "Disponibilidad",
       "customDates_one": "{{count}} fecha personalizada",
-      "customDates_other": "{{count}} fechas personalizadas"
+      "customDates_other": "{{count}} fechas personalizadas",
+      "gameMaster_one": "Director de juego",
+      "gameMaster_other": "Directores de juego"
     },
     "edit": "Editar",
     "deleteAriaLabel": "Eliminar campaña",
@@ -2508,7 +2511,21 @@
     "removeTokenConfirm": "¿Quitar la ficha de {{name}}? No se puede deshacer.",
     "editToken": "Editar ficha",
     "editTokenFor": "Editar la ficha de {{name}}",
-    "createToken": "Crear una ficha…"
+    "createToken": "Crear una ficha…",
+    "owner": "Propietario",
+    "roleMenu": "Cambiar el rol de {{name}}",
+    "makeGm": "Nombrar DJ",
+    "makePlayer": "Volver a jugador",
+    "makeOwner": "Ceder la campaña",
+    "makeOwnerUnavailable": "Debe haberse unido, con una cuenta que pueda dirigir campañas.",
+    "makeGmConfirm": "¿Nombrar a {{name}} DJ de esta campaña? Podrá gestionar a los jugadores, las notas y las sesiones, y ver todo lo compartido con los DJ.",
+    "makePlayerConfirm": "¿Volver a poner a {{name}} como jugador? Dejará de gestionar la campaña y de ver lo compartido con los DJ. Los secretos que escribió y sus notas para todos los DJ pasarán a ti.",
+    "makeOwnerConfirm": "¿Ceder \"{{campaign}}\" a {{name}}? Pasará a ser suya y tú seguirás como DJ. Solo esa persona podrá devolvértela.",
+    "inviteSomeone": "Invitar a alguien:",
+    "inviteAsGm": "Invitar como DJ",
+    "invited": "Se ha invitado a {{name}}.",
+    "searchPeople": "Buscar personas…",
+    "noMatchingPeople": "Nadie coincide."
   },
   "sessions": {
     "title": "Notas de sesión",
@@ -2935,7 +2952,7 @@
     "deleteConfirm": "¿Mover \"{{title}}\" a la papelera? Se puede restaurar durante 30 días.",
     "emptyPage": "Esta página está vacía.",
     "missingPageHint": "Esta página aún no existe: se creará.",
-    "secretHint": "Solo DJ: oculto para los jugadores",
+    "secretHint": "Solo tú: oculto para todos los demás",
     "diagramError": "No se ha podido mostrar este diagrama.",
     "diagramErrorDetails": "Mostrar error",
     "embedPickerTitle": "Incrustar contenido de Grimoire",
@@ -3114,7 +3131,14 @@
       "restore": "Restaurar",
       "purge": "Eliminar para siempre",
       "purgeConfirm": "¿Eliminar \"{{title}}\" para siempre? Esto no se puede deshacer."
-    }
+    },
+    "vis_gms": "Todos los DJ",
+    "vis_me_and_gm": "El DJ y yo",
+    "insertOwnSecret": "Mi secreto",
+    "insertOwnSecretHint": "Rodea el texto con || || para que solo tú puedas verlo; ni los jugadores ni los demás DJ lo reciben.",
+    "insertGmsSecret": "Secreto para todos los DJ",
+    "insertGmsSecretHint": "Rodea el texto con ||@gms || para que todos los DJ de esta campaña puedan verlo; los jugadores nunca lo reciben.",
+    "gmsSecretHint": "Todos los DJ: oculto para los jugadores"
   },
   "wikiMap": {
     "newMapPage": "Nueva página de mapa",
@@ -4778,7 +4802,9 @@
       "resultCount": "Resultados: {{count}}",
       "existingCategory": "Categoría existente",
       "newCategory": "Nueva categoría",
-      "renameNamed": "Nuevo nombre para {{name}}"
+      "renameNamed": "Nuevo nombre para {{name}}",
+      "gmsSecretStart": "Secreto para todos los DJ:",
+      "gmsSecretLabel": "Secreto para todos los DJ"
     },
     "campaign": {
       "acceptInvite": "Aceptar la invitación a {{name}}",
@@ -5385,5 +5411,18 @@
       "handout": "Página",
       "character": "Personaje"
     }
+  },
+  "campaignLabels": {
+    "title": "Etiquetas",
+    "hint": "Cómo y dónde se juega. Elige todas las que encajen, o ninguna.",
+    "filter": "Filtrar por etiqueta",
+    "noMatch": "No hay campañas con estas etiquetas.",
+    "online": "En línea",
+    "in_person": "En persona",
+    "play_by_post": "Por mensajes",
+    "west_marches": "West Marches",
+    "multi_gm": "Varios DJ",
+    "gm_less": "Sin DJ",
+    "solo": "En solitario"
   }
 }

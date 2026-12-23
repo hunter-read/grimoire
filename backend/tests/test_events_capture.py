@@ -374,7 +374,9 @@ class TestGmScreen:
         db = SessionLocal()
         try:
             for n in range(5):
-                db.add(GmScreenPanel(campaign_id=table, kind="counter", title=str(n)))
+                db.add(GmScreenPanel(
+                        campaign_id=table, user_id=gm_id, kind="counter", title=str(n)
+                    ))
             db.commit()
         finally:
             db.close()

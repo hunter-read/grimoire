@@ -16,6 +16,7 @@ from sqlalchemy import event
 from backend.auth import CurrentUser
 from backend.config import SessionLocal
 from backend.models import CampaignMember, User, WikiPage, WikiPageShare
+from backend.models.wiki_maps import WikiMapPin
 from backend.routers.campaigns._wiki_helpers import (
     PageAccess,
     page_editable,
@@ -132,7 +133,7 @@ class TestListQueryCount:
         many, rows_many = _count(listing)
 
         assert len(rows_many) > len(rows_one)
-        assert one <= 5
+        assert one <= 6
         assert many == one
 
     def test_listing_flags_still_follow_visibility(self):
@@ -182,6 +183,45 @@ class TestListQueryCount:
         _add_pages(campaign.id, gm.id, player.id, 60)
         after = {name: _count(call)[0] for name, call in calls.items()}
         assert after == before
+
+    def test_a_maps_pins_are_checked_together(self):
+        gm, player, campaign = _setup()
+        _add_pages(campaign.id, gm.id, player.id, 1)
+        db = SessionLocal()
+        try:
+            page = db.query(WikiPage).filter_by(campaign_id=campaign.id, visibility="group").one()
+            page.page_type = "map"
+            db.commit()
+            page_id = page.id
+        finally:
+            db.close()
+
+        def pin(count):
+            db = SessionLocal()
+            try:
+                for i in range(count):
+                    db.add(
+                        WikiMapPin(
+                            page_id=page_id,
+                            x=0.5,
+                            y=0.5,
+                            visibility="page" if i % 2 else "gm",
+                            target_page_id=page_id if i % 2 else None,
+                        )
+                    )
+                db.commit()
+            finally:
+                db.close()
+
+        def reading(db):
+            return get_page(campaign.id, page_id, current_user=_viewer(player), db=db)
+
+        pin(2)
+        few, _ = _count(reading)
+        pin(40)
+        many, seen = _count(reading)
+        assert many == few
+        assert len(seen["pins"]) == 21
 
     def test_reorder_checks_access_once(self):
         gm, player, campaign = _setup()

@@ -148,7 +148,7 @@ export default function ResourcesPanel({ campaign, isOwner, onRefresh }: Resourc
     setGroupOrder(campaign.resource_group_order || [])
   }, [campaign.resource_group_order])
 
-  const members = (campaign.members || []).filter((m) => !m.is_owner)
+  const members = (campaign.members || []).filter((m) => m.role !== 'gm')
 
   // A row action that fails says so, the way a failed upload does, then
   // reloads so the list shows what the server actually holds - a drop that

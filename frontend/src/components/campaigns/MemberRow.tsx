@@ -17,17 +17,23 @@ import {
 import { campaigns, type Schema } from '../../api'
 import SheetTemplatePicker from './SheetTemplatePicker'
 import ReplaceSheetDialog from './ReplaceSheetDialog'
-import { STATUS_COLORS, sheetActionBtn, smallBtn } from './memberStyles'
+import { gmBadge, STATUS_COLORS, sheetActionBtn, smallBtn } from './memberStyles'
 import CharacterToken from './CharacterToken'
 import MemberArtButton from './MemberArtButton'
+import MemberRoleMenu from './MemberRoleMenu'
 
 // Lazy so pdf.js (a large dependency) is only fetched when a sheet is edited.
 const PdfSheetEditor = lazy(() => import('./PdfSheetEditor'))
 
 export interface MemberRowProps {
   member: Schema<'CampaignMemberOut'>
-  isOwner: boolean
+  /** Whether the viewer owns the campaign, and so says who its GMs are. */
+  viewerIsOwner: boolean
+  /** Whether it has more than one GM, so that the owner is worth telling apart. */
+  severalGms?: boolean
   canManage: boolean
+  onSetRole?: (userId: string, role: 'gm' | 'player') => void
+  onTransfer?: (userId: string) => void
   onRemove: (userId: string) => void
   onUpdateStatus: (userId: string, status: string) => void
   onSetCharacterName: (userId: string, characterName: string) => Promise<unknown> | void
@@ -38,7 +44,11 @@ export interface MemberRowProps {
 
 export default function MemberRow({
   member,
+  viewerIsOwner,
+  severalGms = false,
   canManage,
+  onSetRole,
+  onTransfer,
   onRemove,
   onUpdateStatus,
   onSetCharacterName,
@@ -49,6 +59,7 @@ export default function MemberRow({
   const { t } = useTranslation()
   const isCurrentUser = member.user_id === currentUserId
   const isMemberOwner = member.is_owner === true
+  const isMemberGm = member.role === 'gm'
   const [editingChar, setEditingChar] = useState(false)
   const [charValue, setCharValue] = useState(member.character_name ?? '')
   const [artVersion, setArtVersion] = useState(0)
@@ -62,7 +73,7 @@ export default function MemberRow({
 
   const displayLabel = member.display_name || member.username
 
-  // A member's art/sheet can be edited by the member themselves or the campaign owner.
+  // A member's art/sheet can be edited by the member themselves or a GM.
   // Requires the per-membership id (the synthetic owner row has none) and a campaignId.
   const canEditMedia = !!campaignId && !!member.id && !isMemberOwner && (isCurrentUser || canManage)
 
@@ -285,22 +296,8 @@ export default function MemberRow({
         >
           <LuUser size={11} />
           {displayLabel}
-          {isMemberOwner && (
-            <span
-              style={{
-                fontSize: 11,
-                color: 'var(--gold)',
-                fontWeight: 600,
-                background: 'var(--bg-deep)',
-                border: '1px solid var(--gold-dim)',
-                borderRadius: 10,
-                padding: '1px 6px',
-                letterSpacing: '0.04em',
-              }}
-            >
-              {t('members.gm')}
-            </span>
-          )}
+          {isMemberGm && <span style={gmBadge}>{t('members.gm')}</span>}
+          {isMemberOwner && severalGms && <span style={gmBadge}>{t('members.owner')}</span>}
           {member.is_guest && (
             <span
               style={{
@@ -563,7 +560,17 @@ export default function MemberRow({
           </button>
         </div>
       )}
-      {canManage && !isCurrentUser && !isMemberOwner && (
+      {canManage && viewerIsOwner && !isMemberOwner && !member.is_guest && (
+        <MemberRoleMenu
+          name={displayLabel}
+          isGm={isMemberGm}
+          canOwn={!!member.can_own}
+          onSetRole={(role) => onSetRole?.(member.user_id, role)}
+          onTransfer={() => onTransfer?.(member.user_id)}
+        />
+      )}
+      {/* Only the owner removes a GM. */}
+      {canManage && !isCurrentUser && !isMemberOwner && (viewerIsOwner || !isMemberGm) && (
         <button
           onClick={() => onRemove(member.user_id)}
           aria-label={t('a11y.campaign.removeMember', { name: displayLabel })}

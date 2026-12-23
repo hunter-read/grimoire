@@ -5,8 +5,8 @@ import { campaigns, type Schema } from '../../api'
 import Spinner from '../Spinner'
 import GuestIconBtn from './GuestIconBtn'
 import GuestShareDialog from './GuestShareDialog'
+import usePeopleSearch from './usePeopleSearch'
 
-/** GM-only management of a campaign's code-based guests. */
 type Guest = Awaited<ReturnType<typeof campaigns.listGuests>>[number]
 
 export interface GuestPanelProps {
@@ -18,6 +18,11 @@ export interface GuestPanelProps {
   onChanged?: () => void
 }
 
+// Found by the code they join with, too: it is what a GM is asked about.
+const guestText = (g: Guest) => `${g.nickname || ''} ${g.guest_code || ''}`
+const NO_GUESTS: Guest[] = []
+
+/** GM-only management of a campaign's code-based guests. */
 export default function GuestPanel({ campaignId, canAdd = true, onChanged }: GuestPanelProps) {
   const { t } = useTranslation()
   const [guests, setGuests] = useState<Guest[] | null>(null)
@@ -86,6 +91,8 @@ export default function GuestPanel({ campaignId, canAdd = true, onChanged }: Gue
     }
   }
 
+  const { shown, search, noMatch } = usePeopleSearch(guests ?? NO_GUESTS, guestText)
+
   if (!guests) return <Spinner size={16} />
 
   return (
@@ -133,57 +140,61 @@ export default function GuestPanel({ campaignId, canAdd = true, onChanged }: Gue
       ) : (
         // Capped like the invite list (~10 rows) so a long guest roster scrolls
         // inside the popover.
-        <ul
-          role="list"
-          className="card-list"
-          style={{ maxHeight: 'min(330px, 60vh)', overflowY: 'auto' }}
-        >
-          {guests.map((g) => (
-            <li
-              key={g.id}
-              style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 0' }}
-            >
-              <span style={{ flex: 1, fontSize: 14, minWidth: 0 }}>
-                {g.nickname || t('guests.guest')}
-                <code
-                  style={{
-                    marginLeft: 8,
-                    fontSize: 12,
-                    color: 'var(--gold)',
-                    letterSpacing: '0.1em',
-                  }}
+        <>
+          {search}
+          {noMatch}
+          <ul
+            role="list"
+            className="card-list"
+            style={{ maxHeight: 'min(330px, 60vh)', overflowY: 'auto' }}
+          >
+            {shown.map((g) => (
+              <li
+                key={g.id}
+                style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 0' }}
+              >
+                <span style={{ flex: 1, fontSize: 14, minWidth: 0 }}>
+                  {g.nickname || t('guests.guest')}
+                  <code
+                    style={{
+                      marginLeft: 8,
+                      fontSize: 12,
+                      color: 'var(--gold)',
+                      letterSpacing: '0.1em',
+                    }}
+                  >
+                    {g.guest_code}
+                  </code>
+                </span>
+                <GuestIconBtn
+                  title={t('guests.share')}
+                  label={t('a11y.campaign.shareGuest', { name: g.nickname || t('guests.guest') })}
+                  onClick={() => void openShare(g.id)}
                 >
-                  {g.guest_code}
-                </code>
-              </span>
-              <GuestIconBtn
-                title={t('guests.share')}
-                label={t('a11y.campaign.shareGuest', { name: g.nickname || t('guests.guest') })}
-                onClick={() => void openShare(g.id)}
-              >
-                <LuShare2 size={13} />
-              </GuestIconBtn>
-              <GuestIconBtn
-                title={t('guests.regenerate')}
-                label={t('a11y.campaign.regenerateGuest', {
-                  name: g.nickname || t('guests.guest'),
-                })}
-                onClick={() => void regenerate(g.id)}
-                disabled={busy}
-              >
-                <LuRefreshCw size={13} />
-              </GuestIconBtn>
-              <GuestIconBtn
-                title={t('guests.remove')}
-                label={t('a11y.campaign.removeGuest', { name: g.nickname || t('guests.guest') })}
-                onClick={() => void remove(g.id)}
-                disabled={busy}
-              >
-                <LuTrash2 size={13} />
-              </GuestIconBtn>
-            </li>
-          ))}
-        </ul>
+                  <LuShare2 size={13} />
+                </GuestIconBtn>
+                <GuestIconBtn
+                  title={t('guests.regenerate')}
+                  label={t('a11y.campaign.regenerateGuest', {
+                    name: g.nickname || t('guests.guest'),
+                  })}
+                  onClick={() => void regenerate(g.id)}
+                  disabled={busy}
+                >
+                  <LuRefreshCw size={13} />
+                </GuestIconBtn>
+                <GuestIconBtn
+                  title={t('guests.remove')}
+                  label={t('a11y.campaign.removeGuest', { name: g.nickname || t('guests.guest') })}
+                  onClick={() => void remove(g.id)}
+                  disabled={busy}
+                >
+                  <LuTrash2 size={13} />
+                </GuestIconBtn>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
 
       {share && <GuestShareDialog share={share} onClose={() => setShare(null)} />}

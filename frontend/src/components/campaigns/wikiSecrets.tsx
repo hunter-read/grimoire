@@ -19,6 +19,29 @@ import type { Element, ElementContent, Root, RootContent } from 'hast'
 export const SECRET_MARK = '\uE002'
 const PIPES = '||'
 
+/** Opens a secret that is for every GM of the campaign, not just its writer. */
+export const ALL_GMS_TAG = '@gms'
+// As the server reads it (text/gm_secrets.py): any case, and an optional colon.
+const ALL_GMS_RE = /^\s*@gms:?(?:\s+|$)/i
+// The tag of an inline secret, for the plugin below. Read from the text and not
+// from the rendered tree, where `@gms**bold**` would look tagged and isn't.
+const ALL_GMS_MARK = '\uE003'
+
+/** A secret's text without its tag, and whether it is for every GM. */
+export function readSecret(inner: string): { text: string; allGms: boolean } {
+  return { text: inner.replace(ALL_GMS_RE, ''), allGms: ALL_GMS_RE.test(inner) }
+}
+
+/** An inline secret with its pipes, and its tag, swapped for their markers. */
+export function markSecret(inner: string): string {
+  const { text, allGms } = readSecret(inner)
+  // The space lets emphasis open right after the marker, as it would in running text.
+  return `${SECRET_MARK}${allGms ? `${ALL_GMS_MARK} ` : ''}${text}${SECRET_MARK}`
+}
+
+const unmark = (text: string) =>
+  text.replaceAll(SECRET_MARK, PIPES).replaceAll(ALL_GMS_MARK, ALL_GMS_TAG)
+
 // Elements whose text is literal; a `||` in code is not a secret.
 const LITERAL_TAGS = new Set<string>(['code', 'pre'])
 
@@ -26,12 +49,12 @@ const LITERAL_TAGS = new Set<string>(['code', 'pre'])
 // attributes (an image's alt text), and anywhere inside code.
 function unmarkProperties(el: Element): void {
   for (const [key, value] of Object.entries(el.properties)) {
-    if (typeof value === 'string') el.properties[key] = value.replaceAll(SECRET_MARK, PIPES)
+    if (typeof value === 'string') el.properties[key] = unmark(value)
   }
 }
 
 function unmarkAll(node: ElementContent): void {
-  if (node.type === 'text') node.value = node.value.replaceAll(SECRET_MARK, PIPES)
+  if (node.type === 'text') node.value = unmark(node.value)
   if (node.type !== 'element') return
   unmarkProperties(node)
   node.children.forEach(unmarkAll)
@@ -78,18 +101,23 @@ function wrapSecrets(node: Root | RootContent): void {
     } else {
       const inner = out.splice(open)
       inner.shift()
+      const first = inner[0]
+      const allGms = first?.type === 'text' && first.value.startsWith(ALL_GMS_MARK)
+      if (allGms) inner[0] = { type: 'text', value: first.value.slice(1).trimStart() }
       out.push({
         type: 'element',
         tagName: 'mark',
-        properties: {},
+        properties: allGms ? { dataAllGms: '' } : {},
         children: inner as ElementContent[],
       })
       open = -1
     }
   }
-  parent.children = out.map((n) =>
-    n === null ? { type: 'text', value: PIPES } : n
-  ) as ElementContent[]
+  parent.children = out.map((n) => {
+    if (n === null) return { type: 'text', value: PIPES }
+    // The tag of one that found no partner.
+    return n.type === 'text' ? { ...n, value: unmark(n.value) } : n
+  }) as ElementContent[]
 }
 
 export function rehypeInlineSecrets() {

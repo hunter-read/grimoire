@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next'
 import { LuDownload, LuSave, LuTriangleAlert, LuUsers } from 'react-icons/lu'
 import api, { campaigns as campaignsApi, mediaUrl } from '../../../api'
 import type { Schema } from '../../../api'
-import { useAuth } from '../../../context/AuthContext'
 import PageLoader from '../../PageLoader'
 import Spinner from '../../Spinner'
 import GridCalibrator from './GridCalibrator'
@@ -79,10 +78,6 @@ export default function VttEditorView() {
   const { mapId } = useParams()
   const navigate = useNavigate()
   const { t } = useTranslation()
-  // Defensive: `useAuth` returns null outside a provider, and the editor is
-  // mounted in tests and (for a library map) needs nothing from it — only
-  // the standalone campaign upload cares who the viewer is.
-  const { user } = useAuth() || {}
 
   const [meta, setMeta] = useState<Schema<'VttAuthoringResponse'> | null>(null)
   const [loadError, setLoadError] = useState(false)
@@ -717,7 +712,6 @@ export default function VttEditorView() {
 
       {choosingCampaign && (
         <SendVttToCampaignDialog
-          userId={user?.id}
           busy={sending}
           onClose={() => setChoosingCampaign(false)}
           onChoose={(choice) => void sendToCampaign(choice)}

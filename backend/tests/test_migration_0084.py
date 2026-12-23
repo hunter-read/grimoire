@@ -10,7 +10,7 @@ from sqlalchemy import create_engine, text
 from backend.migrations._frozen import wiki_secret_links as frozen
 from backend.models.db import _alembic_config
 from backend.routers.campaigns._helpers import strip_gm_secrets
-from backend.routers.campaigns._wiki_helpers import links_openly_to
+from backend.routers.campaigns._wiki_helpers import links_to
 from backend.models import WikiPage
 
 pytestmark = pytest.mark.sqlite_only
@@ -209,7 +209,7 @@ def test_many_stubs_on_one_page_are_quick():
 def test_the_frozen_rules_read_links_as_the_app_does(body):
     page = WikiPage(id="tid", slug="target", title="Target")
     assert frozen.strip_gm_secrets(body) == strip_gm_secrets(body)
-    assert frozen.links_openly_to(body, "tid", "target") == links_openly_to(body, page)
+    assert frozen.links_openly_to(body, "tid", "target") == links_to(strip_gm_secrets(body), page)
 
 
 def test_a_link_on_a_gm_only_page_is_not_one_in_the_open():

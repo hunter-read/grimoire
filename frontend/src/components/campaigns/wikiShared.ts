@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react'
 import type { IconType } from 'react-icons'
-import { LuShield, LuUsers, LuLock } from 'react-icons/lu'
+import { LuCrown, LuShield, LuUsers, LuLock } from 'react-icons/lu'
+import type { Schema } from '../../api'
 import { shouldAutoCollapse } from '../../utils/autoCollapse'
 
 /** The fields of a wiki page the tree helpers below look at. */
@@ -47,9 +48,9 @@ export function defaultCollapsedParents(
   return collapsed
 }
 
-// Visibility colour coding: author-only is the app's red, Private uses the same
+// Visibility colour coding: author-only and GMs-only are the app's red, Private uses the same
 // gold as default icons, and Public is plain white/foreground.
-export type VisLevel = 'gm' | 'group' | 'members'
+export type VisLevel = 'gm' | 'gms' | 'group' | 'members'
 
 export interface VisMeta {
   Icon: IconType
@@ -59,22 +60,34 @@ export interface VisMeta {
 
 export const VIS_META: Record<VisLevel, VisMeta> = {
   gm: { Icon: LuShield, color: 'var(--red)', key: 'gm' },
+  gms: { Icon: LuCrown, color: 'var(--red)', key: 'gms' },
   group: { Icon: LuUsers, color: 'var(--text)', key: 'group' },
   members: { Icon: LuLock, color: 'var(--gold)', key: 'members' },
 }
 
-// Every visibility level is now available to every member, since what each one
-// means is relative to whoever wrote the page.
-export const VIS_OPTIONS: VisLevel[] = ['gm', 'group', 'members']
+/** What the wording and choice of levels depends on: the campaign, as its viewer sees it. */
+export type VisCampaign = Pick<Schema<'CampaignOut'>, 'viewer_is_gm' | 'gms'>
 
-// The i18n key for a level's label. "gm" is the one that reads differently
-// depending on who is looking: it means "only the author", which is "GM only"
-// when the GM wrote it and "Self only" when a player did. The other two mean the
-// same thing to everyone. `isOwner` is the campaign owner flag — the label
-// follows the *page's author*, so pass whether the author is the GM, which for
-// an unsaved page is simply whether the current user is.
-export function visLabelKey(level: string, authorIsGm: boolean): string {
-  if (level === 'gm') return authorIsGm ? 'wiki.vis_gm' : 'wiki.vis_self'
+/**
+ * The levels somebody can give a page of theirs. "gms" is every GM of the
+ * campaign, so it is left out for the only one there is - unless the page
+ * already has it, from when there were more.
+ */
+export function visOptions(campaign: VisCampaign, current?: string | null): VisLevel[] {
+  const withGms = !campaign.viewer_is_gm || campaign.gms.length > 1 || current === 'gms'
+  return withGms ? ['gm', 'gms', 'group', 'members'] : ['gm', 'group', 'members']
+}
+
+/**
+ * The i18n key for a level's label. Only its author ever sees an author-only
+ * page, so "gm" is worded for the viewer: "GM only" for a campaign's one GM, and
+ * "Self only" for a player or for one GM of several. "gms" is "Me and the GM" to
+ * a player whose campaign has just the one.
+ */
+export function visLabelKey(level: string, campaign: VisCampaign): string {
+  const severalGms = campaign.gms.length > 1
+  if (level === 'gm') return campaign.viewer_is_gm && !severalGms ? 'wiki.vis_gm' : 'wiki.vis_self'
+  if (level === 'gms' && !campaign.viewer_is_gm && !severalGms) return 'wiki.vis_me_and_gm'
   return `wiki.vis_${level}`
 }
 

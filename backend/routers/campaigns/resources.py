@@ -3,8 +3,8 @@
 A resource links a campaign to a library item (book/map/token) or a GM-uploaded
 campaign file. Visibility is one of:
   public  — every accepted member sees it
-  private — only the GM and the users in the resource's shares see it
-  gm      — only the GM (owner) sees it
+  private — only the GMs and the users in the resource's shares see it
+  gm      — only the campaign's GMs see it
 Within a category (or built-in type group) resources keep a manual sort_order.
 """
 
@@ -29,6 +29,7 @@ from ._helpers import (
     can_view,
     clamp_visibility_for_access,
     get_campaign_or_404,
+    is_gm,
     GATED_RESOURCE_TYPES,
     readable_book_ids,
     require_known_users,
@@ -124,7 +125,7 @@ def list_resources(
     if not can_view(c, current_user, db):
         raise HTTPException(403, "Not a member of this campaign")
 
-    is_owner = c.owner_id == current_user.id
+    runs_it = is_gm(db, c, current_user.id)
     resources = db.query(CampaignResource).filter_by(campaign_id=campaign_id).all()
 
     # Pre-load shares for private resources in one pass.
@@ -140,9 +141,9 @@ def list_resources(
 
     readable_books = readable_book_ids(db, current_user, resources)
     out = [
-        _serialize(db, r, share_map, include_shares=is_owner)
+        _serialize(db, r, share_map, include_shares=runs_it)
         for r in resources
-        if _can_see_resource(r, is_owner, current_user.id, share_map)
+        if _can_see_resource(r, runs_it, current_user.id, share_map)
         and (r.resource_type not in GATED_RESOURCE_TYPES or r.resource_id in readable_books)
     ]
     # Order: public, then private, then gm; then by manual sort_order, then name.

@@ -51,7 +51,13 @@ from ._frontmatter import (
     compose,
     split_frontmatter,
 )
-from ._helpers import assert_can_manage, get_campaign_or_404, visible_campaign_system
+from ._helpers import (
+    assert_can_manage,
+    campaign_secrets,
+    get_campaign_or_404,
+    save_body,
+    visible_campaign_system,
+)
 from ._schemas import (
     WikiTemplateDefaults,
     WikiTemplateInput,
@@ -234,7 +240,7 @@ def create_wiki_template(
     current_user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Write a new template by hand (owner only).
+    """Write a new template by hand (GMs only).
 
     Page defaults (title/icon/visibility/…) arrive as fields and are stored as a
     frontmatter block on the body, which is the same shape a downloaded or
@@ -318,7 +324,7 @@ def upload_wiki_template(
     current_user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Add a template from an uploaded ``.md`` or ``.zip`` (owner only).
+    """Add a template from an uploaded ``.md`` or ``.zip`` (GMs only).
 
     Two shapes are accepted:
 
@@ -500,7 +506,7 @@ def use_wiki_template(
     current_user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Create a wiki page from one of this campaign's templates (owner only)."""
+    """Create a wiki page from one of this campaign's templates (GMs only)."""
     c = get_campaign_or_404(db, campaign_id)
     assert_can_manage(c, current_user, db)
     t = _get_template_or_404(db, campaign_id, template_id)
@@ -516,7 +522,9 @@ def use_wiki_template(
         slug=_ensure_unique_slug(db, campaign_id, slugify(title)),
         # No foreign keys to remap, but this also strips the now-meaningless
         # page-id pins a [[link]] in a community template might carry.
-        body=_remap_links(record["body"], {}),
+        body=save_body(
+            campaign_secrets(db, c), None, _remap_links(record["body"], {}), current_user
+        ),
         visibility=record["visibility"],
         page_type=record["page_type"],
         icon=record["icon"],
@@ -587,7 +595,7 @@ def download_wiki_template(
     current_user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Copy a community template into this campaign (owner only).
+    """Copy a community template into this campaign (GMs only).
 
     Downloading the same template twice is allowed and makes a second copy —
     templates are per-campaign working copies, and a GM may well want a tweaked

@@ -15,6 +15,7 @@ import api, {
   type QueryOf,
   type ResponseOf,
   type FolderEntry,
+  type Schema,
 } from './client'
 
 /** How a token was made in the token editor, as the server keeps it. */
@@ -85,8 +86,20 @@ export const campaigns = {
     client.put('/campaigns/{campaign_id}/archive', { path: campaign(id), body: { archived } }),
 
   // Members
-  invite: (id: Id, userId: string) =>
+  invite: (id: Id, userId: string, role: Schema<'InvitePayload'>['role'] = 'player') =>
     client.post('/campaigns/{campaign_id}/invite', {
+      path: campaign(id),
+      body: { user_id: userId, role },
+    }),
+  // Make a member one of the campaign's GMs, or a player again.
+  setMemberRole: (id: Id, userId: Id, role: Schema<'MemberRoleUpdate'>['role']) =>
+    client.put('/campaigns/{campaign_id}/members/{user_id}/role', {
+      path: { campaign_id: id, user_id: userId },
+      body: { role },
+    }),
+  // Hand the campaign to one of its members; the caller stays on as a GM.
+  transfer: (id: Id, userId: string) =>
+    client.post('/campaigns/{campaign_id}/transfer', {
       path: campaign(id),
       body: { user_id: userId },
     }),

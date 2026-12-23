@@ -22,6 +22,15 @@ COALESCE_WINDOW = datetime.timedelta(minutes=10)
 # The most revisions kept for a page. The oldest go first.
 MAX_REVISIONS_PER_PAGE = 200
 
+# The ``visibility`` of a version its author alone, or they and the people named,
+# could read, once the page has passed to somebody else. It stays with exactly
+# those in ``shared_with``, and is no more the new author's to read than before.
+PAST_AUTHORS = "past"
+
+# The ``visibility`` of a version the campaign's GMs kept on a page whose author
+# has stopped being one: whoever is a GM reads it, and the author only if they are.
+GMS_ALONE = "past_gms"
+
 # How long a deleted page stays in the trash before it is purged for good.
 TRASH_DAYS = 30
 

@@ -110,6 +110,34 @@ describe('CampaignEditor — create flow', () => {
     expect(onSaved).toHaveBeenCalledWith({ id: 'c1' })
   })
 
+  it('labels the campaign with any number of labels, in a fixed order', async () => {
+    campaignsMock.create.mockResolvedValue({ id: 'c1' })
+    render(<CampaignEditor isGmOrAdmin onClose={vi.fn()} onSaved={vi.fn()} />)
+    await waitFor(() => expect(api.get).toHaveBeenCalled())
+    await userEvent.type(screen.getByLabelText(/name/i), 'The Marches')
+    const labels = within(screen.getByRole('group', { name: 'Labels' }))
+    expect(labels.getAllByRole('button').map((b) => b.textContent!.trim())).toEqual([
+      'Online',
+      'In-person',
+      'Play by Post',
+      'West Marches',
+      'Multi-GM',
+      'GM-less',
+      'Solo',
+    ])
+    await userEvent.click(labels.getByRole('button', { name: 'West Marches' }))
+    await userEvent.click(labels.getByRole('button', { name: 'Solo' }))
+    await userEvent.click(labels.getByRole('button', { name: 'Online' }))
+    await userEvent.click(labels.getByRole('button', { name: 'Solo' }))
+    expect(labels.getByRole('button', { name: 'Online' })).toHaveAttribute('aria-pressed', 'true')
+    expect(labels.getByRole('button', { name: 'Solo' })).toHaveAttribute('aria-pressed', 'false')
+
+    await userEvent.click(screen.getByRole('button', { name: /next/i }))
+    await userEvent.click(await screen.findByRole('button', { name: /create campaign/i }))
+    await waitFor(() => expect(campaigns.create).toHaveBeenCalled())
+    expect(campaignsMock.create.mock.calls[0][0].labels).toEqual(['online', 'west_marches'])
+  })
+
   it('offers container children but not the containers themselves', async () => {
     render(<CampaignEditor isGmOrAdmin onClose={vi.fn()} onSaved={vi.fn()} />)
     await waitFor(() => expect(api.get).toHaveBeenCalled())

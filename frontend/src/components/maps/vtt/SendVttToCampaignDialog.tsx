@@ -35,7 +35,6 @@ export interface VttSendChoice {
 }
 
 export interface SendVttToCampaignDialogProps {
-  userId?: string | number | null
   onClose: () => void
   onChoose: (choice: VttSendChoice) => void
   busy?: boolean
@@ -45,7 +44,6 @@ export const isMapCategory = (name: string | null | undefined): boolean =>
   MAP_CATEGORY_PATTERN.test((name || '').trim())
 
 export default function SendVttToCampaignDialog({
-  userId,
   onClose,
   onChoose,
   busy,
@@ -68,10 +66,10 @@ export default function SendVttToCampaignDialog({
         const rows: Campaign[] = Array.isArray(list)
           ? list
           : (list as { campaigns?: Campaign[] } | null)?.campaigns || []
-        // Mirror `assert_can_manage`: the owner, and not while archived. Only
+        // Mirror `assert_can_manage`: its GMs, and not while archived. Only
         // these will accept an upload, and offering any other campaign would be
         // offering something the server refuses.
-        setOwned(rows.filter((c) => c.owner_id === userId && !c.is_archived))
+        setOwned(rows.filter((c) => c.viewer_can_manage))
       })
       .catch((err: Error) => {
         if (cancelled) return
@@ -84,11 +82,11 @@ export default function SendVttToCampaignDialog({
     return () => {
       cancelled = true
     }
-    // Deliberately keyed on `userId` alone. `t` is *not* a dependency: i18next
+    // Loaded once. `t` is *not* a dependency: i18next
     // hands back a new function identity on each render, so including it would
     // refetch the campaign list on a loop — which is why the failure message is
     // resolved at render time rather than stored here.
-  }, [userId])
+  }, [])
 
   // Categories are per-campaign, so they load only once one is chosen.
   // Keyed on the id rather than the campaign object: the object is an element

@@ -34,6 +34,7 @@ from ._helpers import (
     assert_not_archived,
     can_view,
     get_campaign_or_404,
+    runs_now,
 )
 
 # Allowed image types for banners and character art.
@@ -230,13 +231,15 @@ def _get_member_or_404(db, campaign_id: str, member_id: str) -> CampaignMember:
     return member
 
 
-def _assert_can_edit_member(campaign: Campaign, member: CampaignMember, user: CurrentUser) -> None:
-    """The member themselves or the campaign owner may edit a member's art/sheet.
+def _assert_can_edit_member(
+    db: Session, campaign: Campaign, member: CampaignMember, user: CurrentUser
+) -> None:
+    """The member themselves or a GM of the campaign may edit a member's art/sheet.
 
     Only reached by write handlers (the art/sheet GET routes check `can_view`),
     so the archived freeze applies here too.
     """
-    if member.user_id != user.id and campaign.owner_id != user.id:
+    if member.user_id != user.id and not runs_now(db, campaign, user):
         raise HTTPException(403, "Not authorised to edit this member")
     assert_not_archived(campaign)
 
@@ -410,7 +413,7 @@ def upload_member_art(
 ):
     c = get_campaign_or_404(db, campaign_id)
     member = _get_member_or_404(db, campaign_id, member_id)
-    _assert_can_edit_member(c, member, current_user)
+    _assert_can_edit_member(db, c, member, current_user)
     data, ext = _read_upload(file, _IMAGE_TYPES, _MAX_IMAGE_BYTES)
     _validate_image(data)
 
@@ -449,7 +452,7 @@ def delete_member_art(
 ):
     c = get_campaign_or_404(db, campaign_id)
     member = _get_member_or_404(db, campaign_id, member_id)
-    _assert_can_edit_member(c, member, current_user)
+    _assert_can_edit_member(db, c, member, current_user)
     _remove_existing(_ART_DIR, member_id)
     member.character_art_path = None
     db.commit()
@@ -458,7 +461,7 @@ def delete_member_art(
 # --- Character token --------------------------------------------------------
 #
 # Deliberately parallel to character art above, permissions included: the member
-# themselves or the campaign owner may set it (`_assert_can_edit_member`), which
+# themselves or a GM of the campaign may set it (`_assert_can_edit_member`), which
 # is what lets a player make and keep their own token without the GM.
 
 
@@ -479,7 +482,7 @@ def upload_member_token(
     (admins exempt); the token itself is not."""
     c = get_campaign_or_404(db, campaign_id)
     member = _get_member_or_404(db, campaign_id, member_id)
-    _assert_can_edit_member(c, member, current_user)
+    _assert_can_edit_member(db, c, member, current_user)
     data, ext = _read_upload(file, _IMAGE_TYPES, _MAX_IMAGE_BYTES)
     _validate_image(data)
     pending = read_recipe(f"member-{member_id}", recipe, source)
@@ -525,7 +528,7 @@ def delete_member_token(
 ):
     c = get_campaign_or_404(db, campaign_id)
     member = _get_member_or_404(db, campaign_id, member_id)
-    _assert_can_edit_member(c, member, current_user)
+    _assert_can_edit_member(db, c, member, current_user)
     _remove_existing(_TOKEN_DIR, member_id)
     clear_recipe(f"member-{member_id}")
     member.character_token_path = None
@@ -545,7 +548,7 @@ def upload_member_sheet(
 ):
     c = get_campaign_or_404(db, campaign_id)
     member = _get_member_or_404(db, campaign_id, member_id)
-    _assert_can_edit_member(c, member, current_user)
+    _assert_can_edit_member(db, c, member, current_user)
     data, ext = _read_upload(file, _SHEET_TYPES, _MAX_SHEET_BYTES)
     if file.content_type in _IMAGE_TYPES:
         _validate_image(data)
@@ -596,7 +599,7 @@ def delete_member_sheet(
 ):
     c = get_campaign_or_404(db, campaign_id)
     member = _get_member_or_404(db, campaign_id, member_id)
-    _assert_can_edit_member(c, member, current_user)
+    _assert_can_edit_member(db, c, member, current_user)
     _remove_existing(_SHEET_DIR, member_id)
     member.character_sheet_path = None
     member.character_sheet_filename = None

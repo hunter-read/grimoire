@@ -30,7 +30,7 @@ A map's OTFBM setup (in its **⋮** menu) makes a special kind of share link: on
 
 A link to a character's portrait or a campaign token points at whoever the picture belongs to, not at one file. Replace the picture, or change the portrait's framing, and the same link shows the new one. That suits an avatar on another service, though a service that keeps its own copy won't see the change. Browsers may also show the old picture for up to 5 minutes. An animated picture is served as a still.
 
-Anyone who can see the picture and may create links can share it, so a GM can share a player's portrait. The link stops working if they can no longer see it, such as after leaving the campaign.
+Anyone who can see the picture and may create links can share it, so a GM can share a player's portrait. The link stops working if they can no longer see it, such as after leaving the campaign. If the campaign is handed to a new owner, a link to either person's token keeps showing that person's.
 
 The share page shows the character's name - or, for a token on your own personal campaign, the campaign's name.
 

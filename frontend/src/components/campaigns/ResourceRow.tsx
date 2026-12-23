@@ -12,6 +12,7 @@ import {
 } from 'react-icons/lu'
 import { campaigns, mediaUrl, type Schema } from '../../api'
 import { TYPE_ICONS, RESOURCE_NAV, VISIBILITY_OPTIONS, selectStyle } from './resourcesShared'
+import ResourceShareList from './ResourceShareList'
 import AudioPlayer from '../audio/AudioPlayer'
 import NowPlayingIndicator from '../audio/NowPlayingIndicator'
 import LazyImg from '../LazyImg'
@@ -328,41 +329,12 @@ export default function ResourceRow({
 
         {/* Row 3 — private share checkboxes */}
         {isOwner && isGmCampaign && resource.visibility === 'private' && members.length > 0 && (
-          <div
-            onClick={stop}
-            role="group"
-            aria-label={t('a11y.campaign.shareWith', { name })}
-            style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 2 }}
-          >
-            {members.map((m) => {
-              const checked = (resource.shared_user_ids || []).includes(m.user_id)
-              return (
-                <label
-                  key={m.user_id}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 4,
-                    fontSize: 11,
-                    color: 'var(--text-muted)',
-                    cursor: 'pointer',
-                  }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    onChange={(e) => {
-                      const next = e.target.checked
-                        ? [...(resource.shared_user_ids || []), m.user_id]
-                        : (resource.shared_user_ids || []).filter((id) => id !== m.user_id)
-                      onSetShares(resource.id, next)
-                    }}
-                  />
-                  {m.character_name || m.display_name || m.username}
-                </label>
-              )
-            })}
-          </div>
+          <ResourceShareList
+            label={t('a11y.campaign.shareWith', { name })}
+            members={members}
+            sharedIds={resource.shared_user_ids || []}
+            onChange={(ids) => onSetShares(resource.id, ids)}
+          />
         )}
       </div>
 

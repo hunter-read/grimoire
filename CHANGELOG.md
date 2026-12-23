@@ -10,12 +10,18 @@ Release candidates are omitted; their contents are rolled into the stable releas
 
 ### Added
 
+- **A campaign can have several GMs.** Its owner makes any member a GM, who then runs the campaign with them
+- A campaign can be handed over to one of its members, and the old owner stays on as a GM
+- **Campaign labels**: Online, In-person, Play by Post, West Marches, Multi-GM, GM-less and Solo, as many as fit, with a filter on the campaigns list
+- **Notes can be shared with all the GMs**, and `||@gms a secret like this||` inside a note is read by every GM
+- Rosters, share lists, guest lists and the availability chart can be searched in a large group
 - Send maps with their walls and lights, tokens, audio, wiki pages and characters to a virtual tabletop such as CozyVTT, using your own key for it
 - **Open pages stay up to date by themselves**: campaign notes and character sheets show other people's changes as they are saved, and library pages offer to show what a scan found
 - Share links for character portraits and campaign tokens, which always show the current picture
 
 ### Changed
 
+- A `||secret||` in a note is read only by the GM who wrote it, and each GM has a GM screen of their own
 - **The GM screen is out of beta** and follows play live: players' hit points, pinned notes and changes made on your other devices appear within a moment
 - Scan progress, duplicate scans and the log view are sent to open pages instead of being asked for every few seconds. Other apps can still poll the same endpoints
 - Each Compendium entry now ends with the full credit of its own pack or ruleset, and other Compendium pages just list the packs and their licenses

@@ -51,6 +51,14 @@ class Campaign(Base):
 
     # Relative filename of the campaign banner, stored under DATA_PATH/campaign_uploads/banners/
     banner_path: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    # What kind of game it is: any of ``services.campaigns.labels.LABELS``, in
+    # that order. Null or empty for none.
+    labels: Mapped[Optional[list[Any]]] = mapped_column(JSON, default=list)
+    # Whose a stored ``||secret||`` naming no author is, once the campaign has
+    # changed hands: whoever owned it before. Null while it never has, when
+    # they are the owner's (``text/gm_secrets.py``). A plain id: an account that
+    # goes clears it, and they are the owner's again.
+    secrets_author_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
     # Vertical focal point of the banner inside the 2:1 hero, 0-100 (50 = centred).
     # A banner picked from a library asset is rarely 2:1, so this is what keeps
     # the interesting part of a tall image in frame (issue #286).
@@ -131,7 +139,12 @@ class Campaign(Base):
 
 
 class CampaignMember(Base):
-    """A player invited to (or who has joined) a GM-run campaign."""
+    """Someone invited to (or who has joined) a GM-run campaign, as a player or a GM.
+
+    The owner is not a member: they run the campaign by owning it. One who was a
+    member before the campaign was handed to them keeps the row, unused, so
+    their character art and sheet are still there if it is handed on again.
+    """
 
     __tablename__ = "campaign_members"
 
@@ -139,6 +152,11 @@ class CampaignMember(Base):
     campaign_id: Mapped[str] = mapped_column(String(36), ForeignKey("campaigns.id"), nullable=False, index=True)
     user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
     status: Mapped[Optional[str]] = mapped_column(String(20), default="invited")
+    # "player" or "gm". A GM runs the campaign alongside its owner once they
+    # have accepted; see ``services/campaigns/access.py``.
+    role: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="player", server_default="player"
+    )
     character_name: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
 
     # Guest membership: a member backed by a guest User, which signs in with a
@@ -193,8 +211,8 @@ class CampaignResource(Base):
     resource_id: Mapped[str] = mapped_column(String(36), nullable=False)
     # Visibility:
     #   public  — every accepted member sees it
-    #   private — only the users in `shares` (plus the GM) see it
-    #   gm      — only the GM (owner) sees it
+    #   private — only the users in `shares` (plus the GMs) see it
+    #   gm      — only the campaign's GMs see it
     visibility: Mapped[Optional[str]] = mapped_column(String(20), default="gm")
     # Legacy flags, retained only so existing rows can be migrated to `visibility`.
     shared: Mapped[Optional[bool]] = mapped_column(Boolean, default=False)
@@ -310,9 +328,10 @@ class WikiPage(Base):
     """A markdown wiki page in a campaign — the campaign-building notebook.
 
     visibility:
-      - gm:      only the campaign owner can see it
+      - gm:      only its author can see it
+      - gms:     its author and every GM of the campaign can see it
       - group:   all accepted members can see it
-      - members: only the owner and the users in `shares` can see it
+      - members: only its author and the users in `shares` can see it
     """
 
     __tablename__ = "wiki_pages"
@@ -324,7 +343,7 @@ class WikiPage(Base):
     slug: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
     body: Mapped[Optional[str]] = mapped_column(Text, default="")
     _normalize_body = validates("body")(newlines_normalized)
-    visibility: Mapped[Optional[str]] = mapped_column(String(20), default="gm")  # gm | group | members
+    visibility: Mapped[Optional[str]] = mapped_column(String(20), default="gm")  # gm | gms | group | members
     page_type: Mapped[Optional[str]] = mapped_column(String(20), default="note")  # note | session | map
     session_date: Mapped[Optional[str]] = mapped_column(String(10), nullable=True)  # YYYY-MM-DD for session pages
     created_by_id: Mapped[Optional[str]] = mapped_column(String(36), ForeignKey("users.id"), nullable=True)

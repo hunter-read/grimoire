@@ -109,15 +109,15 @@ vi.mock('../components/campaigns/MemberRow', () => ({
 vi.mock('../components/campaigns/CampaignCharacters', () => ({
   default: ({
     campaignId,
-    ownerId,
+    gmIds,
     canAdd,
   }: {
     campaignId: string
-    ownerId: string
+    gmIds: string[]
     canAdd: boolean
   }) => (
     <div data-testid="campaign-characters" data-can-add={String(canAdd)}>
-      {campaignId}:{ownerId}
+      {campaignId}:{gmIds.join()}
     </div>
   ),
 }))
@@ -136,12 +136,18 @@ const mockCampaigns = campaigns as unknown as Record<keyof typeof campaigns, Moc
 const mockGet = vi.mocked(api.get) as unknown as Mock
 
 function makeCampaign(overrides: Record<string, unknown> = {}) {
+  const owner_id = (overrides.owner_id as string) ?? 'owner1'
   return {
+    // What the server says of whoever is signed in.
+    viewer_is_owner: owner_id === mockUser.id,
+    viewer_is_gm: owner_id === mockUser.id,
+    gms: [{ user_id: owner_id, display_name: 'gm' }],
+    labels: [],
     id: 'c1',
     name: 'Lost Mines',
     description: null,
     is_gm_campaign: true,
-    owner_id: 'owner1',
+    owner_id,
     parent_campaign_id: null,
     system_id: null,
     system_name: null,
@@ -151,6 +157,7 @@ function makeCampaign(overrides: Record<string, unknown> = {}) {
         user_id: 'owner1',
         username: 'gm',
         is_owner: true,
+        role: 'gm',
         character_name: 'DM',
         status: 'accepted',
       },
@@ -669,7 +676,7 @@ describe('CampaignDetailView leaving a campaign', () => {
     makeCampaign({
       owner_id: 'someone-else',
       members: [
-        { user_id: 'someone-else', username: 'gm', is_owner: true, status: 'accepted' },
+        { user_id: 'someone-else', username: 'gm', is_owner: true, role: 'gm', status: 'accepted' },
         { user_id: 'owner1', username: 'me', is_owner: false, status: 'accepted' },
       ],
       ...over,
@@ -714,7 +721,13 @@ describe('CampaignDetailView leaving a campaign', () => {
     mockLoad({
       campaign: asMember({
         members: [
-          { user_id: 'someone-else', username: 'gm', is_owner: true, status: 'accepted' },
+          {
+            user_id: 'someone-else',
+            username: 'gm',
+            is_owner: true,
+            role: 'gm',
+            status: 'accepted',
+          },
           { user_id: 'owner1', username: 'me', is_owner: false, status: 'invited' },
         ],
       }),

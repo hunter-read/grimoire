@@ -7,7 +7,7 @@ renamed in the library, in the app or outside it, keeps its page.
 
 Pins are the places on the map. Two rules decide who sees one:
 
-* a ``gm`` pin is the campaign GM's alone, like a ``||GM secret||``;
+* a ``gm`` pin is the campaign's GMs' alone;
 * a pin linking a page is seen only by those who can see that page too, so a
   public map never gives away a GM-only page's title, label or position.
 
@@ -26,8 +26,9 @@ from ...auth import CurrentUser
 from ...models import CampaignFile, CampaignResource, CampaignResourceShare, GenericMap, WikiPage
 from ...models.wiki_maps import WikiMapPin
 from ...text.wikilinks import clean_title, slugify
-from ._helpers import can_see_resource
-from ._wiki_helpers import _ensure_unique_slug, can_edit_page, can_view_page
+from ._helpers import can_see_resource, is_gm
+from ...services.campaigns.access import gm_ids
+from ._wiki_helpers import PageAccess, _ensure_unique_slug, can_edit_page, can_view_page
 from ._file_access import can_read_campaign_file
 
 MAP_PAGE_TYPE = "map"
@@ -57,7 +58,7 @@ def _visible_map_resource(
             s.user_id for s in db.query(CampaignResourceShare).filter_by(resource_id=res.id).all()
         }
     }
-    return res if can_see_resource(res, campaign.owner_id == user.id, user.id, shares) else None
+    return res if can_see_resource(res, is_gm(db, campaign, user.id), user.id, shares) else None
 
 
 def check_library_map(db: Session, campaign: Any, user: CurrentUser, map_id: str) -> str:
@@ -130,7 +131,7 @@ def _can_see_library_map(db: Session, campaign: Any, user: CurrentUser, map_id: 
     follows once the map has left the library. A map no longer linked is open
     to anyone who could open it in the library, which a guest cannot.
     """
-    if campaign.owner_id == user.id:
+    if is_gm(db, campaign, user.id):
         return True
     linked = (
         db.query(CampaignResource.id)
@@ -194,17 +195,15 @@ def _targets(db: Session, pins: list[WikiMapPin]) -> dict[str, WikiPage]:
 def pin_visible(
     pin: WikiMapPin,
     target: Optional[WikiPage],
-    campaign: Any,
-    user: CurrentUser,
-    db: Session,
+    access: PageAccess,
 ) -> bool:
-    """Whether ``user`` may see ``pin``. The caller has checked the map page."""
-    if pin.visibility == "gm" and campaign.owner_id != user.id:
+    """Whether ``access``'s user may see ``pin``. The caller has checked the map page."""
+    if pin.visibility == "gm" and not access.runs_it:
         return False
     if pin.target_page_id:
         # Unreadable and nonexistent read the same, so a pin never confirms
         # that a page someone cannot see exists.
-        return target is not None and can_view_page(target, campaign, user, db)
+        return target is not None and access.can_view(target)
     return True
 
 
@@ -231,11 +230,15 @@ def visible_pins(
 ) -> list[tuple[WikiMapPin, Optional[WikiPage]]]:
     """The page's pins ``user`` may see, each with its target page (or None)."""
     pins = list(page.map_pins)
+    if not pins:
+        return []
     targets = _targets(db, pins)
+    # Asked once for them all, however many pins the map has.
+    access = PageAccess(db, campaign, user)
     out = []
     for pin in pins:
         target = targets.get(pin.target_page_id or "")
-        if pin_visible(pin, target, campaign, user, db):
+        if pin_visible(pin, target, access):
             out.append((pin, target))
     return out
 
@@ -284,8 +287,10 @@ def release_pins_to(db: Session, campaign: Any, page: WikiPage, user: CurrentUse
     restricted page was hidden from whoever could not read that page, and must
     not surface to them once the page is gone:
 
-    * the GM deleting a restricted page of their own keeps the pin as a GM-only
-      one, on a map they can see - an unrevealed spot stays theirs;
+    * a GM deleting a restricted page of their own keeps the pin as a GM-only
+      one, on a map they can see - an unrevealed spot stays theirs. With other
+      GMs in the campaign, only when the page was shared with all of them too:
+      a GM-only pin is for every GM;
     * any other pin goes with the page. No pin setting reproduces "the people
       this page was shared with", and a GM-only pin would hand a player's
       private spot to the GM.
@@ -296,7 +301,12 @@ def release_pins_to(db: Session, campaign: Any, page: WikiPage, user: CurrentUse
     pins = db.query(WikiMapPin).filter_by(target_page_id=page.id).all()
     if not pins:
         return
-    gm_keeps = user.id == campaign.owner_id and page.created_by_id == user.id
+    gms = gm_ids(db, campaign)
+    gm_keeps = (
+        user.id in gms
+        and page.created_by_id == user.id
+        and (len(gms) == 1 or page.visibility == "gms")
+    )
     map_pages = {
         p.id: p
         for p in db.query(WikiPage).filter(WikiPage.id.in_({pin.page_id for pin in pins})).all()
@@ -331,8 +341,9 @@ def resolve_pin_target(
     see under that title is reused, and otherwise a stub is created exactly as a
     ``[[Page Title]]`` link would make one - with the map page's visibility, so a
     pin on a shared map doesn't spawn a page only its author can open. A GM-only
-    pin (``pin_visibility`` ``"gm"``) is the GM's alone, and so is the stub its
-    title makes. Neither given: an unlinked pin.
+    pin (``pin_visibility`` ``"gm"``) is for the campaign's GMs, and so is the
+    stub its title makes, unless the map page itself is one GM's alone. Neither
+    given: an unlinked pin.
     """
     if target_page_id:
         target = db.query(WikiPage).filter_by(id=target_page_id, campaign_id=campaign.id).first()
@@ -353,12 +364,18 @@ def resolve_pin_target(
         and can_view_page(existing, campaign, user, db)
     ):
         return existing.id
+    visibility = page.visibility
+    if pin_visibility == "gm":
+        # Every GM who sees the pin can then open its page. A pin to a page
+        # they can't read is one they don't see.
+        shared = page.visibility in ("group", "gms") and len(gm_ids(db, campaign)) > 1
+        visibility = "gms" if shared else "gm"
     stub = WikiPage(
         campaign_id=campaign.id,
         title=title,
         slug=_ensure_unique_slug(db, campaign.id, slugify(title)),
         body="",
-        visibility="gm" if pin_visibility == "gm" else page.visibility,
+        visibility=visibility,
         page_type="note",
         created_by_id=user.id,
     )

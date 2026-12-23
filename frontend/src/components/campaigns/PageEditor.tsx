@@ -13,6 +13,7 @@ import {
   LuLink2,
   LuBookOpen,
   LuEye,
+  LuCrown,
   LuEyeOff,
   LuFileText,
   LuMap,
@@ -39,6 +40,8 @@ import usePageSaver, { type FoundDraft, type StoredPage } from './usePageSaver'
 import { buildTitleTrie, type TitlePage, type TrieEntry } from './wikiLinkTarget'
 import { caretCoordinates } from './caretPosition'
 import useFillViewport from './useFillViewport'
+import { ALL_GMS_TAG } from './wikiSecrets'
+import { useAuth } from '../../context/AuthContext'
 import useIsMobile from '../../hooks/useIsMobile'
 import {
   descendantIds,
@@ -50,8 +53,8 @@ import {
   paneLabel,
   ghostBtn,
   goldBtn,
-  VIS_OPTIONS,
   visLabelKey,
+  visOptions,
 } from './wikiShared'
 
 type WikiPageDetail = Schema<'WikiPageDetailOut'>
@@ -103,6 +106,7 @@ export default function PageEditor({
   leaveGuard,
 }: PageEditorProps) {
   const { t } = useTranslation()
+  const viewerId = useAuth()?.user?.id
   const isNew = !page?.id
   const [initial] = useState<PageFields>(
     () => restored?.fields ?? pageFields(page, defaultParentId)
@@ -302,12 +306,11 @@ export default function PageEditor({
   // controls are hidden outright. The server stores such pages as "gm"
   // (author-only) whatever this form submits.
   const showVisibility = !!campaign.is_gm_campaign
+  const severalGms = campaign.gms.length > 1
   // Everyone in the campaign except the page's author is shareable. On a new
-  // page the author is the current user, so the owner is only excluded when
-  // they're the one writing.
-  const members = (campaign.members || []).filter((m) =>
-    isNew ? !(m.is_owner && isOwner) : m.user_id !== page?.created_by_id
-  )
+  // page the author is the current user.
+  const authorId = isNew ? viewerId : page?.created_by_id
+  const members = (campaign.members || []).filter((m) => m.user_id !== authorId)
 
   const insertAtCursor = useCallback(
     (text: string) => {
@@ -506,9 +509,7 @@ export default function PageEditor({
       <div
         style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', flexShrink: 0 }}
       >
-        {/* Every level is available to whoever is writing the page. The
-            author-only level is worded for them: "GM only" for the GM, "Self
-            only" for a player. Disabled on someone else's page — a contributor
+        {/* Worded for whoever is writing (see visLabelKey). Disabled on someone else's page — a contributor
             edits the text, the author decides who sees it. Hidden entirely in a
             personal campaign, where there is no one to hide a page from. */}
         {showVisibility && (
@@ -519,9 +520,9 @@ export default function PageEditor({
             aria-label={t('wiki.visibilityLabel')}
             style={toolbarControl}
           >
-            {VIS_OPTIONS.map((v) => (
+            {visOptions(campaign, initial.visibility).map((v) => (
               <option key={v} value={v}>
-                {t(visLabelKey(v, isOwner))}
+                {t(visLabelKey(v, campaign))}
               </option>
             ))}
           </select>
@@ -625,15 +626,27 @@ export default function PageEditor({
         {/* GM-only, and deliberately not tied to authorship: a ||secret|| hides
             text from players inside an otherwise shared page, so it is the GM's
             tool wherever the page came from. A player editing a GM page never
-            receives the spans; they are re-merged server-side on save. */}
+            receives the spans; they are re-merged server-side on save. A secret is
+            its writer's own, so where there are other GMs a second button marks
+            one for all of them. */}
         {isOwner && (
           <button
             type="button"
             onClick={() => wrapSelection('||', '||')}
-            title={t('wiki.insertSecretHint')}
+            title={t(severalGms ? 'wiki.insertOwnSecretHint' : 'wiki.insertSecretHint')}
             style={toolbarBtn}
           >
-            <LuEyeOff size={13} /> {t('wiki.insertSecret')}
+            <LuEyeOff size={13} /> {t(severalGms ? 'wiki.insertOwnSecret' : 'wiki.insertSecret')}
+          </button>
+        )}
+        {isOwner && severalGms && (
+          <button
+            type="button"
+            onClick={() => wrapSelection(`||${ALL_GMS_TAG} `, '||')}
+            title={t('wiki.insertGmsSecretHint')}
+            style={toolbarBtn}
+          >
+            <LuCrown size={13} /> {t('wiki.insertGmsSecret')}
           </button>
         )}
         <button
@@ -668,6 +681,9 @@ export default function PageEditor({
               setSharedIds(reads)
               setWriteIds(writes)
             }}
+            // Short, so a large table leaves the room to the text below.
+            maxHeight="min(160px, 20vh)"
+            background="var(--bg-deep)"
           />
         </div>
       )}
@@ -708,7 +724,9 @@ export default function PageEditor({
             onSelect={(e) => refreshSuggest(e.target as HTMLTextAreaElement)}
             onBlur={closeSuggest}
             placeholder={t('wiki.bodyPlaceholder')}
-            rows={20}
+            // Only the least it is when it fills the space left: a taller one would
+            // push its own last lines out of view.
+            rows={fillHeight ? 4 : 20}
             aria-label={t('wiki.markdown')}
             aria-autocomplete="list"
             // Focus stays here while the arrow keys move through [[ suggestions,

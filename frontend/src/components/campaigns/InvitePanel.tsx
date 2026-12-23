@@ -7,14 +7,24 @@ import Spinner from '../Spinner'
 /** Lists campaign-eligible users not yet invited, with an invite action. */
 export interface InvitePanelProps {
   campaignId: string
+  /** Whether the viewer may invite somebody as a GM: the owner alone does. */
+  canInviteGms?: boolean
+  /** Somebody was invited. The panel stays open, as there is often another. */
   onInvited: () => void
 }
 
-export default function InvitePanel({ campaignId, onInvited }: InvitePanelProps) {
+export default function InvitePanel({
+  campaignId,
+  canInviteGms = false,
+  onInvited,
+}: InvitePanelProps) {
   const { t } = useTranslation()
   const [users, setUsers] = useState<Schema<'EligibleMemberOut'>[] | null>(null)
   const [loading, setLoading] = useState(false)
   const [query, setQuery] = useState('')
+  const [asGm, setAsGm] = useState(false)
+  // Read out, and shown in place of the row that has gone.
+  const [announcement, setAnnouncement] = useState('')
   const [loadError, setLoadError] = useState('')
 
   useEffect(() => {
@@ -28,10 +38,14 @@ export default function InvitePanel({ campaignId, onInvited }: InvitePanelProps)
       })
   }, [campaignId, t])
 
-  const invite = async (userId: string) => {
+  const invite = async (user: Schema<'EligibleMemberOut'>) => {
     setLoading(true)
     try {
-      await campaigns.invite(campaignId, userId)
+      await campaigns.invite(campaignId, user.id, asGm ? 'gm' : 'player')
+      setUsers((all) =>
+        (all ?? []).map((u) => (u.id === user.id ? { ...u, already_invited: true } : u))
+      )
+      setAnnouncement(t('members.invited', { name: user.display_name || user.username }))
       onInvited()
     } catch (e) {
       alert((e as Error).message)
@@ -60,9 +74,16 @@ export default function InvitePanel({ campaignId, onInvited }: InvitePanelProps)
     )
   }
 
+  const said = (
+    <div role="status" style={{ fontSize: 13, color: 'var(--success)' }}>
+      {announcement}
+    </div>
+  )
+
   if (uninvited.length === 0) {
     return (
       <div style={{ fontSize: 13, color: 'var(--text-muted)', padding: '8px 0' }}>
+        {said}
         {t('members.allInvited')}
       </div>
     )
@@ -72,8 +93,26 @@ export default function InvitePanel({ campaignId, onInvited }: InvitePanelProps)
     // Rendered inside an anchored popover, which supplies the padding and framing.
     <div style={{ display: 'flex', flexDirection: 'column', minHeight: 0 }}>
       <div style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 8 }}>
-        {t('members.invitePlayer')}
+        {t(canInviteGms ? 'members.inviteSomeone' : 'members.invitePlayer')}
       </div>
+
+      {canInviteGms && (
+        <label
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 6,
+            fontSize: 13,
+            color: 'var(--text-dim)',
+            marginBottom: 8,
+            cursor: 'pointer',
+          }}
+        >
+          <input type="checkbox" checked={asGm} onChange={(e) => setAsGm(e.target.checked)} />
+          {t('members.inviteAsGm')}
+        </label>
+      )}
+      {said}
 
       {/* A search box only earns its space once the list is long enough to scroll. */}
       {uninvited.length > 5 && (
@@ -114,7 +153,7 @@ export default function InvitePanel({ campaignId, onInvited }: InvitePanelProps)
                 </span>
                 <button
                   type="button"
-                  onClick={() => void invite(u.id)}
+                  onClick={() => void invite(u)}
                   // One per user: say who.
                   aria-label={t('a11y.campaign.inviteNamed', {
                     name: u.display_name || u.username,

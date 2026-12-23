@@ -71,7 +71,7 @@ function renderRow(memberOverrides = {}, props = {}) {
   return render(
     <MemberRow
       member={member}
-      isOwner={false}
+      viewerIsOwner
       canManage={false}
       currentUserId="other"
       campaignId="c1"

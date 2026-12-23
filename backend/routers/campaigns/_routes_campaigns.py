@@ -21,6 +21,8 @@ from .core import (
 )
 from .members import (
     invite_member,
+    set_member_role,
+    transfer_campaign,
     update_member_status,
     remove_member,
     eligible_members,
@@ -123,6 +125,14 @@ def register(router: APIRouter) -> None:
         response_model=CampaignOut,
     )
 
+    router.add_api_route(
+        "/{campaign_id}/transfer",
+        transfer_campaign,
+        methods=["POST"],
+        summary="Hand a campaign to one of its members",
+        response_model=CampaignOut,
+    )
+
     # --- Resource search (must be before /{campaign_id} to avoid routing conflict) ---
     router.add_api_route(
         "/resources/search",
@@ -144,7 +154,7 @@ def register(router: APIRouter) -> None:
         "/{campaign_id}/invite",
         invite_member,
         methods=["POST"],
-        summary="Invite a player to a GM campaign",
+        summary="Invite someone to a GM campaign, as a player or a GM",
         status_code=201,
         response_model=MemberInviteOut,
     )
@@ -161,6 +171,14 @@ def register(router: APIRouter) -> None:
         methods=["DELETE"],
         summary="Remove a member",
         status_code=204,
+    )
+
+    router.add_api_route(
+        "/{campaign_id}/members/{user_id}/role",
+        set_member_role,
+        methods=["PUT"],
+        summary="Make a member a GM, or a player again",
+        response_model=MemberInviteOut,
     )
 
     # --- Guests (code-based, GM-managed) ---
@@ -211,7 +229,7 @@ def register(router: APIRouter) -> None:
 
 
 def register_eligible_members(router: APIRouter) -> None:
-    """Users a campaign owner can invite."""
+    """Users a campaign's GMs can invite."""
     # --- Eligible members ---
     router.add_api_route(
         "/{campaign_id}/eligible-members",

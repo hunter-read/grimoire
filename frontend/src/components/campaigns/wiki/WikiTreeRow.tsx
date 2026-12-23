@@ -15,6 +15,7 @@ import IconPicker from '../IconPicker'
 import { CampaignIcon } from '../campaignIcons'
 import { resolveIconColor } from '../iconColors'
 import RowVisibilityControl from '../RowVisibilityControl'
+import type { VisCampaign } from '../wikiShared'
 import { treeList } from './wikiViewStyles'
 import type { DropWhere } from './wikiViewHelpers'
 
@@ -23,7 +24,7 @@ type WikiPage = Schema<'WikiPageListItem'>
 /** What every row of one tree render shares: its state and its handlers. */
 export interface WikiTreeRowShared {
   t: Translate
-  isOwner: boolean
+  campaign: VisCampaign
   isSharedCampaign: boolean
   selectedId: string | null
   creating: boolean
@@ -65,7 +66,7 @@ interface WikiTreeRowProps {
 export default function WikiTreeRow({ page: p, depth, flat = false, tree }: WikiTreeRowProps) {
   const {
     t,
-    isOwner,
+    campaign,
     isSharedCampaign,
     selectedId,
     creating,
@@ -354,15 +355,13 @@ export default function WikiTreeRow({ page: p, depth, flat = false, tree }: Wiki
           </button>
         )}
         {/* Visibility lives at the far right of the row. */}
-        {/* The author-only level only ever appears on your own pages — that's
-            what it means — so the label follows whether *you* are the GM.
-            Absent entirely in a personal campaign, where there is nobody to
+        {/* Absent entirely in a personal campaign, where there is nobody to
             distinguish a level from. */}
         {isSharedCampaign && (
           <RowVisibilityControl
             visibility={p.visibility}
             isMine={p.can_classify}
-            authorIsGm={isOwner}
+            campaign={campaign}
             rowHovered={hovered}
             onSetVisibility={(v: string) => void changePageVisibility(p.id, v)}
           />

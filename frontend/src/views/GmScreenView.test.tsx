@@ -28,9 +28,6 @@ vi.mock('../api', () => ({
   },
 }))
 
-let mockUser = { id: 'gm1' }
-vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ user: mockUser }) }))
-
 import { campaigns, gmScreen } from '../api'
 const api = gmScreen as unknown as Record<keyof typeof gmScreen, Mock>
 const campaignApi = campaigns as unknown as Record<'get' | 'wikiTitles', Mock>
@@ -56,11 +53,10 @@ const renderView = () =>
 
 beforeEach(() => {
   vi.clearAllMocks()
-  mockUser = { id: 'gm1' }
   campaignApi.get.mockResolvedValue({
     id: 'camp',
     name: 'The Tithe',
-    owner_id: 'gm1',
+    viewer_is_gm: true,
     locked: false,
   })
   campaignApi.wikiTitles.mockResolvedValue([])
@@ -70,7 +66,7 @@ beforeEach(() => {
 
 describe('GmScreenView', () => {
   it('is the GM’s alone', async () => {
-    mockUser = { id: 'player1' }
+    campaignApi.get.mockResolvedValue({ id: 'camp', name: 'The Tithe', viewer_is_gm: false })
     renderView()
     expect(await screen.findByText(/Only this campaign's GM/)).toBeInTheDocument()
     expect(screen.queryByRole('toolbar')).not.toBeInTheDocument()
@@ -95,7 +91,12 @@ describe('GmScreenView', () => {
   })
 
   it('says when the campaign is read-only', async () => {
-    campaignApi.get.mockResolvedValue({ id: 'camp', name: 'Done', owner_id: 'gm1', locked: true })
+    campaignApi.get.mockResolvedValue({
+      id: 'camp',
+      name: 'Done',
+      viewer_is_gm: true,
+      locked: true,
+    })
     renderView()
     expect(await screen.findByRole('note')).toHaveTextContent(/read-only/)
   })

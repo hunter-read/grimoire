@@ -22,6 +22,7 @@ from ...models import (
 from ...services.systems import load_browsable_system
 from ._helpers import (
     assert_can_manage,
+    assert_is_owner,
     campaign_lookups,
     can_link_resource,
     can_see_resource,
@@ -181,6 +182,7 @@ def create_campaign(
         owner_id=current_user.id,
         is_gm_campaign=data.is_gm_campaign,
         gm_title=data.gm_title.strip() if data.gm_title else "Game Master",
+        labels=data.labels,
         parent_campaign_id=parent_id,
         system_id=data.system_id,
         # A linked library system takes precedence over a free-text name.
@@ -248,7 +250,7 @@ def get_campaign(
     db.commit()
 
     members = members_for(c, current_user, db)
-    is_owner = c.owner_id == current_user.id
+    result = serialize_campaign(c, members, db, current_user)
 
     # Only expose resources this member is allowed to see. Leaking gm-only or
     # unshared-private rows here would hand out resource_ids that become
@@ -272,11 +274,10 @@ def get_campaign(
             "category_id": r.category_id,
         }
         for r in all_resources
-        if can_see_resource(r, is_owner, current_user.id, share_map)
+        if can_see_resource(r, result["viewer_is_gm"], current_user.id, share_map)
         and (r.resource_type not in GATED_RESOURCE_TYPES or r.resource_id in readable_books)
     ]
 
-    result = serialize_campaign(c, members, db, current_user)
     result["resources"] = resources
     return result
 
@@ -306,8 +307,14 @@ def update_campaign(
         c.system_name = data.system_name.strip() or None
         if c.system_name:
             c.system_id = None  # free-text name replaces any linked system
-    if data.parent_campaign_id is not None:
-        if data.parent_campaign_id and data.parent_campaign_id != c.parent_campaign_id:
+    if data.labels is not None:
+        c.labels = data.labels
+    if data.parent_campaign_id is not None and data.parent_campaign_id != (
+        c.parent_campaign_id or ""
+    ):
+        # It sits among the owner's own campaigns, which nobody else sees.
+        assert_is_owner(c, current_user)
+        if data.parent_campaign_id:
             check_parent_campaign(db, data.parent_campaign_id, c.owner_id, c.id)
         c.parent_campaign_id = data.parent_campaign_id or None
 
@@ -367,8 +374,7 @@ def set_campaign_archived(
     here instead.
     """
     c = get_campaign_or_404(db, campaign_id)
-    if c.owner_id != current_user.id:
-        raise HTTPException(403, "Not authorised to manage this campaign")
+    assert_is_owner(c, current_user)
     if not user_has_campaign_access(db, c.owner_id):
         raise HTTPException(
             403, "Campaign is locked: the GM's campaign access has been disabled"
@@ -391,8 +397,7 @@ def delete_campaign(
     c = get_campaign_or_404(db, campaign_id)
     # Deleting an archived campaign is allowed — archiving is a tidying step, not
     # a lock against removal — so this skips the archived check in assert_can_manage.
-    if c.owner_id != current_user.id:
-        raise HTTPException(403, "Not authorised to manage this campaign")
+    assert_is_owner(c, current_user)
     if not user_has_campaign_access(db, c.owner_id):
         raise HTTPException(
             403, "Campaign is locked: the GM's campaign access has been disabled"

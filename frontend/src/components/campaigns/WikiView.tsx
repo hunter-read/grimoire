@@ -268,7 +268,7 @@ export default function WikiView({ campaign, isOwner, onViewingNoteChange }: Wik
           onDropOnRoot={reorder.onDropOnRoot}
           rows={{
             t,
-            isOwner,
+            campaign,
             isSharedCampaign,
             selectedId,
             creating,
@@ -400,7 +400,6 @@ export default function WikiView({ campaign, isOwner, onViewingNoteChange }: Wik
           <div>
             <WikiPageHeader
               campaign={campaign}
-              isOwner={isOwner}
               isMobile={isMobile}
               isSharedCampaign={isSharedCampaign}
               page={page}

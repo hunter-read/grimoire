@@ -1,204 +1,50 @@
 """Shared helpers for the campaigns package."""
 
-import re
 from typing import NamedTuple, Optional
 
 from fastapi import HTTPException
 
 from ...models import Campaign, CampaignMember, GameSystem, User
 from ...auth import CurrentUser
-from ...services.campaigns.access import is_member
+from ...services.campaigns.access import (
+    ROLE_GM,
+    ROLE_PLAYER,
+    campaign_secrets as campaign_secrets,
+    gm_ids_by_campaign,
+    is_gm as is_gm,
+    is_member,
+)
+from ...services.campaigns.labels import known_labels
 from ...services.campaigns.schedule import compute_next_sessions
 from ...services.systems import browsable_system_ids, system_browsable
-from ...text.align import map_offsets
+from ...text.gm_secrets import CampaignSecrets, SecretsUnplaced, strip_secrets
 # Re-exported: the handlers here take it from this module with the rest.
 from ...text.wiki_bodies import escape_player_pipes as escape_player_pipes
-from ...text.wikilinks import FENCE_RE
-
-
-# A GM-only secret span in a wiki body: ||text the players must never see||.
-# Non-greedy so adjacent spans on one line don't merge; DOTALL so a secret may
-# wrap multiple lines. A ``|`` right after a backslash is a literal pipe, as in
-# markdown, so neither marker may follow one: ``\||`` is never a marker. That
-# is the form ``escape_player_pipes`` leaves a player's pipes in, and the wiki
-# renderer (WikiMarkdown.tsx) reads markers the same way.
-_GM_SECRET_RE = re.compile(r"(?<!\\)\|\|.*?(?<!\\)\|\|", re.DOTALL)
-
-
-def _blank(text: str, spans: list[tuple[int, int]]) -> str:
-    """``text`` with each span overwritten by NULs - same length, so offsets hold."""
-    out, last = [], 0
-    for start, end in sorted(spans):
-        out.append(text[last:start])
-        out.append("\0" * (end - start))
-        last = end
-    out.append(text[last:])
-    return "".join(out)
-
-
-def _secret_spans(body: str) -> list[tuple[int, int]]:
-    """The ``(start, end)`` of every ||...|| GM-only span in ``body``, in order.
-
-    Markers pair within one stretch of text first: prose with prose, and inside
-    a fenced code block only with each other. A ``||`` that is part of the code -
-    an ER diagram's cardinality, ``a || b`` - then has no partner in its fence
-    and stays literal, instead of pairing with the next marker in the prose
-    after it. A prose secret may still wrap whole fences; those go with it.
-
-    Markers left without a partner then pair with each other, left to right,
-    wherever they sit. Where a fence starts or ends decides which stretch a
-    marker is in, so a secret written around a fence's opening or closing line
-    - or one a later fence line above it re-cuts - has its two markers in
-    different stretches. Pairing the leftovers hides it anyway. A single
-    leftover stays literal, which is what keeps one ER ``||`` drawn.
-    """
-    fences = [m.span() for m in FENCE_RE.finditer(body)]
-    spans = [m.span() for m in _GM_SECRET_RE.finditer(_blank(body, fences))]
-    prose = list(spans)
-    # Both lists are in order and the prose spans don't overlap, so the only
-    # one that can hold a fence is the last to start at or before it: one
-    # pointer walks the prose spans once for all the fences.
-    i = 0
-    for start, end in fences:
-        while i + 1 < len(prose) and prose[i + 1][0] <= start:
-            i += 1
-        # A prose span starts and ends in prose, so it holds a fence whole or
-        # not at all.
-        if prose and prose[i][0] <= start and end <= prose[i][1]:
-            continue
-        spans.extend(m.span() for m in _GM_SECRET_RE.finditer(body, start, end))
-    # Every leftover marker is outside the spans so far, so a span this finds
-    # holds any of those it reaches whole.
-    spans.extend(m.span() for m in _GM_SECRET_RE.finditer(_blank(body, spans)))
-    merged: list[tuple[int, int]] = []
-    for start, end in sorted(spans):
-        if merged and start < merged[-1][1]:
-            merged[-1] = (merged[-1][0], max(end, merged[-1][1]))
-        else:
-            merged.append((start, end))
-    return merged
 
 
 def strip_gm_secrets(body: str) -> str:
-    """Remove every ||...|| GM-only span (markers and enclosed text) from a body.
+    """``body`` without any ||secret||, whoever wrote it: what a player reads."""
+    return strip_secrets(body)
 
-    This is what a non-owner receives: the hidden text is gone without a trace —
-    no placeholder, no marker — so a player never learns a secret exists or where
-    it sits, whether in the rendered page, the raw editor body, or a search
-    snippet. An unterminated trailing ``||`` (no closing pair) is left as-is.
-    Markers pair within a code fence or within the prose around it first, and
-    the ones left over then pair with each other (see ``_secret_spans``).
 
-    A non-owner edits this stripped body; on save ``merge_gm_secrets`` re-weaves
-    the stored secrets back in by matching the surrounding text. See
-    [[merge_gm_secrets]].
+def save_body(
+    secrets: CampaignSecrets, stored: Optional[str], submitted: Optional[str], user: CurrentUser
+) -> str:
+    """The body to store when ``user`` saves ``submitted`` over ``stored``.
+
+    See ``CampaignSecrets.write``. An edit that would leave somebody else's
+    secret in the open is refused rather than stored.
     """
-    src = body or ""
-    out, last = [], 0
-    for start, end in _secret_spans(src):
-        out.append(src[last:start])
-        last = end
-    out.append(src[last:])
-    return "".join(out)
+    try:
+        return secrets.write(stored, submitted, user.id)
+    except SecretsUnplaced:
+        raise HTTPException(400, _UNPLACED) from None
 
 
-def _secret_positions(stored: str):
-    """Return [(secret_text, offset_in_stripped)] for each ||...|| in ``stored``.
-
-    ``offset_in_stripped`` is where the secret sat within
-    ``strip_gm_secrets(stored)`` — the boundary in the visible text the player last
-    saw. It is the secret's start minus the length of all secrets before it (those
-    chars aren't in the stripped text). Adjacent secrets legitimately share one
-    boundary; both are re-inserted there in document order.
-    """
-    out = []
-    removed = 0  # total chars of earlier secrets, absent from the stripped text
-    for start, end in _secret_spans(stored):
-        out.append((stored[start:end], start - removed))
-        removed += end - start
-    return out
-
-
-def merge_gm_secrets(stored_body: str, new_body: str) -> str:
-    """Re-weave the stored body's ||...|| GM secrets into a non-owner's saved edit.
-
-    A non-owner never receives the secrets: they edit ``strip_gm_secrets(stored)``,
-    a body with no marker or trace of the hidden text. So ``new_body`` has none,
-    and storing it verbatim would delete every secret. This restores them by
-    position:
-
-    * ``old_visible`` — the exact stripped text the player was shown — is aligned
-      against ``new_body`` (``backend.text.align.map_offsets``: common ends, then
-      lines, then a character diff of the changed stretches). Each secret sat at a
-      known boundary in ``old_visible``; that boundary is mapped forward through
-      the alignment to the corresponding spot in ``new_body``, and the secret is
-      re-inserted there.
-    * This holds the secret in place when the player edits the text above and/or
-      below it — the secret does not drift past later paragraphs.
-    * If the text on *both* sides of a secret's boundary was rewritten (the anchor
-      is gone), the secret is appended at the end so it is preserved, never lost.
-      So is one in a changed stretch too large to compare character by character
-      within the alignment's budget, which keeps a member's save on a long page
-      fast however much of it they rewrote.
-    * If the merged body no longer reads as the same secrets - the player's code
-      fences now cut across one - a 400 is raised rather than storing it.
-
-    ``new_body`` is returned unchanged when the stored body had no secrets.
-    """
-    stored = stored_body or ""
-    positioned = _secret_positions(stored)
-    if not positioned:
-        return new_body
-
-    new = new_body if new_body is not None else ""
-    old_visible = strip_gm_secrets(stored)
-
-    # A boundary that falls inside or at the edge of unchanged text maps exactly;
-    # one with changed text on both sides has no stable image → treat as lost.
-    mapped = map_offsets(old_visible, new, [old_off for _, old_off in positioned])
-
-    placed = []
-    orphans = []
-    for i, ((secret, _), pos) in enumerate(zip(positioned, mapped)):
-        if pos is None:
-            orphans.append((i, secret))
-            continue
-        # A backslash right before a secret's opening marker would make it a
-        # literal pipe, so the secret goes in before any the player left there.
-        # The player's text reads the same either side of it.
-        while pos > 0 and new[pos - 1] == "\\":
-            pos -= 1
-        placed.append((pos, i, secret))
-
-    # Splice the secrets in by position. Ties (adjacent secrets at one boundary)
-    # are broken by document index so their original order is preserved.
-    pieces = []
-    last = 0
-    for pos, _, secret in sorted(placed):
-        pieces.append(new[last:pos])
-        pieces.append(secret)
-        last = pos
-    pieces.append(new[last:])
-    result = "".join(pieces)
-
-    if orphans:
-        # Restore document order for the appended, position-lost secrets.
-        orphans.sort()
-        sep = "" if not result or result.endswith("\n") else "\n"
-        result = result + sep + "\n".join(s for _, s in orphans)
-
-    # The secrets go back whole, but the fences around them are the player's
-    # now, and a fence line decides which markers pair. If the edit has re-cut
-    # them - a code block opened above a secret that holds one, say - the GM's
-    # text would no longer read as secret, so the save is refused instead.
-    secrets = sorted(secret for secret, _ in positioned)
-    if sorted(result[s:e] for s, e in _secret_spans(result)) != secrets:
-        raise HTTPException(
-            400,
-            "This edit leaves a code block open or closes one early. Check that "
-            "every ``` or ~~~ line has its match, then save again.",
-        )
-    return result
+_UNPLACED = (
+    "This edit leaves a code block or a || secret open, or closes one early. Check "
+    "that every ``` or ~~~ line and every || has its match, then save again."
+)
 
 
 def is_gm_or_admin(user: CurrentUser) -> bool:
@@ -285,15 +131,34 @@ def assert_not_locked(campaign: Campaign, db) -> None:
 
 
 def assert_can_manage(campaign: Campaign, user: CurrentUser, db):
-    """Only the owner can manage a campaign, and only while their campaign access
-    is enabled. A disabled owner locks the campaign read-only for everyone.
+    """A campaign's GMs manage it: its owner and its other GMs, each only while
+    their own campaign access is enabled. A disabled owner locks the campaign
+    read-only for everyone; another GM who is disabled only loses their part.
 
-    Archived campaigns are frozen for the owner too — see [[assert_not_archived]],
+    Archived campaigns are frozen for the GMs too — see [[assert_not_archived]],
     which write handlers call alongside this.
     """
-    if campaign.owner_id != user.id:
+    if not is_gm(db, campaign, user.id):
         raise HTTPException(403, "Not authorised to manage this campaign")
     assert_not_locked(campaign, db)
+    if campaign.owner_id != user.id and not user_has_campaign_access(db, user.id):
+        raise HTTPException(403, "Your campaign access has been disabled")
+
+
+def runs_now(db, campaign: Campaign, user: CurrentUser) -> bool:
+    """Whether ``user`` is a GM of the campaign who may act as one: another GM
+    whose own campaign access is off still reads what the GMs do, and no more.
+    The owner's being off locks the campaign, which is checked apart from this."""
+    if campaign.owner_id == user.id:
+        return True
+    return is_gm(db, campaign, user.id) and user_has_campaign_access(db, user.id)
+
+
+def assert_is_owner(campaign: Campaign, user: CurrentUser) -> None:
+    """What stays with the owner whoever else runs the campaign: archiving and
+    deleting it, handing it on, and saying who its GMs are."""
+    if campaign.owner_id != user.id:
+        raise HTTPException(403, "Only the campaign's owner can do this")
 
 
 def can_view(campaign: Campaign, user: CurrentUser, db) -> bool:
@@ -303,13 +168,15 @@ def can_view(campaign: Campaign, user: CurrentUser, db) -> bool:
     return is_member(db, campaign.id, user.id)
 
 
-def can_see_resource(r, is_owner: bool, user_id: str, share_map) -> bool:
+def can_see_resource(r, runs_it: bool, user_id: str, share_map) -> bool:
     """Per-resource visibility check for a campaign member.
 
     public → any member; private → only users in the resource's share set;
-    gm → owner only. `share_map` maps resource.id → set(user_id) of its shares.
+    gm → its GMs only. A GM (`runs_it`) sees them all: resources are the
+    campaign's, whichever GM linked them. `share_map` maps resource.id →
+    set(user_id) of its shares.
     """
-    if is_owner:
+    if runs_it:
         return True
     if r.visibility == "public":
         return True
@@ -411,11 +278,27 @@ def readable_book_ids(db, user: CurrentUser, resources) -> set[str]:
     return readable
 
 
-def build_members(c: Campaign, db) -> list:
-    """Full member list for a campaign: the GM owner row first, then players."""
-    from ...models import User
+def may_own(user: Optional[User]) -> bool:
+    """Whether a group campaign may be this account's: a GM's or an admin's,
+    never a guest's, with its campaign access on."""
+    return bool(
+        user
+        and not user.is_guest
+        and user.role in ("admin", "gm")
+        and user.campaign_access is not False
+    )
 
-    rows = db.query(CampaignMember).filter_by(campaign_id=c.id).all()
+
+def build_members(c: Campaign, db) -> list:
+    """Full member list for a campaign: the owner, then the other GMs, then players."""
+    rows = [
+        m
+        for m in db.query(CampaignMember).filter_by(campaign_id=c.id).all()
+        # A row the owner had before the campaign was theirs; see CampaignMember.
+        if m.user_id != c.owner_id
+    ]
+    # A stable sort, so each group stays in the order people joined.
+    rows.sort(key=lambda m: m.role != ROLE_GM)
     # Only the people in this campaign, never the whole users table.
     wanted = {c.owner_id, *(m.user_id for m in rows)}
     all_users = {u.id: u for u in db.query(User).filter(User.id.in_(wanted)).all()}
@@ -433,6 +316,7 @@ def build_members(c: Campaign, db) -> list:
                 "status": "accepted",
                 "character_name": c.gm_title,
                 "is_owner": True,
+                "role": ROLE_GM,
                 "campaign_access": _access(owner),
                 # The owner's token is on the campaign, not a membership.
                 "has_token": bool(c.owner_token_path),
@@ -448,9 +332,11 @@ def build_members(c: Campaign, db) -> list:
             "status": m.status,
             "character_name": m.character_name,
             "is_owner": False,
+            "role": m.role or ROLE_PLAYER,
             "is_guest": bool(m.is_guest),
             "guest_code": m.guest_code if m.is_guest else None,
             "campaign_access": _access(all_users.get(m.user_id)),
+            "can_own": m.status == "accepted" and may_own(all_users.get(m.user_id)),
             "has_art": bool(m.character_art_path),
             # A token is a separate picture from the art, so it gets its own
             # flag rather than being inferred from `has_art`.
@@ -468,12 +354,16 @@ def build_members(c: Campaign, db) -> list:
 def members_for(c: Campaign, user: CurrentUser, db) -> list:
     """``build_members`` as ``user`` may see it.
 
-    A guest's code is their login: only the GM who hands codes out sees them,
+    A guest's code is their login: only the GMs, who hand codes out, see them,
     from a signed-in session - never another member or guest (issue #519), and
-    never through an API key.
+    never through an API key. Whom the campaign could be handed to is the
+    owner's to know, as it says what kind of account somebody has.
     """
     members = build_members(c, db)
-    if c.owner_id != user.id or user.is_api_key:
+    if user.id != c.owner_id:
+        for m in members:
+            m.pop("can_own", None)
+    if user.is_api_key or not runs_now(db, c, user):
         for m in members:
             if m.get("guest_code"):
                 m["guest_code"] = None
@@ -486,15 +376,16 @@ def member_summaries(db, campaigns: list[Campaign]) -> dict[str, list[dict]]:
     Two queries however many campaigns are listed (issue #707), and only the
     users who are members are loaded.
     """
-    from ...models import User
-
     out: dict[str, list[dict]] = {c.id: [] for c in campaigns}
+    owner_of = {c.id: c.owner_id for c in campaigns}
     if not out:
         return out
     rows = db.query(CampaignMember).filter(CampaignMember.campaign_id.in_(out)).all()
     user_ids = {m.user_id for m in rows}
     users = {u.id: u for u in db.query(User).filter(User.id.in_(user_ids)).all()} if user_ids else {}
     for m in rows:
+        if m.user_id == owner_of[m.campaign_id]:
+            continue  # As in build_members.
         user = users.get(m.user_id)
         out[m.campaign_id].append(
             {
@@ -502,6 +393,7 @@ def member_summaries(db, campaigns: list[Campaign]) -> dict[str, list[dict]]:
                 "username": user.username if user else "",
                 "display_name": user.display_name if user else None,
                 "status": m.status,
+                "role": m.role or ROLE_PLAYER,
                 "character_name": m.character_name,
             }
         )
@@ -511,22 +403,26 @@ def member_summaries(db, campaigns: list[Campaign]) -> dict[str, list[dict]]:
 class CampaignLookups(NamedTuple):
     """What ``serialize_campaign`` reads besides the campaign, keyed by id."""
 
+    # Every GM's account, owners included.
     owners: dict
     schedules: dict
     # Only the linked systems the viewer may see: see visible_campaign_system.
     systems: dict
+    # Campaign id -> everyone who runs it.
+    gm_ids: dict
 
 
 def campaign_lookups(db, campaigns: list[Campaign], viewer) -> CampaignLookups:
-    """Owners, schedules and visible systems for ``campaigns``, a few queries in all.
+    """GMs, schedules and visible systems for ``campaigns``, a few queries in all.
 
     Shared by a whole list so serializing it costs the same however long it is
     (issue #707).
     """
-    from ...models import User, CampaignSchedule
+    from ...models import CampaignSchedule
 
-    owner_ids = {c.owner_id for c in campaigns}
-    owners = {u.id: u for u in db.query(User).filter(User.id.in_(owner_ids)).all()} if owner_ids else {}
+    gms = gm_ids_by_campaign(db, campaigns)
+    people = frozenset().union(*gms.values())
+    owners = {u.id: u for u in db.query(User).filter(User.id.in_(people)).all()} if people else {}
     campaign_ids = [c.id for c in campaigns]
     schedules = (
         {
@@ -544,7 +440,7 @@ def campaign_lookups(db, campaigns: list[Campaign], viewer) -> CampaignLookups:
         linked = db.query(GameSystem).filter(GameSystem.id.in_(system_ids)).all()
         visible = browsable_system_ids(db, linked, viewer)
         systems = {s.id: s for s in linked if s.id in visible}
-    return CampaignLookups(owners, schedules, systems)
+    return CampaignLookups(owners, schedules, systems, gms)
 
 
 def visible_campaign_system(db, c: Campaign, viewer) -> Optional[GameSystem]:
@@ -591,12 +487,34 @@ def serialize_campaign(
         upcoming = compute_next_sessions(schedule.definition, n=1)
         next_session = upcoming[0] if upcoming else None
 
+    gms = lookups.gm_ids.get(c.id, frozenset({c.owner_id}))
+    names = {
+        uid: lookups.owners[uid].display_name or lookups.owners[uid].username
+        for uid in gms
+        if uid in lookups.owners
+    }
     return {
         "id": c.id,
         "name": c.name,
         "description": c.description,
         "owner_id": c.owner_id,
         "owner_display_name": owner_display,
+        # Everyone who runs it: the owner first, then the other GMs by name.
+        "gms": [
+            {"user_id": uid, "display_name": name}
+            for uid, name in sorted(
+                names.items(), key=lambda gm: (gm[0] != c.owner_id, (gm[1] or "").lower())
+            )
+        ],
+        # What the viewer may do: run it, and hand it on or delete it.
+        "viewer_is_gm": viewer.id in gms,
+        "viewer_is_owner": viewer.id == c.owner_id,
+        # Whether they may do any of it now; see `assert_can_manage`.
+        "viewer_can_manage": viewer.id in gms
+        and owner_has_access
+        and not c.is_archived
+        and getattr(lookups.owners.get(viewer.id), "campaign_access", None) is not False,
+        "labels": known_labels(c.labels),
         "is_gm_campaign": c.is_gm_campaign,
         "gm_title": c.gm_title,
         "parent_campaign_id": c.parent_campaign_id,

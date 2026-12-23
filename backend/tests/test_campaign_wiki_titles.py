@@ -4,7 +4,7 @@ import uuid
 import pytest
 
 from backend import config
-from backend.models import WikiPage
+from backend.models import Campaign, WikiPage
 from backend.routers.campaigns._wiki_helpers import rewrite_inbound_titles
 from backend.routers.campaigns.wiki_io import _record
 from backend.text.wikilinks import clean_title, title_is_linkable
@@ -183,7 +183,7 @@ class TestRewriteGuard:
         try:
             page = db.query(WikiPage).filter_by(id=tavern).one()
             page.title = "Inn ||"
-            rewrite_inbound_titles(db, cid, page, "Tavern")
+            rewrite_inbound_titles(db, db.get(Campaign, cid), page, "Tavern")
             src = db.query(WikiPage).filter_by(id=plot).one()
             assert src.body == PLOT
         finally:

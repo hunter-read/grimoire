@@ -2,7 +2,14 @@ import { useState, useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { LuCheck } from 'react-icons/lu'
-import { VIS_META, POPOVER_WIDTH, VIS_OPTIONS, visLabelKey, type VisLevel } from './wikiShared'
+import {
+  VIS_META,
+  POPOVER_WIDTH,
+  visLabelKey,
+  visOptions,
+  type VisCampaign,
+  type VisLevel,
+} from './wikiShared'
 import useAnchoredMenu from '../../hooks/useAnchoredMenu'
 import useMenuKeyboard from '../../hooks/useMenuKeyboard'
 
@@ -10,7 +17,7 @@ import useMenuKeyboard from '../../hooks/useMenuKeyboard'
 //
 // Visibility is carried by a distinct glyph rather than by tinting the entry's
 // icon, so it stays readable for colourblind users and frees the icon colour to
-// be a user choice. Restricted pages (gm / members) always show their glyph;
+// be a user choice. Restricted pages (gm / gms / members) always show their glyph;
 // fully-visible (group) pages show theirs only on row hover or keyboard focus,
 // keeping the default state uncluttered.
 //
@@ -20,14 +27,14 @@ import useMenuKeyboard from '../../hooks/useMenuKeyboard'
 // renders as a plain tooltip'd glyph for everyone else.
 export default function RowVisibilityControl({
   visibility,
+  campaign,
   isMine,
-  authorIsGm = true,
   rowHovered,
   onSetVisibility,
 }: {
   visibility?: string | null
+  campaign: VisCampaign
   isMine: boolean
-  authorIsGm?: boolean
   rowHovered: boolean
   onSetVisibility: (visibility: VisLevel) => void
 }) {
@@ -53,7 +60,7 @@ export default function RowVisibilityControl({
   // Restricted pages always advertise their state; "group" is the unremarkable
   // default, so it only surfaces on interaction.
   const visible = isRestricted || rowHovered || focused || open
-  const options = VIS_OPTIONS
+  const options = visOptions(campaign, visibility)
 
   useEffect(() => {
     if (!open) return
@@ -76,7 +83,7 @@ export default function RowVisibilityControl({
     }
   }, [open, triggerRef, popoverRef])
 
-  const label = t('wiki.visibilityIs', { level: t(visLabelKey(meta.key, authorIsGm)) })
+  const label = t('wiki.visibilityIs', { level: t(visLabelKey(meta.key, campaign)) })
 
   // Anyone but the author gets the glyph without the menu affordance.
   if (!isMine) {
@@ -115,7 +122,7 @@ export default function RowVisibilityControl({
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={t('wiki.changeVisibilityFrom', {
-          level: t(visLabelKey(meta.key, authorIsGm)),
+          level: t(visLabelKey(meta.key, campaign)),
         })}
         title={label}
         style={{
@@ -191,7 +198,7 @@ export default function RowVisibilityControl({
                   }}
                 >
                   <OptIcon size={13} style={{ flexShrink: 0 }} />
-                  <span style={{ flex: 1 }}>{t(visLabelKey(m.key, authorIsGm))}</span>
+                  <span style={{ flex: 1 }}>{t(visLabelKey(m.key, campaign))}</span>
                   {selected && <LuCheck size={13} style={{ color: 'var(--gold)' }} />}
                 </button>
               )

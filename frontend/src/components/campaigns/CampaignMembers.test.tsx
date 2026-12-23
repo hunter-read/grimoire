@@ -39,7 +39,7 @@ function renderRow(overrides = {}, props: Partial<MemberRowProps> = {}) {
   return render(
     <MemberRow
       member={member}
-      isOwner={false}
+      viewerIsOwner
       canManage={false}
       currentUserId="other"
       onRemove={vi.fn()}
@@ -210,8 +210,35 @@ describe('InvitePanel', () => {
     render(<InvitePanel campaignId="c1" onInvited={onInvited} />)
     await waitFor(() => screen.getByText('bob'))
     fireEvent.click(screen.getByText('Invite'))
-    await waitFor(() => expect(campaigns.invite).toHaveBeenCalledWith('c1', 'u2'))
+    await waitFor(() => expect(campaigns.invite).toHaveBeenCalledWith('c1', 'u2', 'player'))
     expect(onInvited).toHaveBeenCalled()
+  })
+
+  it('stays open after an invitation, saying who was invited', async () => {
+    campaignsMock.eligibleMembers.mockResolvedValue(
+      ['bob', 'carol'].map((n) => ({ id: n, username: n, role: 'player', already_invited: false }))
+    )
+    campaignsMock.invite.mockResolvedValue({})
+    render(<InvitePanel campaignId="c1" onInvited={vi.fn()} />)
+    fireEvent.click(await screen.findByRole('button', { name: /bob/ }))
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('bob was invited.'))
+    expect(screen.queryByRole('button', { name: /bob/ })).toBeNull()
+    expect(screen.getByRole('button', { name: /carol/ })).toBeEnabled()
+    expect(screen.queryByLabelText('Invite as a GM')).toBeNull()
+  })
+
+  it('lets the owner invite somebody as a GM', async () => {
+    campaignsMock.eligibleMembers.mockResolvedValue([
+      { id: 'u2', username: 'bob', display_name: null, role: 'player', already_invited: false },
+    ])
+    campaignsMock.invite.mockResolvedValue({})
+    render(<InvitePanel campaignId="c1" canInviteGms onInvited={vi.fn()} />)
+    fireEvent.click(await screen.findByLabelText('Invite as a GM'))
+    fireEvent.click(screen.getByRole('button', { name: /bob/ }))
+    await waitFor(() => expect(campaigns.invite).toHaveBeenCalledWith('c1', 'u2', 'gm'))
+    // Nobody is left, and the last one invited is still said.
+    expect(await screen.findByText('All users have already been invited.')).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('bob was invited.')
   })
 
   it('hides the search box for a short list', async () => {

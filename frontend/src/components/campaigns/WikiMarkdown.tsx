@@ -9,8 +9,9 @@ import LazyImg from '../LazyImg'
 import { isModifiedClick } from '../CardLink'
 import { isEmbed, parseTarget, resolvePage } from './wikiLinkTarget'
 import { buildHeadingComponents, headingDomId } from './wikiHeadings'
-import { rehypeInlineSecrets, SECRET_MARK, standsAlone } from './wikiSecrets'
+import { markSecret, readSecret, rehypeInlineSecrets, standsAlone } from './wikiSecrets'
 import { CODE_BLOCK_STYLE, maskFences } from './wikiFences'
+import GmsSecretMark from './GmsSecretMark'
 import MermaidDiagram from './MermaidDiagram'
 import type { Element } from 'hast'
 import { safeDecodeURIComponent } from '../../utils/safeDecode'
@@ -65,9 +66,10 @@ export function prefetchedBookEmbeds(body: string | null | undefined): Set<strin
   return out
 }
 
-// ||GM-only text||. Only the owner ever receives a body still containing these
-// (the backend strips them entirely for everyone else — no text, no marker), so
-// rendering them tinted just helps the owner see what players won't. The match
+// ||GM-only text||, or ||@gms text|| for all of a campaign's GMs. A reader only
+// ever receives the secrets that are theirs to read (the backend strips the rest
+// entirely - no text, no marker), so rendering them tinted just helps a GM see
+// what the others won't. The match
 // spans newlines so a secret can wrap several lines/paragraphs. A pipe right
 // after a backslash is literal, so neither marker may follow one - the backend's
 // _GM_SECRET_RE reads them the same way, and stores a player's pipes like that.
@@ -107,7 +109,8 @@ function rewriteLinks(text: string): string {
 // `[[...]]` in code is literal, and Mermaid uses both. A secret wrapped around a
 // whole fence still works - the fence travels inside it.
 interface Segment {
-  block: boolean
+  /** A secret standing on its own, and whether it is for every GM. */
+  secret: 'own' | 'gms' | null
   text: string
 }
 
@@ -117,7 +120,7 @@ function splitSecrets(body: string | null | undefined): Segment[] {
   let buf = '' // accumulates ordinary text + inline secrets up to the next block
   const flush = () => {
     if (buf) {
-      segments.push({ block: false, text: restore(rewriteLinks(buf)) })
+      segments.push({ secret: null, text: restore(rewriteLinks(buf)) })
       buf = ''
     }
   }
@@ -131,10 +134,11 @@ function splitSecrets(body: string | null | undefined): Segment[] {
       // Block secret: flush the inline run, then emit the secret on its own with
       // its inner markdown intact for a separate render pass.
       flush()
-      segments.push({ block: true, text: restore(rewriteLinks(inner)) })
+      const { text, allGms } = readSecret(inner)
+      segments.push({ secret: allGms ? 'gms' : 'own', text: restore(rewriteLinks(text)) })
     } else {
       // Inline secret: keep it in the flow of the paragraph it lives in.
-      buf += `${SECRET_MARK}${inner}${SECRET_MARK}`
+      buf += markSecret(inner)
     }
     last = m.index + m[0].length
   }
@@ -214,10 +218,11 @@ export default function WikiMarkdown({
   const components = useMemo<Components>(
     () => ({
       // Inline secrets, which rehypeInlineSecrets wraps in a <mark>.
-      mark({ children }) {
+      mark({ node, children }) {
+        const allGms = node?.properties.dataAllGms !== undefined
         return (
           <span
-            title={t('wiki.secretHint')}
+            title={t(allGms ? 'wiki.gmsSecretHint' : 'wiki.secretHint')}
             // The tint is what marks a secret; a screen reader is told where one
             // starts and ends instead.
             style={{
@@ -232,7 +237,12 @@ export default function WikiMarkdown({
               padding: '0 4px',
             }}
           >
-            <span className="sr-only">{t('a11y.campaignNotes.secretStart')} </span>
+            <span className="sr-only">
+              {t(
+                allGms ? 'a11y.campaignNotes.gmsSecretStart' : 'a11y.campaignNotes.secretStart'
+              )}{' '}
+            </span>
+            {allGms && <GmsSecretMark />}
             {children}
             <span className="sr-only"> {t('a11y.campaignNotes.secretEnd')}</span>
           </span>
@@ -462,15 +472,20 @@ export default function WikiMarkdown({
       style={{ fontSize: 15, lineHeight: 1.7, overflowWrap: 'anywhere' }}
     >
       {segments.map((seg, i) =>
-        seg.block ? (
+        seg.secret ? (
           // A labelled region, so a screen reader announces where a GM-only
           // block starts and ends - the tint and rule are only visible.
           <section
             key={i}
-            title={t('wiki.secretHint')}
-            aria-label={t('a11y.campaignNotes.secretLabel')}
+            title={t(seg.secret === 'gms' ? 'wiki.gmsSecretHint' : 'wiki.secretHint')}
+            aria-label={t(
+              seg.secret === 'gms'
+                ? 'a11y.campaignNotes.gmsSecretLabel'
+                : 'a11y.campaignNotes.secretLabel'
+            )}
             style={secretBlockStyle}
           >
+            {seg.secret === 'gms' && <GmsSecretMark block />}
             {renderMarkdown(seg.text)}
           </section>
         ) : (

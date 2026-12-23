@@ -3,12 +3,16 @@ import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import RowVisibilityControl from './RowVisibilityControl'
 
+const GM = { user_id: 'gm', display_name: 'Dana' }
+const SOLE_GM = { viewer_is_gm: true, gms: [GM] }
+const PLAYER = { viewer_is_gm: false, gms: [GM] }
+
 const setup = (over = {}) => {
   const onSetVisibility = vi.fn()
   const props = {
     visibility: 'gm',
     isMine: true,
-    authorIsGm: true,
+    campaign: SOLE_GM,
     rowHovered: false,
     onSetVisibility,
     ...over,
@@ -24,7 +28,7 @@ describe('RowVisibilityControl', () => {
         <RowVisibilityControl
           visibility={visibility}
           isMine
-          authorIsGm
+          campaign={SOLE_GM}
           rowHovered={false}
           onSetVisibility={vi.fn()}
         />
@@ -41,7 +45,7 @@ describe('RowVisibilityControl', () => {
       <RowVisibilityControl
         visibility="group"
         isMine
-        authorIsGm
+        campaign={SOLE_GM}
         rowHovered={false}
         onSetVisibility={vi.fn()}
       />
@@ -53,7 +57,7 @@ describe('RowVisibilityControl', () => {
       <RowVisibilityControl
         visibility="group"
         isMine
-        authorIsGm
+        campaign={SOLE_GM}
         rowHovered
         onSetVisibility={vi.fn()}
       />
@@ -96,9 +100,9 @@ describe('RowVisibilityControl', () => {
   // self-only and private notes of their own (issue #232).
   it('offers every level to the author, whoever they are', async () => {
     const user = userEvent.setup()
-    setup({ visibility: 'group', authorIsGm: false })
+    setup({ visibility: 'group', campaign: PLAYER })
     await user.click(screen.getByRole('button'))
-    expect(screen.getAllByRole('menuitemradio')).toHaveLength(3)
+    expect(screen.getAllByRole('menuitemradio')).toHaveLength(4)
     expect(screen.getByRole('menuitemradio', { name: /public/i })).toBeInTheDocument()
     expect(screen.getByRole('menuitemradio', { name: /private/i })).toBeInTheDocument()
     // The author-only level reads as "Self only" for a player.
@@ -107,7 +111,7 @@ describe('RowVisibilityControl', () => {
 
   it('labels the author-only level "GM only" on the GM\'s own page', async () => {
     const user = userEvent.setup()
-    setup({ visibility: 'group', authorIsGm: true })
+    setup({ visibility: 'group', campaign: SOLE_GM })
     await user.click(screen.getByRole('button'))
     expect(screen.getByRole('menuitemradio', { name: /gm only/i })).toBeInTheDocument()
   })

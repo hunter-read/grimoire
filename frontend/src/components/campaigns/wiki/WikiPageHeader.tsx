@@ -28,7 +28,6 @@ type WikiPageDetail = Schema<'WikiPageDetailOut'>
 
 interface WikiPageHeaderProps {
   campaign: Campaign
-  isOwner: boolean
   isMobile: boolean
   isSharedCampaign: boolean
   page: WikiPageDetail
@@ -53,7 +52,6 @@ interface WikiPageHeaderProps {
  */
 export default function WikiPageHeader({
   campaign,
-  isOwner,
   isMobile,
   isSharedCampaign,
   page,
@@ -177,13 +175,12 @@ export default function WikiPageHeader({
           (page.can_classify ? (
             <VisibilityEditor
               campaign={campaign}
-              isOwner={isOwner}
               page={page}
               onSetVisibility={changeVisibility}
               onSetShares={(read, write) => void changeShares(read, write)}
             />
           ) : (
-            <VisibilityBadge visibility={page.visibility} authorIsGm={!isOwner} />
+            <VisibilityBadge visibility={page.visibility} campaign={campaign} />
           ))}
         {page.created_by_name && (
           <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>

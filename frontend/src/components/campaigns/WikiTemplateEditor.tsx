@@ -227,6 +227,7 @@ export default function WikiTemplateEditor({
               style={input}
             >
               <option value="gm">{t('wiki.vis_gm')}</option>
+              <option value="gms">{t('wiki.vis_gms')}</option>
               <option value="group">{t('wiki.vis_group')}</option>
               <option value="members">{t('wiki.vis_members')}</option>
             </select>

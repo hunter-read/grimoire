@@ -20,7 +20,7 @@ import ShareLinkButton from '../share/ShareLinkButton'
  * straight back here, or remove it. A token made in the editor kept its recipe
  * (`tokenEditable`), so that button becomes "Edit token" and reopens it as it
  * was (issue #948). `canEdit` must match the server: the
- * member themselves or the campaign owner for a membership, the owner alone for
+ * member themselves or a GM of the campaign for a membership, the owner alone for
  * their own. With no token and no right to make one, nothing renders. Anyone who
  * may create share links can share a token they can see.
  */

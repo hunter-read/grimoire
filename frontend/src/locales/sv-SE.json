@@ -2329,7 +2329,6 @@
     "players_other": "{{count}} spelare",
     "accept": "Acceptera",
     "decline": "Avböj",
-    "gm": "Spelledare: {{name}}",
     "unknownGm": "Okänd",
     "nextSession": "Nästa session",
     "openNotes": "Anteckningar",
@@ -2344,7 +2343,10 @@
     "showArchivedHint": "Visa arkiverade kampanjer tillsammans med aktiva",
     "archivedCampaigns": "Arkiverade kampanjer",
     "archivedBadge": "Arkiverad",
-    "readOnlyArchived": "Den här kampanjen är arkiverad och skrivskyddad. Återställ den från arkivet för att göra ändringar."
+    "readOnlyArchived": "Den här kampanjen är arkiverad och skrivskyddad. Återställ den från arkivet för att göra ändringar.",
+    "gms_one": "Spelledare: {{names}}",
+    "gms_other": "Spelledare: {{names}}",
+    "gmsAndMore": "Spelledare: {{names}} och {{count}} till"
   },
   "campaignDetail": {
     "backToCampaigns": "Kampanjer",
@@ -2367,11 +2369,12 @@
       "members": "Medlemmar",
       "invite": "Bjud in",
       "noMembers": "Inga medlemmar än. Bjud in spelare ovan.",
-      "gameMaster": "Spelledare",
       "players": "Spelare",
       "availability": "Tillgänglighet",
       "customDates_one": "{{count}} anpassat datum",
-      "customDates_other": "{{count}} anpassade datum"
+      "customDates_other": "{{count}} anpassade datum",
+      "gameMaster_one": "Spelledare",
+      "gameMaster_other": "Spelledare"
     },
     "edit": "Redigera",
     "deleteAriaLabel": "Ta bort kampanj",
@@ -2508,7 +2511,21 @@
     "removeTokenConfirm": "Ta bort {{name}}s token? Det går inte att ångra.",
     "editToken": "Redigera token",
     "editTokenFor": "Redigera {{name}}s token",
-    "createToken": "Skapa en token…"
+    "createToken": "Skapa en token…",
+    "owner": "Ägare",
+    "roleMenu": "Ändra roll för {{name}}",
+    "makeGm": "Gör till spelledare",
+    "makePlayer": "Gör till spelare",
+    "makeOwner": "Lämna över kampanjen",
+    "makeOwnerUnavailable": "Personen måste ha gått med, med ett konto som får leda kampanjer.",
+    "makeGmConfirm": "Göra {{name}} till spelledare i kampanjen? Personen kan då hantera spelare, anteckningar och spelmöten och se allt som delas med spelledarna.",
+    "makePlayerConfirm": "Göra {{name}} till spelare igen? Personen hanterar då inte längre kampanjen och ser inte det som delas med spelledarna. Personens hemligheter och anteckningar för alla spelledare går över till dig.",
+    "makeOwnerConfirm": "Lämna över \"{{campaign}}\" till {{name}}? Personen blir ägare och du är kvar som spelledare. Bara den nya ägaren kan lämna tillbaka den.",
+    "inviteSomeone": "Bjud in någon:",
+    "inviteAsGm": "Bjud in som spelledare",
+    "invited": "{{name}} har bjudits in.",
+    "searchPeople": "Sök personer…",
+    "noMatchingPeople": "Ingen matchar."
   },
   "sessions": {
     "title": "Sessionsanteckningar",
@@ -2935,7 +2952,7 @@
     "deleteConfirm": "Flytta \"{{title}}\" till papperskorgen? Sidan kan återställas i 30 dagar.",
     "emptyPage": "Den här sidan är tom.",
     "missingPageHint": "Den här sidan finns inte än - den skapas.",
-    "secretHint": "Endast spelledare - dold för spelare",
+    "secretHint": "Bara du - dold för alla andra",
     "diagramError": "Diagrammet kunde inte visas.",
     "diagramErrorDetails": "Visa fel",
     "embedPickerTitle": "Bädda in Grimoire-innehåll",
@@ -3114,7 +3131,14 @@
       "restore": "Återställ",
       "purge": "Ta bort för gott",
       "purgeConfirm": "Ta bort \"{{title}}\" för gott? Det här kan inte ångras."
-    }
+    },
+    "vis_gms": "Alla spelledare",
+    "vis_me_and_gm": "Jag och spelledaren",
+    "insertOwnSecret": "Min hemlighet",
+    "insertOwnSecretHint": "Omslut text med || || så att bara du kan se den; varken spelare eller de andra spelledarna får den.",
+    "insertGmsSecret": "Hemlighet för alla spelledare",
+    "insertGmsSecretHint": "Omslut text med ||@gms || så att alla spelledare i kampanjen kan se den; spelare får den aldrig.",
+    "gmsSecretHint": "Alla spelledare - dold för spelare"
   },
   "wikiMap": {
     "newMapPage": "Ny kartsida",
@@ -4778,7 +4802,9 @@
       "resultCount": "Resultat: {{count}}",
       "existingCategory": "Befintlig kategori",
       "newCategory": "Ny kategori",
-      "renameNamed": "Nytt namn för {{name}}"
+      "renameNamed": "Nytt namn för {{name}}",
+      "gmsSecretStart": "Hemlighet för alla SL:",
+      "gmsSecretLabel": "Hemlighet för alla SL"
     },
     "campaign": {
       "acceptInvite": "Godkänn inbjudan till {{name}}",
@@ -5385,5 +5411,18 @@
       "handout": "Sida",
       "character": "Rollperson"
     }
+  },
+  "campaignLabels": {
+    "title": "Etiketter",
+    "hint": "Hur och var det spelas. Välj så många som passar, eller inga.",
+    "filter": "Filtrera på etikett",
+    "noMatch": "Inga kampanjer med de här etiketterna.",
+    "online": "Online",
+    "in_person": "På plats",
+    "play_by_post": "Play by Post",
+    "west_marches": "West Marches",
+    "multi_gm": "Flera spelledare",
+    "gm_less": "Utan spelledare",
+    "solo": "Solo"
   }
 }

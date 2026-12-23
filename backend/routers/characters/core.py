@@ -355,7 +355,7 @@ def _serialize_character(
         "campaign_name": campaign.name if campaign else None,
         # Whether the campaign has a GM other than the player - the only case
         # where letting the GM edit means anything.
-        "campaign_has_gm": bool(campaign and campaign.owner_id != row.user_id),
+        "campaign_has_gm": bool(campaign and campaign.gm_ids - {row.user_id}),
         "gm_can_edit": bool(row.gm_can_edit),
         "status": helpers.character_status(row.status),
         "portrait_path": row.portrait_path,
@@ -369,7 +369,7 @@ def _serialize_character(
         # Whether the viewer may edit it: their own, or one whose player let
         # the campaign's GM in and the viewer is that GM.
         "editable": owned
-        or helpers.gm_may_edit(row, campaign.owner_id if campaign else None, viewer_id or ""),
+        or helpers.gm_may_edit(row, campaign.gm_ids if campaign else (), viewer_id or ""),
         "created_at": row.created_at.isoformat() if row.created_at else None,
         "updated_at": row.updated_at.isoformat() if row.updated_at else None,
     }

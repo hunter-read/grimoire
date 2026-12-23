@@ -3,6 +3,7 @@ import os
 from typing import Any, Iterable, NamedTuple, Optional
 
 from fastapi import HTTPException
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from ...config import CHARACTER_PORTRAIT_DIR
@@ -16,6 +17,7 @@ from ...models import (
     User,
 )
 from ...services import characters as svc
+from ...services.campaigns.access import gm_ids, gm_ids_by_campaign, is_gm
 from ...services.characters import images as char_images
 from ...services.characters import rulesets as rs
 from ...services.characters.access import readable_filter as readable_filter
@@ -47,18 +49,15 @@ def readable_character_or_404(db: Session, character_id: str, user_id: str) -> C
     return row
 
 
-def gm_may_edit(character: Character, campaign_owner_id: Optional[str], user_id: str) -> bool:
-    """Whether ``user_id`` edits this sheet as its campaign's GM.
+def gm_may_edit(character: Character, campaign_gm_ids: Iterable[str], user_id: str) -> bool:
+    """Whether ``user_id`` edits this sheet as a GM of its campaign.
 
     Only when the player has switched ``gm_can_edit`` on, and only for the
-    campaign's owner - the other players at the table still just read it. The
+    campaign's GMs - the other players at the table still just read it. The
     owner of their own personal campaign is the player, who edits anyway.
     """
     return bool(
-        character.gm_can_edit
-        and character.campaign_id
-        and campaign_owner_id
-        and campaign_owner_id == user_id
+        character.gm_can_edit and character.campaign_id and user_id in campaign_gm_ids
     )
 
 
@@ -70,12 +69,10 @@ def editable_character_or_404(db: Session, character_id: str, user_id: str) -> C
     """
     row = db.query(Character).filter_by(id=character_id).first()
     if row and row.user_id != user_id:
-        owner_id = (
-            db.query(Campaign.owner_id).filter_by(id=row.campaign_id).scalar()
-            if row.campaign_id
-            else None
+        campaign = (
+            db.query(Campaign).filter_by(id=row.campaign_id).first() if row.campaign_id else None
         )
-        if not gm_may_edit(row, owner_id, user_id):
+        if not campaign or not gm_may_edit(row, gm_ids(db, campaign), user_id):
             row = None
     if not row:
         raise HTTPException(status_code=404, detail="Character not found")
@@ -103,21 +100,29 @@ def transfer_candidates(db: Session, character: Character, viewer_id: str) -> li
     """The players this viewer may hand the character to.
 
     Only a character's owner hands it on, and only at a table they run: a GM
-    preparing a pregen for one of their players. The recipients are the
-    campaign's accepted members - an invitation not yet answered is not a seat
+    preparing a pregen for one of their players. The recipients are everyone
+    else at it: its owner and its accepted members - an invitation not yet answered is not a seat
     at the table, the same line ``assert_in_campaign`` draws. Guests count:
     they are often exactly who a GM prepares a character for.
     """
     if character.user_id != viewer_id or not character.campaign_id:
         return []
     campaign = db.query(Campaign).filter_by(id=character.campaign_id).first()
-    if not campaign or campaign.owner_id != viewer_id:
+    if not campaign or not is_gm(db, campaign, viewer_id):
         return []
     rows = (
         db.query(User.id, User.display_name, User.username)
-        .join(CampaignMember, CampaignMember.user_id == User.id)
-        .filter(CampaignMember.campaign_id == campaign.id)
-        .filter(CampaignMember.status == "accepted")
+        .filter(
+            or_(
+                User.id == campaign.owner_id,
+                User.id.in_(
+                    select(CampaignMember.user_id).where(
+                        CampaignMember.campaign_id == campaign.id,
+                        CampaignMember.status == "accepted",
+                    )
+                ),
+            )
+        )
         .filter(User.id != viewer_id)
         .all()
     )
@@ -129,24 +134,21 @@ class CampaignLabel(NamedTuple):
     """What a character's payload needs to know about its campaign."""
 
     name: str
-    owner_id: str
+    gm_ids: frozenset[str]
 
 
 def campaign_labels(db: Session, campaign_ids: Iterable[Any]) -> dict[str, CampaignLabel]:
-    """Campaign id → name and owner, for labelling characters without a query each.
+    """Campaign id → name and GMs, for labelling characters without a query each.
 
-    The owner is the campaign's GM: it decides whether a sheet is the viewer's
-    to edit, and whether there is a GM to offer edit access to at all.
+    The GMs decide whether a sheet is the viewer's to edit, and whether there
+    is one to offer edit access to at all.
     """
     wanted = {cid for cid in campaign_ids if cid}
     if not wanted:
         return {}
-    rows = (
-        db.query(Campaign.id, Campaign.name, Campaign.owner_id)
-        .filter(Campaign.id.in_(wanted))
-        .all()
-    )
-    return {row[0]: CampaignLabel(row[1], row[2]) for row in rows}
+    campaigns = db.query(Campaign).filter(Campaign.id.in_(wanted)).all()
+    gms = gm_ids_by_campaign(db, campaigns)
+    return {c.id: CampaignLabel(c.name, gms[c.id]) for c in campaigns}
 
 
 def owner_names(db: Session, user_ids: Iterable[Any]) -> dict[str, str]:

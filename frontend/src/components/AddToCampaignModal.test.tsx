@@ -25,8 +25,8 @@ const listMock = campaigns.list as unknown as Mock
 const bulkAddMock = campaigns.bulkAddResources as unknown as Mock
 
 const myCampaigns = [
-  { id: 10, name: 'Curse of Strahd', owner_id: 7, locked: false },
-  { id: 11, name: 'Avernus', owner_id: 7, locked: false },
+  { id: 10, name: 'Curse of Strahd', viewer_can_manage: true, locked: false },
+  { id: 11, name: 'Avernus', viewer_can_manage: true, locked: false },
 ]
 
 beforeEach(() => {
@@ -45,8 +45,8 @@ describe('AddToCampaignModal', () => {
   it('lists only campaigns the user owns and that are unlocked', async () => {
     listMock.mockResolvedValue([
       ...myCampaigns,
-      { id: 12, name: 'Someone Elses', owner_id: 99, locked: false },
-      { id: 13, name: 'Locked Game', owner_id: 7, locked: true },
+      { id: 12, name: 'Someone Elses', viewer_can_manage: false, locked: false },
+      { id: 13, name: 'Locked Game', viewer_can_manage: false, locked: true },
     ])
     render(<AddToCampaignModal items={items} onClose={vi.fn()} onAdded={vi.fn()} />)
 
@@ -155,12 +155,5 @@ describe('AddToCampaignModal', () => {
     render(<AddToCampaignModal items={items} onClose={onClose} onAdded={vi.fn()} />)
     await userEvent.click(await screen.findByText('addToCampaign.intro'))
     expect(onClose).not.toHaveBeenCalled()
-  })
-
-  it('treats an anonymous user as owning nothing', async () => {
-    mockUser = null
-    listMock.mockResolvedValue(myCampaigns)
-    render(<AddToCampaignModal items={items} onClose={vi.fn()} onAdded={vi.fn()} />)
-    expect(await screen.findByText('addToCampaign.noCampaigns')).toBeInTheDocument()
   })
 })

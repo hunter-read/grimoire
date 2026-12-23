@@ -8,7 +8,7 @@ is purged (``services/campaigns/wiki_history.py``).
 
 The trash follows the wiki's rules: a trashed page is listed to whoever could
 read it, and restored or deleted for good by whoever could delete it - its
-author, or the campaign owner for a page whose author is gone or an empty
+author, or a GM for a page whose author is gone or an empty
 stub. Whoever deleted it may also restore it.
 """
 
@@ -26,7 +26,7 @@ from ...models.wiki_maps import WikiMapPin
 from ...services.campaigns.wiki_history import purge, purge_expired_trash, trash_expires_at
 from ...services.sql_like import icontains
 from ...text.wikilinks import slugify
-from ._helpers import assert_not_archived, assert_not_locked, can_view, get_campaign_or_404
+from ._helpers import assert_not_archived, assert_not_locked, can_view, get_campaign_or_404, is_gm
 from ._wiki_helpers import (
     _ensure_unique_slug,
     _page_summary,
@@ -142,12 +142,12 @@ def _shares_for(row: WikiTrashedPage, user_id: str) -> dict[str, bool]:
 class _TrashAccess:
     """What ``user`` may do with one trashed page."""
 
-    def __init__(self, row: WikiTrashedPage, campaign, user: CurrentUser) -> None:
+    def __init__(self, row: WikiTrashedPage, user: CurrentUser, *, runs_it: bool) -> None:
         page = _as_page(row)
-        self.visible = page_visible(page, user.id, _shares_for(row, user.id))
+        self.visible = page_visible(page, user.id, _shares_for(row, user.id), runs_it=runs_it)
         # A trashed page's subpages were lifted out of it when it was deleted.
         self.can_purge = can_delete_page(
-            page, campaign, user, visible=self.visible, has_children=False
+            page, user, runs_it=runs_it, visible=self.visible, has_children=False
         )
         self.can_restore = self.visible and (self.can_purge or row.deleted_by_id == user.id)
 
@@ -174,7 +174,8 @@ def list_trash(
     purge_expired_trash(db, campaign_id)
     db.commit()
     rows = db.query(WikiTrashedPage).filter_by(campaign_id=campaign_id).all()
-    listed = [(row, _TrashAccess(row, c, current_user)) for row in rows]
+    runs_it = is_gm(db, c, current_user.id)
+    listed = [(row, _TrashAccess(row, current_user, runs_it=runs_it)) for row in rows]
     listed = [(row, access) for row, access in listed if access.visible]
     names = _names(db, {row.deleted_by_id for row, _ in listed} | {row.created_by_id for row, _ in listed})
     listed.sort(key=lambda item: utc_iso(item[0].deleted_at) or "", reverse=True)
@@ -204,7 +205,7 @@ def _trashed_or_404(db: Session, campaign, row_id: str, user: CurrentUser):
     row = db.query(WikiTrashedPage).filter_by(id=row_id, campaign_id=campaign.id).first()
     if row is None:
         raise HTTPException(404, "Page not found in the trash")
-    access = _TrashAccess(row, campaign, user)
+    access = _TrashAccess(row, user, runs_it=is_gm(db, campaign, user.id))
     if not access.visible:
         raise HTTPException(404, "Page not found in the trash")
     return row, access

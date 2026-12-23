@@ -42,7 +42,10 @@ class WikiPageRevision(Base):
     body: Mapped[Optional[str]] = mapped_column(Text, default="")
     _normalize_body = validates("body")(newlines_normalized)
     # The page's visibility when this was saved. A version saved while the page
-    # was its author's alone stays theirs once the page is shared.
+    # was its author's alone stays theirs once the page is shared. `past` once the
+    # page has passed to somebody else (PAST_AUTHORS): then `shared_with` alone says who.
+    # `past_gms` is one only the campaign's GMs read, the author included only
+    # while they are one (GMS_ALONE).
     visibility: Mapped[Optional[str]] = mapped_column(String(20), default="gm")
     # Whom the page was shared with when this was saved, as user ids, for a
     # page at `members` visibility; null otherwise. Such a version stays with

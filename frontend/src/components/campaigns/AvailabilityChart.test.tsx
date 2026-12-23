@@ -10,12 +10,14 @@ const availability = {
       user_id: 'gm1',
       username: 'Gandalf',
       is_owner: true,
+      is_gm: true,
       dates: { '2026-07-01': { status: 'available', is_cancelled: false } },
     },
     {
       user_id: 'player1',
       username: 'Frodo',
       is_owner: false,
+      is_gm: false,
       dates: { '2026-07-01': { status: null, is_cancelled: false } },
     },
   ],
@@ -99,12 +101,14 @@ describe('AvailabilityChart', () => {
           user_id: 'gm1',
           username: 'Gandalf',
           is_owner: true,
+          is_gm: true,
           dates: { '2026-07-01': { status: null, is_cancelled: false } },
         },
         {
           user_id: 'player1',
           username: 'Frodo',
           is_owner: false,
+          is_gm: false,
           dates: { '2026-07-01': { status: null, is_cancelled: false } },
         },
       ],
@@ -132,6 +136,7 @@ describe('AvailabilityChart', () => {
           user_id: 'gm1',
           username: 'Gandalf',
           is_owner: true,
+          is_gm: true,
           dates: { '2026-07-01': { status: 'available', is_cancelled: true } },
         },
       ],
@@ -200,5 +205,48 @@ describe('AvailabilityChart for screen readers', () => {
     // Gandalf's cell is not Frodo's to edit, so it is just the status icon.
     const gandalf = screen.getByRole('rowheader', { name: /Gandalf/ }).closest('tr')!
     expect(within(gandalf).getByText('Available')).toHaveClass('sr-only')
+  })
+})
+
+describe('AvailabilityChart for a large table', () => {
+  const person = (user_id: string, username: string, is_gm = false) => ({
+    user_id,
+    username,
+    is_gm,
+    is_owner: user_id === 'gm1',
+    dates: { '2026-07-01': { status: null, is_cancelled: false } },
+  })
+  const large = {
+    ...availability,
+    rows: [
+      person('gm1', 'Gandalf', true),
+      ...Array.from({ length: 30 }, (_, i) => person(`p${i}`, `Player ${i}`)),
+      person('gm2', 'Saruman', true),
+    ],
+  }
+  const renderLarge = () =>
+    render(
+      <AvailabilityChart
+        availability={large}
+        userId="p20"
+        isOwner={false}
+        onSetAvailability={vi.fn()}
+        onCancelDate={vi.fn()}
+      />
+    )
+  const names = () => screen.getAllByRole('rowheader').map((h) => h.textContent)
+
+  it('puts every GM first, then the viewer, then the rest as they came', () => {
+    renderLarge()
+    expect(names().slice(0, 4)).toEqual(['GandalfGM', 'SarumanGM', 'Player 20(you)', 'Player 0'])
+    expect(names()).toHaveLength(32)
+  })
+
+  it('finds one person among them', () => {
+    renderLarge()
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search people…' }), {
+      target: { value: 'player 7' },
+    })
+    expect(names()).toEqual(['Player 7'])
   })
 })

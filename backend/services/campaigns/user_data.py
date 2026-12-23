@@ -43,6 +43,8 @@ _USER_SCOPED_TABLES = (
     "favorites",
     "saved_filters",
     "pins",
+    # Their GM screens, one a campaign they run.
+    "gm_screen_panels",
     "wiki_page_shares",
     "campaign_resource_shares",
     # Wiki pages a member hid from their own sidebar.
@@ -88,6 +90,8 @@ _USER_DELETE_ONLY_TABLES = (
 # than cascaded. Read paths already tolerate a missing author. (A wiki page
 # nobody else can read is deleted instead - see ``delete_unreadable_pages``.)
 _USER_ATTRIBUTION_COLUMNS = (
+    # Whose the campaign's unnamed secrets are; its owner's once this is null.
+    ("campaigns", "secrets_author_id"),
     ("wiki_pages", "created_by_id"),
     ("wiki_map_pins", "created_by_id"),
     # A page's history and its trash entry stay the campaign's.

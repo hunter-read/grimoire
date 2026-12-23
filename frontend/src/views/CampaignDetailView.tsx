@@ -1,14 +1,11 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect } from 'react'
 import type { CSSProperties } from 'react'
 import type { TFunction } from 'i18next'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import {
-  LuUsers,
   LuNotebook,
   LuChevronLeft,
-  LuUserPlus,
-  LuUserCheck,
   LuCalendar,
   LuLink,
   LuLock,
@@ -31,10 +28,8 @@ import CalendarMenu from '../components/campaigns/CalendarMenu'
 import ResourcesPanel from '../components/campaigns/ResourcesPanel'
 import CampaignCharacters from '../components/campaigns/CampaignCharacters'
 import BannerHero from '../components/campaigns/BannerHero'
-import MemberRow from '../components/campaigns/MemberRow'
-import InvitePanel from '../components/campaigns/InvitePanel'
-import GuestPanel from '../components/campaigns/GuestPanel'
-import AnchoredPopover from '../components/campaigns/AnchoredPopover'
+import CampaignLabelChips from '../components/campaigns/CampaignLabelChips'
+import CampaignRoster from '../components/campaigns/CampaignRoster'
 import {
   formatScheduleTime,
   rotationPattern,
@@ -67,26 +62,13 @@ const CARD: CSSProperties = {
   padding: '20px 22px',
 }
 
-// A fixed-height card whose body scrolls — used so Players and Schedule line up
-// at the same height regardless of how many players there are (room for ~4–5,
-// scroll past that up to the 8-player cap).
+// A fixed-height card whose body scrolls, so Players and Schedule line up at the
+// same height whether the table has four players or fifty.
 const SCROLL_CARD: CSSProperties = {
   ...CARD,
   height: 420,
   display: 'flex',
   flexDirection: 'column',
-}
-
-// The GM / Players / Guests captions are h3s under the roster's h2, in the
-// small-caps caption look rather than the global heading face.
-const GROUP_LABEL: CSSProperties = {
-  fontFamily: 'inherit',
-  fontSize: 11,
-  textTransform: 'uppercase',
-  letterSpacing: '0.06em',
-  color: 'var(--text-muted)',
-  fontWeight: 600,
-  margin: '4px 0 6px',
 }
 
 const SECTION_HEADING: CSSProperties = {
@@ -95,19 +77,6 @@ const SECTION_HEADING: CSSProperties = {
   display: 'flex',
   alignItems: 'center',
   gap: 8,
-}
-
-const ROSTER_BTN: CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  gap: 5,
-  padding: '5px 10px',
-  background: 'var(--bg-deep)',
-  border: '1px solid var(--border)',
-  borderRadius: 6,
-  color: 'var(--text-dim)',
-  cursor: 'pointer',
-  fontSize: 12,
 }
 
 // Compact one-line schedule summary (e.g. "Weekly — Fri · 7:00 PM") for the meta row.
@@ -174,11 +143,6 @@ export default function CampaignDetailView() {
   const canUseConnectors = Boolean(user) && user?.role !== 'guest'
   const { connectors } = useConnectors(canUseConnectors)
   const canSend = canUseConnectors && Boolean(connectors?.length)
-  const [showInvite, setShowInvite] = useState(false)
-  const [showGuests, setShowGuests] = useState(false)
-  // Anchors for the invite/guest popovers.
-  const inviteBtnRef = useRef<HTMLButtonElement>(null)
-  const guestBtnRef = useRef<HTMLButtonElement>(null)
   const [error, setError] = useState<string | null>(null)
   // Failures of the header and member actions, shown above the page rather
   // than in place of it: the campaign itself is still there.
@@ -245,9 +209,10 @@ export default function CampaignDetailView() {
     return <PageLoader variant="d20" />
   }
 
-  // Only the owner runs the campaign. An admin who joined it is a player here,
-  // as the server treats them.
-  const isOwner = campaign.owner_id === user?.id
+  // Its GMs run the campaign, and its owner - one of them - decides whose it is.
+  // An admin who joined it as a player is a player here, as the server treats them.
+  const isGm = campaign.viewer_is_gm
+  const isOwner = campaign.viewer_is_owner
   const isGmCampaign = campaign.is_gm_campaign
 
   // The campaign is locked (read-only for everyone) when it's archived or when
@@ -257,15 +222,15 @@ export default function CampaignDetailView() {
   // the owner can actually act on.
   const selfDisabled = campaignAccess === false
   const isArchived = !!campaign.is_archived
-  const canManage = isOwner && !campaign.locked && !selfDisabled
-  // Bringing people in - inviting, adding guests - also needs the owner to be a
-  // GM or an admin now; an owner made a player still looks after their guests.
+  const canManage = isGm && !campaign.locked && !selfDisabled
+  // Bringing people in - inviting, adding guests - also needs an account
+  // that is a GM's or an admin's; without one they still look after their guests.
   const canAddPeople = canManage && (user?.role === 'gm' || user?.role === 'admin')
   const readOnlyNotice = isArchived
     ? t('campaigns.readOnlyArchived')
     : campaign.locked
       ? t('campaigns.readOnlyLocked')
-      : selfDisabled && isOwner
+      : selfDisabled && isGm
         ? t('campaigns.readOnlySelf')
         : null
 
@@ -281,10 +246,10 @@ export default function CampaignDetailView() {
   )
   const canLeave = !isOwner && isAcceptedMember
 
-  // Bringing a character to the table is for the people at it - the owner and
+  // Bringing a character to the table is for the people at it - its GMs and
   // accepted players, not an admin looking in - and not while it is read-only.
   const canAddCharacter =
-    (isOwner || isAcceptedMember) && !campaign.locked && !isArchived && !selfDisabled
+    (isGm || isAcceptedMember) && !campaign.locked && !isArchived && !selfDisabled
 
   // A personal campaign's character is its owner's, and their token is kept on
   // the campaign - the server lets the owner alone set it, so an admin looking
@@ -296,8 +261,7 @@ export default function CampaignDetailView() {
           name: ownerRow.display_name || ownerRow.username,
           hasToken: !!ownerRow.has_token,
           tokenEditable: !!ownerRow.token_editable,
-          canEdit:
-            campaign.owner_id === user?.id && !campaign.locked && !isArchived && !selfDisabled,
+          canEdit: isOwner && !campaign.locked && !isArchived && !selfDisabled,
           onChanged: load,
         }
       : undefined
@@ -324,30 +288,6 @@ export default function CampaignDetailView() {
       await campaigns.convertToGroup(campaign.id)
       load()
     })
-  }
-
-  const handleUpdateMember = (userId: string, status: string) => {
-    void runAction(async () => {
-      await campaigns.updateMember(campaignId, userId, status)
-      load()
-    })
-  }
-
-  const handleRemoveMember = (userId: string) => {
-    // Name who is being removed: a bare "Delete?" doesn't say, and a screen
-    // reader user may not have the row in view.
-    const member = campaign.members?.find((m: Member) => m.user_id === userId)
-    const name = member?.display_name || member?.username || ''
-    if (!confirm(t('a11y.campaign.removeMemberConfirm', { name }))) return
-    void runAction(async () => {
-      await campaigns.removeMember(campaignId, userId)
-      load()
-    })
-  }
-
-  const handleSetCharacterName = async (userId: string, character_name: string) => {
-    await campaigns.setCharacterName(campaignId, userId, character_name)
-    load()
   }
 
   const leaveCampaign = () => {
@@ -458,6 +398,11 @@ export default function CampaignDetailView() {
                 </span>
               )}
             </div>
+            {campaign.labels.length > 0 && (
+              <div style={{ marginTop: 10 }}>
+                <CampaignLabelChips labels={campaign.labels} />
+              </div>
+            )}
             {campaign.description && (
               <div
                 style={{
@@ -541,8 +486,8 @@ export default function CampaignDetailView() {
             >
               <LuNotebook size={15} /> {t('campaignDetail.openNotes')}
             </Link>
-            {/* The GM's own board of trackers (issue #764) - theirs alone. */}
-            {isGmCampaign && campaign.owner_id === user?.id && (
+            {/* The GM's own board of trackers (issue #764): each GM has theirs. */}
+            {isGmCampaign && isGm && (
               <Link
                 to={`/campaigns/${campaignId}/gm-screen`}
                 style={{
@@ -570,7 +515,7 @@ export default function CampaignDetailView() {
                 is the safety. */}
             <CampaignActionsMenu
               onEdit={canManage ? () => setShowEditor(true) : undefined}
-              onConvert={canManage && !isGmCampaign ? convertToGroup : undefined}
+              onConvert={canManage && isOwner && !isGmCampaign ? convertToGroup : undefined}
               onArchive={canArchive ? toggleArchived : undefined}
               onSend={canSend ? () => setShowSend(true) : undefined}
               isArchived={isArchived}
@@ -609,163 +554,22 @@ export default function CampaignDetailView() {
           marginBottom: 20,
         }}
       >
-        {/* Players (GM listed separately above the player list) */}
-        {isGmCampaign &&
-          (() => {
-            const gmMember = campaign.members?.find((m: Member) => m.is_owner)
-            const playerMembers =
-              campaign.members?.filter((m: Member) => !m.is_owner && !m.is_guest) ?? []
-            const guestMembers = campaign.members?.filter((m: Member) => m.is_guest) ?? []
-            return (
-              <div style={SCROLL_CARD}>
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    marginBottom: 14,
-                  }}
-                >
-                  <h2 style={SECTION_HEADING}>
-                    <LuUsers size={15} /> {t('campaignDetail.overview.members')}
-                  </h2>
-                  {canManage && (
-                    <div style={{ display: 'flex', gap: 6 }}>
-                      {canAddPeople && (
-                        <button
-                          ref={inviteBtnRef}
-                          onClick={() => {
-                            setShowInvite(!showInvite)
-                            setShowGuests(false)
-                          }}
-                          aria-haspopup="dialog"
-                          aria-expanded={showInvite}
-                          style={ROSTER_BTN}
-                        >
-                          <LuUserPlus size={12} /> {t('campaignDetail.overview.invite')}
-                        </button>
-                      )}
-                      {guest_access_enabled && (
-                        <button
-                          ref={guestBtnRef}
-                          onClick={() => {
-                            setShowGuests(!showGuests)
-                            setShowInvite(false)
-                          }}
-                          aria-haspopup="dialog"
-                          aria-expanded={showGuests}
-                          style={ROSTER_BTN}
-                        >
-                          <LuUserCheck size={12} /> {t('guests.guests')}
-                        </button>
-                      )}
-                    </div>
-                  )}
-                </div>
-
-                {/* Both panels float over the roster rather than pushing it down, so
-                    the player list stays put while you invite. */}
-                {showInvite && canAddPeople && (
-                  <AnchoredPopover
-                    anchorRef={inviteBtnRef}
-                    onClose={() => setShowInvite(false)}
-                    label={t('campaignDetail.overview.invite')}
-                  >
-                    <InvitePanel
-                      campaignId={campaign.id}
-                      onInvited={() => {
-                        setShowInvite(false)
-                        load()
-                      }}
-                    />
-                  </AnchoredPopover>
-                )}
-
-                {showGuests && canManage && guest_access_enabled && (
-                  <AnchoredPopover
-                    anchorRef={guestBtnRef}
-                    width={380}
-                    onClose={() => setShowGuests(false)}
-                    label={t('guests.guests')}
-                  >
-                    <GuestPanel campaignId={campaign.id} canAdd={canAddPeople} onChanged={load} />
-                  </AnchoredPopover>
-                )}
-
-                <div style={{ overflowY: 'auto', flex: 1, marginRight: -8, paddingRight: 8 }}>
-                  {/* Game Master — kept distinct from the player roster. */}
-                  {gmMember && (
-                    <div style={{ marginBottom: 8 }}>
-                      <h3 style={GROUP_LABEL}>{t('campaignDetail.overview.gameMaster')}</h3>
-                      <MemberRow
-                        member={gmMember}
-                        isOwner={isOwner}
-                        canManage={canManage}
-                        currentUserId={user?.id}
-                        campaignId={campaign.id}
-                        onRemove={handleRemoveMember}
-                        onUpdateStatus={handleUpdateMember}
-                        onSetCharacterName={handleSetCharacterName}
-                        onMediaChanged={load}
-                      />
-                    </div>
-                  )}
-
-                  <h3 style={GROUP_LABEL}>
-                    {t('campaignDetail.overview.players')} ({playerMembers.length})
-                  </h3>
-                  {playerMembers.length === 0 ? (
-                    <div style={{ fontSize: 13, color: 'var(--text-muted)', paddingTop: 4 }}>
-                      {t('campaignDetail.overview.noMembers')}
-                    </div>
-                  ) : (
-                    <ul role="list" className="card-list">
-                      {playerMembers.map((m) => (
-                        <li key={m.user_id}>
-                          <MemberRow
-                            member={m}
-                            isOwner={isOwner}
-                            canManage={canManage}
-                            currentUserId={user?.id}
-                            campaignId={campaign.id}
-                            onRemove={handleRemoveMember}
-                            onUpdateStatus={handleUpdateMember}
-                            onSetCharacterName={handleSetCharacterName}
-                            onMediaChanged={load}
-                          />
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-
-                  {guestMembers.length > 0 && (
-                    <>
-                      <h3 style={{ ...GROUP_LABEL, marginTop: 12 }}>
-                        {t('guests.guests')} ({guestMembers.length})
-                      </h3>
-                      <ul role="list" className="card-list">
-                        {guestMembers.map((m) => (
-                          <li key={m.user_id}>
-                            <MemberRow
-                              member={m}
-                              isOwner={isOwner}
-                              canManage={canManage}
-                              currentUserId={user?.id}
-                              campaignId={campaign.id}
-                              onRemove={handleRemoveMember}
-                              onUpdateStatus={handleUpdateMember}
-                              onSetCharacterName={handleSetCharacterName}
-                              onMediaChanged={load}
-                            />
-                          </li>
-                        ))}
-                      </ul>
-                    </>
-                  )}
-                </div>
-              </div>
-            )
-          })()}
+        {/* Everyone at the table, under what they are: GMs, players, guests. */}
+        {isGmCampaign && (
+          <CampaignRoster
+            campaign={campaign}
+            viewerId={user?.id}
+            canManage={canManage}
+            canAddPeople={canAddPeople}
+            guestAccess={!!guest_access_enabled}
+            runAction={runAction}
+            onChanged={() => {
+              load()
+              loadAvailability()
+            }}
+            style={SCROLL_CARD}
+          />
+        )}
 
         {/* Availability — players mark upcoming sessions. Schedule setup lives in
             the edit modal; here we only show the chart when a schedule exists. */}
@@ -813,7 +617,7 @@ export default function CampaignDetailView() {
       {/* Characters — every sheet played in the campaign, under its player. */}
       <CampaignCharacters
         campaignId={campaign.id}
-        ownerId={campaign.owner_id}
+        gmIds={campaign.gms.map((gm) => gm.user_id)}
         viewerId={user?.id}
         canAdd={canAddCharacter}
         ownerToken={ownerToken}
@@ -842,7 +646,7 @@ export default function CampaignDetailView() {
             setCampaign((prev) => (prev ? { ...prev, ...updated } : prev))
             setShowEditor(false)
           }}
-          onDelete={deleteCampaign}
+          onDelete={isOwner ? deleteCampaign : undefined}
           deleteError={actionError}
           onScheduleChanged={() => {
             loadSchedule()
