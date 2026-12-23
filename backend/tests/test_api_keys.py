@@ -241,6 +241,16 @@ class TestPermissionTable:
     def test_per_user_routes_are_open(self, path, method):
         assert api_keys.route_permission(_route(path, method)) is not None
 
+    def test_only_who_is_signed_in_is_open_to_any_key(self):
+        found = [
+            (route.path, method)
+            for route in _api_routes()
+            for method in route.methods
+            if api_keys.open_to_any_key(route, method)
+        ]
+        assert found == [("/api/auth/me", "GET")]
+        assert not api_keys.open_to_any_key(_route("/api/auth/me", "GET"), "POST")
+
     def test_unknown_or_untagged_routes_fail_closed(self):
         class Fake:
             tags = ["brand-new"]
@@ -752,7 +762,6 @@ class TestKeyAuthentication:
     @pytest.mark.parametrize(
         "method,path",
         [
-            ("GET", "/api/auth/me"),
             ("GET", "/api/auth/sessions"),
             ("GET", "/api/api-keys"),
             ("POST", "/api/api-keys"),
@@ -768,6 +777,49 @@ class TestKeyAuthentication:
         key, _ = _create(client, admin_headers, {**perms, "*": "write"})
         resp = client.request(method, path, headers=_k(key))
         assert resp.status_code == 403, (path, resp.status_code)
+
+    def test_any_key_may_ask_whose_it_is(self, client, player_headers, player_id):
+        """An app signed in with a key starts from this, whatever the key may do."""
+        key, _ = _create(client, player_headers, {"stats": "read"})
+        client.cookies.clear()
+        resp = client.get("/api/auth/me", headers=_k(key))
+        assert resp.status_code == 200, resp.text
+        assert (resp.json()["id"], resp.json()["role"]) == (player_id, "player")
+        # A key is not turned into a session, nor is anything sent beside it.
+        assert "set-cookie" not in resp.headers
+        both = client.get(
+            "/api/auth/me", headers={**_k(key), "Authorization": f"Bearer {key}"}
+        )
+        assert both.status_code == 200, both.text
+        assert "set-cookie" not in both.headers
+        assert client.get("/api/auth/me", headers=_k("grim_wrong")).status_code == 401
+
+    def test_whose_key_it_is_leaves_the_address_out(self, client, admin_headers):
+        user_id, headers = _user(client, admin_headers, "admin")
+        saved = client.patch(
+            f"/api/users/{user_id}", json={"email": "me@example.com"}, headers=admin_headers
+        )
+        assert saved.status_code == 200, saved.text
+        for permissions, email in (
+            ({"books": "read"}, None),
+            ({"users": "read"}, "me@example.com"),
+            ({"*": "read"}, "me@example.com"),
+        ):
+            key, _ = _create(client, headers, permissions)
+            assert client.get("/api/auth/me", headers=_k(key)).json()["email"] == email
+        assert client.get("/api/auth/me", headers=headers).json()["email"] == "me@example.com"
+
+    def test_a_refused_owner_cannot_ask_either(self, client, admin_headers):
+        user_id, headers = _user(client, admin_headers, "player")
+        key, _ = _create(client, headers, {"*": "read"})
+        assert client.get("/api/auth/me", headers=_k(key)).status_code == 200
+        off = client.patch(
+            f"/api/users/{user_id}", json={"api_keys_enabled": False}, headers=admin_headers
+        )
+        assert off.status_code == 200, off.text
+        resp = client.get("/api/auth/me", headers=_k(key))
+        assert resp.status_code == 403
+        assert resp.json()["detail"] == "API keys are not enabled for your account"
 
     def test_a_key_acts_as_its_owner(self, client, player_headers):
         """Personal data is the owner's: a key reads and writes their favourites."""

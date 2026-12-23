@@ -109,7 +109,9 @@ Users create keys under **Settings → Connections → API Keys** (or through
 - **Guests** never hold keys.
 
 `GET /api/auth/me` (and the `user` block of every login response) says whether
-the caller may use keys right now, as `api_keys_allowed`.
+the caller may use keys right now, as `api_keys_allowed`. Any working key may read
+`/api/auth/me` whatever its permissions, so an app can tell whose key it holds;
+`email` is null there unless the key has Read on `users`.
 
 Each key has a name, an optional expiry, and a level per **permission**:
 
@@ -173,7 +175,7 @@ with `x-api-key-access: read`: `POST /api/books/{book_id}/metadata-search`,
 `/api/connectors/{connector_id}/connections/{connection_id}/test`.
 
 **Never available to a key**, whatever its permissions (these return `403`):
-the `auth` tag (sign-in, sessions, OIDC), `api-keys` and `oauth` (the MCP sign-in
+the `auth` tag (sign-in, sessions, OIDC; all but `GET /api/auth/me`), `api-keys` and `oauth` (the MCP sign-in
 consent page's API) - a key can never create or widen keys or grants - `share`
 (public share links, whose token is the credential), `api-docs` (the signed-in API
 documentation, a page for a person), `events` (the app's own
@@ -357,7 +359,7 @@ more is a `422`.
 | `/api/auth/guest-login` | POST | - | Exchange a campaign or league guest's invite code for a JWT. Body: `{code}`. Returns `{token, user, campaign_id, league_id}` and sets the `grimoire_session` cookie - `user.display_name` is the guest nickname its GM or organiser set, and `user.guest_scope` says which side of the app it reaches. A campaign's guest gets `campaign_id`; a league's guest `league_id` (null once they are in no league, when they still reach their own armies). Returns 403 if guest access is disabled, 401 for an unknown/expired code. |
 | `/api/auth/logout` | POST | - | Revokes the current session (identified by the `grimoire_refresh` cookie) and clears both auth cookies. Requires no auth so a client with an expired access token can still log out. The refresh token dies immediately; the current access token remains valid until it expires. |
 | `/api/auth/refresh` | POST | - | Exchanges the `grimoire_refresh` cookie for a new access token, rotating the refresh token. Returns `{token, user}` and re-sets both cookies. Returns 401 when the refresh token is missing, expired, or revoked; reusing an already-rotated token revokes the whole session. Rate-limited like the other credential endpoints. |
-| `/api/auth/me` | GET | any | Current user: `{id, username, display_name, email, role, allow_explicit, explicit_locked, campaign_access, api_keys_allowed, oidc_linked, guest_scope, sidebar_stats}`. `sidebar_stats` is the user's own [sidebar stats layout](#sidebar-stats-layouts), or null when they follow the admin's default. `guest_scope` is `ttrpg` for a campaign's guest, `wargame` for a league's, and null for everyone else. `explicit_locked` is `true` when explicit content was turned off *for* the user (by an admin, the seed file or the OIDC `viewNSFW` permission), so their own preference can't turn it back on. `api_keys_allowed` says whether they may use [API keys](#api-keys) right now. Also (re-)sets the `grimoire_session` cookie when the request authenticated via header but had no cookie, so clients that predate the cookie get one on next load. |
+| `/api/auth/me` | GET | any | Current user: `{id, username, display_name, email, role, allow_explicit, explicit_locked, campaign_access, api_keys_allowed, share_links_allowed, oidc_linked, guest_scope, sidebar_stats}`. `sidebar_stats` is the user's own [sidebar stats layout](#sidebar-stats-layouts), or null when they follow the admin's default. `guest_scope` is `ttrpg` for a campaign's guest, `wargame` for a league's, and null for everyone else. `explicit_locked` is `true` when explicit content was turned off *for* the user (by an admin, the seed file or the OIDC `viewNSFW` permission), so their own preference can't turn it back on. `api_keys_allowed` says whether they may use [API keys](#api-keys) right now. Also (re-)sets the `grimoire_session` cookie when the request authenticated via header but had no cookie, so clients that predate the cookie get one on next load. Open to any [API key](#api-keys), whatever its permissions: `email` is then null unless the key has Read on `users`, and no cookie is set. |
 | `/api/auth/sessions` | GET | any | The caller's own live sessions, newest first: `[{id, origin, user_agent, ip_address, created_at, last_used_at, expires_at, current}]`. `origin` is `password`, `guest`, or `oidc`; `current` marks the session backing this request. |
 | `/api/auth/sessions/others` | DELETE | any | Logs out everywhere else - revokes all of the caller's sessions except the current one. Returns `{ok, revoked, kept_current}`. |
 | `/api/auth/sessions/{session_id}` | DELETE | any | Revokes a single session belonging to the caller. Returns 404 for an unknown session or one owned by another user. |

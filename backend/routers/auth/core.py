@@ -5,7 +5,7 @@ from fastapi import Cookie, Depends, HTTPException, Request, Response
 from sqlalchemy.orm import Session
 
 from ... import login_devices, passwords
-from ...api_keys import user_keys_allowed
+from ...api_keys import LEVEL_READ, has_level, user_keys_allowed
 from ...services import share_links as share_policy
 from ...services import sidebar_stats
 from ...services.guest_access import guest_still_invited
@@ -345,7 +345,8 @@ def auth_me(
     # Bearer header but have no cookie yet — chiefly users who were logged in
     # before the cookie was introduced (issue #156). Reuse their existing token
     # rather than minting a new one so the expiry isn't silently extended.
-    if AUTH_COOKIE_NAME not in request.cookies:
+    # Not for an API key: a Bearer header beside one was never checked.
+    if not user.is_api_key and AUTH_COOKIE_NAME not in request.cookies:
         auth_header = request.headers.get("Authorization", "")
         if auth_header.startswith("Bearer "):
             set_auth_cookie(response, auth_header[len("Bearer ") :], request)
@@ -355,11 +356,13 @@ def auth_me(
         raise HTTPException(401, "User no longer exists")
     allow_explicit = u.allow_explicit if u.allow_explicit is not None else True
     campaign_access = u.campaign_access is None or bool(u.campaign_access)
+    # Any key may ask whose it is, but an address is account data.
+    email_shown = not user.is_api_key or has_level(user.key_permissions, "users", LEVEL_READ)
     return {
         "id": u.id,
         "username": u.username,
         "display_name": u.display_name,
-        "email": u.email,
+        "email": u.email if email_shown else None,
         "role": u.role,
         "allow_explicit": allow_explicit,
         "explicit_locked": bool(u.explicit_locked),
