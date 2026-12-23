@@ -7,7 +7,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from ... import config
+from ... import config, events
 from ...config import SessionLocal, LIBRARY_PATH, DATA_PATH, logger
 from ...models import Book, Model3D
 from ...indexer import isolation, quarantine, scan_library, index_book_text, ocr_book
@@ -72,7 +72,7 @@ DEFAULT_STATUS: dict = {
 # WORKERS > 1 that is often not the one running the scan. The run lock,
 # DATA_PATH/.scan.lock, is held by every library scan for as long as it runs,
 # and by the worker that runs the startup scan from the moment it starts.
-SCAN_JOB = Job("scan", DEFAULT_STATUS)
+SCAN_JOB = Job("scan", DEFAULT_STATUS, event="scan.status")
 
 request_stop = SCAN_JOB.request_stop
 clear_stop = SCAN_JOB.clear_stop
@@ -530,6 +530,34 @@ def _scan_session() -> Iterator[Session]:
         conn.close()
 
 
+# What a finished scan counts that changes what a library page shows.
+_LIBRARY_CHANGES = (
+    "new_books",
+    "new_maps",
+    "new_tokens",
+    "new_audio",
+    "new_models",
+    "updated_books",
+    "replaced_books",
+    "moved_files",
+    "indexed",
+    "thumbs_done",
+)
+
+
+def _announce_library_change() -> None:
+    """Tell open library pages to look again, if the scan found or changed anything.
+
+    Everyone browses the library, while the scan's own status is an admin's, so
+    this says only that something changed. A guest has no library to look at.
+    """
+    status = get_status()
+    if any(status.get(count) for count in _LIBRARY_CHANGES):
+        events.publish(
+            events.Event("library.updated", roles=frozenset({"admin", "gm", "player"}))
+        )
+
+
 def _release_scan_memory() -> None:
     """Hand the memory a scan freed back to the operating system."""
     from ... import idle
@@ -774,6 +802,7 @@ def _rescan(scope_path: str | None, metadata_mode: str) -> bool:
         isolation.shutdown()
         set_status({"running": False, "phase": None})
         heartbeat.set()
+        _announce_library_change()
         # A scan leaves this process well above its idle size; give that back
         # now rather than when the server next goes quiet.
         _release_scan_memory()

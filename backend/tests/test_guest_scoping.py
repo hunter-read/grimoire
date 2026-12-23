@@ -50,6 +50,8 @@ GUEST_REACHABLE = {
     "/api/auth/sessions": "GET",
     "/api/auth/sessions/others": "DELETE",
     "/api/auth/sessions/{session_id}": "DELETE",
+    # Tells each account only of what it can open: see backend/events/audience.py.
+    "/api/events": "GET",
     "/api/bookmarks": "GET POST",
     "/api/bookmarks/{bookmark_id}": "DELETE PATCH",
     "/api/books/{book_id}": "GET",

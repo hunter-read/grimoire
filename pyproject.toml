@@ -55,6 +55,8 @@ module = [
     "backend.api_keys",
     "backend.security",
     "backend.sql_paths",
+    "backend.events",
+    "backend.events.*",
     "backend.file_cache",
     "backend.filenames",
     "backend.ocr",

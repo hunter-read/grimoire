@@ -14,6 +14,7 @@ from slowapi import _rate_limit_exceeded_handler
 
 from . import (
     config,
+    events,
     idle,
     library_watch,
     schedule_owner,
@@ -70,6 +71,7 @@ from .routers import (
     content as content_router,
     rulesets as rulesets_router,
     downloads as downloads_router,
+    events as events_router,
     favorites as favorites_router,
     files as files_router,
     leagues as leagues_router,
@@ -179,6 +181,7 @@ _TAGS = [
         ),
     },
     {"name": "logs", "description": "Application log retrieval. **Admin only.**"},
+    {"name": "events", "description": "The stream of live updates open pages listen to."},
     {
         "name": "api-keys",
         "description": (
@@ -254,6 +257,9 @@ async def lifespan(app: FastAPI):
     startup()
     # An idle server should sleep: uvicorn otherwise wakes ten times a second.
     server_tick.slow_down()
+    # Open pages hold a live update connection each, which must not hold up a stop.
+    events.close_streams_on_shutdown()
+    events.watch_logs()
     # Resolved now rather than on the first login, so a published placeholder
     # SECRET_KEY still stops the server before it serves anything.
     from . import auth
@@ -426,6 +432,8 @@ app.add_middleware(SecurityHeadersMiddleware)
 # Attributes each request's log lines to the user it authenticates as, for the
 # log viewer's user filter (issue #576).
 app.add_middleware(LogUserMiddleware)
+# Notes which tab sent a request, for the live updates it causes.
+app.add_middleware(events.OriginMiddleware)
 # Notes when the server was last used, for the idle memory release.
 app.add_middleware(idle.IdleTrackingMiddleware)
 # Optional CORS allowlist for browser-based integrations (issue #502). Added
@@ -559,6 +567,7 @@ api.include_router(backups_router.router)
 api.include_router(files_router.router)
 api.include_router(naming_router.router)
 api.include_router(logs_router.router)
+api.include_router(events_router.router)
 app.include_router(api)
 
 

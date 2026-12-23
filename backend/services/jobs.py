@@ -30,7 +30,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from typing import Any, Iterator, Optional
 
-from .. import config
+from .. import config, events
 from ..config import valkey_client, valkey_errors
 from ..file_locks import FileLock, held_elsewhere
 
@@ -47,6 +47,9 @@ HEARTBEAT_INTERVAL_SECONDS = 30
 # A stop flag older than this is ignored, so one a crash left behind cannot stop
 # a later run that never clears it. Also the Valkey key's expiry.
 STOP_TTL_SECONDS = 3600
+# How long a status another worker sent is still worth showing with no word since.
+# A running job sends one at least every HEARTBEAT_INTERVAL_SECONDS.
+_REMOTE_STATUS_SECONDS = 3 * HEARTBEAT_INTERVAL_SECONDS
 # Valkey expiry for the status and heartbeat, so an abandoned job's keys do not
 # live forever.
 _STATE_TTL_SECONDS = 86400
@@ -61,10 +64,19 @@ class Job:
 
     The status is a dict the job's own code fills in; ``default_status`` is its
     shape when nothing is running. ``status()`` always adds the ``heartbeat``.
+
+    ``event`` names the live update sent to admins' open pages as the status
+    changes, at most about once a second (see ``backend.events``). It carries the
+    status itself, so watching a job costs no requests.
     """
 
-    def __init__(self, name: str, default_status: dict[str, Any]) -> None:
+    def __init__(
+        self, name: str, default_status: dict[str, Any], *, event: Optional[str] = None
+    ) -> None:
         self.name = name
+        self.event = event
+        if event is not None:
+            events.register_source(event, lambda: self.status_event(self.status()))
         self.default_status = dict(default_status)
         self.status_key = f"grimoire:{name}_status"
         self.stop_key = f"grimoire:{name}_stop"
@@ -225,6 +237,9 @@ class Job:
             while not done.wait(self.heartbeat_interval_seconds):
                 try:
                     self.beat()
+                    # So a page that connected to another worker since the last
+                    # change hears that this is running.
+                    self._announce()
                 except Exception:  # noqa: BLE001 - a dead ticker would fake a dead job
                     logger.exception("%s heartbeat failed", self.name)
 
@@ -250,7 +265,44 @@ class Job:
     def status(self) -> dict[str, Any]:
         return {**self._read(), "heartbeat": self.heartbeat()}
 
+    def status_event(self, status: dict[str, Any]) -> events.Event:
+        """The live update carrying ``status``, for admins."""
+        assert self.event is not None
+        return events.Event(self.event, {"status": status}, roles=frozenset({"admin"}))
+
+    def status_anywhere(self) -> dict[str, Any]:
+        """The status, looking to the other workers when this one runs nothing.
+
+        For a page that has just connected. Without Valkey each worker holds only
+        its own status, so a job running on another is known from the live
+        updates that worker sends, or, before the first of them arrives, from the
+        run lock it holds.
+        """
+        status = self.status()
+        if (
+            status.get("running")
+            or self.event is None
+            or valkey_client() is not None
+            or not events.multiple_workers()
+            or self._run_guard.locked()
+        ):
+            return status
+        age, remote = events.hub.remote_status(self.event)
+        if remote is None:
+            return {**status, "running": True} if self.lock_held() else status
+        theirs: dict[str, Any] = remote.data["status"]
+        return theirs if theirs.get("running") and age < _REMOTE_STATUS_SECONDS else status
+
+    def _announce(self) -> None:
+        if self.event is not None:
+            events.touch(self.event)
+
     def update(self, updates: dict[str, Any]) -> None:
+        """Change part of the status, and tell the pages watching it."""
+        self._write(updates)
+        self._announce()
+
+    def _write(self, updates: dict[str, Any]) -> None:
         # Every write is a sign of life, so the heartbeat starts with the run
         # rather than one heartbeat interval later.
         self.beat()

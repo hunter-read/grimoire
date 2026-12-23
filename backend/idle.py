@@ -24,10 +24,10 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 logger = logging.getLogger("grimoire")
 
-# The container's own HEALTHCHECK calls this every 30 seconds. It is not anyone
-# using the server, and counting it would keep the idle deadline from ever
-# arriving.
-_IGNORED_PATHS = frozenset({"/api/health"})
+# Requests nobody made by using the server, which would keep the idle deadline
+# from ever arriving: the container's own HEALTHCHECK, every 30 seconds, and an
+# open page renewing its live update connection.
+_IGNORED_PATHS = frozenset({"/api/health", "/api/events"})
 
 _last_request = time.monotonic()
 # True between a release and the next request: the thread is parked on _wake.

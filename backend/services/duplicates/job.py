@@ -42,7 +42,7 @@ DEFAULT_STATUS: dict = {
     "error": None,
 }
 
-JOB = Job("duplicate_scan", DEFAULT_STATUS)
+JOB = Job("duplicate_scan", DEFAULT_STATUS, event="duplicates.status")
 
 # How often the comparison loops check for a cancel request. Small enough that
 # Stop feels immediate, large enough not to hammer Valkey.

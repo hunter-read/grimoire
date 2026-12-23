@@ -180,7 +180,10 @@ TAG_PERMISSIONS: dict[str, str] = {
 # for a person in a browser, and API_DOCS=public serves it to anyone instead.
 # "oauth" is the consent page's API for MCP sign-in (issue #906): approving a
 # client mints a grant, which is key management by another name.
-EXCLUDED_TAGS = frozenset({"auth", "api-keys", "share", "api-docs", "oauth"})
+# "events" is the live update stream (issue #1155): it spans campaigns, scans
+# and logs at once, so no one permission describes it. An integration polls
+# those areas' own endpoints, each under its own permission.
+EXCLUDED_TAGS = frozenset({"auth", "api-keys", "share", "api-docs", "oauth", "events"})
 
 # Roles, weakest first.
 ROLE_RANK = {"guest": 0, "player": 1, "gm": 2, "admin": 3}

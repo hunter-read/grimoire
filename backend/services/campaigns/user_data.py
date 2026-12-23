@@ -22,6 +22,7 @@ from ...models import (
     Ruleset,
     User,
 )
+from ...events import character_left
 from ...sessions import delete_user_sessions, revoke_user_sessions
 from ..armies import storage as roster_storage
 from ..characters.images import remove_files_after_commit
@@ -325,7 +326,11 @@ def detach_campaign_characters(db: Session, campaign_ids: List[str]) -> None:
     """
     if not campaign_ids:
         return
-    db.query(Character).filter(Character.campaign_id.in_(campaign_ids)).update(
+    played = db.query(Character).filter(Character.campaign_id.in_(campaign_ids))
+    for character_id, campaign_id in played.with_entities(Character.id, Character.campaign_id):
+        if campaign_id:
+            character_left(db, [character_id], campaign_id)
+    played.update(
         {Character.campaign_id: None, Character.gm_can_edit: False},
         synchronize_session=False,
     )

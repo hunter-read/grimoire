@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from ...auth import CurrentUser, get_current_user
 from ...config import get_db
+from ...events import character_left
 from ...models import Campaign, CampaignMember, Character, User
 from ._helpers import (
     assert_can_manage,
@@ -56,7 +57,9 @@ def detach_member_characters(db: Session, campaign_id: str, user_id: str) -> Non
     campaign's GM, so it is turned off too, as when the player moves the
     character to another campaign. Does not commit.
     """
-    db.query(Character).filter_by(campaign_id=campaign_id, user_id=user_id).update(
+    theirs = db.query(Character).filter_by(campaign_id=campaign_id, user_id=user_id)
+    character_left(db, [row[0] for row in theirs.with_entities(Character.id)], campaign_id)
+    theirs.update(
         {Character.campaign_id: None, Character.gm_can_edit: False},
         synchronize_session=False,
     )
