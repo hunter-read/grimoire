@@ -38,7 +38,7 @@ const ROSTER = [
 const renderCard = (props: Partial<Parameters<typeof CampaignCharacters>[0]> = {}) =>
   render(
     <MemoryRouter>
-      <CampaignCharacters campaignId="camp" ownerId="gm" viewerId="gm" canAdd {...props} />
+      <CampaignCharacters campaignId="camp" gmIds={['gm']} viewerId="gm" canAdd {...props} />
     </MemoryRouter>
   )
 
@@ -97,6 +97,24 @@ describe('CampaignCharacters', () => {
     const bob = await screen.findByRole('region', { name: 'Bob' })
     expect(within(bob).getByText('No active character')).toBeInTheDocument()
     expect(within(bob).getByRole('button', { name: '1 past character' })).toBeInTheDocument()
+  })
+
+  it('finds a player by their own name or a character’s, once there are many', async () => {
+    const user = userEvent.setup()
+    mockList.mockResolvedValue({
+      characters: Array.from({ length: 30 }, (_, i) =>
+        row({ id: `c${i}`, name: `Hero ${i}`, user_id: `u${i}`, owner_name: `Player ${i}` })
+      ),
+    })
+    renderCard()
+    const search = await screen.findByRole('textbox', { name: 'Search people…' })
+    await user.type(search, 'hero 17')
+    expect(screen.getAllByRole('region').map((s) => s.getAttribute('aria-label'))).toEqual([
+      'Player 17',
+    ])
+    await user.clear(search)
+    await user.type(search, 'player 4')
+    expect(screen.getByRole('region')).toHaveAccessibleName('Player 4')
   })
 
   it('marks the viewer’s own group', async () => {

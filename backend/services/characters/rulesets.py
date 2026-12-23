@@ -7,7 +7,7 @@ against the same content types and rendered by the same components.
 What is different is **where it lives**:
 
 * a **campaign ruleset** belongs to one table. Everyone in the campaign reads
-  it; the GM who owns the campaign edits it. That is what lets two games in the
+  it; the campaign's GMs edit it. That is what lets two games in the
   same system allow different content.
 * a **personal ruleset** belongs to one user, who alone reads and edits it.
   Importing a character puts the content embedded in its file here, so a
@@ -25,6 +25,7 @@ from sqlalchemy.orm import Session
 
 from ...models import Campaign, CampaignMember, Ruleset, RulesetEntry
 from ...text import slugs
+from ..campaigns.access import is_gm
 from .schema import SchemaError, coerce_value
 
 logger = logging.getLogger("grimoire.characters.rulesets")
@@ -104,7 +105,7 @@ def can_edit(db: Session, ruleset: Ruleset, user_id: str, *, is_admin: bool) -> 
     if is_admin:
         return True
     campaign = db.query(Campaign).filter_by(id=ruleset.campaign_id).first()
-    return bool(campaign and campaign.owner_id == user_id)
+    return bool(campaign and is_gm(db, campaign, user_id))
 
 
 def assert_can_create(
@@ -125,9 +126,9 @@ def assert_can_create(
     campaign = db.query(Campaign).filter_by(id=campaign_id).first()
     if not campaign:
         raise RulesetError("That campaign does not exist")
-    if is_admin or campaign.owner_id == user_id:
+    if is_admin or is_gm(db, campaign, user_id):
         return
-    raise RulesetError("Only the campaign's owner can add a ruleset to it")
+    raise RulesetError("Only the campaign's GM can add a ruleset to it")
 
 
 def validate_entry(document: Optional[dict], content_type: str, data: Any) -> dict:

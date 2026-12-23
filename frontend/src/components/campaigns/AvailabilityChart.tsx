@@ -1,12 +1,18 @@
+import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LuBan } from 'react-icons/lu'
 import type { Schema } from '../../api'
 import { AVAIL_OPTIONS, formatDate } from './_scheduleShared'
 import AvailabilityCell from './AvailabilityCell'
+import usePeopleSearch from './usePeopleSearch'
+
+type Row = Schema<'AvailabilityOut'>['rows'][number]
+const rowText = (row: Row) => row.username
 
 export interface AvailabilityChartProps {
   availability: Schema<'AvailabilityOut'> | null
   userId?: string
+  /** Whether the viewer runs the campaign, and can change it now. */
   isOwner: boolean
   onSetAvailability: (date: string, status: string, userId: string) => void
   onCancelDate: (date: string) => void
@@ -20,6 +26,13 @@ export default function AvailabilityChart({
   onCancelDate,
 }: AvailabilityChartProps) {
   const { t } = useTranslation()
+  // The GMs head the chart; the viewer's own row, the one they fill in, is next
+  // rather than wherever their name falls in a long list of players.
+  const rows = useMemo(() => {
+    const rank = (row: Row) => (row.is_gm ? 0 : row.user_id === userId ? 1 : 2)
+    return [...(availability?.rows ?? [])].sort((a, b) => rank(a) - rank(b))
+  }, [availability, userId])
+  const { shown, search, noMatch } = usePeopleSearch(rows, rowText)
   const AVAIL_LABELS: Record<string, string> = {
     available: t('schedule.availability.available'),
     tentative: t('schedule.availability.tentative'),
@@ -36,7 +49,9 @@ export default function AvailabilityChart({
     // Fill the parent card. The table region scrolls both ways with a pinned
     // header row; the legend stays fixed at the bottom.
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
+      {search}
       <div style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
+        {noMatch}
         <table
           style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, fontSize: 13 }}
         >
@@ -97,7 +112,7 @@ export default function AvailabilityChart({
             </tr>
           </thead>
           <tbody>
-            {availability.rows.map((row) => (
+            {shown.map((row) => (
               <tr key={row.user_id}>
                 <th
                   scope="row"
@@ -105,7 +120,7 @@ export default function AvailabilityChart({
                     textAlign: 'left',
                     padding: '10px 10px',
                     borderBottom: '1px solid var(--border)',
-                    fontWeight: row.is_owner ? 600 : 400,
+                    fontWeight: row.is_gm ? 600 : 400,
                     // Keep the player name visible during horizontal scroll.
                     position: 'sticky',
                     left: 0,
@@ -114,12 +129,12 @@ export default function AvailabilityChart({
                   }}
                 >
                   {row.username}
-                  {row.is_owner && (
+                  {row.is_gm && (
                     <span style={{ marginLeft: 5, fontSize: 11, color: 'var(--gold)' }}>
                       {t('members.gm')}
                     </span>
                   )}
-                  {row.user_id === userId && !row.is_owner && (
+                  {row.user_id === userId && !row.is_gm && (
                     <span style={{ marginLeft: 5, fontSize: 11, color: 'var(--text-muted)' }}>
                       {t('members.you')}
                     </span>
@@ -136,7 +151,7 @@ export default function AvailabilityChart({
                   const canEdit = isMyRow || isOwner
 
                   // GM row on a cancelled date: show the ban/uncancel control
-                  if (isCancelled && row.is_owner) {
+                  if (isCancelled && row.is_gm) {
                     return (
                       <td
                         key={date}

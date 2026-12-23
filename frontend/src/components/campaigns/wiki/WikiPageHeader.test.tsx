@@ -33,8 +33,7 @@ const page = {
 
 function setup(over: Partial<Parameters<typeof WikiPageHeader>[0]> = {}) {
   const props = {
-    campaign: { id: 'c1' } as unknown as Schema<'CampaignOut'>,
-    isOwner: false,
+    campaign: { id: 'c1', viewer_is_gm: false, gms: [] } as unknown as Schema<'CampaignOut'>,
     isMobile: false,
     isSharedCampaign: false,
     page,
@@ -76,7 +75,6 @@ describe('WikiPageHeader', () => {
   it('offers the visibility menu when the server says the viewer may classify', () => {
     setup({
       isSharedCampaign: true,
-      isOwner: true,
       page: { ...page, is_mine: false, can_classify: true } as typeof page,
     })
     expect(screen.getByRole('button', { name: 'Change visibility' })).toBeTruthy()

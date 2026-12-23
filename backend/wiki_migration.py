@@ -15,6 +15,7 @@ Each page is held to what saving it in the wiki would allow: a title a
 """
 
 from .config import logger
+from .services.campaigns.access import campaign_secrets
 from .text.wiki_bodies import WIKI_BODY_MAX_LENGTH, escape_player_pipes
 from .text.wikilinks import clean_title, slugify
 
@@ -26,6 +27,13 @@ def _unique_slug(db, WikiPage, campaign_id: str, base: str) -> str:
         slug = f"{base}-{n}"
         n += 1
     return slug
+
+
+def _as_saved(secrets, body: str, author_id) -> str:
+    """``body`` as the wiki would store it, saved by ``author_id``."""
+    if secrets is None or author_id is None:
+        return escape_player_pipes(body)
+    return secrets.write("", body, author_id)
 
 
 def migrate(db) -> None:
@@ -95,12 +103,14 @@ def migrate(db) -> None:
         player_notes = db.query(PlayerSessionNote).filter_by(session_id=s.id).all()
 
         owner_id = s.campaign.owner_id if s.campaign else None
+        # Whose each `||secret||` is goes with it, as when it is saved in the wiki.
+        secrets = campaign_secrets(db, s.campaign) if s.campaign else None
 
         if gm_note and (gm_note.internal_content or "").strip():
             _add_page(
                 s.campaign_id,
                 _title_for(s, "GM Notes"),
-                gm_note.internal_content,
+                _as_saved(secrets, gm_note.internal_content, owner_id),
                 "gm",
                 owner_id,
                 s.session_date,
@@ -109,7 +119,7 @@ def migrate(db) -> None:
             _add_page(
                 s.campaign_id,
                 _title_for(s),
-                gm_note.external_content,
+                _as_saved(secrets, gm_note.external_content, owner_id),
                 "group",
                 owner_id,
                 s.session_date,
@@ -117,9 +127,9 @@ def migrate(db) -> None:
         for pn in player_notes:
             if (pn.content or "").strip():
                 author = user_names.get(pn.user_id, "Player")
-                # The page is a shared one the GM may add secrets to, so a
+                # The page is a shared one a GM may add secrets to, so a
                 # player's own `||` must not pair with the GM's markers.
-                content = pn.content if pn.user_id == owner_id else escape_player_pipes(pn.content)
+                content = _as_saved(secrets, pn.content, pn.user_id)
                 _add_page(
                     s.campaign_id,
                     _title_for(s, f"{author}'s Notes"),

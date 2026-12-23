@@ -7,8 +7,8 @@ settings, and the device art it kept - and a token filed as a campaign
 resource is replaced in place rather than added again as a second file.
 
 Only someone who may change the token reads its recipe: the member themselves
-or the campaign owner for a member's token, the owner for their own token and
-for a campaign file. Everyone else sees the token and never the uncropped art
+or a GM for a member's token, the owner for their own token, a GM for a
+campaign file. Everyone else sees the token and never the uncropped art
 behind it.
 """
 import os
@@ -31,7 +31,7 @@ from ...services.campaigns.token_recipes import (
 )
 from ...services.campaigns.upload_files import remove_after_commit
 from ...services.campaigns.upload_quota import assert_token_upload_allowed
-from ._helpers import assert_can_manage, get_campaign_or_404
+from ._helpers import assert_can_manage, get_campaign_or_404, is_gm
 from .uploads import (
     _FILES_DIR,
     _IMAGE_MEDIA_TYPES,
@@ -50,7 +50,7 @@ def _recipe_for(db: Session, c: Campaign, kind: str, target_id: str, user: Curre
     """The stored recipe, if ``user`` may change the token it belongs to; else 403/404."""
     if kind == "member":
         member = _get_member_or_404(db, c.id, target_id)
-        if member.user_id != user.id and c.owner_id != user.id:
+        if member.user_id != user.id and not is_gm(db, c, user.id):
             raise HTTPException(403, "Not authorised to edit this member's token")
         recipe = member.character_token_recipe if member.character_token_path else None
     elif kind == "owner":
@@ -60,7 +60,7 @@ def _recipe_for(db: Session, c: Campaign, kind: str, target_id: str, user: Curre
             raise HTTPException(403, "Only the campaign owner may edit their token")
         recipe = c.owner_token_recipe if c.owner_token_path else None
     else:
-        if c.owner_id != user.id:
+        if not is_gm(db, c, user.id):
             raise HTTPException(403, "Not authorised to manage this campaign")
         cf = db.query(CampaignFile).filter_by(id=target_id, campaign_id=c.id).first()
         if not cf:

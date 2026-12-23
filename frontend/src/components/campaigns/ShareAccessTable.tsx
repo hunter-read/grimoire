@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Schema } from '../../api'
+import usePeopleSearch, { memberText } from './usePeopleSearch'
 
 /**
  * Per-member read/write access for a Private ("members") wiki page.
@@ -30,6 +31,10 @@ interface ShareAccessTableProps {
   readIds: readonly string[]
   writeIds: readonly string[]
   onChange: (readIds: string[], writeIds: string[]) => void
+  /** How tall the list grows before it scrolls. */
+  maxHeight?: string
+  /** What it is drawn on, which its pinned header has to cover rows with. */
+  background?: string
 }
 
 export default function ShareAccessTable({
@@ -37,8 +42,11 @@ export default function ShareAccessTable({
   readIds,
   writeIds,
   onChange,
+  maxHeight = 'min(320px, 45vh)',
+  background = 'var(--bg-panel)',
 }: ShareAccessTableProps) {
   const { t } = useTranslation()
+  const { shown, search, noMatch } = usePeopleSearch(members, memberText)
 
   const setAccess = (userId: string, { read, write }: { read: boolean; write: boolean }) => {
     const reads = new Set(readIds)
@@ -62,17 +70,17 @@ export default function ShareAccessTable({
     return <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>{t('wiki.noMembers')}</div>
   }
 
-  return (
+  const table = (
     <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
       <thead>
         <tr>
-          <th style={{ ...headCell, textAlign: 'left' }}>{t('wiki.shareName')}</th>
-          <th style={{ ...headCell, ...checkCol }}>{t('wiki.shareRead')}</th>
-          <th style={{ ...headCell, ...checkCol }}>{t('wiki.shareWrite')}</th>
+          <th style={{ ...headCell, background, textAlign: 'left' }}>{t('wiki.shareName')}</th>
+          <th style={{ ...headCell, background, ...checkCol }}>{t('wiki.shareRead')}</th>
+          <th style={{ ...headCell, background, ...checkCol }}>{t('wiki.shareWrite')}</th>
         </tr>
       </thead>
       <tbody>
-        {members.map((m) => {
+        {shown.map((m) => {
           const name = m.character_name || m.display_name || m.username
           const canWrite = writeIds.includes(m.user_id)
           // Write implies read, so a writer's Read box is ticked and locked.
@@ -121,6 +129,14 @@ export default function ShareAccessTable({
       </tbody>
     </table>
   )
+
+  // Scrolls in its own box once it is long, so what is around it stays put.
+  return (
+    <>
+      {search}
+      {noMatch ?? <div style={{ maxHeight, overflowY: 'auto' }}>{table}</div>}
+    </>
+  )
 }
 
 const headCell: CSSProperties = {
@@ -130,6 +146,8 @@ const headCell: CSSProperties = {
   color: 'var(--text-muted)',
   fontWeight: 600,
   padding: '0 4px 6px',
+  position: 'sticky',
+  top: 0,
 }
 
 const bodyCell: CSSProperties = {

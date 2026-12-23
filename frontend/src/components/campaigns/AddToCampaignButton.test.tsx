@@ -21,8 +21,8 @@ vi.mock('../../api', () => ({
 }))
 
 const owned = [
-  { id: 10, name: 'Curse of Strahd', owner_id: 7 },
-  { id: 11, name: 'Avernus', owner_id: 7, gm_title: 'Dungeon Master' },
+  { id: 10, name: 'Curse of Strahd', viewer_can_manage: true },
+  { id: 11, name: 'Avernus', viewer_can_manage: true, gm_title: 'Dungeon Master' },
 ]
 
 const renderButton = (props = {}) =>
@@ -54,7 +54,10 @@ describe('AddToCampaignButton', () => {
   })
 
   it('loads and lists only campaigns the user owns when opened', async () => {
-    campaignsMock.list.mockResolvedValue([...owned, { id: 12, name: 'Not Mine', owner_id: 99 }])
+    campaignsMock.list.mockResolvedValue([
+      ...owned,
+      { id: 12, name: 'Not Mine', viewer_can_manage: false },
+    ])
     renderButton()
     await userEvent.click(screen.getByTitle('resources.addToCampaign'))
 

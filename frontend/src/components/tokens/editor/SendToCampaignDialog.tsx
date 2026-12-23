@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 
 import { campaigns as campaignsApi } from '../../../api'
 import type { Schema } from '../../../api'
+import usePeopleSearch from '../../campaigns/usePeopleSearch'
 import Spinner from '../../Spinner'
 
 /**
@@ -31,7 +32,7 @@ import Spinner from '../../Spinner'
  * the owner is the GM, not a character.
  *
  * Both paths mirror the server: character rows match `_assert_can_edit_member`
- * (the member themselves or the campaign owner), the owner's own token matches
+ * (the member themselves or one of the campaign's GMs), the owner's own token matches
  * `owner_token` (the owner only), and the GM list matches
  * `assert_can_manage`. A viewer with neither relationship sees neither list —
  * anything offered here must be something the server will actually accept.
@@ -68,6 +69,9 @@ export interface SendToCampaignDialogProps {
   onChooseCampaign: (choice: CampaignChoice) => void
 }
 
+const NO_MEMBERS: MemberOption[] = []
+const optionText = (option: MemberOption) => option.memberName
+
 export default function SendToCampaignDialog({
   userId,
   onClose,
@@ -77,7 +81,7 @@ export default function SendToCampaignDialog({
   const { t } = useTranslation()
   // Characters in games the viewer *plays* — their own membership only.
   const [playing, setPlaying] = useState<MemberOption[] | null>(null)
-  // Campaigns the viewer owns, each carrying its own member rows for step three.
+  // Campaigns the viewer runs, each carrying its own member rows for step three.
   const [owned, setOwned] = useState<OwnedCampaign[]>([])
   const [error, setError] = useState('')
   // The campaign a GM has drilled into, and whether they are picking a character
@@ -85,6 +89,7 @@ export default function SendToCampaignDialog({
   const [target, setTarget] = useState<OwnedCampaign | null>(null)
   const [pickingCharacter, setPickingCharacter] = useState(false)
   const [categories, setCategories] = useState<Category[] | null>(null)
+  const { shown, search, noMatch } = usePeopleSearch(target?.members ?? NO_MEMBERS, optionText)
 
   useEffect(() => {
     let cancelled = false
@@ -113,7 +118,7 @@ export default function SendToCampaignDialog({
           // The synthetic owner row has no membership id to key an upload by.
           const membersWithIds = (detail.members || []).filter((m) => m.id)
 
-          if (detail.owner_id === userId) {
+          if (detail.viewer_can_manage) {
             const members = membersWithIds.map(row)
             // A personal campaign's character is the owner's own, and the
             // owner row is the only place it can be named.
@@ -232,12 +237,14 @@ export default function SendToCampaignDialog({
         {/* Step three: the characters in the one campaign a GM drilled into. */}
         {target && pickingCharacter && (
           <div style={listStyle}>
+            {search}
+            {noMatch}
             {target.members.length === 0 ? (
               <p style={{ fontSize: 12, color: 'var(--text-dim)' }}>
                 {t('tokenEditor.noCharacters')}
               </p>
             ) : (
-              target.members.map((option) => (
+              shown.map((option) => (
                 <button
                   key={option.memberId ?? 'owner'}
                   type="button"

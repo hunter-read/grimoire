@@ -5,6 +5,8 @@ import VisibilityEditor from './VisibilityEditor'
 
 const campaign = {
   id: 'c1',
+  viewer_is_gm: true,
+  gms: [{ user_id: 'u1', display_name: 'gm' }],
   members: [
     { user_id: 'u1', is_owner: true, username: 'gm' },
     { user_id: 'u2', is_owner: false, username: 'alice' },
@@ -29,7 +31,6 @@ const setup = (over = {}) => {
   render(
     <VisibilityEditor
       campaign={campaign}
-      isOwner
       page={page()}
       onSetVisibility={onSetVisibility}
       onSetShares={onSetShares}
@@ -72,12 +73,12 @@ describe('VisibilityEditor', () => {
   })
 
   // Every level belongs to whoever authored the page; a player gets the same
-  // three, with the author-only one worded for them (issue #232).
+  // ones, with the author-only one worded for them, and may share with the GM (issue #232).
   it('offers every level regardless of campaign ownership', async () => {
     const user = userEvent.setup()
-    setup({ isOwner: false })
+    setup({ campaign: { ...campaign, viewer_is_gm: false } })
     await openMenu(user)
-    expect(screen.getAllByRole('radio')).toHaveLength(3)
+    expect(screen.getAllByRole('radio')).toHaveLength(4)
     expect(screen.getByRole('radio', { name: /self only/i })).toBeInTheDocument()
   })
 
@@ -184,7 +185,7 @@ describe('VisibilityEditor', () => {
       const user = userEvent.setup()
       setup({
         // Only the author is in the campaign, so there is nobody to share with.
-        campaign: { id: 'c1', members: [{ user_id: 'u1', is_owner: true, username: 'gm' }] },
+        campaign: { ...campaign, members: campaign.members.slice(0, 1) },
         page: privatePage(),
       })
       await openMenu(user)
@@ -202,7 +203,10 @@ describe('VisibilityEditor', () => {
     // private page shows them the same picker.
     it('shows the share list to a non-owner author', async () => {
       const user = userEvent.setup()
-      setup({ isOwner: false, page: privatePage({ created_by_id: 'u2' }) })
+      setup({
+        campaign: { ...campaign, viewer_is_gm: false },
+        page: privatePage({ created_by_id: 'u2' }),
+      })
       await openMenu(user)
       expect(screen.getByRole('checkbox', { name: 'Read access for gm' })).toBeInTheDocument()
       // ...and the author is not offered access to their own page.

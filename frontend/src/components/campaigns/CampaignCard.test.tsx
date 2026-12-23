@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import CampaignCard, { type CampaignCardProps } from './CampaignCard'
 
@@ -26,6 +26,7 @@ const campaign = (over = {}) => ({
   name: 'Curse of Strahd',
   owner_id: 'u1',
   members: [],
+  labels: [],
   has_banner: false,
   updated_at: '2026-01-01T00:00:00',
   ...over,
@@ -43,6 +44,32 @@ describe('CampaignCard', () => {
   it('renders the campaign name', () => {
     renderCard({ campaign: campaign() })
     expect(screen.getByText('Curse of Strahd')).toBeInTheDocument()
+  })
+
+  it('counts the players who have joined, not the GMs, for a GM', () => {
+    const member = (role: string, status = 'accepted') => ({ user_id: role + status, role, status })
+    renderCard({
+      campaign: campaign({
+        viewer_is_gm: true,
+        is_gm_campaign: true,
+        members: [member('gm'), member('player'), member('player', 'invited')],
+      }),
+    })
+    expect(screen.getByText('1 player')).toBeInTheDocument()
+  })
+
+  it('shows its labels', () => {
+    renderCard({ campaign: campaign({ labels: ['online', 'west_marches'] }) })
+    expect(screen.getByRole('list', { name: 'Labels' })).toHaveTextContent('Online West Marches')
+  })
+
+  it('lifts under the pointer', () => {
+    const { container } = renderCard({ campaign: campaign() })
+    const card = container.firstElementChild as HTMLElement
+    fireEvent.mouseEnter(card)
+    expect(card.style.transform).toBe('translateY(-1px)')
+    fireEvent.mouseLeave(card)
+    expect(card.style.transform).toBe('none')
   })
 
   it('renders a CardLink overlay to the campaign overview', () => {
@@ -80,13 +107,14 @@ describe('CampaignCard', () => {
     renderCard({
       campaign: campaign({
         is_gm_campaign: true,
+        viewer_is_gm: true,
         members: [
-          { status: 'accepted', is_owner: false },
-          { status: 'accepted', is_owner: false },
+          { status: 'accepted', role: 'gm' },
+          { status: 'accepted', role: 'player' },
+          { status: 'accepted', role: 'player' },
           { status: 'pending', is_owner: false },
         ],
       }),
-      userId: 'u1',
     })
     expect(screen.getByText(/2/)).toBeInTheDocument()
   })

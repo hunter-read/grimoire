@@ -20,7 +20,7 @@ const ME = 'user-me'
 const campaign = (over: Record<string, unknown> = {}) => ({
   id: 'c1',
   name: 'Curse of Strahd',
-  owner_id: 'someone-else',
+  viewer_can_manage: false,
   members: [],
   ...over,
 })
@@ -96,7 +96,7 @@ describe('SendToCampaignDialog', () => {
     campaigns.list.mockResolvedValue([{ id: 'c1' }])
     campaigns.get.mockResolvedValue(
       campaign({
-        owner_id: ME,
+        viewer_can_manage: true,
         members: [member({ user_id: 'player-2', character_name: 'Rahadin' })],
       })
     )
@@ -108,11 +108,29 @@ describe('SendToCampaignDialog', () => {
     expect(screen.queryByText('Send to a character')).not.toBeInTheDocument()
   })
 
+  it('searches a large campaign’s characters', async () => {
+    campaigns.list.mockResolvedValue([{ id: 'c1' }])
+    campaigns.get.mockResolvedValue(
+      campaign({
+        viewer_can_manage: true,
+        members: Array.from({ length: 40 }, (_, i) =>
+          member({ id: `m${i}`, user_id: `p${i}`, character_name: `Hero ${i}` })
+        ),
+      })
+    )
+    setup()
+    await userEvent.click(await screen.findByRole('button', { name: /Curse of Strahd/ }))
+    await userEvent.click(await screen.findByRole('button', { name: /Set as a character token/ }))
+    expect(screen.getAllByRole('button', { name: /^Hero/ })).toHaveLength(40)
+    await userEvent.type(screen.getByRole('textbox', { name: 'Search people…' }), 'hero 23')
+    expect(screen.getAllByRole('button', { name: /^Hero/ })).toHaveLength(1)
+  })
+
   it('reaches a GM’d campaign’s characters through the campaign, then the character', async () => {
     campaigns.list.mockResolvedValue([{ id: 'c1' }])
     campaigns.get.mockResolvedValue(
       campaign({
-        owner_id: ME,
+        viewer_can_manage: true,
         members: [member({ user_id: 'player-2', character_name: 'Rahadin' })],
       })
     )
@@ -135,7 +153,7 @@ describe('SendToCampaignDialog', () => {
     campaigns.list.mockResolvedValue([{ id: 'c1' }])
     campaigns.get.mockResolvedValue(
       campaign({
-        owner_id: ME,
+        viewer_can_manage: true,
         is_gm_campaign: false,
         members: [
           {
@@ -172,7 +190,7 @@ describe('SendToCampaignDialog', () => {
     campaigns.list.mockResolvedValue([{ id: 'c1' }])
     campaigns.get.mockResolvedValue(
       campaign({
-        owner_id: ME,
+        viewer_can_manage: true,
         is_gm_campaign: true,
         members: [{ user_id: ME, username: 'me', character_name: 'Game Master', is_owner: true }],
       })
@@ -186,7 +204,7 @@ describe('SendToCampaignDialog', () => {
 
   it('offers no character route in a GM’d campaign with no members', async () => {
     campaigns.list.mockResolvedValue([{ id: 'c1' }])
-    campaigns.get.mockResolvedValue(campaign({ owner_id: ME, members: [] }))
+    campaigns.get.mockResolvedValue(campaign({ viewer_can_manage: true, members: [] }))
 
     setup()
 
@@ -196,7 +214,7 @@ describe('SendToCampaignDialog', () => {
 
   it('lists a campaign the viewer GMs under its own heading', async () => {
     campaigns.list.mockResolvedValue([{ id: 'c1' }])
-    campaigns.get.mockResolvedValue(campaign({ owner_id: ME }))
+    campaigns.get.mockResolvedValue(campaign({ viewer_can_manage: true }))
 
     setup()
 
@@ -223,7 +241,7 @@ describe('SendToCampaignDialog', () => {
 
   it('asks a GM for a category, defaulting to the built-in Tokens group', async () => {
     campaigns.list.mockResolvedValue([{ id: 'c1' }])
-    campaigns.get.mockResolvedValue(campaign({ owner_id: ME }))
+    campaigns.get.mockResolvedValue(campaign({ viewer_can_manage: true }))
     campaigns.listCategories.mockResolvedValue([{ id: 'cat1', name: 'Villains' }])
 
     const onChooseCampaign = vi.fn()
@@ -239,7 +257,7 @@ describe('SendToCampaignDialog', () => {
 
   it('reports the chosen category', async () => {
     campaigns.list.mockResolvedValue([{ id: 'c1' }])
-    campaigns.get.mockResolvedValue(campaign({ owner_id: ME }))
+    campaigns.get.mockResolvedValue(campaign({ viewer_can_manage: true }))
     campaigns.listCategories.mockResolvedValue([{ id: 'cat1', name: 'Villains' }])
 
     const onChooseCampaign = vi.fn()
@@ -254,7 +272,7 @@ describe('SendToCampaignDialog', () => {
   it('steps back from the character list to the category step', async () => {
     campaigns.list.mockResolvedValue([{ id: 'c1' }])
     campaigns.get.mockResolvedValue(
-      campaign({ owner_id: ME, members: [member({ character_name: 'Rahadin' })] })
+      campaign({ viewer_can_manage: true, members: [member({ character_name: 'Rahadin' })] })
     )
 
     setup()
@@ -269,7 +287,7 @@ describe('SendToCampaignDialog', () => {
 
   it('goes back from the category step to the destination list', async () => {
     campaigns.list.mockResolvedValue([{ id: 'c1' }])
-    campaigns.get.mockResolvedValue(campaign({ owner_id: ME }))
+    campaigns.get.mockResolvedValue(campaign({ viewer_can_manage: true }))
 
     setup()
 
@@ -291,7 +309,7 @@ describe('SendToCampaignDialog', () => {
     // Regression: the loader used `list?.campaigns || []`, which is always empty
     // against the real endpoint — a GM of four campaigns saw zero options.
     campaigns.list.mockResolvedValue([{ id: 'c1' }])
-    campaigns.get.mockResolvedValue(campaign({ owner_id: ME }))
+    campaigns.get.mockResolvedValue(campaign({ viewer_can_manage: true }))
 
     setup()
 
@@ -300,7 +318,7 @@ describe('SendToCampaignDialog', () => {
 
   it('still copes with a wrapped payload', async () => {
     campaigns.list.mockResolvedValue({ campaigns: [{ id: 'c1' }] })
-    campaigns.get.mockResolvedValue(campaign({ owner_id: ME }))
+    campaigns.get.mockResolvedValue(campaign({ viewer_can_manage: true }))
 
     setup()
 

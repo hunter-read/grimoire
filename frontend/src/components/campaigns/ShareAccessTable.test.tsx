@@ -28,6 +28,27 @@ describe('ShareAccessTable', () => {
     expect(screen.getByText('Bob the Bold')).toBeInTheDocument()
   })
 
+  it('is searchable once a table is large, keeping access given to those not shown', async () => {
+    const user = userEvent.setup()
+    const many = Array.from({ length: 40 }, (_, i) => ({
+      user_id: `p${i}`,
+      username: `player${i}`,
+    }))
+    const { onChange } = setup({ members: many, readIds: ['p3'] })
+    await user.type(screen.getByRole('textbox', { name: 'Search people…' }), 'player27')
+    expect(screen.getAllByRole('row')).toHaveLength(2)
+    await user.click(screen.getByRole('checkbox', { name: 'Read access for player27' }))
+    expect(onChange).toHaveBeenCalledWith(['p3', 'p27'], [])
+
+    await user.type(screen.getByRole('textbox', { name: 'Search people…' }), 'zzz')
+    expect(screen.getByRole('status')).toHaveTextContent('Nobody matches.')
+  })
+
+  it('does not offer a search for a handful of people', () => {
+    setup()
+    expect(screen.queryByRole('textbox')).toBeNull()
+  })
+
   it('grants read on its own', async () => {
     const user = userEvent.setup()
     const { onChange } = setup()

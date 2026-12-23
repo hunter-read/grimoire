@@ -2,7 +2,6 @@ import { useState, useEffect, useRef, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LuScroll, LuCheck, LuChevronDown, LuPlus } from 'react-icons/lu'
 import { campaigns, type ApiError } from '../../api'
-import { useAuth } from '../../context/AuthContext'
 import { useUISettings } from '../../context/UISettingsContext'
 import useMenuKeyboard from '../../hooks/useMenuKeyboard'
 
@@ -20,7 +19,6 @@ export default function AddToCampaignButton({
   style,
 }: AddToCampaignButtonProps) {
   const { t } = useTranslation()
-  const user = useAuth()?.user
   const { hide_campaigns } = useUISettings()
   const [open, setOpen] = useState(false)
   const [list, setList] = useState<Campaign[] | null>(null)
@@ -41,8 +39,8 @@ export default function AddToCampaignButton({
     campaigns
       .list()
       .then(async (all) => {
-        // Only campaigns the user owns
-        const owned = all.filter((c) => c.owner_id === user?.id)
+        // Only campaigns the user runs, and can change now
+        const owned = all.filter((c) => c.viewer_can_manage)
         setList(owned)
 
         // For each campaign, check resources to see if this is already linked
@@ -64,7 +62,7 @@ export default function AddToCampaignButton({
       })
       .catch(() => setList([]))
       .finally(() => setLoading(false))
-  }, [open, resourceType, resourceId, user?.id])
+  }, [open, resourceType, resourceId])
 
   // The campaigns arrive after the menu opens, too late for the menu's own
   // focus-on-open; move onto the first one once they have, unless the user has

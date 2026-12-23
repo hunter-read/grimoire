@@ -5,8 +5,9 @@ tracks at the table rather than on any one character sheet - Fear or Malice,
 countdowns and progress clocks, token pools, the turn order, the party's hit
 points at a glance, and the notes you want open during play.
 
-Only the campaign's GM sees it. Players never do, so a hidden countdown stays
-hidden. Open it from **GM screen** beside **Open Notes** on the campaign page.
+Only you see yours. Players never do, so a hidden countdown stays hidden, and in
+a campaign with [several GMs](campaigns.md#several-gms) each GM has a screen of
+their own that the others don't see. Open it from **GM screen** beside **Open Notes** on the campaign page.
 
 The screen keeps itself up to date while you play. When a player changes their
 hit points, the party panel shows it a moment later; a pinned note follows edits
@@ -73,8 +74,8 @@ to clear at the end of a scene.
 
 ## Copying a board
 
-**Board → Copy from another campaign** lists the other campaigns you run that
-have a GM screen. Copying brings the layout and each tool's setup, but not its
+**Board → Copy from another campaign** lists the other campaigns you run where you
+have a GM screen. It copies your own board, not another GM's. Copying brings the layout and each tool's setup, but not its
 values: counters start at their starting value, countdowns unticked, and the
 turn order empty, because the new table's game has not happened yet. A pinned
 note looks for a note with the same name in the new campaign, and shows nothing

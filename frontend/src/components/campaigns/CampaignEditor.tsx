@@ -6,6 +6,8 @@ import api, { campaigns, type Schema } from '../../api'
 import { useFavorites } from '../../context/FavoritesContext'
 import ResourcePicker, { type PickedResource } from './ResourcePicker'
 import ScheduleSetup from './ScheduleSetup'
+import CampaignLabelPicker from './CampaignLabelPicker'
+import { knownLabels } from './campaignLabels'
 import { labelStyle, inputStyle, cancelBtn, submitBtn, deleteBtn } from './campaignEditorShared'
 
 const CUSTOM_SYSTEM = '__custom__'
@@ -58,6 +60,7 @@ export default function CampaignEditor({
     system_id: campaign?.system_id ?? (campaign?.system_name ? CUSTOM_SYSTEM : ''),
     system_name: campaign?.system_name ?? '',
     parent_campaign_id: campaign?.parent_campaign_id ?? '',
+    labels: knownLabels(campaign?.labels),
   })
   const [selectedResources, setSelectedResources] = useState<PickedResource[]>([])
   const [bannerFile, setBannerFile] = useState<File | null>(null)
@@ -97,6 +100,7 @@ export default function CampaignEditor({
         name: form.name.trim(),
         description: form.description,
         gm_title: form.gm_title || 'Game Master',
+        labels: form.labels,
         ...systemFields(),
         parent_campaign_id: form.parent_campaign_id || null,
         is_gm_campaign: form.is_gm_campaign,
@@ -131,6 +135,7 @@ export default function CampaignEditor({
         name: form.name.trim(),
         description: form.description,
         gm_title: form.gm_title || 'Game Master',
+        labels: form.labels,
         ...systemFields(),
         parent_campaign_id: form.parent_campaign_id || null,
       }
@@ -245,6 +250,18 @@ export default function CampaignEditor({
             autoFocus
           />
         )}
+      </div>
+
+      <div style={{ marginBottom: 16 }}>
+        <div style={labelStyle}>{t('campaignLabels.title')}</div>
+        <CampaignLabelPicker
+          label={t('campaignLabels.title')}
+          selected={form.labels}
+          onChange={(labels) => set('labels', labels)}
+        />
+        <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
+          {t('campaignLabels.hint')}
+        </div>
       </div>
 
       {!isEdit && (

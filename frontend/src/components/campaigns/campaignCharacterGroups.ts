@@ -18,7 +18,7 @@ const byName = (a: CampaignCharacter, b: CampaignCharacter) =>
 /**
  * A campaign's characters, grouped by the player who owns them.
  *
- * The GM comes first - their sheets are the table's NPCs, or a solo game's
+ * The GMs come first - their sheets are the table's NPCs, or a solo game's
  * whole party - then the viewer, then everyone else by name. Within a group the
  * characters being played are split from the retired and the dead, so a table
  * that has buried ten heroes still leads with the one still standing. The
@@ -27,7 +27,7 @@ const byName = (a: CampaignCharacter, b: CampaignCharacter) =>
  */
 export function groupByOwner(
   characters: CampaignCharacter[],
-  { gmId, viewerId }: { gmId?: string | null; viewerId?: string | null }
+  { gmIds = [], viewerId }: { gmIds?: readonly string[]; viewerId?: string | null }
 ): OwnerGroup[] {
   const groups = new Map<string, OwnerGroup>()
   for (const character of characters) {
@@ -37,7 +37,7 @@ export function groupByOwner(
       group = {
         userId,
         name: character.owner_name || '',
-        isGm: !!gmId && userId === gmId,
+        isGm: gmIds.includes(userId),
         active: [],
         inactive: [],
       }

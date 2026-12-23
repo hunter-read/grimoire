@@ -45,7 +45,7 @@ describe('CampaignNotesView', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockUser = { id: 'owner1', role: 'admin', campaign_access: true }
-    mockCampaigns.get.mockResolvedValue({ id: 'c1', name: 'The Tithe', owner_id: 'owner1' })
+    mockCampaigns.get.mockResolvedValue({ id: 'c1', name: 'The Tithe', viewer_is_gm: true })
   })
 
   it('shows a spinner until the campaign loads', () => {
@@ -61,10 +61,11 @@ describe('CampaignNotesView', () => {
     expect(screen.getByTestId('wiki')).toBeInTheDocument()
   })
 
-  it('runs the wiki for its owner only, not for an admin who joined', async () => {
+  it('runs the wiki for its GMs only, not for an admin who joined', async () => {
     const { unmount } = renderView()
     expect((await screen.findByTestId('wiki')).dataset.owner).toBe('true')
     unmount()
+    mockCampaigns.get.mockResolvedValue({ id: 'c1', name: 'The Tithe', viewer_is_gm: false })
     mockUser = { id: 'someadmin', role: 'admin', campaign_access: true }
     renderView()
     expect((await screen.findByTestId('wiki')).dataset.owner).toBe('false')

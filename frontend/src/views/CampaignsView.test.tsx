@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest'
-import { render, screen, waitFor, fireEvent } from '@testing-library/react'
+import { render, screen, waitFor, within, fireEvent } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import CampaignsView from './CampaignsView'
 
@@ -44,8 +44,9 @@ const ownedGmCampaign = {
   name: 'Lost Mines',
   description: null,
   is_gm_campaign: true,
-  owner_id: 'user1',
-  owner_display_name: 'Alice',
+  viewer_is_gm: true,
+  gms: [{ user_id: 'user1', display_name: 'Alice' }],
+  labels: [] as string[],
   gm_title: 'Dungeon Master',
   members: [{ user_id: 'user1', status: 'accepted' }],
   invitation_status: null,
@@ -58,8 +59,9 @@ const joinedGmCampaign = {
   name: 'Dragon Heist',
   description: null,
   is_gm_campaign: true,
-  owner_id: 'gm_user',
-  owner_display_name: 'Bob',
+  viewer_is_gm: false,
+  gms: [{ user_id: 'gm_user', display_name: 'Bob' }],
+  labels: [] as string[],
   gm_title: 'Dungeon Master',
   members: [{ user_id: 'user1', status: 'accepted' }],
   invitation_status: 'accepted',
@@ -105,6 +107,52 @@ describe('CampaignsView', () => {
     renderView()
     await waitFor(() => screen.getByText('Dragon Heist'))
     expect(screen.getByText(/GM: Bob/)).toBeTruthy()
+  })
+
+  it('names every GM, and counts them once there are many', async () => {
+    const gms = ['Bob', 'Dana', 'Eve', 'Finn'].map((n) => ({ user_id: n, display_name: n }))
+    mockCampaigns.list.mockResolvedValue([
+      { ...joinedGmCampaign, gms: gms.slice(0, 3) },
+      { ...joinedGmCampaign, id: 'c9', name: 'West Marches', gms },
+    ])
+    renderView()
+    expect(await screen.findByText('GMs: Bob, Dana, Eve')).toBeInTheDocument()
+    expect(screen.getByText('GMs: Bob, Dana and 2 more')).toBeInTheDocument()
+  })
+
+  it('files a campaign the viewer co-runs under GM Campaigns', async () => {
+    mockCampaigns.list.mockResolvedValue([{ ...joinedGmCampaign, viewer_is_gm: true }])
+    renderView()
+    expect(await screen.findByText('GM Campaigns')).toBeInTheDocument()
+    expect(screen.queryByText('Joined Campaigns')).toBeNull()
+  })
+
+  it('filters by the labels in use', async () => {
+    mockCampaigns.list.mockResolvedValue([
+      { ...ownedGmCampaign, labels: ['online', 'west_marches', 'from_a_newer_server'] },
+      { ...joinedGmCampaign, labels: ['online', 'solo'] },
+    ])
+    renderView()
+    const filter = await screen.findByRole('group', { name: 'Filter by label' })
+    expect(within(filter).getAllByRole('button')).toHaveLength(3)
+
+    fireEvent.click(within(filter).getByRole('button', { name: 'West Marches' }))
+    expect(screen.getByText('Lost Mines')).toBeInTheDocument()
+    expect(screen.queryByText('Dragon Heist')).toBeNull()
+
+    fireEvent.click(within(filter).getByRole('button', { name: 'Solo' }))
+    expect(screen.getByText('No campaigns with these labels.')).toBeInTheDocument()
+
+    fireEvent.click(within(filter).getByRole('button', { name: 'West Marches' }))
+    fireEvent.click(within(filter).getByRole('button', { name: 'Solo' }))
+    expect(screen.getByText('Dragon Heist')).toBeInTheDocument()
+  })
+
+  it('offers no filter when no campaign has a label', async () => {
+    mockCampaigns.list.mockResolvedValue([ownedGmCampaign])
+    renderView()
+    await screen.findByText('Lost Mines')
+    expect(screen.queryByRole('group', { name: 'Filter by label' })).toBeNull()
   })
 
   it('shows pending invitations section when there are invites', async () => {
@@ -171,8 +219,9 @@ describe('CampaignsView', () => {
       name: 'My Solo Game',
       description: null,
       is_gm_campaign: false,
-      owner_id: 'user1',
-      owner_display_name: 'Alice',
+      viewer_is_gm: true,
+      gms: [{ user_id: 'user1', display_name: 'Alice' }],
+      labels: [] as string[],
       gm_title: null,
       members: [],
       invitation_status: null,

@@ -16,6 +16,10 @@ players' hands.
 
 Create additional accounts in **Settings → People** after logging in as admin.
 
+Running one campaign doesn't take a `gm` account: a campaign's owner can make any
+of its players a GM of that campaign alone. See
+[Several GMs](campaigns.md#several-gms).
+
 ---
 
 ## Restricting books

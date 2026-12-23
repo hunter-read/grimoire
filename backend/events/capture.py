@@ -48,7 +48,8 @@ class _Changes:
     notes: set[str] = field(default_factory=set)
     # Note -> who could read it before its sharing changed.
     readers_before: dict[str, frozenset[str]] = field(default_factory=dict)
-    boards: set[str] = field(default_factory=set)
+    # (campaign, the GM whose board it is)
+    boards: set[tuple[str, str]] = field(default_factory=set)
     accounts: set[str] = field(default_factory=set)
     # Events already worked out: a deleted row can't be asked about later.
     events: list[Event] = field(default_factory=list)
@@ -107,7 +108,7 @@ def _note_change(session: Session, row: Any, *, new: bool) -> None:
     elif isinstance(row, WikiPage):
         _changes(session).notes.add(row.id)
     elif isinstance(row, GmScreenPanel):
-        _changes(session).boards.add(row.campaign_id)
+        _changes(session).boards.add((row.campaign_id, row.user_id))
     elif isinstance(row, AuthSession):
         if not new and row.revoked_at is not None:
             account_changed(session, row.user_id)
@@ -162,7 +163,7 @@ def _before_flush(session: Session, _context: Any, _instances: Any) -> None:
                 )
             )
         elif isinstance(row, GmScreenPanel) and row.campaign_id not in campaigns:
-            changes.boards.add(row.campaign_id)
+            changes.boards.add((row.campaign_id, row.user_id))
         elif isinstance(row, AuthSession):
             changes.accounts.add(row.user_id)
         elif isinstance(row, User):
@@ -235,10 +236,12 @@ def _resolve(db: Session, changes: _Changes) -> list[Event]:
         _note_events(NOTE_DELETED, {page_id: gone for page_id, gone in lost.items() if gone[1]})
     )
 
-    for campaign_id in sorted(changes.boards):
+    for campaign_id, user_id in sorted(changes.boards):
         events.append(
             Event(
-                GM_SCREEN_UPDATED, {"campaign_id": campaign_id}, users=audiences.owner(campaign_id)
+                GM_SCREEN_UPDATED,
+                {"campaign_id": campaign_id},
+                users=audiences.gms(campaign_id) & {user_id},
             )
         )
     events.extend(Event(RECHECK, users=frozenset({user_id})) for user_id in changes.accounts)

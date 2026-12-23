@@ -182,7 +182,9 @@ describe('VttEditorView (standalone)', () => {
   })
 
   it('uploads to the chosen campaign and category', async () => {
-    mockList.mockResolvedValue([{ id: 'c1', name: 'Dragons', owner_id: 'u1', is_archived: false }])
+    mockList.mockResolvedValue([
+      { id: 'c1', name: 'Dragons', viewer_can_manage: true, is_archived: false },
+    ])
     mockListCategories.mockResolvedValue([{ id: 'cat1', name: 'Maps' }])
     mockUploadFile.mockResolvedValue({ id: 'r1' })
 
@@ -205,7 +207,9 @@ describe('VttEditorView (standalone)', () => {
   })
 
   it('uploads with no category when the default group is chosen', async () => {
-    mockList.mockResolvedValue([{ id: 'c1', name: 'Dragons', owner_id: 'u1', is_archived: false }])
+    mockList.mockResolvedValue([
+      { id: 'c1', name: 'Dragons', viewer_can_manage: true, is_archived: false },
+    ])
     mockListCategories.mockResolvedValue([])
     mockUploadFile.mockResolvedValue({ id: 'r1' })
 
@@ -223,7 +227,9 @@ describe('VttEditorView (standalone)', () => {
   })
 
   it('reports a failed upload without losing the drawing', async () => {
-    mockList.mockResolvedValue([{ id: 'c1', name: 'Dragons', owner_id: 'u1', is_archived: false }])
+    mockList.mockResolvedValue([
+      { id: 'c1', name: 'Dragons', viewer_can_manage: true, is_archived: false },
+    ])
     mockListCategories.mockResolvedValue([])
     mockUploadFile.mockRejectedValue(new Error('nope'))
 

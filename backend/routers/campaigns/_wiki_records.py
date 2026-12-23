@@ -19,7 +19,7 @@ _FM_KEYS = (
     "map", "map_file", "pins",
 )
 _PAGE_TYPES = ("note", "session", MAP_PAGE_TYPE)
-_VALID_VIS = ("gm", "group", "members")
+_VALID_VIS = ("gm", "gms", "group", "members")
 
 
 def _safe_icon_color(value) -> str | None:

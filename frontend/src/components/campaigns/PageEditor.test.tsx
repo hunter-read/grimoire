@@ -42,11 +42,15 @@ const campaign = {
   id: 'c1',
   name: 'Test',
   is_gm_campaign: true,
+  viewer_is_gm: true,
+  gms: [{ user_id: 'u1', display_name: 'gm' }],
   members: [
     { user_id: 'u1', is_owner: true, username: 'gm' },
     { user_id: 'u2', is_owner: false, username: 'alice' },
   ],
 } as unknown as Schema<'CampaignOut'>
+// The same campaign as one of its players sees it.
+const asPlayer = { isOwner: false, campaign: { ...campaign, viewer_is_gm: false } }
 
 const existing = {
   id: 'p1',
@@ -256,19 +260,19 @@ describe('PageEditor', () => {
   // A player writing their own note gets the full set of levels; the
   // author-only one is worded for them (issue #232).
   it('offers a non-owner every visibility level on a new page', () => {
-    renderEditor({ isOwner: false })
+    renderEditor(asPlayer)
     const select = screen.getByLabelText('Visibility')
     expect(select).toBeEnabled()
     const options = within(select)
       .getAllByRole('option')
       .map((o) => o.textContent)
-    expect(options).toEqual(['Self only', 'Public', 'Private'])
+    expect(options).toEqual(['Self only', 'Me and the GM', 'Public', 'Private'])
   })
 
   // Editing someone else's page is allowed on a public page, but classifying
   // it is not — that stays with the author.
   it('disables the visibility control on a page the user did not author', () => {
-    renderEditor({ isOwner: false, page: { ...existing, is_mine: false, can_classify: false } })
+    renderEditor({ ...asPlayer, page: { ...existing, is_mine: false, can_classify: false } })
     expect(screen.getByLabelText('Visibility')).toBeDisabled()
   })
 
@@ -307,8 +311,21 @@ describe('PageEditor', () => {
     expect(screen.getByRole('button', { name: /GM secret/i })).toBeTruthy()
   })
 
+  it('offers a second button for a secret all the GMs read, where there are several', async () => {
+    const user = userEvent.setup()
+    const gms = [...campaign.gms, { user_id: 'u3', display_name: 'Dana' }]
+    renderEditor({ campaign: { ...campaign, gms } })
+    expect(screen.getByRole('button', { name: 'My secret' })).toBeInTheDocument()
+    const body = screen.getByLabelText('Markdown') as HTMLTextAreaElement
+    await user.clear(body)
+    await user.type(body, 'the duke')
+    body.setSelectionRange(0, body.value.length)
+    await user.click(screen.getByRole('button', { name: 'Secret for all GMs' }))
+    expect(body).toHaveValue('||@gms the duke||')
+  })
+
   it('withholds the GM secret button from a player, even on their own page', () => {
-    renderEditor({ isOwner: false, page: { ...existing, is_mine: true, can_classify: true } })
+    renderEditor({ ...asPlayer, page: { ...existing, is_mine: true, can_classify: true } })
     expect(screen.queryByRole('button', { name: /GM secret/i })).toBeNull()
   })
 

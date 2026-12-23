@@ -11,6 +11,7 @@ from ...config import get_db
 from ...models import GMSessionNote, PlayerSessionNote, SessionNote, User
 from ._helpers import (
     assert_can_manage,
+    assert_is_owner,
     assert_not_archived,
     can_view,
     escape_player_pipes,
@@ -205,7 +206,7 @@ def update_session(
     db: Session = Depends(get_db),
 ):
     c = get_campaign_or_404(db, campaign_id)
-    # Renaming a session is the owner's, like deleting it; members only add notes.
+    # Renaming a session is the GMs', like deleting it; members only add notes.
     assert_can_manage(c, current_user, db)
     assert_not_archived(c)
     session = db.query(SessionNote).filter_by(id=session_id, campaign_id=campaign_id).first()
@@ -275,6 +276,9 @@ def upsert_gm_note(
     db: Session = Depends(get_db),
 ):
     c = get_campaign_or_404(db, campaign_id)
+    # One note a session, and it becomes the owner's wiki page (wiki_migration),
+    # so it is theirs alone. The other GMs keep theirs in the wiki.
+    assert_is_owner(c, current_user)
     assert_can_manage(c, current_user, db)
 
     session = db.query(SessionNote).filter_by(id=session_id, campaign_id=campaign_id).first()

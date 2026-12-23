@@ -16,7 +16,7 @@ from ...http_headers import content_disposition
 from ...auth import CurrentUser, get_current_user
 from ...config import get_db
 from ...models import WikiPage
-from ._helpers import can_view, get_campaign_or_404, strip_gm_secrets
+from ._helpers import can_view, get_campaign_or_404, campaign_secrets
 from ._wiki_map_io import export_pins, pins_frontmatter, pins_markdown
 from ._wiki_helpers import PageAccess
 from ._wiki_maps import MAP_PAGE_TYPE, resolve_page_map
@@ -149,16 +149,15 @@ def export_wiki(
     someone wants their notes out — since exporting reads rather than writes.
 
     Everyone receives only what they can already see in the app: pages that fail
-    ``page_visible`` are omitted entirely, and ``||GM secrets||`` are stripped
-    from a player's bodies. The page filter now applies to the campaign owner
+    ``page_visible`` are omitted entirely, and so is every ``||secret||`` that
+    isn't theirs to read. The page filter now applies to the campaign owner
     too — since ``gm`` visibility means "author only", a GM is no more entitled
-    to export a player's self-only note than to read it (issue #232). Secrets
-    remain GM-only regardless of who authored the page holding them.
+    to export a player's self-only note than to read it (issue #232).
     """
     c = get_campaign_or_404(db, campaign_id)
     if not can_view(c, current_user, db):
         raise HTTPException(403, "Not a member of this campaign")
-    is_gm = c.owner_id == current_user.id
+    secrets = campaign_secrets(db, c)
 
     pages = db.query(WikiPage).filter_by(campaign_id=campaign_id).all()
     access = PageAccess(db, c, current_user, campaign_checked=True)
@@ -172,10 +171,9 @@ def export_wiki(
     }
     base = slugify(c.name) or "campaign"
 
-    # The GM's export is verbatim; a player's has GM secrets removed, the same
-    # body they'd see in the reader.
+    # The same body they'd see in the reader.
     def body_of(p) -> str:
-        return (p.body or "") if is_gm else strip_gm_secrets(p.body or "")
+        return secrets.read(p.body, current_user.id)
 
     # Map pages' pins, as this reader may see them, with targets as slugs.
     slug_of = {p.id: p.slug for p in pages}

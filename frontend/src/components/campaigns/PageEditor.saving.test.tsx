@@ -24,7 +24,13 @@ const api = campaigns as unknown as Record<keyof typeof campaigns, Mock>
 
 type Props = ComponentProps<typeof RecoverablePageEditor>
 
-const campaign = { id: 'c1', is_gm_campaign: true, members: [] } as unknown as Props['campaign']
+const campaign = {
+  id: 'c1',
+  is_gm_campaign: true,
+  viewer_is_gm: true,
+  gms: [{ user_id: 'u1', display_name: 'gm' }],
+  members: [],
+} as unknown as Props['campaign']
 const page = {
   id: 'p1',
   title: 'Log',

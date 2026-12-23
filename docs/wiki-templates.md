@@ -10,7 +10,7 @@ else's game. Nothing here is global, and nothing is installed by an admin.
 
 ## Using them
 
-In a campaign wiki, the owner gets a **Templates** button beside Import. The
+In a campaign wiki, its GMs get a **Templates** button beside Import. The
 modal has three tabs:
 
 | Tab | What it does |

@@ -34,14 +34,19 @@ def campaign_rows(ctx: ToolContext, include_archived: bool = False) -> list[dict
     return rows
 
 
+def _gm_line(campaign: dict[str, Any]) -> str:
+    """Who runs it: "GM: Ana" or "GMs: Ana, Ben"."""
+    names = [inline(gm["display_name"]) for gm in campaign["gms"]]
+    return f"GM{'s' if len(names) > 1 else ''}: {', '.join(names)}"
+
+
 def list_campaigns(args: ListCampaignsArgs, ctx: ToolContext) -> str:
     rows = campaign_rows(ctx, args.include_archived)
     if not rows:
         return "The user has no campaigns."
     lines = [f"Campaigns ({len(rows)}):"]
     for c in rows:
-        owner = inline(c["owner_display_name"])
-        role = "runs it" if c["owner_id"] == ctx.user.id else f"GM: {owner}"
+        role = "runs it" if c["viewer_is_gm"] else _gm_line(c)
         if c.get("invitation_status") == "invited":
             role += ", invitation not yet accepted"
         system = inline(c["system_display_name"]) if c["system_display_name"] else ""
@@ -65,14 +70,14 @@ def describe_campaign(ctx: ToolContext, campaign_id: str) -> str:
     lines = [f"# {inline(c['name'])}", f"campaign_id: {c['id']}"]
     if c["system_display_name"]:
         lines.append(f"System: {inline(c['system_display_name'])}")
-    lines.append(f"GM: {inline(c['owner_display_name'])}")
+    lines.append(_gm_line(c))
     if c.get("next_session"):
         lines.append(f"Next session: {c['next_session']}")
     if c["description"]:
         lines += ["", "The description, as written:", fenced(c["description"].strip(), 3000)]
 
     players = [
-        m for m in c.get("members", []) if not m.get("is_owner") and m["status"] == "accepted"
+        m for m in c.get("members", []) if m["role"] != "gm" and m["status"] == "accepted"
     ]
     if players:
         lines += ["", "Players:"]

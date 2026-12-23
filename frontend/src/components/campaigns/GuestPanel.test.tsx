@@ -32,6 +32,22 @@ describe('GuestPanel', () => {
     expect(screen.getByText('ABC1234567')).toBeTruthy()
   })
 
+  it('finds a guest by name or code once there are many', async () => {
+    campaignsMock.listGuests.mockResolvedValue(
+      Array.from({ length: 20 }, (_, i) => ({
+        id: `m${i}`,
+        user_id: `g${i}`,
+        nickname: `Guest ${i}`,
+        guest_code: `CODE${100 + i}`,
+      }))
+    )
+    render(<GuestPanel campaignId="c1" onChanged={vi.fn()} />)
+    const search = await screen.findByRole('textbox', { name: 'Search people…' })
+    fireEvent.change(search, { target: { value: 'code113' } })
+    expect(screen.getAllByRole('listitem')).toHaveLength(1)
+    expect(screen.getByText('Guest 13')).toBeInTheDocument()
+  })
+
   it('creates a guest and reloads', async () => {
     campaignsMock.listGuests.mockResolvedValue([])
     campaignsMock.createGuest.mockResolvedValue({

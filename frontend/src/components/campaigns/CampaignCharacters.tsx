@@ -9,12 +9,17 @@ import AttachCharacterPicker from './AttachCharacterPicker'
 import CharacterToken from './CharacterToken'
 import CampaignCharacterGroup from './CampaignCharacterGroup'
 import { groupByOwner } from './campaignCharacterGroups'
-import type { CampaignCharacter } from './campaignCharacterGroups'
+import type { CampaignCharacter, OwnerGroup } from './campaignCharacterGroups'
+import usePeopleSearch from './usePeopleSearch'
+
+// A player is found by the characters they play as well as by name.
+const groupText = (group: OwnerGroup) =>
+  [group.name, ...[...group.active, ...group.inactive].map((c) => c.name || '')].join(' ')
 
 interface Props {
   campaignId: string
-  /** The campaign's owner - its GM, or the player of a personal campaign. */
-  ownerId?: string | null
+  /** Whoever runs the campaign: its GMs, or the player of a personal one. */
+  gmIds?: readonly string[]
   viewerId?: string | null
   /** Whether the viewer may bring one of their own characters to the table. */
   canAdd: boolean
@@ -46,7 +51,7 @@ interface Props {
  */
 export default function CampaignCharacters({
   campaignId,
-  ownerId,
+  gmIds,
   viewerId,
   canAdd,
   style,
@@ -73,6 +78,8 @@ export default function CampaignCharacters({
   }, [load])
 
   const closePicker = useCallback(() => setAdding(false), [])
+  const groups = groupByOwner(characters || [], { gmIds, viewerId })
+  const { shown, search, noMatch } = usePeopleSearch(groups, groupText, { maxWidth: 320 })
 
   if (characters === null && !error) {
     return canAdd ? (
@@ -82,8 +89,6 @@ export default function CampaignCharacters({
     ) : null
   }
   if (!error && characters?.length === 0 && !canAdd && !ownerToken?.hasToken) return null
-
-  const groups = groupByOwner(characters || [], { gmId: ownerId, viewerId })
 
   return (
     <div style={style}>
@@ -168,13 +173,17 @@ export default function CampaignCharacters({
           {t('campaignCharacters.empty')}
         </div>
       ) : (
-        groups.map((group) => (
-          <CampaignCharacterGroup
-            key={group.userId}
-            group={group}
-            isViewer={!!viewerId && group.userId === viewerId}
-          />
-        ))
+        <>
+          {search}
+          {noMatch}
+          {shown.map((group) => (
+            <CampaignCharacterGroup
+              key={group.userId}
+              group={group}
+              isViewer={!!viewerId && group.userId === viewerId}
+            />
+          ))}
+        </>
       )}
     </div>
   )

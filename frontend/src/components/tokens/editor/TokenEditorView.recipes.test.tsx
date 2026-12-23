@@ -263,7 +263,12 @@ describe('a token filed as a campaign resource', () => {
 
   it('files a new token in a campaign with its recipe', async () => {
     campaigns.list.mockResolvedValue([{ id: 'c1' }])
-    campaigns.get.mockResolvedValue({ id: 'c1', name: 'Curse', owner_id: 'user-me', members: [] })
+    campaigns.get.mockResolvedValue({
+      id: 'c1',
+      name: 'Curse',
+      viewer_can_manage: true,
+      members: [],
+    })
     routeParams = { tokenId: 'tok1' }
     render(<TokenEditorView />)
     await screen.findByTestId('token-editor-canvas')

@@ -2365,7 +2365,7 @@ export interface paths {
         };
         /**
          * Get the GM screen's panels
-         * @description Every panel on the campaign's GM screen, top to bottom.
+         * @description Every panel on the caller's GM screen for the campaign, top to bottom.
          */
         get: operations["get_gm_screen_api_campaigns__campaign_id__gm_screen_get"];
         put?: never;
@@ -2387,7 +2387,7 @@ export interface paths {
         put?: never;
         /**
          * Copy another campaign's GM screen
-         * @description Copy another campaign's board here: its setup, not its numbers.
+         * @description Copy the GM's board for another campaign here: its setup, not its numbers.
          *
          *     Counters start at their starting value, countdowns unticked, the turn order
          *     empty - a new table's game has not happened yet. Pinned notes look for a
@@ -2603,7 +2603,7 @@ export interface paths {
         };
         /**
          * Other campaigns with a GM screen to copy
-         * @description The other campaigns this GM runs that have a board to copy.
+         * @description The other campaigns this GM runs and has a board to copy in.
          */
         get: operations["list_gm_screen_sources_api_campaigns__campaign_id__gm_screen_sources_get"];
         put?: never;
@@ -2716,7 +2716,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Invite a player to a GM campaign */
+        /** Invite someone to a GM campaign, as a player or a GM */
         post: operations["invite_member_api_campaigns__campaign_id__invite_post"];
         delete?: never;
         options?: never;
@@ -2825,6 +2825,33 @@ export interface paths {
         head?: never;
         /** Accept or decline an invitation */
         patch: operations["update_member_status_api_campaigns__campaign_id__members__user_id__patch"];
+        trace?: never;
+    };
+    "/api/campaigns/{campaign_id}/members/{user_id}/role": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Make a member a GM, or a player again
+         * @description Make a member one of the campaign's GMs, or a player again (owner only).
+         *
+         *     A GM runs the campaign as its owner does, short of archiving, deleting or
+         *     handing it on and choosing its GMs. Any account may be one but a guest's:
+         *     it is this campaign they run, so it takes no GM account. One made while an
+         *     invitation is open counts from when it is accepted. Somebody made a player
+         *     again keeps their GM screen in case they are asked back, but not the notes
+         *     they wrote for all the GMs, which become the owner's.
+         */
+        put: operations["set_member_role_api_campaigns__campaign_id__members__user_id__role_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/campaigns/{campaign_id}/owner/token": {
@@ -3123,6 +3150,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/campaigns/{campaign_id}/transfer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hand a campaign to one of its members
+         * @description Hand the campaign to one of its members (owner only).
+         *
+         *     They must have joined, and be somebody who could have made the campaign: a
+         *     GM or an admin whose campaign access is on. The old owner stays on as a GM.
+         *     See ``services/campaigns/ownership``.
+         */
+        post: operations["transfer_campaign_api_campaigns__campaign_id__transfer_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/campaigns/{campaign_id}/wiki": {
         parameters: {
             query?: never;
@@ -3159,11 +3210,10 @@ export interface paths {
          *     someone wants their notes out — since exporting reads rather than writes.
          *
          *     Everyone receives only what they can already see in the app: pages that fail
-         *     ``page_visible`` are omitted entirely, and ``||GM secrets||`` are stripped
-         *     from a player's bodies. The page filter now applies to the campaign owner
+         *     ``page_visible`` are omitted entirely, and so is every ``||secret||`` that
+         *     isn't theirs to read. The page filter now applies to the campaign owner
          *     too — since ``gm`` visibility means "author only", a GM is no more entitled
-         *     to export a player's self-only note than to read it (issue #232). Secrets
-         *     remain GM-only regardless of who authored the page holding them.
+         *     to export a player's self-only note than to read it (issue #232).
          */
         get: operations["export_wiki_api_campaigns__campaign_id__wiki_export_get"];
         put?: never;
@@ -3185,7 +3235,7 @@ export interface paths {
         put?: never;
         /**
          * Import wiki pages from a file or a picked folder
-         * @description Import wiki pages from a file, or from a whole picked folder (owner only).
+         * @description Import wiki pages from a file, or from a whole picked folder (GMs only).
          *
          *     Two shapes, one endpoint. `file` is a single upload - markdown, a Grimoire or
          *     LegendKeeper JSON, or a zip. `files` (with a `paths` entry per file, the
@@ -3267,7 +3317,7 @@ export interface paths {
         put?: never;
         /**
          * Write a new note template
-         * @description Write a new template by hand (owner only).
+         * @description Write a new template by hand (GMs only).
          *
          *     Page defaults (title/icon/visibility/…) arrive as fields and are stored as a
          *     frontmatter block on the body, which is the same shape a downloaded or
@@ -3316,7 +3366,7 @@ export interface paths {
         put?: never;
         /**
          * Download a community note template into the campaign
-         * @description Copy a community template into this campaign (owner only).
+         * @description Copy a community template into this campaign (GMs only).
          *
          *     Downloading the same template twice is allowed and makes a second copy —
          *     templates are per-campaign working copies, and a GM may well want a tweaked
@@ -3340,7 +3390,7 @@ export interface paths {
         put?: never;
         /**
          * Add a note template from an uploaded .md file
-         * @description Add a template from an uploaded ``.md`` or ``.zip`` (owner only).
+         * @description Add a template from an uploaded ``.md`` or ``.zip`` (GMs only).
          *
          *     Two shapes are accepted:
          *
@@ -3421,7 +3471,7 @@ export interface paths {
         put?: never;
         /**
          * Create a wiki page from a note template
-         * @description Create a wiki page from one of this campaign's templates (owner only).
+         * @description Create a wiki page from one of this campaign's templates (GMs only).
          */
         post: operations["use_wiki_template_api_campaigns__campaign_id__wiki_templates__template_id__use_post"];
         delete?: never;
@@ -3447,8 +3497,8 @@ export interface paths {
          *     ambiguous titles, keeping ordinary links readable while still being able to
          *     address a colliding page at all (issue #287).
          *
-         *     GM-only spans are stripped from players' bodies before headings are read, so
-         *     a heading hidden inside `||...||` can't leak through the autocomplete.
+         *     Each body is read as this user gets it before headings are, so a heading
+         *     inside a `||...||` that isn't theirs can't leak through the autocomplete.
          */
         get: operations["page_titles_api_campaigns__campaign_id__wiki_titles_get"];
         put?: never;
@@ -3640,9 +3690,8 @@ export interface paths {
          * @description Save a page's title and text back to one of its versions.
          *
          *     A save like any other, made with the version's text as this user reads it:
-         *     the GM restores the version exactly, and anyone else restores the text they
-         *     can see, with the GM's current secrets woven back in as on their own saves,
-         *     so a player's restore cannot drop or bring back a secret they never saw.
+         *     the page's current secrets that aren't theirs are woven back in as on their
+         *     own saves, so a restore cannot drop or bring back a secret they never saw.
          */
         post: operations["restore_revision_api_campaigns__campaign_id__wiki__page_id__history__revision_id__restore_post"];
         delete?: never;
@@ -4177,9 +4226,9 @@ export interface paths {
         put?: never;
         /**
          * Give a character to a player in a campaign you run
-         * @description Give a character to a player at the table its owner runs.
+         * @description Give a character to someone else at a table its owner runs.
          *
-         *     Only the owner may, and only when they are the GM of the character's
+         *     Only the owner may, and only when they are a GM of the character's
          *     campaign; the recipient must have joined it. The sheet stays where it is
          *     played, and the GM keeps edit access - they prepared it, and are likely
          *     still adjusting it - which the new owner can switch off like any other GM.
@@ -9642,6 +9691,8 @@ export interface components {
             };
             /** Display Name */
             display_name?: string | null;
+            /** Is Gm */
+            is_gm: boolean;
             /** Is Owner */
             is_owner: boolean;
             /** User Id */
@@ -11026,6 +11077,11 @@ export interface components {
              * @default false
              */
             is_gm_campaign?: boolean;
+            /**
+             * Labels
+             * @description Any of: online, in_person, play_by_post, west_marches, multi_gm, gm_less, solo
+             */
+            labels?: string[];
             /** Name */
             name: string;
             /** Parent Campaign Id */
@@ -11036,6 +11092,13 @@ export interface components {
             system_id?: string | null;
             /** System Name */
             system_name?: string | null;
+        };
+        /** CampaignGmOut */
+        CampaignGmOut: {
+            /** Display Name */
+            display_name: string;
+            /** User Id */
+            user_id: string;
         };
         /**
          * CampaignInviteOut
@@ -11087,6 +11150,8 @@ export interface components {
         CampaignMemberOut: {
             /** Campaign Access */
             campaign_access?: boolean | null;
+            /** Can Own */
+            can_own?: boolean | null;
             /** Character Name */
             character_name?: string | null;
             /** Character Sheet Filename */
@@ -11109,6 +11174,8 @@ export interface components {
             is_guest?: boolean | null;
             /** Is Owner */
             is_owner?: boolean | null;
+            /** Role */
+            role?: string | null;
             /** Status */
             status?: string | null;
             /** Token Editable */
@@ -11140,6 +11207,8 @@ export interface components {
             description?: string | null;
             /** Gm Title */
             gm_title?: string | null;
+            /** Gms */
+            gms: components["schemas"]["CampaignGmOut"][];
             /** Has Banner */
             has_banner: boolean;
             /** Has Schedule */
@@ -11152,6 +11221,8 @@ export interface components {
             is_archived: boolean;
             /** Is Gm Campaign */
             is_gm_campaign?: boolean | null;
+            /** Labels */
+            labels: string[];
             /** Last Accessed At */
             last_accessed_at?: string | null;
             /** Locked */
@@ -11182,6 +11253,12 @@ export interface components {
             system_name?: string | null;
             /** Updated At */
             updated_at: string;
+            /** Viewer Can Manage */
+            viewer_can_manage: boolean;
+            /** Viewer Is Gm */
+            viewer_is_gm: boolean;
+            /** Viewer Is Owner */
+            viewer_is_owner: boolean;
         };
         /** CampaignResourceInput */
         CampaignResourceInput: {
@@ -11213,12 +11290,22 @@ export interface components {
             /** Visibility */
             visibility?: string | null;
         };
+        /**
+         * CampaignTransfer
+         * @description Hand the campaign to one of its members.
+         */
+        CampaignTransfer: {
+            /** User Id */
+            user_id: string;
+        };
         /** CampaignUpdate */
         CampaignUpdate: {
             /** Description */
             description?: string | null;
             /** Gm Title */
             gm_title?: string | null;
+            /** Labels */
+            labels?: string[] | null;
             /** Name */
             name?: string | null;
             /** Parent Campaign Id */
@@ -15051,6 +15138,12 @@ export interface components {
         };
         /** InvitePayload */
         InvitePayload: {
+            /**
+             * Role
+             * @default player
+             * @enum {string}
+             */
+            role?: "player" | "gm";
             /** User Id */
             user_id: string;
         };
@@ -15896,13 +15989,23 @@ export interface components {
         };
         /**
          * MemberInviteOut
-         * @description ``invite_member`` — literal ``{"user_id", "status"}``.
+         * @description ``invite_member`` and ``set_member_role`` — ``{"user_id", "status", "role"}``.
          */
         MemberInviteOut: {
+            /** Role */
+            role: string;
             /** Status */
-            status: string;
+            status?: string | null;
             /** User Id */
             user_id: string;
+        };
+        /** MemberRoleUpdate */
+        MemberRoleUpdate: {
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "player" | "gm";
         };
         /**
          * MemberSheetOut
@@ -28379,6 +28482,47 @@ export interface operations {
             };
         };
     };
+    set_member_role_api_campaigns__campaign_id__members__user_id__role_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description An API key, for external integrations (instead of a session). */
+                "X-API-Key"?: string | null;
+            };
+            path: {
+                campaign_id: string;
+                user_id: string;
+            };
+            cookie?: {
+                grimoire_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MemberRoleUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberInviteOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_owner_token_api_campaigns__campaign_id__owner_token_get: {
         parameters: {
             query?: never;
@@ -29279,6 +29423,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    transfer_campaign_api_campaigns__campaign_id__transfer_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description An API key, for external integrations (instead of a session). */
+                "X-API-Key"?: string | null;
+            };
+            path: {
+                campaign_id: string;
+            };
+            cookie?: {
+                grimoire_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CampaignTransfer"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignOut"];
                 };
             };
             /** @description Validation Error */

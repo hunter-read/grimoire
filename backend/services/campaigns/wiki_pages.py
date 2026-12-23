@@ -15,6 +15,7 @@ from typing import Optional
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
+from ...events import note_sharing_changes
 from ...models import (
     WikiPage,
     WikiPageHidden,
@@ -24,7 +25,7 @@ from ...models import (
     WikiTrashedPage,
 )
 from ...models.wiki_maps import WikiMapPin
-from .wiki_history import delete_revisions, purge
+from .wiki_history import GMS_ALONE, PAST_AUTHORS, delete_revisions, purge
 
 
 def delete_unreadable_pages(db: Session, user_id: str) -> None:
@@ -128,6 +129,56 @@ def _forget_private_history(db: Session, user_id: str) -> None:
             db.query(WikiPageRevision).filter(WikiPageRevision.id.in_(unshared)).delete(
                 synchronize_session=False
             )
+    # Those of pages that have passed to somebody else (``leave_gms_notes``).
+    for revision in db.query(WikiPageRevision).filter_by(visibility=PAST_AUTHORS):
+        if not set(revision.shared_with or []) - {user_id}:
+            db.delete(revision)
+
+
+def leave_gms_notes(db: Session, campaign_id: str, user_id: str, owner_id: str) -> None:
+    """Make the pages ``user_id`` wrote for all the GMs the owner's.
+
+    For a GM who stops being one. As their author they would still read and
+    edit what the GMs keep there, and could open it to the players. Versions
+    from before such a page was shared stay theirs, and those the GMs kept of a
+    page that has since been opened up are closed to them. Call it while they are still
+    a GM, so that the notes close for them. Does not commit.
+    """
+    theirs = {"campaign_id": campaign_id, "created_by_id": user_id, "visibility": "gms"}
+    pages = db.query(WikiPage).filter_by(**theirs).all()
+    trashed = db.query(WikiTrashedPage).filter_by(**theirs).all()
+    for page in pages:
+        note_sharing_changes(db, page)
+        page.created_by_id = owner_id
+    for row in trashed:
+        row.created_by_id = owner_id
+    for page_id in [page.id for page in pages] + [row.id for row in trashed]:
+        for revision in db.query(WikiPageRevision).filter(
+            WikiPageRevision.page_id == page_id,
+            WikiPageRevision.visibility.in_(("gm", "members")),
+        ):
+            revision.shared_with = sorted({user_id, *(revision.shared_with or [])})
+            revision.visibility = PAST_AUTHORS
+    _close_gms_versions(db, campaign_id, user_id)
+
+
+def _close_gms_versions(db: Session, campaign_id: str, user_id: str) -> None:
+    """Leave to the campaign's GMs what they kept on pages ``user_id`` still has.
+
+    A page's author reads its every version, so one saved while the page was
+    for the GMs would stay open to somebody who no longer is one.
+    """
+    db.flush()  # So the pages just handed on are not theirs here.
+    authored = {
+        row[0]
+        for model in (WikiPage, WikiTrashedPage)
+        for row in db.query(model.id).filter_by(campaign_id=campaign_id, created_by_id=user_id)
+    }
+    for revision in db.query(WikiPageRevision).filter_by(
+        campaign_id=campaign_id, visibility="gms"
+    ):
+        if revision.page_id in authored:
+            revision.visibility = GMS_ALONE
 
 
 def reassign_revision_audiences(db: Session, source_id: str, target_id: str) -> None:
@@ -138,7 +189,7 @@ def reassign_revision_audiences(db: Session, source_id: str, target_id: str) -> 
         (revision_id, sorted({target_id if uid == source_id else uid for uid in audience}))
         for revision_id, audience in db.query(
             WikiPageRevision.id, WikiPageRevision.shared_with
-        ).filter(WikiPageRevision.visibility == "members", WikiPageRevision.shared_with.isnot(None))
+        ).filter(WikiPageRevision.shared_with.isnot(None))
         if source_id in (audience or [])
     ]
     for revision_id, audience in moved:

@@ -6,8 +6,9 @@ import {
   badgeStyle,
   POPOVER_WIDTH,
   SHARE_POPOVER_WIDTH,
-  VIS_OPTIONS,
   visLabelKey,
+  visOptions,
+  type VisCampaign,
   type VisLevel,
 } from './wikiShared'
 import type { Schema } from '../../api'
@@ -26,13 +27,11 @@ import AnchoredDialogPanel from './AnchoredDialogPanel'
 // even where editing its text is everyone's.
 export default function VisibilityEditor({
   campaign,
-  isOwner,
   page,
   onSetVisibility,
   onSetShares,
 }: {
-  campaign: Pick<Schema<'CampaignOut'>, 'members'>
-  isOwner: boolean
+  campaign: VisCampaign & Pick<Schema<'CampaignOut'>, 'members'>
   page: Pick<
     Schema<'WikiPageDetailOut'>,
     'visibility' | 'created_by_id' | 'shared_user_ids' | 'shared_write_user_ids'
@@ -47,17 +46,15 @@ export default function VisibilityEditor({
 
   const meta = VIS_META[page.visibility as VisLevel] || VIS_META.gm
   const { Icon } = meta
-  // Every level is open to whoever wrote the page; what "author only" is called
-  // depends on whether that author is the GM.
-  const options = VIS_OPTIONS
+  const options = visOptions(campaign, page.visibility)
   // The share list covers everyone in the campaign except the author. For a
-  // player's private page that includes the GM, who is otherwise excluded by
-  // `is_owner` — a player sharing with their GM is the ordinary case (#232).
+  // player's private page that includes the GMs: a player sharing with their
+  // GM is the ordinary case (#232).
   const members = (campaign.members || []).filter((m) => m.user_id !== page.created_by_id)
   const sharedIds = page.shared_user_ids || []
   const writeIds = page.shared_write_user_ids || []
   // Only the Private level shows the share table, so the popover widens for it
-  // and stays narrow when it is just the three levels.
+  // and stays narrow when it is just the levels.
   const width = page.visibility === 'members' ? SHARE_POPOVER_WIDTH : POPOVER_WIDTH
 
   const {
@@ -101,7 +98,7 @@ export default function VisibilityEditor({
         title={t('wiki.changeVisibility')}
         style={badgeStyle(meta, true)}
       >
-        <Icon size={11} /> {t(visLabelKey(meta.key, isOwner))}
+        <Icon size={11} /> {t(visLabelKey(meta.key, campaign))}
         <LuChevronDown size={11} aria-hidden="true" />
       </button>
 
@@ -169,7 +166,7 @@ export default function VisibilityEditor({
                   }}
                 >
                   <OptIcon size={13} style={{ color: m.color, flexShrink: 0 }} />
-                  <span style={{ flex: 1 }}>{t(visLabelKey(m.key, isOwner))}</span>
+                  <span style={{ flex: 1 }}>{t(visLabelKey(m.key, campaign))}</span>
                   {selected && <LuCheck size={13} style={{ color: 'var(--gold)' }} />}
                 </button>
               )

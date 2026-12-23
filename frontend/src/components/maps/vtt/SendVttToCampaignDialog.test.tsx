@@ -20,12 +20,11 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (k: string, o?: object) => (o ? `${k}:${JSON.stringify(o)}` : k) }),
 }))
 
-const mine = { id: 'c1', name: 'Dragons', owner_id: 'u1', is_archived: false }
+const mine = { id: 'c1', name: 'Dragons', viewer_can_manage: true, is_archived: false }
 
 const renderDialog = (props: Partial<SendVttToCampaignDialogProps> = {}) =>
   render(
     <SendVttToCampaignDialog
-      userId="u1"
       onClose={props.onClose || (() => {})}
       onChoose={props.onChoose || (() => {})}
       busy={props.busy}
@@ -61,7 +60,7 @@ describe('SendVttToCampaignDialog', () => {
   it('offers only campaigns the viewer owns', async () => {
     mockList.mockResolvedValue([
       mine,
-      { id: 'c2', name: 'Someone else’s', owner_id: 'u2', is_archived: false },
+      { id: 'c2', name: 'Someone else’s', viewer_can_manage: false, is_archived: false },
     ])
     renderDialog()
     await screen.findByText('Dragons')
@@ -71,7 +70,7 @@ describe('SendVttToCampaignDialog', () => {
   })
 
   it('leaves out archived campaigns', async () => {
-    mockList.mockResolvedValue([{ ...mine, is_archived: true }])
+    mockList.mockResolvedValue([{ ...mine, is_archived: true, viewer_can_manage: false }])
     renderDialog()
     expect(await screen.findByText('maps.vtt.send.noCampaigns')).toBeInTheDocument()
   })

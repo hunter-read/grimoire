@@ -25,7 +25,6 @@ import { GmScreenContext } from '../components/gmScreen/gmScreenContext'
 import { STARTER_BOARD } from '../components/gmScreen/kinds'
 import { PANEL_KINDS, type PanelKind } from '../components/gmScreen/types'
 import useGmScreen from '../components/gmScreen/useGmScreen'
-import { useAuth } from '../context/AuthContext'
 import usePageTitle from '../hooks/usePageTitle'
 
 type Dialog = 'copy' | 'presets' | null
@@ -38,14 +37,13 @@ const RESET_ICONS: Record<Scope, typeof LuBed> = {
 }
 
 /**
- * A campaign's GM screen (issue #764): the GM's own board of tools - the party
- * at a glance, Fear and countdowns, the turn order, pinned notes. Only the
- * campaign's GM reaches it; the players never see it.
+ * A campaign's GM screen (issue #764): a GM's own board of tools - the party
+ * at a glance, Fear and countdowns, the turn order, pinned notes. Each GM has one
+ * of their own; the players never see it.
  */
 export default function GmScreenView() {
   const { t } = useTranslation()
   const { campaignId = '' } = useParams()
-  const { user } = useAuth()!
   const [campaign, setCampaign] = useState<Schema<'CampaignOut'> | null>(null)
   const [loadError, setLoadError] = useState('')
   const [dialog, setDialog] = useState<Dialog>(null)
@@ -78,7 +76,7 @@ export default function GmScreenView() {
   if (!campaign) {
     return <PageLoader variant="d20" />
   }
-  if (campaign.owner_id !== user?.id) {
+  if (!campaign.viewer_is_gm) {
     return (
       <div role="alert" style={{ padding: 40, textAlign: 'center', color: 'var(--text-dim)' }}>
         {t('gmScreen.gmOnly')}

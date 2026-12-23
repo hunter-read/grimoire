@@ -23,9 +23,9 @@ def transfer_character(
     current_user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Give a character to a player at the table its owner runs.
+    """Give a character to someone else at a table its owner runs.
 
-    Only the owner may, and only when they are the GM of the character's
+    Only the owner may, and only when they are a GM of the character's
     campaign; the recipient must have joined it. The sheet stays where it is
     played, and the GM keeps edit access - they prepared it, and are likely
     still adjusting it - which the new owner can switch off like any other GM.

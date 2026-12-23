@@ -12,6 +12,7 @@ import {
 } from 'react-icons/lu'
 import { campaigns, type Schema } from '../../api'
 import WikiMarkdown from './WikiMarkdown'
+import CampaignLabelChips from './CampaignLabelChips'
 import CampaignRoleBadge from './CampaignRoleBadge'
 import LazyImg from '../LazyImg'
 import CardLink from '../CardLink'
@@ -33,22 +34,15 @@ function formatSessionDate(dateStr: string | null | undefined): string {
  */
 export interface CampaignCardProps {
   campaign: Schema<'CampaignOut'>
-  userId?: string
   badgeLabel?: string
   subtitle?: string | null
 }
 
-export default function CampaignCard({
-  campaign,
-  userId,
-  badgeLabel,
-  subtitle,
-}: CampaignCardProps) {
+export default function CampaignCard({ campaign, badgeLabel, subtitle }: CampaignCardProps) {
   const { t } = useTranslation()
   const [hovered, setHovered] = useState(false)
   const acceptedCount =
-    campaign.members?.filter((m) => m.status === 'accepted' && !m.is_owner).length ?? 0
-  const isOwner = campaign.owner_id === userId
+    campaign.members?.filter((m) => m.status === 'accepted' && m.role !== 'gm').length ?? 0
   // Cache-bust the banner with updated_at so a re-upload shows without a stale image.
   const bannerSrc = campaign.has_banner
     ? campaigns.bannerUrl(campaign.id, campaign.updated_at)
@@ -157,6 +151,12 @@ export default function CampaignCard({
           )}
         </div>
 
+        {!!campaign.labels.length && (
+          <div style={{ marginBottom: 10 }}>
+            <CampaignLabelChips labels={campaign.labels} />
+          </div>
+        )}
+
         {/* Description, full width above the info + notes row. */}
         {campaign.description && (
           <div
@@ -206,7 +206,7 @@ export default function CampaignCard({
                 {subtitle}
               </span>
             )}
-            {isOwner && campaign.is_gm_campaign && (
+            {campaign.viewer_is_gm && campaign.is_gm_campaign && (
               <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                 <LuUsers size={12} aria-hidden="true" />
                 {t('campaigns.players', { count: acceptedCount })}

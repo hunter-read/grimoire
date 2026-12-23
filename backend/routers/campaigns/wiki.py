@@ -25,13 +25,13 @@ from ...models import User, WikiPage, WikiPageHidden, WikiPageLink, WikiPageShar
 from ._helpers import (
     assert_not_archived,
     assert_not_locked,
+    campaign_secrets,
     can_view,
-    escape_player_pipes,
     extract_snippet,
     get_campaign_or_404,
-    merge_gm_secrets,
+    is_gm,
     require_known_users,
-    strip_gm_secrets,
+    save_body,
 )
 from ._schemas import WikiPageCreate, WikiPageUpdate, WikiReorder
 from ._writable import ACCESS_DISABLED, ARCHIVED, writable_while
@@ -56,7 +56,7 @@ from ._wiki_helpers import (
     check_page_title,
     hidden_page_ids,
     is_page_hidden,
-    links_openly_to,
+    links_to,
     page_visible,
     parse_page_link_titles,
     rebuild_links,
@@ -69,10 +69,15 @@ from ...services.campaigns.wiki_history import (
     purge_expired_trash,
     record_revision,
 )
+from ...text.wiki_bodies import escape_player_pipes
 from ...services.sql_like import contains, ilike
 
 # The page types a client may create or switch a page to.
 _PAGE_TYPES = ("note", "session", MAP_PAGE_TYPE)
+
+# Who reads a page besides its author: nobody, every GM, everyone in the
+# campaign, or the people it is shared with. See ``page_visible``.
+PAGE_VISIBILITIES = ("gm", "gms", "group", "members")
 
 __all__ = [
     "slugify",
@@ -123,12 +128,17 @@ def list_pages(
             **_page_summary(p),
             "can_edit": access.can_edit(p),
             "can_delete": can_delete_page(
-                p, c, current_user, visible=True, has_children=p.id in parents
+                p,
+                current_user,
+                runs_it=access.runs_it,
+                visible=True,
+                has_children=p.id in parents,
             ),
             "is_hidden": p.id in hidden,
             "is_mine": p.created_by_id == current_user.id,
             # Reclassifying is an edit, so it needs write access as well.
-            "can_classify": acts_as_author(p, c, current_user) and access.can_edit(p),
+            "can_classify": acts_as_author(p, current_user, runs_it=access.runs_it)
+            and access.can_edit(p),
         }
         for p in visible
     ]
@@ -212,24 +222,22 @@ def get_page(
         raise HTTPException(403, "Not authorised to view this page")
 
     # Authorship decides who may *classify* a page (see update_page). It
-    # deliberately does not decide who sees ||secrets||, which are the GM's
-    # alone — see is_gm below.
+    # deliberately does not decide who sees ||secrets||, which are the GMs' -
+    # see CampaignSecrets.
+    secrets = campaign_secrets(db, c)
+    runs_it = secrets.is_gm(current_user.id)
     is_author = page.created_by_id == current_user.id
-    classifies = acts_as_author(page, c, current_user)
+    classifies = acts_as_author(page, current_user, runs_it=runs_it)
     can_edit = can_edit_page(page, c, current_user, db)
-    # ||...|| spans are GM-only: a device for hiding text from players inside an
-    # otherwise shared page, so it is keyed on campaign ownership and nothing
-    # else. A player authoring a page does not get to keep secrets in it — not
-    # from the GM, and not from the other players.
-    is_gm = c.owner_id == current_user.id
-    all_users = {u.id: u for u in db.query(User).all()}
-    author = all_users.get(page.created_by_id or "")
+    author = (
+        db.query(User).filter_by(id=page.created_by_id).first() if page.created_by_id else None
+    )
 
     # Backlinks: other pages that link here, filtered to what the viewer can see.
     # A map page with a pin here says so ("pinned on Sword Coast"); the pin
     # itself may still be one this viewer can't see, but the link is the map
-    # page's, and they can see that. A link written only inside the GM's
-    # ||secrets|| is the GM's to see: anyone else reads the page without it.
+    # page's, and they can see that. A link written only inside a ||secret||
+    # is its readers' to see: anyone else reads the page without it.
     backlink_rows = db.query(WikiPageLink).filter_by(target_page_id=page.id).all()
     pinned_on = pinned_source_ids(db, page.id)
     source_ids = [row.source_page_id for row in backlink_rows]
@@ -244,10 +252,9 @@ def get_page(
         if not src or not access.can_view(src):
             continue
         if (
-            not is_gm
-            and src.id not in pinned_on
+            src.id not in pinned_on
             and "||" in (src.body or "")
-            and not links_openly_to(src.body or "", page)
+            and not links_to(secrets.read(src.body, current_user.id), page)
         ):
             continue
         backlinks.append({**_page_summary(src), "via_pin": src.id in pinned_on})
@@ -265,13 +272,12 @@ def get_page(
         "campaign_id": campaign_id,
         "title": page.title,
         "slug": page.slug,
-        # ||...|| spans are GM-only. The GM gets the raw body; everyone else
-        # gets it fully stripped — no secret text and no marker, so a player
-        # never learns a secret exists or where. A later save re-weaves the
-        # stored secrets back by position (merge_gm_secrets). (Personal
-        # campaigns only ever have the owner as a viewer, so nothing is
-        # stripped.)
-        "body": page.body if is_gm else strip_gm_secrets(page.body or ""),
+        # Each GM gets their own ||secrets|| and those for every GM; anything
+        # else is gone without a marker, so nobody learns a secret that isn't
+        # theirs exists or where. A later save weaves the stored ones back by
+        # position (CampaignSecrets.write). (Personal campaigns only ever have
+        # the owner as a viewer, so nothing is removed.)
+        "body": secrets.read(page.body, current_user.id),
         "visibility": page.visibility,
         "page_type": page.page_type,
         "session_date": page.session_date,
@@ -282,7 +288,11 @@ def get_page(
         "created_by_name": (author.display_name or author.username) if author else None,
         "can_edit": can_edit,
         "can_delete": can_delete_page(
-            page, c, current_user, visible=True, has_children=_has_children(db, page)
+            page,
+            current_user,
+            runs_it=runs_it,
+            visible=True,
+            has_children=_has_children(db, page),
         ),
         "is_mine": is_author,
         # Who may change the page's visibility and sharing (see update_page).
@@ -334,7 +344,7 @@ def create_page(
     # note or share one with named people exactly as the GM can (issue #232).
     # What the levels *mean* is per-author, so no owner check is needed here.
     visibility = data.visibility or "gm"
-    if visibility not in ("gm", "group", "members"):
+    if visibility not in PAGE_VISIBILITIES:
         raise HTTPException(400, "Invalid visibility")
     # A personal campaign has exactly one viewer, so the levels are meaningless
     # there and the UI hides them entirely. Everything is stored as "gm"
@@ -358,13 +368,10 @@ def create_page(
         db, campaign_id, data.parent_id, campaign=c, user=current_user
     )
 
-    # ||pipes|| a player typed become literal text, exactly as on update: the
-    # secret mechanism is the GM's, and a player must never store one — least of
-    # all on a page whose next read would then hide it from them. There is no
-    # merge step here because a brand-new page has no stored secrets yet.
-    body = data.body or ""
-    if c.owner_id != current_user.id:
-        body = escape_player_pipes(body)
+    # ||pipes|| a GM typed become secrets of theirs, and ones a player typed
+    # literal text, exactly as on update. A brand-new page has no stored
+    # secrets to put back yet.
+    body = save_body(campaign_secrets(db, c), None, data.body, current_user)
 
     page = WikiPage(
         campaign_id=campaign_id,
@@ -396,11 +403,11 @@ def create_page(
 
 
 def _claim_authorless(page: WikiPage, user: CurrentUser) -> None:
-    """Make the campaign owner the author of an author-less page they reclassify.
+    """Make a GM the author of an author-less page they reclassify.
 
     Visibility is author-relative: an author-less `gm` page, or a `members`
-    page not shared with the owner, would be one nobody can read - the owner
-    included - the moment it was saved. As its author they keep it.
+    page not shared with them, would be one nobody can read - they included -
+    the moment it was saved. As its author they keep it.
     """
     if page.created_by_id is None:
         page.created_by_id = user.id
@@ -440,11 +447,12 @@ def apply_page_update(
     # the author moves it between visibility levels or changes who it is shared
     # with. Otherwise anyone with write access to a public page could reclassify
     # it as their own self-only note and take it away from everyone else. The
-    # campaign owner stands in for an author whose account is gone.
-    is_author = acts_as_author(page, c, current_user)
-    # Separate from authorship: ||secrets|| are the GM's regardless of who wrote
+    # campaign's GMs stand in for an author whose account is gone.
+    #
+    # Separate from authorship: ||secrets|| are the GMs' regardless of who wrote
     # the page they sit in.
-    is_gm = c.owner_id == current_user.id
+    secrets = campaign_secrets(db, c)
+    is_author = acts_as_author(page, current_user, runs_it=secrets.is_gm(current_user.id))
 
     # Text others can read is published by saving it, never while it is being
     # typed: half a sentence, or a secret not yet wrapped in ||pipes||. The
@@ -456,13 +464,13 @@ def apply_page_update(
     ):
         raise HTTPException(409, "A page other people can see is not autosaved")
     if data.base_body is not None:
-        # Compared as this caller reads and writes the page: a player's copy has
-        # no secrets in it, and their own pipes were escaped when stored.
-        if is_gm:
-            unchanged = (page.body or "") == data.base_body
-        else:
-            unchanged = strip_gm_secrets(page.body or "") == escape_player_pipes(data.base_body)
-        if not unchanged:
+        # Compared as this caller reads and writes the page: their copy has no
+        # secret in it that isn't theirs, and a player's own pipes were escaped
+        # when stored.
+        base = data.base_body
+        if not secrets.is_gm(current_user.id):
+            base = escape_player_pipes(base)
+        if secrets.read(page.body, current_user.id) != base:
             raise HTTPException(412, "This page was changed somewhere else")
 
     before = {
@@ -483,26 +491,9 @@ def apply_page_update(
             page.title = new_title
             page.slug = _ensure_unique_slug(db, campaign_id, slugify(new_title), exclude_id=page.id)
     if data.body is not None:
-        if is_gm:
-            page.body = data.body
-        else:
-            # Two things happen to a player's submission, in this order.
-            #
-            # First, any ||pipes|| *they* typed are escaped to literal text. The
-            # editor only offers the secret button to the GM, but a player can
-            # still type the characters, and honouring them would store a real
-            # secret that the next read strips from its own author's view —
-            # they'd write a sentence, save, and watch it disappear.
-            #
-            # Then the GM's stored secrets are re-woven in. A player never
-            # received those (they're stripped on read), so their body has none
-            # and storing it verbatim would delete the GM's hidden notes. This
-            # matters far more now that a public page is editable by the whole
-            # group (issue #233): any player may be the one saving over a
-            # GM-authored page. Escaping first is what keeps the two apart — by
-            # the time secrets are re-inserted, the only ||...|| spans in the
-            # body are the GM's own.
-            page.body = merge_gm_secrets(page.body or "", escape_player_pipes(data.body))
+        # A save by somebody who can't read every secret on the page keeps the
+        # ones they never saw (CampaignSecrets.write).
+        page.body = save_body(secrets, page.body, data.body, current_user)
     # Personal campaigns have no visibility levels at all (see create_page), so a
     # change is ignored rather than rejected: the client has no control to have
     # sent it from, and a 400 would only turn a harmless no-op into an error.
@@ -511,7 +502,7 @@ def apply_page_update(
         and data.visibility != page.visibility
         and c.is_gm_campaign
     ):
-        if data.visibility not in ("gm", "group", "members"):
+        if data.visibility not in PAGE_VISIBILITIES:
             raise HTTPException(400, "Invalid visibility")
         if not is_author:
             raise HTTPException(403, "Only the page's author can change its visibility")
@@ -615,12 +606,19 @@ def delete_page(
     if not page:
         return
     # Deletion is the author's — not every member's just because the page is
-    # publicly editable (issue #232), and the campaign owner's only for a page
+    # publicly editable (issue #232), and a GM's only for a page
     # whose author is gone or an empty one (see can_delete_page). Anyone else
     # who wants it gone from their view hides it instead.
-    visible = page_visible(page, current_user.id, _single_page_shares(db, page, current_user.id))
+    runs_it = is_gm(db, c, current_user.id)
+    visible = page_visible(
+        page, current_user.id, _single_page_shares(db, page, current_user.id), runs_it=runs_it
+    )
     if not can_delete_page(
-        page, c, current_user, visible=visible, has_children=_has_children(db, page)
+        page,
+        current_user,
+        runs_it=runs_it,
+        visible=visible,
+        has_children=_has_children(db, page),
     ):
         raise HTTPException(403, "Not authorised to delete this page")
     assert_not_archived(c)
@@ -752,7 +750,7 @@ def search_pages(
         )
         .all()
     )
-    is_gm = c.owner_id == current_user.id
+    secrets = campaign_secrets(db, c)
     hidden = hidden_page_ids(db, campaign_id, current_user.id, campaign=c)
     access = PageAccess(db, c, current_user, campaign_checked=True)
     results = []
@@ -761,11 +759,11 @@ def search_pages(
             continue
         if p.id in hidden:
             continue
-        # Hide ||...|| spans from players: search and snippet over the stripped
-        # body so a secret can't leak via a body-only match.
-        body = p.body or "" if is_gm else strip_gm_secrets(p.body or "")
+        # Search and excerpt the body as this user reads it, so a secret that
+        # isn't theirs can't leak via a body-only match.
+        body = secrets.read(p.body, current_user.id)
         if (
-            not is_gm
+            body != (p.body or "")
             and q.lower() not in (p.title or "").lower()
             and q.lower() not in body.lower()
         ):
@@ -790,13 +788,13 @@ def page_titles(
     ambiguous titles, keeping ordinary links readable while still being able to
     address a colliding page at all (issue #287).
 
-    GM-only spans are stripped from players' bodies before headings are read, so
-    a heading hidden inside `||...||` can't leak through the autocomplete.
+    Each body is read as this user gets it before headings are, so a heading
+    inside a `||...||` that isn't theirs can't leak through the autocomplete.
     """
     c = get_campaign_or_404(db, campaign_id)
     if not can_view(c, current_user, db):
         raise HTTPException(403, "Not a member of this campaign")
-    is_gm = c.owner_id == current_user.id
+    secrets = campaign_secrets(db, c)
     access = PageAccess(db, c, current_user, campaign_checked=True)
     pages = db.query(WikiPage).filter_by(campaign_id=campaign_id).all()
     visible = [p for p in pages if access.can_view(p)]
@@ -822,9 +820,7 @@ def page_titles(
             "slug": p.slug,
             "ambiguous": base_counts.get(slugify(p.title), 0) > 1,
             "parent_title": visible_titles.get(p.parent_id) if p.parent_id else None,
-            "headings": extract_headings(
-                (p.body or "") if is_gm else strip_gm_secrets(p.body or "")
-            ),
+            "headings": extract_headings(secrets.read(p.body, current_user.id)),
         }
         for p in visible
     ]

@@ -2329,7 +2329,6 @@
     "players_other": "{{count}} spelers",
     "accept": "Accepteren",
     "decline": "Weigeren",
-    "gm": "GM: {{name}}",
     "unknownGm": "Onbekend",
     "nextSession": "Volgende sessie",
     "openNotes": "Notities",
@@ -2344,7 +2343,10 @@
     "showArchivedHint": "Gearchiveerde campagnes naast actieve tonen",
     "archivedCampaigns": "Gearchiveerde campagnes",
     "archivedBadge": "Gearchiveerd",
-    "readOnlyArchived": "Deze campagne is gearchiveerd en alleen-lezen. Haal haar uit het archief om wijzigingen te maken."
+    "readOnlyArchived": "Deze campagne is gearchiveerd en alleen-lezen. Haal haar uit het archief om wijzigingen te maken.",
+    "gms_one": "GM: {{names}}",
+    "gms_other": "GM's: {{names}}",
+    "gmsAndMore": "GM's: {{names}} en nog {{count}}"
   },
   "campaignDetail": {
     "backToCampaigns": "Campagnes",
@@ -2367,11 +2369,12 @@
       "members": "Leden",
       "invite": "Uitnodigen",
       "noMembers": "Nog geen leden. Nodig hierboven spelers uit.",
-      "gameMaster": "Spelleider",
       "players": "Spelers",
       "availability": "Beschikbaarheid",
       "customDates_one": "{{count}} aangepaste datum",
-      "customDates_other": "{{count}} aangepaste data"
+      "customDates_other": "{{count}} aangepaste data",
+      "gameMaster_one": "Spelleider",
+      "gameMaster_other": "Spelleiders"
     },
     "edit": "Bewerken",
     "deleteAriaLabel": "Campagne verwijderen",
@@ -2507,7 +2510,21 @@
     "removeTokenConfirm": "Token van {{name}} verwijderen? Dit kan niet ongedaan worden gemaakt.",
     "editToken": "Token bewerken",
     "editTokenFor": "Token van {{name}} bewerken",
-    "createToken": "Token maken…"
+    "createToken": "Token maken…",
+    "owner": "Eigenaar",
+    "roleMenu": "Rol van {{name}} wijzigen",
+    "makeGm": "GM maken",
+    "makePlayer": "Speler maken",
+    "makeOwner": "Campagne overdragen",
+    "makeOwnerUnavailable": "Diegene moet lid zijn, met een account dat campagnes mag leiden.",
+    "makeGmConfirm": "{{name}} GM van deze campagne maken? Diegene kan dan spelers, notities en sessies beheren en alles zien wat met de GM's is gedeeld.",
+    "makePlayerConfirm": "Van {{name}} weer een speler maken? Diegene beheert de campagne dan niet meer en ziet niet meer wat met de GM's is gedeeld. De geheimen en de notities voor alle GM's van diegene gaan naar jou.",
+    "makeOwnerConfirm": "\"{{campaign}}\" overdragen aan {{name}}? Diegene wordt eigenaar en jij blijft GM. Alleen de nieuwe eigenaar kan de campagne teruggeven.",
+    "inviteSomeone": "Iemand uitnodigen:",
+    "inviteAsGm": "Uitnodigen als GM",
+    "invited": "{{name}} is uitgenodigd.",
+    "searchPeople": "Personen zoeken…",
+    "noMatchingPeople": "Niemand gevonden."
   },
   "sessions": {
     "title": "Sessienotities",
@@ -2934,7 +2951,7 @@
     "deleteConfirm": "\"{{title}}\" naar de prullenbak verplaatsen? Je kunt de pagina 30 dagen lang terugzetten.",
     "emptyPage": "Deze pagina is leeg.",
     "missingPageHint": "Deze pagina bestaat nog niet - ze wordt aangemaakt.",
-    "secretHint": "Alleen GM - verborgen voor spelers",
+    "secretHint": "Alleen jij - verborgen voor alle anderen",
     "diagramError": "Dit diagram kon niet worden weergegeven.",
     "diagramErrorDetails": "Fout tonen",
     "embedPickerTitle": "Grimoire-inhoud insluiten",
@@ -3113,7 +3130,14 @@
       "restore": "Terugzetten",
       "purge": "Definitief verwijderen",
       "purgeConfirm": "\"{{title}}\" definitief verwijderen? Dit kan niet ongedaan worden gemaakt."
-    }
+    },
+    "vis_gms": "Alle GM's",
+    "vis_me_and_gm": "Ik en de GM",
+    "insertOwnSecret": "Mijn geheim",
+    "insertOwnSecretHint": "Omsluit tekst met || || zodat alleen jij het kunt zien; spelers en de andere GM's ontvangen het niet.",
+    "insertGmsSecret": "Geheim voor alle GM's",
+    "insertGmsSecretHint": "Omsluit tekst met ||@gms || zodat elke GM van deze campagne het kan zien; spelers ontvangen het nooit.",
+    "gmsSecretHint": "Alle GM's - verborgen voor spelers"
   },
   "wikiMap": {
     "newMapPage": "Nieuwe kaartpagina",
@@ -4772,7 +4796,9 @@
       "resultCount": "Resultaten: {{count}}",
       "existingCategory": "Bestaande categorie",
       "newCategory": "Nieuwe categorie",
-      "renameNamed": "Nieuwe naam voor {{name}}"
+      "renameNamed": "Nieuwe naam voor {{name}}",
+      "gmsSecretStart": "Geheim voor alle SL's:",
+      "gmsSecretLabel": "Geheim voor alle SL's"
     },
     "campaign": {
       "acceptInvite": "Uitnodiging voor {{name}} accepteren",
@@ -5379,5 +5405,18 @@
       "handout": "Pagina",
       "character": "Personage"
     }
+  },
+  "campaignLabels": {
+    "title": "Labels",
+    "hint": "Hoe en waar er gespeeld wordt. Kies er zoveel als passen, of geen.",
+    "filter": "Filteren op label",
+    "noMatch": "Geen campagnes met deze labels.",
+    "online": "Online",
+    "in_person": "Aan tafel",
+    "play_by_post": "Play by Post",
+    "west_marches": "West Marches",
+    "multi_gm": "Meerdere GM's",
+    "gm_less": "Zonder GM",
+    "solo": "Solo"
   }
 }

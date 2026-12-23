@@ -85,7 +85,7 @@ class TestAccess:
         assert client.get(_url(table, "/export"), headers=headers).status_code == 403
         resp = client.post(_url(table, "/panels"), json={"kind": "scratch"}, headers=headers)
         assert resp.status_code == 403
-        assert resp.json()["detail"] == "Only the campaign's GM can use its GM screen"
+        assert resp.json()["detail"] == "Only a GM of the campaign can use its GM screen"
 
     def test_a_missing_campaign_is_404(self, client, gm_headers):
         assert client.get(_url("nope"), headers=gm_headers).status_code == 404

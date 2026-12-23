@@ -52,7 +52,7 @@ from ...auth import CurrentUser, get_current_user
 from ...config import get_db
 from ...models import WikiPage
 from ...unicode_guard import holds_lone_surrogate
-from ._helpers import assert_can_manage, get_campaign_or_404
+from ._helpers import assert_can_manage, campaign_secrets, get_campaign_or_404, save_body
 from ...text.wiki_bodies import WIKI_BODY_MAX_LENGTH
 from ._wiki_map_io import apply_imported_map
 from ._wiki_helpers import LinkResolver, SlugAllocator
@@ -177,7 +177,7 @@ def import_wiki(
     current_user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Import wiki pages from a file, or from a whole picked folder (owner only).
+    """Import wiki pages from a file, or from a whole picked folder (GMs only).
 
     Two shapes, one endpoint. `file` is a single upload - markdown, a Grimoire or
     LegendKeeper JSON, or a zip. `files` (with a `paths` entry per file, the
@@ -252,6 +252,7 @@ def import_wiki(
     # an import of many same-titled pages probed its way up `-2`, `-3`, ...
     # for each one in turn.
     unique_slug = SlugAllocator(db, campaign_id)
+    secrets = campaign_secrets(db, c)
     created = []
     created_records = []
     for rec in _order_parents_first(records):
@@ -266,7 +267,8 @@ def import_wiki(
             campaign_id=campaign_id,
             title=rec["title"],
             slug=unique_slug(slugify(rec["title"])),
-            body=_remap_links(rec["body"], key_to_title),
+            # Its ||secrets|| become the importing GM's, as if they had typed them.
+            body=save_body(secrets, None, _remap_links(rec["body"], key_to_title), current_user),
             visibility=rec["visibility"],
             page_type=rec["page_type"],
             session_date=rec["session_date"],

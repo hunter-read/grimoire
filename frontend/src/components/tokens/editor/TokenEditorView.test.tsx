@@ -194,7 +194,7 @@ describe('the character-art exit', () => {
     campaigns.get.mockResolvedValue({
       id: 'c1',
       name: 'Curse of Strahd',
-      owner_id: 'someone-else',
+      viewer_can_manage: false,
       members: [{ id: 'm1', user_id: 'user-me', character_name: 'Ireena' }],
     })
     campaigns.uploadMemberToken.mockResolvedValue({})
@@ -215,7 +215,7 @@ describe('the character-art exit', () => {
     campaigns.get.mockResolvedValue({
       id: 'c1',
       name: 'Solo Delve',
-      owner_id: 'user-me',
+      viewer_can_manage: true,
       is_gm_campaign: false,
       members: [{ user_id: 'user-me', username: 'me', display_name: 'Hunter', is_owner: true }],
     })

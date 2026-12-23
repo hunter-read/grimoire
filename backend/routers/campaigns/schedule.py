@@ -11,8 +11,8 @@ from sqlalchemy.orm import Session
 from ...auth import CurrentUser, get_current_user
 from ...config import get_db
 from ...models import CampaignMember, CampaignSchedule, SessionAvailability, User
-from ._helpers import assert_can_manage, assert_not_archived, can_view, get_campaign_or_404
-from ...services.campaigns.access import is_member
+from ._helpers import assert_can_manage, assert_not_archived, can_view, get_campaign_or_404, runs_now
+from ...services.campaigns.access import gm_ids, is_member
 from ...services.campaigns.schedule import (
     MAX_CUSTOM_DATES,
     MONTHLY_WEEKS,
@@ -288,7 +288,11 @@ def get_availability(
     members = (
         db.query(CampaignMember).filter_by(campaign_id=campaign_id, status="accepted").all()
     )
-    participant_ids = [c.owner_id] + [m.user_id for m in members]
+    # The owner, the other GMs, then the players. A row the owner has from
+    # before the campaign was theirs is not a second participant.
+    gms = gm_ids(db, c)
+    others = [m.user_id for m in members if m.user_id != c.owner_id]
+    participant_ids = [c.owner_id] + sorted(others, key=lambda uid: uid not in gms)
     all_users = {u.id: u for u in db.query(User).filter(User.id.in_(participant_ids)).all()}
 
     rows = []
@@ -300,6 +304,7 @@ def get_availability(
             "username": u.username if u else "",
             "display_name": u.display_name if u else None,
             "is_owner": is_owner,
+            "is_gm": uid in gms,
             "dates": {},
         }
         for d in next_sessions:
@@ -328,11 +333,11 @@ def set_availability(
     if data.status not in ("available", "tentative", "unavailable"):
         raise HTTPException(400, "status must be available | tentative | unavailable")
 
-    # Resolve the target user - the GM may set another member's availability. An
+    # Resolve the target user - a GM may set another member's availability. An
     # admin who joined the campaign answers for themselves, like any player.
-    is_gm = c.owner_id == current_user.id
+    runs_it = runs_now(db, c, current_user)
     if data.user_id is not None and data.user_id != current_user.id:
-        if not is_gm:
+        if not runs_it:
             raise HTTPException(403, "Only the GM can set another member's availability")
         # Only someone in the campaign has availability to set: the GM or an
         # accepted member, not any user id at all.
@@ -344,7 +349,7 @@ def set_availability(
 
     is_cancelled = False
     if data.is_cancelled is not None:
-        if not is_gm:
+        if not runs_it:
             raise HTTPException(403, "Only the GM can cancel sessions")
         is_cancelled = data.is_cancelled
 
@@ -390,7 +395,7 @@ def cancel_session_date(
     db: Session = Depends(get_db),
 ):
     c = get_campaign_or_404(db, campaign_id)
-    # The owner's, like the schedule itself; an admin outside the campaign
+    # The GMs', like the schedule itself; an admin outside the campaign
     # cannot even read it.
     assert_can_manage(c, current_user, db)
     assert_not_archived(c)
@@ -408,9 +413,15 @@ def cancel_session_date(
         )
         .first()
     )
+    # Any row marked cancelled cancels the date, so read them all: another GM
+    # may have been the one to cancel it.
+    on_date = db.query(SessionAvailability).filter_by(
+        campaign_id=campaign_id, session_date=session_date
+    )
+    cancel = on_date.filter(SessionAvailability.is_cancelled.is_(True)).first() is None
     if avail:
-        avail.is_cancelled = not avail.is_cancelled
-    else:
+        avail.is_cancelled = cancel
+    elif cancel:
         avail = SessionAvailability(
             campaign_id=campaign_id,
             user_id=current_user.id,
@@ -420,10 +431,7 @@ def cancel_session_date(
         )
         db.add(avail)
 
-    db.query(SessionAvailability).filter_by(
-        campaign_id=campaign_id,
-        session_date=session_date,
-    ).update({"is_cancelled": avail.is_cancelled})
+    on_date.update({"is_cancelled": cancel})
 
     db.commit()
-    return {"session_date": session_date, "is_cancelled": avail.is_cancelled}
+    return {"session_date": session_date, "is_cancelled": cancel}

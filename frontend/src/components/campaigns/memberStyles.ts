@@ -8,6 +8,18 @@ export const STATUS_COLORS: Record<string, string> = {
   declined: 'var(--danger)',
 }
 
+/** "GM" and "Owner" beside a name. */
+export const gmBadge: CSSProperties = {
+  fontSize: 11,
+  color: 'var(--gold)',
+  fontWeight: 600,
+  background: 'var(--bg-deep)',
+  border: '1px solid var(--gold-dim)',
+  borderRadius: 10,
+  padding: '1px 6px',
+  letterSpacing: '0.04em',
+}
+
 export const sheetActionBtn: CSSProperties = {
   display: 'inline-flex',
   alignItems: 'center',

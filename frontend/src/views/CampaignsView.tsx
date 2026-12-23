@@ -8,10 +8,15 @@ import PageLoader from '../components/PageLoader'
 import CampaignEditor from '../components/campaigns/CampaignEditor'
 import CampaignCard from '../components/campaigns/CampaignCard'
 import CalendarMenu from '../components/campaigns/CalendarMenu'
+import CampaignLabelPicker from '../components/campaigns/CampaignLabelPicker'
+import { knownLabels, type CampaignLabel } from '../components/campaigns/campaignLabels'
 import useIsMobile from '../hooks/useIsMobile'
 import usePageTitle from '../hooks/usePageTitle'
 
 type Campaign = Schema<'CampaignOut'>
+
+// How many of a campaign's GMs its card names before counting the rest.
+const NAMED_GMS = 2
 
 const CARD_GRID: CSSProperties = {
   display: 'grid',
@@ -34,6 +39,8 @@ export default function CampaignsView() {
   // When off (the default) the server omits archived campaigns entirely, so
   // finished games stay out of the way until they're asked for.
   const [showArchived, setShowArchived] = useState(false)
+  // Show only the campaigns that carry all of these.
+  const [labels, setLabels] = useState<CampaignLabel[]>([])
 
   usePageTitle(t('campaigns.title'))
 
@@ -62,17 +69,22 @@ export default function CampaignsView() {
     (b.last_accessed_at || '').localeCompare(a.last_accessed_at || '')
 
   const invitations = list?.filter((c) => c.invitation_status === 'invited') ?? []
-  const accepted = (list?.filter((c) => c.invitation_status !== 'invited') ?? []).sort(
-    byRecentAccess
-  )
+  const joined = list?.filter((c) => c.invitation_status !== 'invited') ?? []
+  // Only the labels in use are offered, so a filter always finds something.
+  const labelsInUse = knownLabels(joined.flatMap((c) => c.labels))
+  // One picked and since removed from every campaign no longer filters.
+  const picked = labels.filter((label) => labelsInUse.includes(label))
+  const accepted = joined
+    .filter((c) => picked.every((label) => c.labels.includes(label)))
+    .sort(byRecentAccess)
   // Archived campaigns get their own section rather than being mixed into the
   // GM/joined/personal groups, so switching the toggle on doesn't reshuffle the
   // active lists.
   const active = accepted.filter((c) => !c.is_archived)
   const archivedCampaigns = accepted.filter((c) => c.is_archived)
-  const gmCampaigns = active.filter((c) => c.owner_id === user?.id && c.is_gm_campaign)
-  const personalCampaigns = active.filter((c) => c.owner_id === user?.id && !c.is_gm_campaign)
-  const joinedCampaigns = active.filter((c) => c.owner_id !== user?.id)
+  const gmCampaigns = active.filter((c) => c.viewer_is_gm && c.is_gm_campaign)
+  const personalCampaigns = active.filter((c) => c.viewer_is_gm && !c.is_gm_campaign)
+  const joinedCampaigns = active.filter((c) => !c.viewer_is_gm)
 
   const respondToInvite = async (campaign: Campaign, status: string) => {
     setError(null)
@@ -86,6 +98,16 @@ export default function CampaignsView() {
     load()
     // Let the app-level invite banner drop this invite too.
     window.dispatchEvent(new CustomEvent('grimoire:campaigns-changed'))
+  }
+
+  // Who runs it: everybody, while there are few enough to name.
+  const gmLine = (c: Campaign) => {
+    const names = c.gms.map((gm) => gm.display_name || t('campaigns.unknownGm'))
+    if (names.length > NAMED_GMS + 1) {
+      const others = names.splice(NAMED_GMS).length
+      return t('campaigns.gmsAndMore', { names: names.join(', '), count: others })
+    }
+    return t('campaigns.gms', { names: names.join(', '), count: names.length })
   }
 
   return (
@@ -209,6 +231,21 @@ export default function CampaignsView() {
         </div>
       ) : (
         <>
+          {labelsInUse.length > 0 && (
+            <div style={{ marginBottom: 24 }}>
+              <CampaignLabelPicker
+                label={t('campaignLabels.filter')}
+                offered={labelsInUse}
+                selected={picked}
+                onChange={setLabels}
+              />
+              {picked.length > 0 && !accepted.length && (
+                <p role="status" style={{ fontSize: 14, color: 'var(--text-muted)' }}>
+                  {t('campaignLabels.noMatch')}
+                </p>
+              )}
+            </div>
+          )}
           {invitations.length > 0 && (
             <section style={{ marginBottom: 32 }}>
               <h2
@@ -342,7 +379,7 @@ export default function CampaignsView() {
               <ul role="list" className="card-list" style={CARD_GRID}>
                 {gmCampaigns.map((c) => (
                   <li key={c.id}>
-                    <CampaignCard campaign={c} userId={user?.id} subtitle={c.gm_title} />
+                    <CampaignCard campaign={c} subtitle={c.gm_title} />
                   </li>
                 ))}
               </ul>
@@ -366,13 +403,7 @@ export default function CampaignsView() {
               <ul role="list" className="card-list" style={CARD_GRID}>
                 {joinedCampaigns.map((c) => (
                   <li key={c.id}>
-                    <CampaignCard
-                      campaign={c}
-                      userId={user?.id}
-                      subtitle={t('campaigns.gm', {
-                        name: c.owner_display_name || t('campaigns.unknownGm'),
-                      })}
-                    />
+                    <CampaignCard campaign={c} subtitle={gmLine(c)} />
                   </li>
                 ))}
               </ul>
@@ -396,7 +427,7 @@ export default function CampaignsView() {
               <ul role="list" className="card-list" style={CARD_GRID}>
                 {personalCampaigns.map((c) => (
                   <li key={c.id}>
-                    <CampaignCard campaign={c} userId={user?.id} />
+                    <CampaignCard campaign={c} />
                   </li>
                 ))}
               </ul>
@@ -423,7 +454,7 @@ export default function CampaignsView() {
               <ul role="list" className="card-list" style={CARD_GRID}>
                 {archivedCampaigns.map((c) => (
                   <li key={c.id}>
-                    <CampaignCard campaign={c} userId={user?.id} />
+                    <CampaignCard campaign={c} />
                   </li>
                 ))}
               </ul>

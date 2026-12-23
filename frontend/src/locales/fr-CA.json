@@ -2329,7 +2329,6 @@
     "players_other": "{{count}} joueurs",
     "accept": "Accepter",
     "decline": "Refuser",
-    "gm": "MJ : {{name}}",
     "unknownGm": "Inconnu",
     "nextSession": "Prochaine séance",
     "openNotes": "Notes",
@@ -2344,7 +2343,10 @@
     "showArchivedHint": "Afficher les campagnes archivées avec les campagnes actives",
     "archivedCampaigns": "Campagnes archivées",
     "archivedBadge": "Archivée",
-    "readOnlyArchived": "Cette campagne est archivée et en lecture seule. Désarchivez-la pour la modifier."
+    "readOnlyArchived": "Cette campagne est archivée et en lecture seule. Désarchivez-la pour la modifier.",
+    "gms_one": "MJ : {{names}}",
+    "gms_other": "MJ : {{names}}",
+    "gmsAndMore": "MJ : {{names}} et {{count}} autres"
   },
   "campaignDetail": {
     "backToCampaigns": "Campagnes",
@@ -2367,11 +2369,12 @@
       "members": "Membres",
       "invite": "Inviter",
       "noMembers": "Aucun membre pour l'instant. Invitez des joueurs ci-dessus.",
-      "gameMaster": "Maître de jeu",
       "players": "Joueurs",
       "availability": "Disponibilités",
       "customDates_one": "{{count}} date personnalisée",
-      "customDates_other": "{{count}} dates personnalisées"
+      "customDates_other": "{{count}} dates personnalisées",
+      "gameMaster_one": "Maître de jeu",
+      "gameMaster_other": "Maîtres de jeu"
     },
     "edit": "Modifier",
     "deleteAriaLabel": "Supprimer la campagne",
@@ -2507,7 +2510,21 @@
     "removeTokenConfirm": "Retirer le pion de {{name}} ? Cette action est irréversible.",
     "editToken": "Modifier le pion",
     "editTokenFor": "Modifier le pion de {{name}}",
-    "createToken": "Créer un pion…"
+    "createToken": "Créer un pion…",
+    "owner": "Propriétaire",
+    "roleMenu": "Changer le rôle de {{name}}",
+    "makeGm": "Nommer MJ",
+    "makePlayer": "Repasser joueur",
+    "makeOwner": "Céder la campagne",
+    "makeOwnerUnavailable": "Cette personne doit avoir rejoint la campagne, avec un compte pouvant en mener une.",
+    "makeGmConfirm": "Nommer {{name}} MJ de cette campagne ? Cette personne pourra gérer les joueurs, les notes et les séances, et voir tout ce qui est partagé avec les MJ.",
+    "makePlayerConfirm": "Repasser {{name}} en joueur ? Cette personne ne gérera plus la campagne et ne verra plus ce qui est partagé avec les MJ. Ses secrets et ses notes destinées à tous les MJ vous reviendront.",
+    "makeOwnerConfirm": "Céder « {{campaign}} » à {{name}} ? Cette personne en deviendra propriétaire et vous resterez MJ. Elle seule pourra vous la rendre.",
+    "inviteSomeone": "Inviter quelqu'un :",
+    "inviteAsGm": "Inviter comme MJ",
+    "invited": "{{name}} a reçu une invitation.",
+    "searchPeople": "Rechercher des personnes…",
+    "noMatchingPeople": "Personne ne correspond."
   },
   "sessions": {
     "title": "Notes de session",
@@ -2934,7 +2951,7 @@
     "deleteConfirm": "Mettre « {{title}} » à la corbeille ? La page pourra être restaurée pendant 30 jours.",
     "emptyPage": "Cette page est vide.",
     "missingPageHint": "Cette page n'existe pas encore - elle sera créée.",
-    "secretHint": "MJ seulement - masqué pour les joueurs",
+    "secretHint": "Vous uniquement - masqué pour tous les autres",
     "diagramError": "Ce diagramme n'a pas pu être affiché.",
     "diagramErrorDetails": "Afficher l'erreur",
     "embedPickerTitle": "Intégrer du contenu Grimoire",
@@ -3113,7 +3130,14 @@
       "restore": "Restaurer",
       "purge": "Supprimer définitivement",
       "purgeConfirm": "Supprimer « {{title}} » définitivement ? Cette action est irréversible."
-    }
+    },
+    "vis_gms": "Tous les MJ",
+    "vis_me_and_gm": "Moi et le MJ",
+    "insertOwnSecret": "Mon secret",
+    "insertOwnSecretHint": "Encadrez le texte avec || || pour que vous seul puissiez le voir ; ni les joueurs ni les autres MJ ne le reçoivent.",
+    "insertGmsSecret": "Secret pour tous les MJ",
+    "insertGmsSecretHint": "Encadrez le texte avec ||@gms || pour que tous les MJ de la campagne puissent le voir ; les joueurs ne le reçoivent jamais.",
+    "gmsSecretHint": "Tous les MJ - masqué pour les joueurs"
   },
   "wikiMap": {
     "newMapPage": "Nouvelle page de carte",
@@ -4772,7 +4796,9 @@
       "resultCount": "Résultats : {{count}}",
       "existingCategory": "Catégorie existante",
       "newCategory": "Nouvelle catégorie",
-      "renameNamed": "Nouveau nom pour {{name}}"
+      "renameNamed": "Nouveau nom pour {{name}}",
+      "gmsSecretStart": "Secret pour tous les MJ :",
+      "gmsSecretLabel": "Secret pour tous les MJ"
     },
     "campaign": {
       "acceptInvite": "Accepter l’invitation à {{name}}",
@@ -5379,5 +5405,18 @@
       "handout": "Page",
       "character": "Personnage"
     }
+  },
+  "campaignLabels": {
+    "title": "Étiquettes",
+    "hint": "Comment et où se joue la partie. Choisissez-en autant que nécessaire, ou aucune.",
+    "filter": "Filtrer par étiquette",
+    "noMatch": "Aucune campagne avec ces étiquettes.",
+    "online": "En ligne",
+    "in_person": "En personne",
+    "play_by_post": "Par messages",
+    "west_marches": "West Marches",
+    "multi_gm": "Plusieurs MJ",
+    "gm_less": "Sans MJ",
+    "solo": "Solo"
   }
 }

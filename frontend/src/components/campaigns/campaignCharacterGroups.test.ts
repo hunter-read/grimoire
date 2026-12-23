@@ -19,7 +19,7 @@ describe('groupByOwner', () => {
         character({ name: 'Mine', user_id: 'me', owner_name: 'yolanda' }),
         character({ name: 'Innkeeper', user_id: 'gm', owner_name: 'the gm' }),
       ],
-      { gmId: 'gm', viewerId: 'me' }
+      { gmIds: ['gm'], viewerId: 'me' }
     )
     expect(groups.map((g) => g.userId)).toEqual(['gm', 'me', 'p1', 'p2'])
     expect(groups[0].isGm).toBe(true)
@@ -34,7 +34,7 @@ describe('groupByOwner', () => {
         character({ name: 'Second', user_id: 'p1', status: 'retired' }),
         character({ name: 'First', user_id: 'p1', status: 'dead' }),
       ],
-      { gmId: 'gm', viewerId: 'me' }
+      { gmIds: ['gm'], viewerId: 'me' }
     )
     expect(group.active.map((c) => c.name)).toEqual(['Fourth'])
     // The server's order stands for the fallen: most recently changed first.
@@ -48,9 +48,23 @@ describe('groupByOwner', () => {
         character({ name: 'Alpha', user_id: 'gm' }),
         character({ name: '', user_id: 'gm' }),
       ],
-      { gmId: 'gm' }
+      { gmIds: ['gm'] }
     )
     expect(group.active.map((c) => c.name)).toEqual(['', 'Alpha', 'bravo'])
+  })
+
+  it('puts every GM ahead of the players', () => {
+    const groups = groupByOwner(
+      [
+        character({ name: 'Hero', user_id: 'p1', owner_name: 'adam' }),
+        character({ name: 'Mine', user_id: 'me', owner_name: 'bea' }),
+        character({ name: 'Ogre', user_id: 'gm2', owner_name: 'zoe' }),
+        character({ name: 'Innkeeper', user_id: 'gm', owner_name: 'yan' }),
+      ],
+      { gmIds: ['gm', 'gm2'], viewerId: 'me' }
+    )
+    expect(groups.map((g) => g.userId)).toEqual(['gm', 'gm2', 'me', 'p1'])
+    expect(groups.map((g) => g.isGm)).toEqual([true, true, false, false])
   })
 
   it('returns nothing for no characters', () => {

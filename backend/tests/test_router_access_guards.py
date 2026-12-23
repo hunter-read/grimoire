@@ -210,6 +210,12 @@ HANDLED_ELSEWHERE = {
 }
 
 
+# Columns the lists clear that hold a user's id without being a foreign key.
+PLAIN_IDS = {
+    "campaigns.secrets_author_id": "added to a table SQLite can't add a foreign key to",
+}
+
+
 def _user_foreign_keys() -> set[str]:
     return {
         f"{table.name}.{column.name}"
@@ -255,7 +261,7 @@ def test_guest_merge_moves_every_foreign_key_except_delete_only():
 
 def test_no_stale_entries():
     deleted, _ = _listed()
-    assert not sorted(deleted - _user_foreign_keys())
+    assert not sorted(deleted - _user_foreign_keys() - set(PLAIN_IDS))
 
 
 def _user_unique_scopes(table) -> set[frozenset[str]]:

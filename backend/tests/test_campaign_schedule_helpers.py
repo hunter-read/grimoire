@@ -15,11 +15,17 @@ from fastapi import HTTPException
 from backend.routers.campaigns._helpers import (
     escape_player_pipes,
     extract_snippet,
-    _secret_spans,
-    merge_gm_secrets,
     strip_gm_secrets,
 )
 from backend.services.campaigns.schedule import compute_next_sessions, nth_weekday_of_month
+from backend.text.gm_secrets import SecretsUnplaced, secret_spans, weave_secrets
+
+def merge_gm_secrets(stored, new):
+    """The GM's secrets put back into a body somebody saved without them."""
+    try:
+        return weave_secrets(stored, secret_spans(stored), new or "")
+    except SecretsUnplaced as exc:
+        raise HTTPException(400, "unplaced") from exc
 
 
 class TestComputeNextSessions:
@@ -285,7 +291,7 @@ class TestBackslashBeforePipes:
             # The player's text is stored as sent (a secret whose place was lost
             # goes on a line of its own at the end), and both are still secrets.
             assert strip_gm_secrets(merged).rstrip("\n") == new.rstrip("\n"), typed
-            assert sorted(merged[s:e] for s, e in _secret_spans(merged)) == ["||one||", "||two||"]
+            assert sorted(merged[s:e] for s, e in secret_spans(merged)) == ["||one||", "||two||"]
 
 
 class TestMergeGmSecrets:

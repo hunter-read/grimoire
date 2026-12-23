@@ -1,14 +1,15 @@
 """Pydantic request schemas for the campaigns package."""
 
 import re
-from typing import Optional, List
-from pydantic import BaseModel, Field, field_validator
+from typing import Annotated, List, Literal, Optional
+from pydantic import AfterValidator, BaseModel, Field, field_validator
 from pydantic.json_schema import JsonDict
 
 from ...display_names import clean_display_name
 from .._link_urls import require_http_url
 from .._names import Name, OptionalId
 from ...services.bulk_service import MAX_BULK_ITEMS
+from ...services.campaigns.labels import LABELS, clean_labels
 from ...text.wiki_bodies import WIKI_BODY_MAX_LENGTH, normalize_newlines
 
 # Who a private resource is shared with: a campaign's own members.
@@ -41,6 +42,14 @@ class CampaignResourceInput(BaseModel):
     shared_user_ids: Optional[List[str]] = Field(default=None, max_length=MAX_SHARED_USERS)  # for private visibility
 
 
+# What kind of game a campaign is: any of LABELS, stored once each and in order.
+CampaignLabels = Annotated[
+    List[str],
+    Field(max_length=len(LABELS) * 2, description=f"Any of: {', '.join(LABELS)}"),
+    AfterValidator(clean_labels),
+]
+
+
 class CampaignCreate(BaseModel):
     name: Name
     description: str = ""
@@ -49,6 +58,7 @@ class CampaignCreate(BaseModel):
     parent_campaign_id: OptionalId = None
     system_id: OptionalId = None
     system_name: Optional[str] = None  # free text for a system not in the library
+    labels: CampaignLabels = Field(default_factory=list)
     # Explicit resources chosen in the create wizard. When omitted (None), no
     # resources are linked. An empty list also links nothing.
     resources: Optional[List[CampaignResourceInput]] = Field(default=None, max_length=MAX_BULK_ITEMS)
@@ -61,6 +71,13 @@ class CampaignUpdate(BaseModel):
     system_id: Optional[str] = None
     system_name: Optional[str] = None  # "" clears it
     parent_campaign_id: Optional[str] = None
+    labels: Optional[CampaignLabels] = None  # the whole list; [] clears it
+
+
+class CampaignTransfer(BaseModel):
+    """Hand the campaign to one of its members."""
+
+    user_id: str
 
 
 class CampaignConvert(BaseModel):
@@ -78,8 +95,16 @@ class CampaignArchive(BaseModel):
     archived: bool
 
 
+MemberRole = Literal["player", "gm"]
+
+
 class InvitePayload(BaseModel):
     user_id: str
+    role: MemberRole = "player"  # only the owner invites a GM
+
+
+class MemberRoleUpdate(BaseModel):
+    role: MemberRole
 
 
 class GuestCreate(BaseModel):
@@ -231,7 +256,7 @@ class AvailabilityUpdate(BaseModel):
 class WikiPageCreate(BaseModel):
     title: str = ""
     body: str = Field("", json_schema_extra=_BODY_SCHEMA)
-    # gm = author only ("GM only" / "Self only" depending who wrote it),
+    # gm = author only, gms = every GM of the campaign (and the author),
     # group = public, members = private to an explicit share list.
     visibility: str = "gm"
     page_type: str = "note"  # note | session | map
@@ -297,7 +322,7 @@ class WikiMapPinCreate(BaseModel):
     target_title: Optional[str] = Field(None, max_length=255)
     icon: Optional[str] = Field(None, max_length=50)
     icon_color: Optional[str] = None
-    # page = follows the map page and target page; gm = the GM's alone.
+    # page = follows the map page and target page; gm = the GMs' alone.
     visibility: str = "page"
 
     _check_icon_color = field_validator("icon_color")(clean_icon_color)

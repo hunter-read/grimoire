@@ -47,6 +47,10 @@ class CampaignMemberOut(BaseModel):
     character_name: Optional[str] = None
     # The rest only exist on `build_members` rows, not on `list_campaigns`'.
     is_owner: Optional[bool] = None
+    # "gm" for the owner and the campaign's other GMs, else "player".
+    role: Optional[str] = None
+    # Whether the campaign can be handed to them; told to its owner alone.
+    can_own: Optional[bool] = None
     campaign_access: Optional[bool] = None
     # Player rows only (the owner row carries no CampaignMember id).
     id: Optional[str] = None
@@ -64,6 +68,11 @@ class CampaignMemberOut(BaseModel):
     character_sheet_url: Optional[str] = None
 
     _http_sheet_url = field_validator("character_sheet_url", mode="before")(http_url_or_none)
+
+
+class CampaignGmOut(BaseModel):
+    user_id: str
+    display_name: str
 
 
 class CampaignResourceRef(BaseModel):
@@ -92,6 +101,17 @@ class CampaignOut(BaseModel):
     owner_id: str
     # Coalesced by the serializer to "" when the owner row is missing.
     owner_display_name: str
+    # Everyone who runs it, the owner first.
+    gms: list[CampaignGmOut]
+    # What the viewer is to it. A GM runs it; only the owner also archives,
+    # deletes and hands it on, and chooses its GMs.
+    viewer_is_gm: bool
+    viewer_is_owner: bool
+    # Whether they can change it as a GM now: false while it is `locked`, or
+    # while their own campaign access is off.
+    viewer_can_manage: bool
+    # What kind of game it is; see services/campaigns/labels.
+    labels: list[str]
     # `is_gm_campaign`/`gm_title` are `default=...` columns.
     is_gm_campaign: Optional[bool] = None
     gm_title: Optional[str] = None
@@ -148,10 +168,11 @@ class AdminCampaignOut(BaseModel):
 
 
 class MemberInviteOut(BaseModel):
-    """``invite_member`` — literal ``{"user_id", "status"}``."""
+    """``invite_member`` and ``set_member_role`` — ``{"user_id", "status", "role"}``."""
 
     user_id: str
-    status: str
+    status: Optional[str] = None
+    role: str
 
 
 class MemberStatusOut(BaseModel):
@@ -483,6 +504,7 @@ class AvailabilityRow(BaseModel):
     username: str
     display_name: Optional[str] = None
     is_owner: bool
+    is_gm: bool
     dates: dict[str, AvailabilityCell]
 
 

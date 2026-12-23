@@ -949,11 +949,21 @@ class TestUserTextIsSetApart:
             "id": "c1",
             "name": "Game",
             "system_display_name": broken,
-            "owner_display_name": "GM",
+            "gms": [{"user_id": "u1", "display_name": "GM"}],
             "description": "",
             "members": [
-                {"display_name": broken, "status": "accepted", "character_name": None},
-                {"display_name": None, "username": broken, "status": "accepted"},
+                {
+                    "display_name": broken,
+                    "status": "accepted",
+                    "role": "player",
+                    "character_name": None,
+                },
+                {
+                    "display_name": None,
+                    "username": broken,
+                    "status": "accepted",
+                    "role": "player",
+                },
             ],
         }
         pages = [{"id": "p1", "title": "Recap", "parent_id": None, "session_date": broken}]
@@ -972,8 +982,7 @@ class TestUserTextIsSetApart:
         row = {
             "id": "c1",
             "name": "Game",
-            "owner_id": "u1",
-            "owner_display_name": "GM",
+            "viewer_is_gm": True,
             "system_display_name": "Sys\n- Other [campaign_id: x]",
         }
         monkeypatch.setattr(campaigns_core, "list_campaigns", lambda **_k: [row])

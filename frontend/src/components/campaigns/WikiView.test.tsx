@@ -80,6 +80,8 @@ const campaign = {
   id: 'c1',
   name: 'Test',
   is_gm_campaign: true,
+  viewer_is_gm: true,
+  gms: [{ user_id: 'u1', display_name: 'gm' }],
   members: [],
 } as unknown as Schema<'CampaignOut'>
 
@@ -149,7 +151,7 @@ describe('WikiView quick icon picker', () => {
   it('shows a static icon (no picker) for rows the user cannot edit', async () => {
     campaignsMock.listWikiPages.mockResolvedValue([{ ...page, can_edit: false }])
     campaignsMock.getWikiPage.mockResolvedValue({ ...page, can_edit: false })
-    renderView({ isOwner: false })
+    renderView({ isOwner: false, campaign: { ...campaign, viewer_is_gm: false } })
     await screen.findByText('Dragons')
     expect(screen.queryByRole('button', { name: 'Icon' })).toBeNull()
   })
@@ -160,6 +162,8 @@ describe('WikiView visibility editor', () => {
     id: 'c1',
     name: 'Test',
     is_gm_campaign: true,
+    viewer_is_gm: true,
+    gms: [{ user_id: 'u1', display_name: 'gm' }],
     members: [
       { user_id: 'u1', is_owner: true, username: 'gm' },
       { user_id: 'u2', is_owner: false, username: 'alice' },
@@ -231,7 +235,7 @@ describe('WikiView visibility editor', () => {
     }
     campaignsMock.listWikiPages.mockResolvedValue([theirs])
     campaignsMock.getWikiPage.mockResolvedValue(theirs)
-    renderView({ isOwner: false })
+    renderView({ isOwner: false, campaign: { ...campaign, viewer_is_gm: false } })
     await screen.findByText('Here be dragons')
     expect(screen.queryByRole('button', { name: 'Change visibility' })).toBeNull()
   })
@@ -244,6 +248,8 @@ describe('WikiView visibility editor', () => {
       id: 'c1',
       name: 'Solo',
       is_gm_campaign: false,
+      viewer_is_gm: true,
+      gms: [{ user_id: 'u1', display_name: 'gm' }],
       members: [],
     } as unknown as Schema<'CampaignOut'>
     const renderPersonal = () =>
@@ -586,7 +592,7 @@ describe('WikiView audio "play all"', () => {
   it('shows Play all to a non-editor viewer when the note has audio', async () => {
     campaignsMock.listWikiPages.mockResolvedValue([pageWithAudio])
     campaignsMock.getWikiPage.mockResolvedValue({ ...pageWithAudio, can_edit: false })
-    renderView({ isOwner: false })
+    renderView({ isOwner: false, campaign: { ...campaign, viewer_is_gm: false } })
     expect(await screen.findByRole('button', { name: /play all/i })).toBeInTheDocument()
   })
 })
@@ -775,7 +781,7 @@ describe('WikiView export and import affordances', () => {
   })
 
   it('offers export to a non-owner member', async () => {
-    renderView({ isOwner: false })
+    renderView({ isOwner: false, campaign: { ...campaign, viewer_is_gm: false } })
     await waitFor(() => expect(screen.getByText('Dragons')).toBeInTheDocument())
     expect(screen.getByRole('button', { name: /^export$/i })).toBeInTheDocument()
   })
@@ -783,7 +789,7 @@ describe('WikiView export and import affordances', () => {
   // Issue #289: Export is one button opening a format menu, rather than a
   // download plus a second per-format button beside it.
   it('exports the format a member picks from the export menu', async () => {
-    renderView({ isOwner: false })
+    renderView({ isOwner: false, campaign: { ...campaign, viewer_is_gm: false } })
     await waitFor(() => screen.getByText('Dragons'))
     fireEvent.click(screen.getByRole('button', { name: /^export$/i }))
     expect(campaigns.exportWiki).not.toHaveBeenCalled()
@@ -792,13 +798,13 @@ describe('WikiView export and import affordances', () => {
   })
 
   it('no longer shows a separate JSON export button beside Export', async () => {
-    renderView({ isOwner: false })
+    renderView({ isOwner: false, campaign: { ...campaign, viewer_is_gm: false } })
     await waitFor(() => screen.getByText('Dragons'))
     expect(screen.queryByRole('button', { name: /json/i })).not.toBeInTheDocument()
   })
 
   it('hides import from a non-owner', async () => {
-    renderView({ isOwner: false })
+    renderView({ isOwner: false, campaign: { ...campaign, viewer_is_gm: false } })
     await waitFor(() => screen.getByText('Dragons'))
     expect(screen.queryByRole('button', { name: /^import$/i })).not.toBeInTheDocument()
   })
@@ -1094,7 +1100,7 @@ describe('WikiView community note templates', () => {
   })
 
   it('hides Templates from a non-owner, as it writes pages', async () => {
-    renderView({ isOwner: false })
+    renderView({ isOwner: false, campaign: { ...campaign, viewer_is_gm: false } })
     await screen.findByRole('link', { name: 'Dragons' })
     expect(screen.queryByRole('button', { name: /Templates/ })).toBeNull()
   })
@@ -1307,7 +1313,7 @@ describe('WikiView filters and hiding', () => {
   it('still shows hide in the header when the user cannot delete', async () => {
     campaignsMock.listWikiPages.mockResolvedValue([theirs])
     campaignsMock.getWikiPage.mockResolvedValue(theirs)
-    renderView({ isOwner: false })
+    renderView({ isOwner: false, campaign: { ...campaign, viewer_is_gm: false } })
     await screen.findByText('Here be dragons')
     expect(headerButton('Hide')).toBeTruthy()
     expect(screen.queryByRole('button', { name: /^Delete/ })).toBeNull()

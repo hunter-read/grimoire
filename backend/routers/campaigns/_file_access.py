@@ -1,8 +1,8 @@
 """Who may read one of a campaign's uploaded files.
 
-The owner reads everything. Anyone else is held to the visibility of the
+The campaign's GMs read everything. Anyone else is held to the visibility of the
 resource that links the file in (public, private and shared with them, or gm);
-a file with no linking resource is the owner's alone. Pages can share a file
+a file with no linking resource is the GMs' alone. Pages can share a file
 further:
 
 * the picture of a map page the user can read - putting a picture on a shared
@@ -31,7 +31,7 @@ from ...models import (
     WikiPage,
 )
 from ...text.wikilinks import iter_links
-from ._helpers import strip_gm_secrets
+from ._helpers import is_gm, strip_gm_secrets
 from ._wiki_helpers import PageAccess
 
 _EMBED_PREFIXES = ("image:", "file:")
@@ -39,7 +39,7 @@ _EMBED_PREFIXES = ("image:", "file:")
 
 def can_read_campaign_file(db: Session, campaign: Campaign, user_id: str, file_id: str) -> bool:
     """Whether a campaign member may read one of the campaign's uploaded files."""
-    if campaign.owner_id == user_id:
+    if is_gm(db, campaign, user_id):
         return True
     res = (
         db.query(CampaignResource)

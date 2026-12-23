@@ -2329,7 +2329,6 @@
     "players_other": "{{count}} jogadores",
     "accept": "Aceitar",
     "decline": "Recusar",
-    "gm": "GM: {{name}}",
     "unknownGm": "Desconhecido",
     "nextSession": "Próxima sessão",
     "openNotes": "Notas",
@@ -2344,7 +2343,10 @@
     "showArchivedHint": "Mostrar campanhas arquivadas junto com as ativas",
     "archivedCampaigns": "Campanhas arquivadas",
     "archivedBadge": "Arquivada",
-    "readOnlyArchived": "Esta campanha está arquivada e é somente leitura. Desarquive-a para fazer alterações."
+    "readOnlyArchived": "Esta campanha está arquivada e é somente leitura. Desarquive-a para fazer alterações.",
+    "gms_one": "GM: {{names}}",
+    "gms_other": "GMs: {{names}}",
+    "gmsAndMore": "GMs: {{names}} e mais {{count}}"
   },
   "campaignDetail": {
     "backToCampaigns": "Campanhas",
@@ -2367,11 +2369,12 @@
       "members": "Membros",
       "invite": "Convidar",
       "noMembers": "Ainda sem membros. Convide jogadores acima.",
-      "gameMaster": "Mestre de jogo",
       "players": "Jogadores",
       "availability": "Disponibilidade",
       "customDates_one": "{{count}} data personalizada",
-      "customDates_other": "{{count}} datas personalizadas"
+      "customDates_other": "{{count}} datas personalizadas",
+      "gameMaster_one": "Mestre de jogo",
+      "gameMaster_other": "Mestres de jogo"
     },
     "edit": "Editar",
     "deleteAriaLabel": "Excluir campanha",
@@ -2507,7 +2510,21 @@
     "removeTokenConfirm": "Remover o token de {{name}}? Isso não pode ser desfeito.",
     "editToken": "Editar token",
     "editTokenFor": "Editar o token de {{name}}",
-    "createToken": "Criar uma ficha…"
+    "createToken": "Criar uma ficha…",
+    "owner": "Proprietário",
+    "roleMenu": "Alterar a função de {{name}}",
+    "makeGm": "Tornar GM",
+    "makePlayer": "Tornar jogador",
+    "makeOwner": "Passar a campanha",
+    "makeOwnerUnavailable": "A pessoa precisa ter entrado na campanha, com uma conta que possa conduzir campanhas.",
+    "makeGmConfirm": "Tornar {{name}} GM desta campanha? Essa pessoa poderá gerenciar jogadores, notas e sessões e ver tudo o que é compartilhado com os GMs.",
+    "makePlayerConfirm": "Tornar {{name}} jogador novamente? Essa pessoa deixará de gerenciar a campanha e de ver o que é compartilhado com os GMs. Os segredos que escreveu e as notas para todos os GMs passarão para você.",
+    "makeOwnerConfirm": "Passar \"{{campaign}}\" para {{name}}? A campanha será dessa pessoa e você continuará como GM. Só ela poderá devolvê-la.",
+    "inviteSomeone": "Convidar alguém:",
+    "inviteAsGm": "Convidar como GM",
+    "invited": "{{name}} recebeu um convite.",
+    "searchPeople": "Pesquisar pessoas…",
+    "noMatchingPeople": "Ninguém corresponde."
   },
   "sessions": {
     "title": "Notas de sessão",
@@ -2934,7 +2951,7 @@
     "deleteConfirm": "Mover \"{{title}}\" para a lixeira? Ela pode ser restaurada por 30 dias.",
     "emptyPage": "Esta página está vazia.",
     "missingPageHint": "Esta página ainda não existe - ela será criada.",
-    "secretHint": "Apenas GM - oculto dos jogadores",
+    "secretHint": "Apenas você - oculto de todos os outros",
     "diagramError": "Não foi possível exibir este diagrama.",
     "diagramErrorDetails": "Mostrar erro",
     "embedPickerTitle": "Incorporar conteúdo do Grimoire",
@@ -3113,7 +3130,14 @@
       "restore": "Restaurar",
       "purge": "Excluir para sempre",
       "purgeConfirm": "Excluir \"{{title}}\" para sempre? Esta ação não pode ser desfeita."
-    }
+    },
+    "vis_gms": "Todos os GMs",
+    "vis_me_and_gm": "Eu e o GM",
+    "insertOwnSecret": "Meu segredo",
+    "insertOwnSecretHint": "Envolva o texto em || || para que apenas você possa vê-lo; nem os jogadores nem os outros GMs o recebem.",
+    "insertGmsSecret": "Segredo para todos os GMs",
+    "insertGmsSecretHint": "Envolva o texto em ||@gms || para que todos os GMs desta campanha possam vê-lo; os jogadores nunca o recebem.",
+    "gmsSecretHint": "Todos os GMs - oculto dos jogadores"
   },
   "wikiMap": {
     "newMapPage": "Nova página de mapa",
@@ -4772,7 +4796,9 @@
       "resultCount": "Resultados: {{count}}",
       "existingCategory": "Categoria existente",
       "newCategory": "Nova categoria",
-      "renameNamed": "Novo nome para {{name}}"
+      "renameNamed": "Novo nome para {{name}}",
+      "gmsSecretStart": "Segredo para todos os mestres:",
+      "gmsSecretLabel": "Segredo para todos os mestres"
     },
     "campaign": {
       "acceptInvite": "Aceitar o convite para {{name}}",
@@ -5379,5 +5405,18 @@
       "handout": "Página",
       "character": "Personagem"
     }
+  },
+  "campaignLabels": {
+    "title": "Etiquetas",
+    "hint": "Como e onde se joga. Escolha quantas quiser, ou nenhuma.",
+    "filter": "Filtrar por etiqueta",
+    "noMatch": "Nenhuma campanha com estas etiquetas.",
+    "online": "Online",
+    "in_person": "Presencial",
+    "play_by_post": "Por mensagens",
+    "west_marches": "West Marches",
+    "multi_gm": "Vários GMs",
+    "gm_less": "Sem GM",
+    "solo": "Solo"
   }
 }

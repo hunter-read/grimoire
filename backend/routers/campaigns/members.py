@@ -12,13 +12,18 @@ from sqlalchemy.orm import Session
 from ...auth import CurrentUser, get_current_user
 from ...config import get_db
 from ...events import character_left
-from ...models import Campaign, CampaignMember, Character, User
+from ...models import Campaign, CampaignMember, Character, GmScreenPanel, User
 from ._helpers import (
     assert_can_manage,
+    assert_is_owner,
     assert_not_archived,
     assert_not_locked,
     get_campaign_or_404,
     is_gm_or_admin,
+    may_own,
+    members_for,
+    runs_now,
+    serialize_campaign,
     user_has_campaign_access,
 )
 from ...services.campaigns.upload_files import (
@@ -27,17 +32,21 @@ from ...services.campaigns.upload_files import (
     sheet_upload_paths,
 )
 from ...services.campaigns.user_data import release_guest_membership
-from ._schemas import InvitePayload, MemberStatusUpdate
+from ...services.campaigns.access import ROLE_GM
+from ...services.campaigns.ownership import transfer_ownership
+from ...services.campaigns.wiki_pages import leave_gms_notes
+from ._schemas import CampaignTransfer, InvitePayload, MemberRoleUpdate, MemberStatusUpdate
 from ._writable import ACCESS_DISABLED, ARCHIVED, writable_while
 
 
 def assert_can_add_people(campaign: Campaign, user: CurrentUser, db: Session) -> None:
     """Bringing people into a campaign - inviting users, listing who can be
-    invited, making guests - is for the owner of a group campaign who is a GM
-    or an admin now.
+    invited, making guests - is for a GM of a group campaign whose account is a
+    GM's or an admin's now.
 
-    A personal campaign has no members to add, and an owner whose role was
-    lowered to player keeps their campaign but no longer adds people to it.
+    A personal campaign has no members to add, and somebody whose account is a
+    player's may run the campaign but adds nobody to it, whether it was lowered
+    to that or they were made one of its GMs as a player.
     Seeing, sharing, re-coding and removing the guests they already have stays
     open to them.
     """
@@ -65,7 +74,9 @@ def detach_member_characters(db: Session, campaign_id: str, user_id: str) -> Non
     )
 
 
-def _end_membership(db: Session, member: CampaignMember, *, by_self: bool) -> None:
+def _end_membership(
+    db: Session, campaign: Campaign, member: CampaignMember, *, by_self: bool
+) -> None:
     """Delete a membership row and what hangs off it. Does not commit.
 
     Their character art, token and sheet go with the membership, and their
@@ -73,9 +84,16 @@ def _end_membership(db: Session, member: CampaignMember, *, by_self: bool) -> No
     nothing left once removed, so its account goes too; a merged guest keeps its
     other campaigns. ``by_self`` is whether the member is the one leaving.
     """
+    if member.role == ROLE_GM:
+        leave_gms_notes(db, campaign.id, member.user_id, campaign.owner_id)
     user_id, guest_code = member.user_id, member.guest_code
     was_guest = bool(member.is_guest)
     remove_after_commit(db, member_upload_paths([member]))
+    # Their board, if they were a GM.
+    for panel in db.query(GmScreenPanel).filter_by(
+        campaign_id=member.campaign_id, user_id=user_id
+    ):
+        db.delete(panel)
     detach_member_characters(db, member.campaign_id, user_id)
     db.delete(member)
     if was_guest:
@@ -90,6 +108,10 @@ def invite_member(
 ):
     c = get_campaign_or_404(db, campaign_id)
     assert_can_add_people(c, current_user, db)
+    if data.role == ROLE_GM:
+        assert_is_owner(c, current_user)
+    if data.user_id == c.owner_id:
+        raise HTTPException(409, "User already invited")
 
     target = db.query(User).filter_by(id=data.user_id).first()
     if not target:
@@ -115,10 +137,86 @@ def invite_member(
     if existing:
         # A row declined before declining removed it: inviting again reopens it.
         existing.status = "invited"
+        existing.role = data.role
     else:
-        db.add(CampaignMember(campaign_id=campaign_id, user_id=data.user_id, status="invited"))
+        db.add(
+            CampaignMember(
+                campaign_id=campaign_id, user_id=data.user_id, status="invited", role=data.role
+            )
+        )
     db.commit()
-    return {"user_id": data.user_id, "status": "invited"}
+    return {"user_id": data.user_id, "status": "invited", "role": data.role}
+
+
+def set_member_role(
+    campaign_id: str,
+    user_id: str,
+    data: MemberRoleUpdate,
+    current_user: CurrentUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Make a member one of the campaign's GMs, or a player again (owner only).
+
+    A GM runs the campaign as its owner does, short of archiving, deleting or
+    handing it on and choosing its GMs. Any account may be one but a guest's:
+    it is this campaign they run, so it takes no GM account. One made while an
+    invitation is open counts from when it is accepted. Somebody made a player
+    again keeps their GM screen in case they are asked back, but not the notes
+    they wrote for all the GMs, which become the owner's.
+    """
+    c = get_campaign_or_404(db, campaign_id)
+    assert_is_owner(c, current_user)
+    assert_can_manage(c, current_user, db)
+    member = _member_or_404(db, c, user_id)
+    if data.role == ROLE_GM:
+        if member.is_guest:
+            raise HTTPException(400, "A guest cannot be a GM")
+        if not user_has_campaign_access(db, user_id):
+            raise HTTPException(403, "This user's campaign access is disabled")
+    if data.role != ROLE_GM and member.role == ROLE_GM:
+        leave_gms_notes(db, c.id, user_id, c.owner_id)
+    member.role = data.role
+    db.commit()
+    return {"user_id": user_id, "status": member.status, "role": member.role}
+
+
+def transfer_campaign(
+    campaign_id: str,
+    data: CampaignTransfer,
+    current_user: CurrentUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Hand the campaign to one of its members (owner only).
+
+    They must have joined, and be somebody who could have made the campaign: a
+    GM or an admin whose campaign access is on. The old owner stays on as a GM.
+    See ``services/campaigns/ownership``.
+    """
+    c = get_campaign_or_404(db, campaign_id)
+    assert_is_owner(c, current_user)
+    assert_can_manage(c, current_user, db)
+    member = _member_or_404(db, c, data.user_id)
+    if member.status != "accepted":
+        raise HTTPException(400, "They have not accepted the invitation yet")
+    target = db.query(User).filter_by(id=data.user_id).first()
+    if not may_own(target):
+        raise HTTPException(
+            400, "Only a GM or an admin whose campaign access is on can own a group campaign"
+        )
+    transfer_ownership(db, c, member)
+    db.commit()
+    db.refresh(c)
+    return serialize_campaign(c, members_for(c, current_user, db), db, current_user)
+
+
+def _member_or_404(db: Session, campaign: Campaign, user_id: str) -> CampaignMember:
+    """The membership of somebody other than the owner."""
+    member = (
+        db.query(CampaignMember).filter_by(campaign_id=campaign.id, user_id=user_id).first()
+    )
+    if member is None or user_id == campaign.owner_id:
+        raise HTTPException(404, "Member not found")
+    return member
 
 
 # Declining stays open in a campaign whose GM has lost campaign access; the
@@ -132,9 +230,8 @@ def update_member_status(
     db: Session = Depends(get_db),
 ):
     c = get_campaign_or_404(db, campaign_id)
-    is_owner = c.owner_id == current_user.id
     is_self = user_id == current_user.id
-    if not is_self and not is_owner:
+    if not is_self and not runs_now(db, c, current_user):
         raise HTTPException(403, "Cannot update another member's status")
     # Joining or turning down a campaign is the invitee's own answer; the GM
     # sets character details for others but never answers for them.
@@ -153,7 +250,8 @@ def update_member_status(
     member = (
         db.query(CampaignMember).filter_by(campaign_id=campaign_id, user_id=user_id).first()
     )
-    if not member:
+    # An owner who was once a member keeps that row, but it is not in use.
+    if not member or user_id == c.owner_id:
         raise HTTPException(404, "Member not found")
 
     if data.status is not None:
@@ -171,23 +269,15 @@ def update_member_status(
             # Declining removes the row, so there is no invitation left to
             # accept later; the GM can invite them again. Declining after
             # joining is leaving.
-            _end_membership(db, member, by_self=True)
+            _end_membership(db, c, member, by_self=True)
             db.commit()
             return {"user_id": user_id, "status": "declined"}
         member.status = data.status
 
     if data.character_name is not None:
-        if not is_owner and user_id != current_user.id:
-            raise HTTPException(
-                403, "Only the GM or the member themselves can set a character name"
-            )
         member.character_name = data.character_name.strip() or None
 
     if data.character_sheet_url is not None:
-        if not is_owner and user_id != current_user.id:
-            raise HTTPException(
-                403, "Only the GM or the member themselves can set a character sheet link"
-            )
         url = data.character_sheet_url.strip()
         member.character_sheet_url = url or None
         if url:
@@ -216,11 +306,13 @@ def remove_member(
 ):
     c = get_campaign_or_404(db, campaign_id)
     is_self = user_id == current_user.id
-    if not is_self and c.owner_id != current_user.id:
+    if not is_self and not runs_now(db, c, current_user):
         raise HTTPException(403, "Not authorised")
+    if user_id == c.owner_id:
+        raise HTTPException(400, "The owner cannot leave. Hand the campaign to someone else first")
     # Leaving is always the member's own call, archived or not — nobody should be
     # held in a campaign because its GM archived it. The archive freeze therefore
-    # only blocks the *owner* removing someone else, which is an edit to a record
+    # only blocks a *GM* removing someone else, which is an edit to a record
     # that is meant to stay as it was left. The same goes for a locked campaign.
     if not is_self:
         assert_not_locked(c, db)
@@ -229,7 +321,10 @@ def remove_member(
         db.query(CampaignMember).filter_by(campaign_id=campaign_id, user_id=user_id).first()
     )
     if member:
-        _end_membership(db, member, by_self=is_self)
+        if not is_self and member.role == ROLE_GM:
+            # Who runs the campaign is the owner's to say.
+            assert_is_owner(c, current_user)
+        _end_membership(db, c, member, by_self=is_self)
         db.commit()
 
 

@@ -1,6 +1,6 @@
 import type { ComponentProps } from 'react'
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, within, fireEvent } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import WikiMarkdown from './WikiMarkdown'
 
@@ -130,7 +130,7 @@ describe('WikiMarkdown', () => {
     renderMd({ body: 'The duke is ||a doppelganger|| in disguise.' })
     const secret = screen.getByText('a doppelganger')
     expect(secret.tagName).toBe('SPAN')
-    expect(secret.getAttribute('title')).toBe('GM only - hidden from players')
+    expect(secret.getAttribute('title')).toBe('Only you - hidden from everyone else')
     // The pipe markers themselves are not rendered.
     expect(screen.queryByText(/\|\|/)).toBeNull()
   })
@@ -147,13 +147,13 @@ describe('WikiMarkdown', () => {
 
   it("shows a player's escaped pipes as plain text, not a secret", () => {
     const { container } = renderMd({ body: 'a \\|\\| b \\|\\| c' })
-    expect(container.querySelector('[title="GM only - hidden from players"]')).toBeNull()
+    expect(container.querySelector('[title="Only you - hidden from everyone else"]')).toBeNull()
     expect(container.textContent).toBe('a || b || c')
   })
 
   it('tints only the GM secret beside pipes typed after a backslash', () => {
     const { container } = renderMd({ body: '\\|| we met ||the barkeep|| here' })
-    const secrets = container.querySelectorAll('[title="GM only - hidden from players"]')
+    const secrets = container.querySelectorAll('[title="Only you - hidden from everyone else"]')
     expect(secrets).toHaveLength(1)
     expect(secrets[0].textContent).toContain('the barkeep')
     expect(secrets[0].textContent).not.toContain('we met')
@@ -161,7 +161,7 @@ describe('WikiMarkdown', () => {
 
   it('tints only the GM block secret below pipes typed after a backslash', () => {
     const { container } = renderMd({ body: '\\|| we met\n\n||the barkeep||\n' })
-    const secrets = container.querySelectorAll('[title="GM only - hidden from players"]')
+    const secrets = container.querySelectorAll('[title="Only you - hidden from everyone else"]')
     expect(secrets).toHaveLength(1)
     expect(secrets[0].textContent).toBe('the barkeep')
     expect(container.querySelector('p')!.textContent).toBe('|| we met')
@@ -234,6 +234,43 @@ describe('WikiMarkdown', () => {
     const { container } = renderMd({ body: '| A | B |\n|---|---|\n| ||hid|| | x |' })
     expect(container.querySelectorAll('td').length).toBe(2)
     expect(screen.getByText('hid').tagName).toBe('SPAN')
+  })
+
+  describe('secrets for every GM', () => {
+    const HINT = 'All GMs - hidden from players'
+
+    it('drops the tag and says who the secret is for', () => {
+      const { container } = renderMd({ body: 'The duke is ||@gms a *doppelganger*|| here.' })
+      const secret = screen.getByTitle(HINT)
+      expect(secret.textContent).toBe('Secret for all GMs: a doppelganger end of GM secret')
+      expect(screen.getByText('doppelganger').tagName).toBe('EM')
+      expect(container.textContent).not.toMatch(/@gms|\|/)
+    })
+
+    it('reads the tag in any case, and with a colon', () => {
+      renderMd({ body: 'A ||@GMs: one|| and || @gms two|| here.' })
+      expect(screen.getAllByTitle(HINT)).toHaveLength(2)
+    })
+
+    it('tints a block of them as its own region', () => {
+      renderMd({ body: '||@gms\n# Plan\nThe duke lies.||' })
+      const block = screen.getByRole('region', { name: 'Secret for all GMs' })
+      expect(block).toHaveTextContent('All GMs')
+      expect(within(block).getByRole('heading', { name: 'Plan' })).toBeInTheDocument()
+      expect(block.textContent).not.toContain('@gms')
+    })
+
+    it('leaves one that only looks tagged as the writer’s own', () => {
+      renderMd({ body: 'Ask ||@gmstore|| and ||@gms**now**|| here.' })
+      expect(screen.queryByTitle(HINT)).toBeNull()
+      expect(screen.getAllByTitle('Only you - hidden from everyone else')).toHaveLength(2)
+    })
+
+    it('shows the tag again where a secret cannot be wrapped', () => {
+      const { container } = renderMd({ body: 'Run `a ||@gms b|| c`, **x ||@gms y** z|| end' })
+      expect(container.querySelector('code')!.textContent).toBe('a ||@gms b|| c')
+      expect(container.querySelector('strong')!.textContent).toBe('x ||@gms y')
+    })
   })
 
   it('leaves pipes inside inline code alone', () => {

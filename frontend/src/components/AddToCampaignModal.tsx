@@ -2,14 +2,13 @@ import { useState, useEffect, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LuX, LuLibrary } from 'react-icons/lu'
 import { campaigns, type Schema } from '../api'
-import { useAuth } from '../context/AuthContext'
 import Spinner from './Spinner'
 
 /**
  * Picks one of the user's campaigns and bulk-links the given resources to it.
  *
  * `items` is an array of { resource_type, resource_id }; the chosen visibility
- * is applied to all of them. Only campaigns the current user owns are offered,
+ * is applied to all of them. Only campaigns the current user runs are offered,
  * since those are the only ones they can manage.
  */
 type Campaign = Awaited<ReturnType<typeof campaigns.list>>[number]
@@ -25,7 +24,6 @@ export interface AddToCampaignModalProps {
 
 export default function AddToCampaignModal({ items, onClose, onAdded }: AddToCampaignModalProps) {
   const { t } = useTranslation()
-  const { user } = useAuth()!
   const [list, setList] = useState<Campaign[] | null>(null)
   const [campaignId, setCampaignId] = useState('')
   const [visibility, setVisibility] = useState('public')
@@ -36,12 +34,12 @@ export default function AddToCampaignModal({ items, onClose, onAdded }: AddToCam
     campaigns
       .list()
       .then((data) => {
-        const mine = (data || []).filter((c) => c.owner_id === user?.id && !c.locked)
+        const mine = (data || []).filter((c) => c.viewer_can_manage)
         setList(mine)
         if (mine.length) setCampaignId(mine[0].id)
       })
       .catch(() => setList([]))
-  }, [user?.id])
+  }, [])
 
   const submit = async () => {
     if (!campaignId || saving) return

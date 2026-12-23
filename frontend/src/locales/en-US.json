@@ -2329,7 +2329,6 @@
     "players_other": "{{count}} players",
     "accept": "Accept",
     "decline": "Decline",
-    "gm": "GM: {{name}}",
     "unknownGm": "Unknown",
     "nextSession": "Next session",
     "openNotes": "Notes",
@@ -2344,7 +2343,10 @@
     "showArchivedHint": "Show archived campaigns alongside active ones",
     "archivedCampaigns": "Archived Campaigns",
     "archivedBadge": "Archived",
-    "readOnlyArchived": "This campaign is archived and read-only. Unarchive it to make changes."
+    "readOnlyArchived": "This campaign is archived and read-only. Unarchive it to make changes.",
+    "gms_one": "GM: {{names}}",
+    "gms_other": "GMs: {{names}}",
+    "gmsAndMore": "GMs: {{names}} and {{count}} more"
   },
   "campaignDetail": {
     "backToCampaigns": "Campaigns",
@@ -2367,11 +2369,12 @@
       "members": "Members",
       "invite": "Invite",
       "noMembers": "No members yet. Invite players above.",
-      "gameMaster": "Game Master",
       "players": "Players",
       "availability": "Availability",
       "customDates_one": "{{count}} custom date",
-      "customDates_other": "{{count}} custom dates"
+      "customDates_other": "{{count}} custom dates",
+      "gameMaster_one": "Game Master",
+      "gameMaster_other": "Game Masters"
     },
     "edit": "Edit",
     "deleteAriaLabel": "Delete campaign",
@@ -2507,7 +2510,21 @@
     "removeTokenConfirm": "Remove {{name}}'s token? This cannot be undone.",
     "editToken": "Edit token",
     "editTokenFor": "Edit {{name}}'s token",
-    "createToken": "Create a token…"
+    "createToken": "Create a token…",
+    "owner": "Owner",
+    "roleMenu": "Change {{name}}'s role",
+    "makeGm": "Make a GM",
+    "makePlayer": "Make a player",
+    "makeOwner": "Hand over the campaign",
+    "makeOwnerUnavailable": "They need to have joined, with an account that can run campaigns.",
+    "makeGmConfirm": "Make {{name}} a GM of this campaign? They will be able to manage its players, notes and sessions, and see everything shared with its GMs.",
+    "makePlayerConfirm": "Make {{name}} a player again? They will no longer manage the campaign or see what is shared with its GMs. The secrets they wrote, and their notes for all the GMs, pass to you.",
+    "makeOwnerConfirm": "Hand \"{{campaign}}\" over to {{name}}? They become its owner and you stay on as a GM. Only they can hand it back.",
+    "inviteSomeone": "Invite someone:",
+    "inviteAsGm": "Invite as a GM",
+    "invited": "{{name}} was invited.",
+    "searchPeople": "Search people…",
+    "noMatchingPeople": "Nobody matches."
   },
   "sessions": {
     "title": "Session Notes",
@@ -2934,7 +2951,7 @@
     "deleteConfirm": "Move \"{{title}}\" to the trash? It can be restored for 30 days.",
     "emptyPage": "This page is empty.",
     "missingPageHint": "This page doesn't exist yet - it will be created.",
-    "secretHint": "GM only - hidden from players",
+    "secretHint": "Only you - hidden from everyone else",
     "diagramError": "This diagram could not be rendered.",
     "diagramErrorDetails": "Show error",
     "embedPickerTitle": "Embed Grimoire content",
@@ -3113,7 +3130,14 @@
       "restore": "Restore",
       "purge": "Delete forever",
       "purgeConfirm": "Delete \"{{title}}\" for good? This cannot be undone."
-    }
+    },
+    "vis_gms": "All GMs",
+    "vis_me_and_gm": "Me and the GM",
+    "insertOwnSecret": "My secret",
+    "insertOwnSecretHint": "Wrap text in || || so only you can see it; neither players nor the other GMs receive it.",
+    "insertGmsSecret": "Secret for all GMs",
+    "insertGmsSecretHint": "Wrap text in ||@gms || so every GM of this campaign can see it; players never receive it.",
+    "gmsSecretHint": "All GMs - hidden from players"
   },
   "wikiMap": {
     "newMapPage": "New map page",
@@ -4772,7 +4796,9 @@
       "resultCount": "Results: {{count}}",
       "existingCategory": "Existing category",
       "newCategory": "New category",
-      "renameNamed": "New name for {{name}}"
+      "renameNamed": "New name for {{name}}",
+      "gmsSecretStart": "Secret for all GMs:",
+      "gmsSecretLabel": "Secret for all GMs"
     },
     "campaign": {
       "acceptInvite": "Accept the invitation to {{name}}",
@@ -5379,5 +5405,18 @@
       "handout": "Page",
       "character": "Character"
     }
+  },
+  "campaignLabels": {
+    "title": "Labels",
+    "hint": "How and where the game is played. Pick as many as fit, or none.",
+    "filter": "Filter by label",
+    "noMatch": "No campaigns with these labels.",
+    "online": "Online",
+    "in_person": "In-person",
+    "play_by_post": "Play by Post",
+    "west_marches": "West Marches",
+    "multi_gm": "Multi-GM",
+    "gm_less": "GM-less",
+    "solo": "Solo"
   }
 }

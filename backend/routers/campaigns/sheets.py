@@ -76,7 +76,7 @@ def duplicate_member_sheet(
     """Copy a blank library book or campaign file PDF into the member's sheet slot."""
     c = get_campaign_or_404(db, campaign_id)
     member = _get_member_or_404(db, campaign_id, member_id)
-    _assert_can_edit_member(c, member, current_user)
+    _assert_can_edit_member(db, c, member, current_user)
 
     # Only what `list_sheet_sources` offers this user can be copied: anything
     # else would let a member pull an arbitrary library book or a GM-only

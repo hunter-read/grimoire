@@ -171,7 +171,7 @@ flowchart LR
   `note_sharing_changes` or `account_changed`.
 - **Each event names its audience**, worked out in `audience.py` by the same rules as the
   endpoint that serves the content: the table for a character, a note's readers for a note,
-  the owner for a GM screen, admins for jobs and logs. Someone who can't open a note isn't
+  the GM whose board it is for a GM screen, admins for jobs and logs. Someone who can't open a note isn't
   told it exists. Change one of those access rules, and change its audience with it.
 - **Publishing never blocks or raises.** Scans, OCR and the logger publish from background
   threads, so events are queued and handed to the event loop by a thread of their own.

@@ -254,7 +254,9 @@ describe('BookActionsMenu', () => {
   // --- add to campaign ---
 
   it('opens the add-to-campaign modal for just this book', async () => {
-    mockCampaignList.mockResolvedValue([{ id: 'c1', name: 'Curse of Strahd', owner_id: 'u1' }])
+    mockCampaignList.mockResolvedValue([
+      { id: 'c1', name: 'Curse of Strahd', viewer_can_manage: true },
+    ])
     renderMenu({ id: 'b9' })
     fireEvent.click(screen.getByLabelText('a11y.bookActions'))
     fireEvent.click(screen.getByRole('menuitem', { name: 'resources.addToCampaign' }))
@@ -265,7 +267,7 @@ describe('BookActionsMenu', () => {
   })
 
   it('keeps the modal open after the menu closes', async () => {
-    mockCampaignList.mockResolvedValue([{ id: 'c1', name: 'Camp', owner_id: 'u1' }])
+    mockCampaignList.mockResolvedValue([{ id: 'c1', name: 'Camp', viewer_can_manage: true }])
     renderMenu()
     fireEvent.click(screen.getByLabelText('a11y.bookActions'))
     fireEvent.click(screen.getByRole('menuitem', { name: 'resources.addToCampaign' }))
@@ -278,7 +280,7 @@ describe('BookActionsMenu', () => {
     // The menu lives inside a book row whose click handler opens the reader.
     // React portals still bubble through the React tree, so without an explicit
     // stopPropagation every click in the modal would also open the book.
-    mockCampaignList.mockResolvedValue([{ id: 'c1', name: 'Camp', owner_id: 'u1' }])
+    mockCampaignList.mockResolvedValue([{ id: 'c1', name: 'Camp', viewer_can_manage: true }])
     const onRowClick = vi.fn()
     render(
       <div onClick={onRowClick}>

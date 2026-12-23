@@ -28,6 +28,8 @@ const campaign = {
   id: 'c1',
   name: 'Test',
   is_gm_campaign: true,
+  viewer_is_gm: true,
+  gms: [{ user_id: 'u1', display_name: 'gm' }],
   members: [],
 } as unknown as Schema<'CampaignOut'>
 const page = {

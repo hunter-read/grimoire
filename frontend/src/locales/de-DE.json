@@ -2329,7 +2329,6 @@
     "players_other": "{{count}} Spieler",
     "accept": "Annehmen",
     "decline": "Ablehnen",
-    "gm": "DM: {{name}}",
     "unknownGm": "Unbekannt",
     "nextSession": "Nächste Sitzung",
     "openNotes": "Notizen",
@@ -2344,7 +2343,10 @@
     "showArchivedHint": "Archivierte Kampagnen zusammen mit aktiven anzeigen",
     "archivedCampaigns": "Archivierte Kampagnen",
     "archivedBadge": "Archiviert",
-    "readOnlyArchived": "Diese Kampagne ist archiviert und schreibgeschützt. Hebe die Archivierung auf, um Änderungen vorzunehmen."
+    "readOnlyArchived": "Diese Kampagne ist archiviert und schreibgeschützt. Hebe die Archivierung auf, um Änderungen vorzunehmen.",
+    "gms_one": "DM: {{names}}",
+    "gms_other": "DMs: {{names}}",
+    "gmsAndMore": "DMs: {{names}} und {{count}} weitere"
   },
   "campaignDetail": {
     "backToCampaigns": "Kampagnen",
@@ -2367,11 +2369,12 @@
       "members": "Mitglieder",
       "invite": "Einladen",
       "noMembers": "Noch keine Mitglieder. Spieler oben einladen.",
-      "gameMaster": "Spielleiter",
       "players": "Spieler",
       "availability": "Verfügbarkeit",
       "customDates_one": "{{count}} individueller Termin",
-      "customDates_other": "{{count}} individuelle Termine"
+      "customDates_other": "{{count}} individuelle Termine",
+      "gameMaster_one": "Spielleiter",
+      "gameMaster_other": "Spielleiter"
     },
     "edit": "Bearbeiten",
     "deleteAriaLabel": "Kampagne löschen",
@@ -2507,7 +2510,21 @@
     "removeTokenConfirm": "Token von {{name}} entfernen? Das lässt sich nicht rückgängig machen.",
     "editToken": "Token bearbeiten",
     "editTokenFor": "Token von {{name}} bearbeiten",
-    "createToken": "Token erstellen …"
+    "createToken": "Token erstellen …",
+    "owner": "Besitzer",
+    "roleMenu": "Rolle von {{name}} ändern",
+    "makeGm": "Zum Spielleiter machen",
+    "makePlayer": "Zum Spieler machen",
+    "makeOwner": "Kampagne übergeben",
+    "makeOwnerUnavailable": "Die Person muss beigetreten sein und ein Konto haben, das Kampagnen leiten darf.",
+    "makeGmConfirm": "{{name}} zum Spielleiter dieser Kampagne machen? Die Person kann dann Spieler, Notizen und Sitzungen verwalten und alles sehen, was mit den Spielleitern geteilt ist.",
+    "makePlayerConfirm": "{{name}} wieder zum Spieler machen? Die Person verwaltet die Kampagne dann nicht mehr und sieht nicht mehr, was mit den Spielleitern geteilt ist. Ihre Geheimnisse und ihre Notizen für alle Spielleiter gehen an dich über.",
+    "makeOwnerConfirm": "\"{{campaign}}\" an {{name}} übergeben? Die Kampagne gehört dann dieser Person, und du bleibst Spielleiter. Nur sie kann die Kampagne zurückgeben.",
+    "inviteSomeone": "Jemanden einladen:",
+    "inviteAsGm": "Als Spielleiter einladen",
+    "invited": "{{name}} wurde eingeladen.",
+    "searchPeople": "Personen suchen…",
+    "noMatchingPeople": "Keine passenden Personen."
   },
   "sessions": {
     "title": "Sitzungsnotizen",
@@ -2934,7 +2951,7 @@
     "deleteConfirm": "\"{{title}}\" in den Papierkorb verschieben? Die Seite lässt sich 30 Tage lang wiederherstellen.",
     "emptyPage": "Diese Seite ist leer.",
     "missingPageHint": "Diese Seite existiert noch nicht - sie wird erstellt.",
-    "secretHint": "Nur GM - vor Spielern verborgen",
+    "secretHint": "Nur du - vor allen anderen verborgen",
     "diagramError": "Dieses Diagramm konnte nicht dargestellt werden.",
     "diagramErrorDetails": "Fehler anzeigen",
     "embedPickerTitle": "Grimoire-Inhalt einbetten",
@@ -3113,7 +3130,14 @@
       "restore": "Wiederherstellen",
       "purge": "Endgültig löschen",
       "purgeConfirm": "\"{{title}}\" endgültig löschen? Dies kann nicht rückgängig gemacht werden."
-    }
+    },
+    "vis_gms": "Alle GMs",
+    "vis_me_and_gm": "Ich und der GM",
+    "insertOwnSecret": "Mein Geheimnis",
+    "insertOwnSecretHint": "Umschließe Text mit || ||, sodass nur du ihn sehen kannst; weder Spieler noch die anderen GMs erhalten ihn.",
+    "insertGmsSecret": "Geheimnis für alle GMs",
+    "insertGmsSecretHint": "Umschließe Text mit ||@gms ||, sodass alle GMs dieser Kampagne ihn sehen können; Spieler erhalten ihn nie.",
+    "gmsSecretHint": "Alle GMs - vor Spielern verborgen"
   },
   "wikiMap": {
     "newMapPage": "Neue Kartenseite",
@@ -4772,7 +4796,9 @@
       "resultCount": "Ergebnisse: {{count}}",
       "existingCategory": "Vorhandene Kategorie",
       "newCategory": "Neue Kategorie",
-      "renameNamed": "Neuer Name für {{name}}"
+      "renameNamed": "Neuer Name für {{name}}",
+      "gmsSecretStart": "Geheimnis für alle SL:",
+      "gmsSecretLabel": "Geheimnis für alle SL"
     },
     "campaign": {
       "acceptInvite": "Einladung zu {{name}} annehmen",
@@ -5379,5 +5405,18 @@
       "handout": "Seite",
       "character": "Charakter"
     }
+  },
+  "campaignLabels": {
+    "title": "Labels",
+    "hint": "Wie und wo gespielt wird. Wähle so viele, wie passen, oder keins.",
+    "filter": "Nach Label filtern",
+    "noMatch": "Keine Kampagnen mit diesen Labels.",
+    "online": "Online",
+    "in_person": "Vor Ort",
+    "play_by_post": "Play by Post",
+    "west_marches": "West Marches",
+    "multi_gm": "Mehrere Spielleiter",
+    "gm_less": "Ohne Spielleiter",
+    "solo": "Solo"
   }
 }
