@@ -59,8 +59,10 @@ export default function useWikiOpenPage(
       try {
         loaded = await campaigns.getWikiPage(campaignId, selectedId)
       } catch (e) {
-        // Deleted, or no longer shared. What is being written is still theirs.
-        if ((e as ApiError).status !== 404 || inEditor || selectedRef.current !== selectedId) return
+        // Deleted (404), or no longer shared (403). What is being written is
+        // still theirs.
+        const gone = [403, 404].includes((e as ApiError).status ?? 0)
+        if (!gone || inEditor || selectedRef.current !== selectedId) return
         setPage(null)
         setSelectedId(null)
         return

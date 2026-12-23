@@ -91,6 +91,7 @@ function tell(event: LiveEvent): void {
 
 // Close the stream, if there is one, and stop trying for another.
 function disconnect(): void {
+  if (live && Date.now() - liveSince >= STEADY_MS) attempts = 0
   attempt += 1
   connecting = false
   clearTimeout(retryTimer)
@@ -105,7 +106,6 @@ function disconnect(): void {
 const wanted = (): boolean => listeners.size > 0 && !document.hidden
 
 function retry(): void {
-  if (live && Date.now() - liveSince >= STEADY_MS) attempts = 0
   disconnect()
   if (!wanted()) return
   const wait = RETRY_MS[Math.min(attempts, RETRY_MS.length - 1)]

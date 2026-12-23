@@ -36,16 +36,16 @@ export default function useWikiPageList(
   // the same identity-stability reason as `isMobile` above.
   const filtersRef = useRef({ mine: onlyMine, includeHidden: showHidden })
   filtersRef.current = { mine: onlyMine, includeHidden: showHidden }
-  // Counts requests for the list: a refresh overtaken by another is dropped.
+  // Counts requests for the list: an answer overtaken by another is dropped.
   const ticket = useRef(0)
   const loadList: LoadList = useCallback(
     (selectId?: string | null) => {
-      ticket.current += 1
+      const mine = ++ticket.current
       campaigns
         .listWikiPages(campaignId, filtersRef.current)
         .then((list) => {
           setListFailed(false)
-          setPages(list)
+          setPages((shown) => (shown === null || mine === ticket.current ? list : shown))
           setSelectedId((current) => {
             if (selectId) return selectId
             // Desktop auto-opens the first page so the pane isn't empty. On mobile the

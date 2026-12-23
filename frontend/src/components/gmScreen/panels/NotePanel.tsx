@@ -61,7 +61,9 @@ export default function NotePanel({ panel }: PanelBodyProps) {
         setPage(loaded)
         setMissing(false)
       } catch (e) {
-        if (pageRef.current === pageId && (e as ApiError).status === 404) setMissing(true)
+        // Deleted (404), or its author took it back (403).
+        const gone = [403, 404].includes((e as ApiError).status ?? 0)
+        if (gone && pageRef.current === pageId) setMissing(true)
       }
     }
   )

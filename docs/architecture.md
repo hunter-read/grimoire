@@ -177,7 +177,7 @@ flowchart LR
   threads, so events are queued and handed to the event loop by a thread of their own.
   Something that changes many times a second calls `touch`, which sends its latest state at
   most once a second.
-- **Between workers**, events go through Valkey's publish/subscribe (`grimoire:events`), or
+- **Between workers**, events go through Valkey's publish/subscribe (`grimoire:events:<database number>`), or
   without Valkey through files in the local temp directory: each worker appends to its own
   and reads the others' twice a second, only while it has a stream open. A lone worker does
   neither.

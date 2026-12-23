@@ -28,4 +28,18 @@ describe('useWikiPageList', () => {
     })
     expect(result.current.pages).toEqual([{ id: 'mine' }])
   })
+
+  it('keeps a refresh over a slower load that began before it', async () => {
+    list.mockResolvedValue([{ id: 'a' }])
+    const { result } = renderHook(() => useWikiPageList('c1', false, vi.fn()))
+    await waitFor(() => expect(result.current.pages).toEqual([{ id: 'a' }]))
+
+    let answer!: (pages: unknown[]) => void
+    list.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    act(() => result.current.loadList())
+    list.mockResolvedValue([{ id: 'a' }, { id: 'b' }])
+    await act(() => result.current.refreshList())
+    await act(async () => answer([{ id: 'a' }]))
+    expect(result.current.pages).toEqual([{ id: 'a' }, { id: 'b' }])
+  })
 })

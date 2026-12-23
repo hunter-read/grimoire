@@ -89,9 +89,10 @@ describe('a note changed somewhere else', () => {
     expect(screen.getByText('Here be dragons')).toBeInTheDocument()
   })
 
-  it('closes when it was deleted', async () => {
+  // 403 is the server's answer for a note no longer shared with this reader.
+  it.each([404, 403])('closes when it was deleted or taken back (%i)', async (status) => {
     await open()
-    api.getWikiPage.mockRejectedValue(Object.assign(new Error('gone'), { status: 404 }))
+    api.getWikiPage.mockRejectedValue(Object.assign(new Error('gone'), { status }))
     api.listWikiPages.mockResolvedValue([])
     tell({ ...changed, type: 'note.deleted' })
     await waitFor(() => expect(screen.queryByText('Here be dragons')).toBeNull())
@@ -137,6 +138,22 @@ describe('a note changed somewhere else', () => {
     await waitFor(() => expect(api.getWikiPage).toHaveBeenCalled())
     await settle()
     expect(screen.queryByText(/changed somewhere else/)).toBeNull()
+  })
+
+  it('takes a page read before the last save here for no change by others', async () => {
+    api.getWikiPage.mockResolvedValue({ ...page, updated_at: '2026-01-01T10:00:05' })
+    await open()
+    await edit()
+    const stale = { ...page, body: 'As it was before', updated_at: '2026-01-01T10:00:04' }
+    api.getWikiPage.mockResolvedValue(stale)
+    tell(changed)
+    await waitFor(() => expect(api.getWikiPage).toHaveBeenCalled())
+    await settle()
+    expect(screen.queryByText(/changed somewhere else/)).toBeNull()
+
+    api.getWikiPage.mockResolvedValue({ ...stale, updated_at: '2026-01-01T10:00:06' })
+    tell(changed)
+    expect(await screen.findByText(/changed somewhere else/)).toBeInTheDocument()
   })
 
   it('leaves the editor open when the page was deleted under it', async () => {

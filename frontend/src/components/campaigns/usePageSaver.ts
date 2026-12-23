@@ -225,8 +225,10 @@ export default function usePageSaver({
   useEffect(() => {
     if (!newer) return
     void queue.current.then(() => {
-      const { id, fields: ours } = storedRef.current
+      const { id, fields: ours, updatedAt } = storedRef.current
       if (!mounted.current || newer.id !== id) return
+      // Read before our own last save landed, or that very save.
+      if (updatedAt && newer.updated_at && newer.updated_at <= updatedAt) return
       const theirs = { ...pageFields(newer), map: ours.map }
       const title = ours.title.trim() || t('wiki.untitled')
       if (contentChanged(theirs, { ...ours, title })) setState('conflict')

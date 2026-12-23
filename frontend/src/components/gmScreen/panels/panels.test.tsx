@@ -544,7 +544,7 @@ describe('NotePanel with live updates', () => {
     expect(mockCampaigns.wikiTitles).toHaveBeenCalledTimes(2)
   })
 
-  it('says a deleted note is gone, but not one it merely failed to fetch', async () => {
+  it.each([404, 403])('says a note is gone (%i), but not when a fetch failed', async (status) => {
     pinned()
     await screen.findByText(/Old plan/)
     sayHello()
@@ -553,7 +553,7 @@ describe('NotePanel with live updates', () => {
     await vi.waitFor(() => expect(mockCampaigns.getWikiPage).toHaveBeenCalledTimes(2))
     expect(screen.getByText(/Old plan/)).toBeInTheDocument()
 
-    mockCampaigns.getWikiPage.mockRejectedValue(Object.assign(new Error(), { status: 404 }))
+    mockCampaigns.getWikiPage.mockRejectedValue(Object.assign(new Error(), { status }))
     tell({ type: 'note.deleted', id: null, campaign_id: 'camp' })
     await vi.waitFor(() => expect(screen.queryByText(/Old plan/)).toBeNull())
   })

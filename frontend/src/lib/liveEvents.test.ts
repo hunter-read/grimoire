@@ -201,6 +201,22 @@ describe('whether it is live', () => {
     expect(openStreams()).toHaveLength(1)
   })
 
+  it('forgets old failures once it lasted, though it was closed for want of a listener', async () => {
+    const stop = listen()
+    for (let attempt = 0; attempt < 4; attempt++) {
+      openStreams()[0].onerror!()
+      await waitForRetry(attempt)
+    }
+    sayHello()
+    await wait(STEADY_MS)
+    stop()
+    await wait(LINGER_MS)
+    listen()
+    openStreams()[0].onerror!()
+    await waitForRetry(0)
+    expect(openStreams()).toHaveLength(1)
+  })
+
   it('is tried again at once when the network is back', async () => {
     listen()
     for (let attempt = 0; attempt < 4; attempt++) {
