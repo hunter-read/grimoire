@@ -214,7 +214,11 @@
     "noTagMatch": "No systems match the selected tags.",
     "filterByTag": "Filter by {{tag}}",
     "groupContainers": "Group collections",
-    "searchPlaceholder": "Find a system…"
+    "searchPlaceholder": "Find a system…",
+    "changed": {
+      "message": "The library has changed since this page was loaded.",
+      "show": "Show changes"
+    }
   },
   "armory": {
     "title": "Your Armoury",

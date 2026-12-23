@@ -27,13 +27,14 @@ import {
 } from '../utils/duplicateGroups'
 import useIsMobile from '../hooks/useIsMobile'
 import useIdleAwareInterval from '../hooks/useIdleAwareInterval'
+import useLiveStatus from '../hooks/useLiveStatus'
 
 type ScanStatus = Schema<'ScanStatus'>
 type Dismissal = Schema<'DismissalOut'>
 type Accuracy = NonNullable<Schema<'ScanRequest'>['accuracy']>
 
-// Poll fast while a scan is running, slowly when idle — the same adaptive
-// cadence useScanStatus uses for the library scan.
+// Without live updates: poll fast while a scan is running, slowly when idle —
+// the same adaptive cadence useScanStatus uses for the library scan.
 const POLL_ACTIVE = 1000
 const POLL_IDLE = 30000
 
@@ -120,30 +121,41 @@ export default function DuplicatesView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAdmin])
 
+  const runningRef = useRef(false)
+  const receive = useCallback(
+    (next: ScanStatus) => {
+      // A worker that never ran the scan still reports it as running from
+      // its own copy of the status. Once Stop has cleared it, that claim is
+      // known to be stale and must not resurrect the spinner.
+      if (next.running && clearedRef.current) return
+      // The job records a crash in its status and returns normally, so
+      // without this a scan that died mid-run is indistinguishable from one
+      // that genuinely found nothing. Recorded before the reload below,
+      // which consults the ref to decide what it may clear.
+      scanErrorRef.current = next.error || null
+      if (next.error) setError(next.error)
+      // A run that just finished is the moment new results exist.
+      if (runningRef.current && !next.running) void loadGroups()
+      runningRef.current = !!next.running
+      setStatus(next)
+    },
+    [loadGroups]
+  )
+  // The status on screen, for `receive` to compare with. Also moved by Start
+  // and Stop, which don't wait to be told.
+  runningRef.current = !!status.running
+
+  const live = useLiveStatus('duplicates.status', (next) => receive(next as ScanStatus))
+
   const tickRef = useRef<() => void>(() => {})
   useEffect(() => {
-    if (!isAdmin) return undefined
+    if (!isAdmin || live) return undefined
     let cancelled = false
     const tick = () => {
       dupesApi
         .scanStatus()
         .then((next) => {
-          if (cancelled) return
-          // A worker that never ran the scan still reports it as running from
-          // its own copy of the status. Once Stop has cleared it, that claim is
-          // known to be stale and must not resurrect the spinner.
-          if (next.running && clearedRef.current) return
-          // The job records a crash in its status and returns normally, so
-          // without this a scan that died mid-run is indistinguishable from one
-          // that genuinely found nothing. Recorded before the reload below,
-          // which consults the ref to decide what it may clear.
-          scanErrorRef.current = next.error || null
-          if (next.error) setError(next.error)
-          setStatus((prev) => {
-            // A run that just finished is the moment new results exist.
-            if (prev.running && !next.running) void loadGroups()
-            return next
-          })
+          if (!cancelled) receive(next)
         })
         .catch(() => {})
     }
@@ -153,12 +165,12 @@ export default function DuplicatesView() {
       cancelled = true
       tickRef.current = () => {}
     }
-  }, [status.running, loadGroups, isAdmin])
+  }, [status.running, receive, isAdmin, live])
 
   // Not while nobody is using the tab: see useIdleAwareInterval.
   useIdleAwareInterval(
     () => tickRef.current(),
-    isAdmin ? (status.running ? POLL_ACTIVE : POLL_IDLE) : null
+    isAdmin && !live ? (status.running ? POLL_ACTIVE : POLL_IDLE) : null
   )
 
   useEffect(() => {

@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import api, { bulk as bulkApi } from '../api'
 import useSessionState from './useSessionState'
+import useOutdated from './useOutdated'
 import useViewMode from './useViewMode'
 import useBulkSelection from './useBulkSelection'
 import useSavedFilters from './useSavedFilters'
@@ -189,6 +190,8 @@ export default function useMediaGallery<T extends GalleryItem = GalleryItem>(
   // "Displaying x of y".
   const [collectionTotal, setCollectionTotal] = useState<number | null>(null)
   const [groups, setGroups] = useState<Groups | null>(null)
+  // Bumped to load everything again, after a scan changed the collection.
+  const [version, setVersion] = useState(0)
 
   const savedFilters = useSavedFilters(collection)
   // Persisted for the session so returning from a detail view keeps the filters
@@ -231,8 +234,8 @@ export default function useMediaGallery<T extends GalleryItem = GalleryItem>(
 
   // What the server is asked for changes only with these; the folder counts do
   // not depend on the order, so they have their own key.
-  const filterKey = browseKey(activeFilters)
-  const listKey = `${browseKey(activeFilters, sort, order)}|${grouped}`
+  const filterKey = `${browseKey(activeFilters)}|${version}`
+  const listKey = `${browseKey(activeFilters, sort, order)}|${grouped}|${version}`
 
   // The filter options: every tag used on this collection (own or folder), with
   // its display casing.
@@ -265,9 +268,18 @@ export default function useMediaGallery<T extends GalleryItem = GalleryItem>(
     return () => {
       cancelled = true
     }
-    // Load once on mount; the config values are stable for a given view.
+    // Loaded on mount and on `reload`; the config values are stable for a given view.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [version])
+
+  const [outdated, upToDate] = useOutdated(async () => {
+    const page = (await api.get(withQuery(listUrl, { limit: 1 }))) as { total: number }
+    return collectionTotal !== null && page.total !== collectionTotal
+  })
+  const reload = useCallback(() => {
+    upToDate()
+    setVersion((v) => v + 1)
+  }, [upToDate])
 
   // Read through a ref by the page fetcher, so it always uses the filters in
   // force when it runs without making the paged lists depend on them.
@@ -631,6 +643,9 @@ export default function useMediaGallery<T extends GalleryItem = GalleryItem>(
   return {
     // raw + status
     data,
+    // A scan changed how much the collection holds; `reload` shows it.
+    outdated,
+    reload,
     folderTags,
     frameFolders,
     // sort/filter state (shared SortFilterBar)

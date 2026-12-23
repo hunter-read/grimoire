@@ -214,7 +214,11 @@
     "noTagMatch": "Nessun sistema corrisponde ai tag selezionati.",
     "filterByTag": "Filtra per {{tag}}",
     "groupContainers": "Raggruppa collezioni",
-    "searchPlaceholder": "Trova un sistema…"
+    "searchPlaceholder": "Trova un sistema…",
+    "changed": {
+      "message": "La libreria è cambiata da quando questa pagina è stata caricata.",
+      "show": "Mostra le modifiche"
+    }
   },
   "armory": {
     "title": "La tua armeria",

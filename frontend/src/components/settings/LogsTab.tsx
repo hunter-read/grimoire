@@ -5,6 +5,7 @@ import { LuPause, LuPlay, LuSearch, LuArrowDown } from 'react-icons/lu'
 import api from '../../api'
 import type { Schema } from '../../api'
 import useIdleAwareInterval from '../../hooks/useIdleAwareInterval'
+import useLiveUpdates, { useIsLive } from '../../hooks/useLiveUpdates'
 import LogRow from './LogRow'
 import LogUserFilter from './LogUserFilter'
 import { ghostBtnStyle } from './settingsButtons'
@@ -62,9 +63,6 @@ export default function LogsTab() {
   useEffect(() => {
     levelRef.current = level
   }, [level])
-  useEffect(() => {
-    liveRef.current = live
-  }, [live])
   useEffect(() => {
     userRef.current = user
   }, [user])
@@ -146,8 +144,20 @@ export default function LogsTab() {
     }
   }
 
+  // Told when there are new lines, or asking every second without live updates.
   // Live tailing stops while nobody is using the tab and catches up on return.
-  useIdleAwareInterval(() => void pollLive(), 1000)
+  const told = useIsLive()
+  useLiveUpdates((event) => event.type === 'logs.changed', pollLive, { whileActive: true })
+  useIdleAwareInterval(() => void pollLive(), told ? null : 1000)
+
+  // Resumed after a pause: the lines that came meanwhile, without waiting to be
+  // told of another.
+  const pollLiveRef = useRef(pollLive)
+  pollLiveRef.current = pollLive
+  useEffect(() => {
+    liveRef.current = live
+    if (live) void pollLiveRef.current()
+  }, [live])
 
   useEffect(() => {
     const id = setInterval(() => {

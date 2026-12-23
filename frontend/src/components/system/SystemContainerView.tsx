@@ -53,6 +53,8 @@ export interface SystemContainerViewProps {
   onBack: () => void
   onCoverChange?: (cover: CoverChange) => void
   onChildrenChange: (update: (children: ChildSystem[]) => ChildSystem[]) => void
+  /** Shown above the systems: that a scan has since changed them. */
+  notice?: ReactNode
   /** The container's own book shelf, shown under its systems; omitted when it has none. */
   books?: ReactNode
   /** The book shelf below is selecting: this grid leaves select mode, so only one bar shows. */
@@ -70,6 +72,7 @@ export default function SystemContainerView({
   onBack,
   onCoverChange,
   onChildrenChange,
+  notice,
   books,
   booksSelecting = false,
   onSelectingChange,
@@ -146,6 +149,8 @@ export default function SystemContainerView({
           <LuArrowLeft size={16} />
           {backLabel || t('systemDetail.backToLibrary')}
         </button>
+
+        {notice}
 
         <div
           style={{

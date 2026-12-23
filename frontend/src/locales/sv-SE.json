@@ -214,7 +214,11 @@
     "noTagMatch": "Inga system matchar de valda taggarna.",
     "filterByTag": "Filtrera efter {{tag}}",
     "groupContainers": "Gruppera samlingar",
-    "searchPlaceholder": "Hitta ett system…"
+    "searchPlaceholder": "Hitta ett system…",
+    "changed": {
+      "message": "Biblioteket har ändrats sedan sidan lästes in.",
+      "show": "Visa ändringar"
+    }
   },
   "armory": {
     "title": "Din rustkammare",

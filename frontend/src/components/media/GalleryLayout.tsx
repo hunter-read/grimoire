@@ -18,6 +18,7 @@ import ViewModeToggle from '../ViewModeToggle'
 import SortFilterBar from '../library/SortFilterBar'
 import type { SortFilterState } from '../library/SortFilterBar'
 import SearchInput from '../library/SearchInput'
+import LibraryChangedNotice from '../library/LibraryChangedNotice'
 import IndexedLayout from '../thumbIndex/IndexedLayout'
 import ThumbIndex from '../thumbIndex/ThumbIndex'
 import FolderPath from '../folders/FolderPath'
@@ -361,6 +362,8 @@ export default function GalleryLayout({
             {folderTagError}
           </p>
         )}
+
+        {gallery.outdated && <LibraryChangedNotice onShow={gallery.reload} />}
 
         <PinnedStrip
           label={t('pins.foldersLabel', { collection: rootLabel })}

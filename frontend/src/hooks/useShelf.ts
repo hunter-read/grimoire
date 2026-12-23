@@ -8,6 +8,7 @@ import {
   type SetStateAction,
 } from 'react'
 import api, { type ApiError, type Schema } from '../api'
+import useOutdated from './useOutdated'
 import usePagedLists, { type PagedLists } from './usePagedLists'
 import { bookFilterParams, browseKey, withQuery, type BrowseFilters } from '../utils/browseParams'
 import { buildShelf, splitNodeKey, type ShelfNode } from '../components/system/shelfTree'
@@ -33,6 +34,8 @@ export interface Shelf {
   loadedBooks: ShelfBook[]
   updateBooks: (fn: (book: ShelfBook) => ShelfBook) => void
   reload: () => void
+  /** A scan changed what the system holds; `reload` shows it. */
+  outdated: boolean
   /**
    * Fetch the filter menus' options again, and nothing else: after a book's
    * tags change, so a new tag - spelt as it was written - is in the menu.
@@ -205,7 +208,21 @@ export default function useShelf(
     return [...seen.values()]
   }, [pages.lists])
 
-  const reload = useCallback(() => setVersion((v) => v + 1), [])
+  const [outdated, upToDate] = useOutdated(async () => {
+    const now = (await api.get(
+      withQuery(`/systems/${systemId}`, { include_books: 'false' })
+    )) as ShelfSystem
+    return (
+      system !== null &&
+      system.id === now.id &&
+      (now.book_count !== system.book_count ||
+        (now.children || []).length !== (system.children || []).length)
+    )
+  })
+  const reload = useCallback(() => {
+    upToDate()
+    setVersion((v) => v + 1)
+  }, [upToDate])
   const refreshFacets = useCallback(() => setFacetsVersion((v) => v + 1), [])
 
   const flatList = getList(FLAT)
@@ -224,6 +241,7 @@ export default function useShelf(
     loadedBooks,
     updateBooks: pages.mapItems,
     reload,
+    outdated,
     refreshFacets,
     flatBooks: flatList ? flatList.items : [],
     flatHasMore: flatList ? flatList.hasMore : false,

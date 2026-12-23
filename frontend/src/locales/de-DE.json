@@ -214,7 +214,11 @@
     "noTagMatch": "Keine Systeme stimmen mit den ausgewählten Tags überein.",
     "filterByTag": "Nach {{tag}} filtern",
     "groupContainers": "Sammlungen gruppieren",
-    "searchPlaceholder": "System suchen…"
+    "searchPlaceholder": "System suchen…",
+    "changed": {
+      "message": "Die Bibliothek hat sich geändert, seit diese Seite geladen wurde.",
+      "show": "Änderungen anzeigen"
+    }
   },
   "armory": {
     "title": "Deine Rüstkammer",

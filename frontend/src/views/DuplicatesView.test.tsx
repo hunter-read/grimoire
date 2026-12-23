@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
@@ -86,6 +86,7 @@ vi.mock('../api', () => ({
 }))
 
 import DuplicatesView from './DuplicatesView'
+import { installLive, sayHello, tell, uninstallLive } from '../test/fakeLive'
 
 const IDLE = { running: false, finished_at: null, total: 0, scanned: 0 }
 
@@ -555,5 +556,40 @@ describe('DuplicatesView stopping a scan', () => {
 
     await waitFor(() => expect(cancelScan).toHaveBeenCalled())
     expect(screen.getByRole('button', { name: /dupes.cancel/ })).toBeInTheDocument()
+  })
+})
+
+describe('DuplicatesView with live updates', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    role = 'admin'
+    scanStatus.mockResolvedValue(IDLE)
+    groups.mockResolvedValue({ groups: [] })
+    installLive()
+  })
+  afterEach(uninstallLive)
+
+  it('follows a scan from its events, and reloads the groups when it ends', async () => {
+    render(<DuplicatesView />)
+    await waitFor(() => expect(groups).toHaveBeenCalledTimes(1))
+    sayHello({ type: 'duplicates.status', status: IDLE })
+    scanStatus.mockClear()
+
+    tell({ type: 'duplicates.status', status: { running: true, phase: 'hashing', total: 4 } })
+    expect(await screen.findByText('maintenance.dupes.scanning')).toBeInTheDocument()
+    expect(groups).toHaveBeenCalledTimes(1)
+
+    tell({ type: 'duplicates.status', status: IDLE })
+    expect(await screen.findByText('maintenance.dupes.scan')).toBeInTheDocument()
+    expect(groups).toHaveBeenCalledTimes(2)
+    expect(scanStatus).not.toHaveBeenCalled()
+  })
+
+  it('shows why a scan failed', async () => {
+    render(<DuplicatesView />)
+    await waitFor(() => expect(groups).toHaveBeenCalledTimes(1))
+    sayHello({ type: 'duplicates.status', status: { running: true } })
+    tell({ type: 'duplicates.status', status: { running: false, error: 'disk went away' } })
+    expect(await screen.findByText('disk went away')).toBeInTheDocument()
   })
 })

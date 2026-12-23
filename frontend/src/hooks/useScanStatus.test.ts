@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest'
 import { renderHook, act, waitFor } from '@testing-library/react'
 import useScanStatus, { SCAN_STARTED } from './useScanStatus'
+import { installLive, openStreams, sayHello, tell, uninstallLive } from '../test/fakeLive'
 
 vi.mock('../api', () => ({
   default: {
@@ -222,5 +223,84 @@ describe('useScanStatus', () => {
       })
       expect(second.result.current.status.running).toBe(false)
     })
+  })
+})
+
+describe('useScanStatus with live updates', () => {
+  const RUNNING = { running: true, phase: 'scanning', scanned_books: 3 }
+  const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    installLive()
+  })
+  afterEach(() => {
+    uninstallLive()
+    vi.useRealTimers()
+  })
+
+  it('follows a scan from start to finish without asking', async () => {
+    const { result } = renderHook(() => useScanStatus())
+    await advance(0)
+    sayHello({ type: 'scan.status', status: { running: false } })
+    mockApi.get.mockClear()
+
+    tell({ type: 'scan.status', status: RUNNING })
+    expect(result.current.status.scanned_books).toBe(3)
+    for (let i = 0; i < 6; i++) {
+      await advance(20_000)
+      tell({ type: 'ping' })
+    }
+    tell({ type: 'scan.status', status: { running: false, new_books: 2, new_maps: 0 } })
+    expect(result.current.status.running).toBe(false)
+    expect(mockApi.get).not.toHaveBeenCalled()
+  })
+
+  it('reports what a finished scan found', () => {
+    const { result } = renderHook(() => useScanStatus())
+    const done = { running: false, new_books: 2, new_maps: 0, new_tokens: 0, indexed: 0 }
+    sayHello({ type: 'scan.status', status: done })
+    expect(result.current.lastResult).toEqual(done)
+  })
+
+  it('polls until the stream has said something, and again once it is gone', async () => {
+    const { result } = renderHook(() => useScanStatus())
+    await advance(0)
+    expect(mockApi.get).toHaveBeenCalledTimes(1)
+    sayHello()
+    // Signed in as somebody who isn't told about scans: hello alone is not enough.
+    await advance(30_000)
+    expect(mockApi.get).toHaveBeenCalledTimes(2)
+
+    tell({ type: 'scan.status', status: RUNNING })
+    await advance(5_000)
+    expect(mockApi.get).toHaveBeenCalledTimes(2)
+
+    mockApi.get.mockResolvedValue({ ...RUNNING, scanned_books: 9 })
+    act(() => openStreams()[0].onerror!())
+    await advance(0)
+    expect(mockApi.get).toHaveBeenCalledTimes(3)
+    expect(result.current.status.scanned_books).toBe(9)
+  })
+
+  it('drops a poll the stream has overtaken', async () => {
+    let answer!: (status: unknown) => void
+    mockApi.get.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    const { result } = renderHook(() => useScanStatus())
+    sayHello({ type: 'scan.status', status: RUNNING })
+    await act(async () => answer({ running: false }))
+    expect(result.current.status.running).toBe(true)
+  })
+
+  it('starts from the last status told when a page opens', async () => {
+    const first = renderHook(() => useScanStatus())
+    await advance(0)
+    sayHello({ type: 'scan.status', status: RUNNING })
+    first.unmount()
+    mockApi.get.mockClear()
+    const { result } = renderHook(() => useScanStatus())
+    expect(result.current.status.scanned_books).toBe(3)
+    await advance(1_000)
+    expect(mockApi.get).not.toHaveBeenCalled()
   })
 })

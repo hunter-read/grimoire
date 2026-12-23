@@ -214,7 +214,11 @@
     "noTagMatch": "Geen systemen komen overeen met de geselecteerde labels.",
     "filterByTag": "Filteren op {{tag}}",
     "groupContainers": "Collecties groeperen",
-    "searchPlaceholder": "Zoek een systeem…"
+    "searchPlaceholder": "Zoek een systeem…",
+    "changed": {
+      "message": "De bibliotheek is gewijzigd sinds deze pagina werd geladen.",
+      "show": "Wijzigingen tonen"
+    }
   },
   "armory": {
     "title": "Je wapenkamer",

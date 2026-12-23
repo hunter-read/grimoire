@@ -214,7 +214,11 @@
     "noTagMatch": "Nenhum sistema corresponde às etiquetas selecionadas.",
     "filterByTag": "Filtrar por {{tag}}",
     "groupContainers": "Agrupar coleções",
-    "searchPlaceholder": "Encontrar um sistema…"
+    "searchPlaceholder": "Encontrar um sistema…",
+    "changed": {
+      "message": "A biblioteca mudou desde que esta página foi carregada.",
+      "show": "Mostrar alterações"
+    }
   },
   "armory": {
     "title": "O seu arsenal",

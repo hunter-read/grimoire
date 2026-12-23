@@ -6,6 +6,7 @@ import { fillSystemRows, type SystemRow } from '../utils/systemRows'
 import { forgetSystems, keepSystems, keptSystems } from '../utils/systemsListCache'
 import { LIBRARY_CHANGED } from './useFileActions'
 import useLibraryChanged from './useLibraryChanged'
+import useLiveUpdates from './useLiveUpdates'
 
 // How much of each description the grid asks for: enough to fill the three
 // lines a card shows at its widest (a one-column grid just under 460px, some
@@ -96,6 +97,8 @@ export default function useSystemsList(gameType: GameType): SystemsList {
 
   const retry = useCallback(() => setAttempt((n) => n + 1), [])
   useLibraryChanged(retry)
+  // A scan found something: the fresh list replaces this one when it arrives.
+  useLiveUpdates((event) => event.type === 'library.updated', retry)
 
   const setSystems = useCallback<SystemsList['setSystems']>(
     (update) => {
