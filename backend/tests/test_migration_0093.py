@@ -6,6 +6,7 @@ import pytest
 from alembic import command
 from sqlalchemy import create_engine, inspect, text
 
+from backend.models import Base
 from backend.models.db import _alembic_config
 
 pytestmark = pytest.mark.sqlite_only
@@ -90,3 +91,15 @@ def test_what_there_is_becomes_the_owners(path):
     assert not {"labels", "secrets_author_id"} & set(_columns(path, "campaigns"))
     _run(path, command.upgrade, _REVISION)
     assert _sql(path, "SELECT user_id FROM gm_screen_panels") == [("gm",)]
+
+
+def test_a_new_database_can_be_downgraded(path):
+    """One made from the models names the board's foreign key itself."""
+    engine = create_engine(f"sqlite:///{path}")
+    Base.metadata.create_all(engine)
+    engine.dispose()
+    _run(path, command.stamp, _REVISION)
+    _run(path, command.downgrade, _BEFORE)
+    assert "user_id" not in _columns(path, "gm_screen_panels")
+    _run(path, command.upgrade, _REVISION)
+    assert _columns(path, "gm_screen_panels")["user_id"] is False

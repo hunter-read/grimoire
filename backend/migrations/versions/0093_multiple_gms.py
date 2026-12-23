@@ -76,8 +76,9 @@ def downgrade() -> None:
             f"(SELECT owner_id FROM campaigns WHERE campaigns.id = {_PANELS}.campaign_id)"
         )
         op.drop_index(_PANEL_INDEX, table_name=_PANELS)
+        # Its foreign key goes with the column. Not dropped by name: a database made
+        # from the models rather than by upgrade() has it under another one.
         with op.batch_alter_table(_PANELS) as batch:
-            batch.drop_constraint(_PANEL_FK, type_="foreignkey")
             batch.drop_column("user_id")
     for column in ("secrets_author_id", "labels"):
         if column in _columns("campaigns"):
