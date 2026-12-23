@@ -345,7 +345,8 @@ def auth_me(
     # Bearer header but have no cookie yet — chiefly users who were logged in
     # before the cookie was introduced (issue #156). Reuse their existing token
     # rather than minting a new one so the expiry isn't silently extended.
-    if AUTH_COOKIE_NAME not in request.cookies:
+    # Not for an API key: a Bearer header beside one was never checked.
+    if not user.is_api_key and AUTH_COOKIE_NAME not in request.cookies:
         auth_header = request.headers.get("Authorization", "")
         if auth_header.startswith("Bearer "):
             set_auth_cookie(response, auth_header[len("Bearer ") :], request)

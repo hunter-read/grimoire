@@ -785,8 +785,13 @@ class TestKeyAuthentication:
         resp = client.get("/api/auth/me", headers=_k(key))
         assert resp.status_code == 200, resp.text
         assert (resp.json()["id"], resp.json()["role"]) == (player_id, "player")
-        # A key is not turned into a session.
+        # A key is not turned into a session, nor is anything sent beside it.
         assert "set-cookie" not in resp.headers
+        both = client.get(
+            "/api/auth/me", headers={**_k(key), "Authorization": f"Bearer {key}"}
+        )
+        assert both.status_code == 200, both.text
+        assert "set-cookie" not in both.headers
         assert client.get("/api/auth/me", headers=_k("grim_wrong")).status_code == 401
 
     def test_whose_key_it_is_leaves_the_address_out(self, client, admin_headers):
@@ -807,10 +812,14 @@ class TestKeyAuthentication:
     def test_a_refused_owner_cannot_ask_either(self, client, admin_headers):
         user_id, headers = _user(client, admin_headers, "player")
         key, _ = _create(client, headers, {"*": "read"})
-        client.patch(
+        assert client.get("/api/auth/me", headers=_k(key)).status_code == 200
+        off = client.patch(
             f"/api/users/{user_id}", json={"api_keys_enabled": False}, headers=admin_headers
         )
-        assert client.get("/api/auth/me", headers=_k(key)).status_code == 403
+        assert off.status_code == 200, off.text
+        resp = client.get("/api/auth/me", headers=_k(key))
+        assert resp.status_code == 403
+        assert resp.json()["detail"] == "API keys are not enabled for your account"
 
     def test_a_key_acts_as_its_owner(self, client, player_headers):
         """Personal data is the owner's: a key reads and writes their favourites."""
