@@ -1,3 +1,4 @@
+import { CLIENT_ID } from './api/clientId'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { getAccessToken, setAccessToken } from './api/accessToken'
 import api, {
@@ -73,8 +74,12 @@ describe('api', () => {
       await api.get('/systems')
 
       expect(fetch).toHaveBeenCalledWith('/api/systems', {
-        headers: { Authorization: 'Bearer test-token' },
+        headers: { 'X-Client-Id': CLIENT_ID, Authorization: 'Bearer test-token' },
       })
+    })
+
+    it('names itself in a way the server accepts', () => {
+      expect(CLIENT_ID).toMatch(/^[A-Za-z0-9-]{8,64}$/)
     })
 
     it('omits Authorization header when no token is stored', async () => {
