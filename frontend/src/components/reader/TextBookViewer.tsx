@@ -11,6 +11,8 @@ import Spinner from '../Spinner'
 import { PAGE_SPINNER_SIZE } from '../spinnerVariants'
 import ShareLinkButton from '../share/ShareLinkButton'
 import BookSystemCrumb from './BookSystemCrumb'
+import MarkdownBookPage from './MarkdownBookPage'
+import { isMarkdownBook } from '../../constants'
 
 const btnStyle = {
   background: 'var(--bg-card)',
@@ -27,7 +29,8 @@ const btnStyle = {
  * Viewer for plain-text books — .txt, .md, .rtf (issue #200).
  *
  * These have no rendered pages, so instead of requesting page images we fetch
- * the backend's synthetic pages as text and render them in a readable column.
+ * the backend's synthetic pages as text and render them in a readable column,
+ * a .md file's as Markdown and the others' as written.
  * Pagination matches what the indexer wrote into the search index, so a search
  * result pointing at page 3 lands on the same page shown here.
  */
@@ -195,6 +198,8 @@ export default function TextBookViewer({
           <div style={{ textAlign: 'center', padding: 40 }}>
             <Spinner size={PAGE_SPINNER_SIZE} />
           </div>
+        ) : text !== null && isMarkdownBook(book) ? (
+          <MarkdownBookPage text={text} page={page} />
         ) : (
           <pre
             data-selectable

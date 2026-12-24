@@ -3,6 +3,7 @@ import {
   isArchiveBook,
   isArchiveMedia,
   isComicBook,
+  isMarkdownBook,
   isSingleImageBook,
   isTextBook,
   CATEGORY_ICONS,
@@ -121,6 +122,15 @@ describe('isTextBook', () => {
   it('returns false for other formats', () => {
     expect(isTextBook({ mime_type: 'application/pdf' })).toBe(false)
     expect(isTextBook(null)).toBe(false)
+  })
+})
+
+describe('isMarkdownBook', () => {
+  it('matches only Markdown among the text formats', () => {
+    expect(isMarkdownBook({ mime_type: 'text/markdown' })).toBe(true)
+    expect(isMarkdownBook({ mime_type: 'text/plain' })).toBe(false)
+    expect(isMarkdownBook({ mime_type: 'application/rtf' })).toBe(false)
+    expect(isMarkdownBook(null)).toBe(false)
   })
 })
 

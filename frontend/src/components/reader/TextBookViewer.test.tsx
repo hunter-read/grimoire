@@ -76,6 +76,18 @@ describe('TextBookViewer', () => {
     expect(api.get).toHaveBeenCalledWith('/books/b1/page/1/text')
   })
 
+  it('draws a Markdown file as Markdown', async () => {
+    vi.mocked(api.get).mockResolvedValue({ text: '## Fireball' })
+    setup()
+    expect(await screen.findByRole('heading', { name: 'Fireball' })).toBeInTheDocument()
+  })
+
+  it.each(['text/plain', 'application/rtf'])('shows a %s file as written', async (mime_type) => {
+    vi.mocked(api.get).mockResolvedValue({ text: '## Fireball' })
+    setup({ book: { mime_type } })
+    expect((await screen.findByText('## Fireball')).tagName).toBe('PRE')
+  })
+
   it('links the system ahead of the title', async () => {
     setup({ book: { game_system: { id: 'sys-1', name: 'Homebrew', slug: 'homebrew' } } })
     expect(screen.getByRole('link', { name: 'Homebrew' })).toHaveAttribute(
