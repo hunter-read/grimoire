@@ -5,8 +5,12 @@ import CompendiumEntryView from './CompendiumEntryView'
 import { SPELL_TYPE, entry } from '../../test/compendiumFixtures'
 
 const mockEntry = vi.fn()
+const mockRelated = vi.fn()
 vi.mock('../../api', () => ({
-  compendium: { entry: (...a: unknown[]) => mockEntry(...a) },
+  compendium: {
+    entry: (...a: unknown[]) => mockEntry(...a),
+    related: (...a: unknown[]) => mockRelated(...a),
+  },
 }))
 
 const renderIt = () =>
@@ -18,6 +22,7 @@ const renderIt = () =>
 
 beforeEach(() => {
   mockEntry.mockReset()
+  mockRelated.mockReset().mockResolvedValue({ groups: [] })
 })
 
 describe('CompendiumEntryView', () => {
@@ -43,6 +48,45 @@ describe('CompendiumEntryView', () => {
     })
     renderIt()
     expect(await screen.findByText(/from House rules/)).toBeInTheDocument()
+  })
+
+  it('leaves out fields that only hold other entries’ ids', async () => {
+    mockEntry.mockResolvedValue({
+      ...entry({ data: { name: 'Druid', feature_ids: 'druidic', guild_id: 'G-7' } }),
+      id_fields: ['feature_ids'],
+      type_definition: {
+        ...SPELL_TYPE,
+        fields: {
+          name: { type: 'text' },
+          feature_ids: { type: 'text', label: 'Feature IDs' },
+          guild_id: { type: 'text', label: 'Guild' },
+        },
+      },
+    })
+    renderIt()
+    expect(await screen.findByText('G-7')).toBeInTheDocument()
+    expect(screen.queryByText('Feature IDs')).toBeNull()
+  })
+
+  it('lists the entries it is linked to', async () => {
+    mockEntry.mockResolvedValue({ ...entry(), type_definition: SPELL_TYPE })
+    mockRelated.mockResolvedValue({
+      groups: [
+        {
+          content_type: 'class',
+          label: 'Class',
+          label_plural: 'Classes',
+          entries: [
+            { entry_id: 'wizard', name: 'Wizard', content_type: 'class', origin: 'demo-srd' },
+          ],
+        },
+      ],
+    })
+    renderIt()
+    expect(await screen.findByRole('link', { name: 'Wizard' })).toHaveAttribute(
+      'href',
+      '/library/system/s1/compendium/class/wizard?origin=demo-srd'
+    )
   })
 
   it('says why an entry could not load', async () => {

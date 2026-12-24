@@ -8214,6 +8214,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/systems/{system_id}/compendium/{content_type}/{entry_id}/related": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The compendium entries one entry is linked to, in both directions
+         * @description The entries this one refers to and those that refer to it, by content type.
+         */
+        get: operations["get_related_entries_api_systems__system_id__compendium__content_type___entry_id__related_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/systems/{system_id}/cover": {
         parameters: {
             query?: never;
@@ -12930,6 +12950,8 @@ export interface components {
             display?: string;
             /** Entry Id */
             entry_id: string;
+            /** Id Fields */
+            id_fields?: string[];
             /** Name */
             name: string;
             /**
@@ -13029,6 +13051,66 @@ export interface components {
              * @default
              */
             version?: string;
+        };
+        /**
+         * CompendiumRelatedEntry
+         * @description An entry another one is linked to: enough to name it and open it.
+         */
+        CompendiumRelatedEntry: {
+            /** Content Type */
+            content_type: string;
+            /**
+             * Display
+             * @default
+             */
+            display?: string;
+            /** Entry Id */
+            entry_id: string;
+            /** Name */
+            name: string;
+            /**
+             * Origin
+             * @default
+             */
+            origin?: string;
+            /**
+             * Ruleset
+             * @default false
+             */
+            ruleset?: boolean;
+            /**
+             * Ruleset Name
+             * @default
+             */
+            ruleset_name?: string;
+        };
+        /**
+         * CompendiumRelatedGroup
+         * @description The entries of one content type an entry refers to or is referred to by.
+         */
+        CompendiumRelatedGroup: {
+            /** Content Type */
+            content_type: string;
+            /** Entries */
+            entries?: components["schemas"]["CompendiumRelatedEntry"][];
+            /**
+             * Label
+             * @default
+             */
+            label?: string;
+            /**
+             * Label Plural
+             * @default
+             */
+            label_plural?: string;
+        };
+        /**
+         * CompendiumRelatedResponse
+         * @description What an entry is linked to, read out of the entries' own fields.
+         */
+        CompendiumRelatedResponse: {
+            /** Groups */
+            groups?: components["schemas"]["CompendiumRelatedGroup"][];
         };
         /** CompendiumSearchResponse */
         CompendiumSearchResponse: {
@@ -41232,6 +41314,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CompendiumEntryDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_related_entries_api_systems__system_id__compendium__content_type___entry_id__related_get: {
+        parameters: {
+            query?: {
+                /** @description A pack id, or `ruleset:<id>`, when two entries share an id */
+                origin?: string | null;
+            };
+            header?: {
+                /** @description An API key, for external integrations (instead of a session). */
+                "X-API-Key"?: string | null;
+            };
+            path: {
+                system_id: string;
+                content_type: string;
+                entry_id: string;
+            };
+            cookie?: {
+                grimoire_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompendiumRelatedResponse"];
                 };
             };
             /** @description Validation Error */

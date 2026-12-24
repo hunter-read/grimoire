@@ -45,6 +45,12 @@ export const compendium = {
       path: { system_id: systemId, content_type: contentType, entry_id: entryId },
       query: { origin: origin || undefined },
     }),
+  // What an entry is linked to, in either direction, grouped by content type.
+  related: (systemId: string, contentType: string, entryId: string, origin?: string | null) =>
+    client.get('/systems/{system_id}/compendium/{content_type}/{entry_id}/related', {
+      path: { system_id: systemId, content_type: contentType, entry_id: entryId },
+      query: { origin: origin || undefined },
+    }),
   searchSystem: (systemId: string, q: string) =>
     client.get('/systems/{system_id}/compendium/search', {
       path: { system_id: systemId },

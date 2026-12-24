@@ -61,6 +61,23 @@ Entries also turn up in the global **Search**, in a **Compendium** section
 beside the books. The **System** filter there narrows them too, and an entry
 opens in the system you picked.
 
+### Linked entries
+
+An entry's page lists the entries it is linked to, grouped by kind, each opening
+its own page. A class shows its subclasses, features and spells; a subclass or a
+feature shows its class; a race shows its traits. A link reads both ways, so
+whichever end names the other, both pages show it.
+
+Nothing has to be set up for this. Grimoire reads the links out of what the
+entries already say - see [Writing a pack for it](#writing-a-pack-for-it) for
+which fields count - so every installed pack has them, and so does a ruleset's
+house version. Fields that only hold ids are left off the page, as the entries
+they name are listed instead. Entries link across the packs a system has: a
+subclass from a supplement appears on the SRD's class, as long as both packs are
+for the same sheet.
+
+### Credits
+
 Each entry's page ends with the credit of the pack or ruleset it comes from, word
 for word, as open game licences such as ORC and CC BY 4.0 require. An entry in a
 ruleset that may be a copy of a pack's keeps that pack's credit too. The other
@@ -118,6 +135,19 @@ covers the format. For the compendium, two parts matter:
 - A type's `search_fields`, `filter_fields`, `filter_depends`, `sort_default` and
   `compact_display` decide how its list searches, filters, sorts and reads. A
   field of type `textarea` keeps its paragraphs.
+- [Links between entries](#linked-entries) come from the names of the fields:
+  - `<type>_id` or `<type>_ids`, such as `feature_ids`, holds the ids of that type's
+    entries, separated by commas. This is the surest way to link.
+  - A field named after a type, such as `class`, `classes`, `feature_names` or
+    `signature_spells`, holds the names of that type's entries. It is not read
+    when there are ids for the same type.
+  - `origin`, `traits`, `prerequisite` and `prerequisites` may name a class, a
+    subclass, an ancestry or anything else entries belong to. An `origin` may be
+    written `Fury (Berserker)` to name both the class and the subclass, and a
+    prerequisite may also name a feature or a feat.
+
+  A name has to be an entry's whole name; upper and lower case do not matter. When
+  two entries of one pack share it, no link is made, so give ids there.
 - A `textarea` with `"format": "markdown"` is drawn as Markdown: lists, tables,
   headings, **bold** and links. As in any Markdown, a single line break is read as
   a space, so leave a blank line between paragraphs. Search reads the words, not the link addresses. A

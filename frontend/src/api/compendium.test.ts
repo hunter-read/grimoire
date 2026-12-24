@@ -54,6 +54,13 @@ describe('compendium', () => {
     expect(sent()[0]).toBe('/api/systems/s1/compendium/spell/fireball?origin=ruleset:r1')
   })
 
+  it('reads what an entry is linked to', async () => {
+    await compendium.related('s1', 'class', 'druid')
+    expect(sent()).toEqual(['/api/systems/s1/compendium/class/druid/related', 'GET'])
+    await compendium.related('s1', 'class', 'druid', 'srd')
+    expect(sent()[0]).toBe('/api/systems/s1/compendium/class/druid/related?origin=srd')
+  })
+
   it('searches one system or every system', async () => {
     await compendium.searchSystem('s1', 'prone')
     expect(sent()).toEqual(['/api/systems/s1/compendium/search?q=prone', 'GET'])

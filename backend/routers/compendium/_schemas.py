@@ -106,11 +106,40 @@ class CompendiumCredit(BaseModel):
     attribution: str = ""
 
 
+class CompendiumRelatedEntry(BaseModel):
+    """An entry another one is linked to: enough to name it and open it."""
+
+    entry_id: str
+    name: str
+    content_type: str
+    display: str = ""
+    ruleset: bool = False
+    ruleset_name: str = ""
+    origin: str = ""
+
+
+class CompendiumRelatedGroup(BaseModel):
+    """The entries of one content type an entry refers to or is referred to by."""
+
+    content_type: str
+    label: str = ""
+    label_plural: str = ""
+    entries: list[CompendiumRelatedEntry] = Field(default_factory=list)
+
+
 class CompendiumEntryDetail(CompendiumEntry):
     """An entry with the definition it renders by and the credits it needs."""
 
     type_definition: CompendiumType
     credits: list[CompendiumCredit] = Field(default_factory=list)
+    # Fields holding other entries' ids, which its related entries show as links.
+    id_fields: list[str] = Field(default_factory=list)
+
+
+class CompendiumRelatedResponse(BaseModel):
+    """What an entry is linked to, read out of the entries' own fields."""
+
+    groups: list[CompendiumRelatedGroup] = Field(default_factory=list)
 
 
 class CompendiumSearchResult(CompendiumEntry):

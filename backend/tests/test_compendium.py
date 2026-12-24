@@ -619,3 +619,135 @@ class TestGlobalSearch:
     def test_no_linked_systems_finds_nothing(self, client, player_headers):
         body = client.get("/api/compendium/search", params={"q": "fire"}, headers=player_headers)
         assert body.json() == {"results": []}
+
+
+# --- links between entries ---------------------------------------------------
+
+LINKED = {
+    "class": [
+        {"_id": "druid", "name": "Druid", "feature_ids": "druidic"},
+        {"_id": "bard", "name": "Bard", "feature_ids": ""},
+    ],
+    "subclass": [
+        {"_id": "moon", "name": "Circle of the Moon", "class": "Druid"},
+        {"_id": "land", "name": "Circle of the Land", "class": "Druid"},
+    ],
+    "feature": [
+        {"_id": "druidic", "name": "Druidic", "class": "Druid", "level": 1},
+        {"_id": "combat-shape", "name": "Combat Wild Shape", "class": "Druid", "level": 2},
+        {"_id": "beast-spells", "name": "Beast Spells", "class": "Druid", "level": 18},
+    ],
+}
+LINKED_TYPES = {
+    "subclass": {
+        "label": "Subclass",
+        "label_plural": "Subclasses",
+        "identity_field": "name",
+        "compact_display": "{class}",
+        "fields": {"name": {"type": "text"}, "class": {"type": "text"}},
+    },
+    "feature": {
+        "label": "Feature",
+        "identity_field": "name",
+        "sort_default": ["level", "name"],
+        "fields": {
+            "name": {"type": "text"}, "class": {"type": "text"}, "level": {"type": "number"},
+        },
+    },
+}
+
+
+class TestRelatedEntries:
+    """A class shows its subclasses and features, and each of them the class."""
+
+    @pytest.fixture
+    def linked(self, client, admin_headers, pack_root, system):
+        # `class` is declared by nobody, so its fields come from its entries.
+        _sync(pack_root, "linked", content=LINKED, meta={"content_types": LINKED_TYPES})
+        assert _link(client, admin_headers, system.id, pack_ids=["linked"]).status_code == 200
+        return system
+
+    def _related(self, client, headers, system, path, **params):
+        response = client.get(
+            f"/api/systems/{system.id}/compendium/{path}/related", headers=headers, params=params
+        )
+        assert response.status_code == 200, response.text
+        return response.json()["groups"]
+
+    def test_an_entry_lists_what_it_refers_to_and_what_refers_to_it(
+        self, client, admin_headers, linked
+    ):
+        groups = self._related(client, admin_headers, linked, "class/druid")
+        assert [
+            (group["content_type"], [entry["entry_id"] for entry in group["entries"]])
+            for group in groups
+        ] == [
+            # The smaller group leads, and features are in level order.
+            ("subclass", ["land", "moon"]),
+            ("feature", ["druidic", "combat-shape", "beast-spells"]),
+        ]
+        assert (groups[0]["label"], groups[0]["label_plural"]) == ("Subclass", "Subclasses")
+        assert groups[0]["entries"][0] == {
+            "entry_id": "land", "name": "Circle of the Land", "content_type": "subclass",
+            "display": "Druid", "ruleset": False, "ruleset_name": "", "origin": "linked",
+        }
+
+    def test_the_link_reads_the_same_from_the_other_end(self, client, admin_headers, linked):
+        for path in ("subclass/moon", "feature/druidic", "feature/combat-shape"):
+            groups = self._related(client, admin_headers, linked, path)
+            assert [entry["entry_id"] for group in groups for entry in group["entries"]] == ["druid"]
+        assert self._related(client, admin_headers, linked, "class/bard") == []
+
+    def test_an_entry_says_which_of_its_fields_only_hold_ids(
+        self, client, admin_headers, pack_root, system
+    ):
+        subclass = {**LINKED_TYPES["subclass"], "fields": {
+            **LINKED_TYPES["subclass"]["fields"],
+            "feature_ids": {"type": "text"}, "guild_id": {"type": "text"},
+        }}
+        _sync(
+            pack_root, "ids", meta={"content_types": {**LINKED_TYPES, "subclass": subclass}},
+            content={**LINKED, "subclass": [
+                {"_id": "moon", "name": "Moon", "feature_ids": "druidic", "guild_id": "G-7"},
+            ]},
+        )
+        assert _link(client, admin_headers, system.id, pack_ids=["ids"]).status_code == 200
+        entry = client.get(
+            f"/api/systems/{system.id}/compendium/subclass/moon", headers=admin_headers
+        ).json()
+        assert entry["id_fields"] == ["feature_ids"]
+        # Still there for a client that wants it.
+        assert entry["data"]["feature_ids"] == "druidic"
+
+    def test_a_house_entry_is_linked_only_for_those_who_can_read_it(
+        self, client, admin_headers, admin_id, player_headers, linked
+    ):
+        db = SessionLocal()
+        try:
+            ruleset = Ruleset(name="House", schema_id=SHEET_ID, owner_id=admin_id)
+            db.add(ruleset)
+            db.flush()
+            db.add(RulesetEntry(
+                ruleset_id=ruleset.id, schema_id=SHEET_ID, content_type="subclass",
+                entry_id="tides", name="Circle of Tides",
+                data={"name": "Circle of Tides", "class": "Druid"},
+            ))
+            db.commit()
+            origin = f"ruleset:{ruleset.id}"
+        finally:
+            db.close()
+
+        def subclasses(headers):
+            groups = self._related(client, headers, linked, "class/druid")
+            return [e["entry_id"] for g in groups if g["content_type"] == "subclass"
+                    for e in g["entries"]]
+
+        assert subclasses(admin_headers) == ["land", "moon", "tides"]
+        assert subclasses(player_headers) == ["land", "moon"]
+        groups = self._related(client, admin_headers, linked, "subclass/tides", origin=origin)
+        assert [entry["entry_id"] for entry in groups[0]["entries"]] == ["druid"]
+
+    def test_an_unknown_entry_or_system_is_not_found(self, client, admin_headers, linked):
+        for path in (f"{linked.id}/compendium/class/nobody", "missing/compendium/class/druid"):
+            response = client.get(f"/api/systems/{path}/related", headers=admin_headers)
+            assert response.status_code == 404
