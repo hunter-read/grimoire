@@ -62,7 +62,7 @@ Release candidates are omitted; their contents are rolled into the stable releas
 - The desktop and mobile apps can sign in with an API key, which every server refused until now
 - Marking a game system explicit now covers its books everywhere, and an `(nsfw)` container folder covers every system inside it
 - A year, a date or a chosen cover can be cleared again when editing books and systems, one at a time or in bulk
-- Removing a genre, family, license or other list entry that is in use now takes it off the systems and books that had it
+- Removing a genre, family, license or other list entry that is in use now takes it off the systems and books that had it, and a genre takes those nested under it along
 - Tags that only folders carry keep their spelling after a rescan
 - Reloading a page while it renews your sign-in no longer signs you out
 - A scan no longer skips a new system because something else was writing to the database

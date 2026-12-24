@@ -11,10 +11,13 @@ import type { CoverPickerBook } from './coverPickerUtils'
  */
 export default function useCoverBooks(system: {
   id: string
+  book_count?: number | null
   books?: CoverPickerBook[] | null
 }): CoverPickerBook[] | null {
-  const { id, books: given } = system
-  const [books, setBooks] = useState<CoverPickerBook[] | null>(given || null)
+  const { id, books: sent } = system
+  // The shelf's system says `books: []` for books it was not asked for.
+  const given = sent && (sent.length > 0 || !system.book_count) ? sent : null
+  const [books, setBooks] = useState<CoverPickerBook[] | null>(given)
 
   useEffect(() => {
     let cancelled = false

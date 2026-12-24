@@ -993,7 +993,7 @@ each section is collapsible.
 |----------|--------|------|-------------|
 | `/api/genres` | GET | any (not guest) | `{"genres": [{id, name, parent_id, is_default, sort_order}]}`. Tiered via `parent_id` (e.g. Cyberpunk → Science Fiction). |
 | `/api/genres` | POST | admin | Create a genre. Body `{name, parent_id?}`. 409 if the name exists. Names are at most 120 characters (150 for families, parent systems and licenses, 120 for dice and materials); longer is a 422. |
-| `/api/genres/:id` | DELETE | admin | Delete a genre (and its children). 409 with `{detail: {message, name, usage_count}}` if attached to a system/book, unless `?force=true`, which takes the name off each of them (as it does for families, parent systems, licenses, and dice and materials). |
+| `/api/genres/:id` | DELETE | admin | Delete a genre (and its children). 409 with `{detail: {message, name, usage_count}}` if it or a child is attached to a system/book, unless `?force=true`, which takes the names off each of them (as it does for families, parent systems, licenses, and dice and materials). |
 | `/api/system-families` | GET | any (not guest) | `{"families": [{id, name, is_default, sort_order}]}` |
 | `/api/system-families` | POST | admin | Create a family. Body `{name}`. 409 if the name exists. |
 | `/api/system-families/:id` | DELETE | admin | Delete a family. 409 if in use unless `?force=true`. |

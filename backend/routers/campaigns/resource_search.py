@@ -15,6 +15,7 @@ from ...auth import CurrentUser, get_current_user
 from ...config import get_db
 from ...models import Audio, Book, GameSystem, GenericMap, Token
 from ...services import access_control, book_links, tag_service, variants
+from ...services.books.explicit import browsable_books, hides_explicit
 from ...services.media import book_folders
 from ...services.sql_like import contains, ilike
 from ...services.systems import path_without_hidden_system
@@ -149,7 +150,7 @@ def search_resources_global(
         }
         # You link the main entry, not one of its variants: a picker listing the
         # same book five times is noise, and the variants travel with the parent.
-        query = access_control.visible_books(
+        query = browsable_books(
             db, variants.parents_only(db.query(Book), Book), access_user
         )
         if system_id:
@@ -184,7 +185,7 @@ def search_resources_global(
                 conditions.append(and_(path_match, or_(Book.game_system_id.is_(None), ~in_hidden)))
                 # The cut cannot be expressed in SQL, so narrow to the paths that
                 # match at all and keep those that still match once cut.
-                candidates = access_control.visible_books(
+                candidates = browsable_books(
                     db,
                     db.query(Book.id, Book.game_system_id, Book.relative_path).filter(
                         in_hidden, path_match
@@ -231,6 +232,13 @@ def search_resources_global(
                 book_name_hits.append(row)
         results.extend(book_folder_hits + book_name_hits)
 
+    hide_explicit = hides_explicit(db, current_user)
+
+    def _offered(model, q):
+        if hide_explicit and hasattr(model, "is_explicit"):
+            q = q.filter(model.is_explicit.isnot(True))
+        return book_folders.narrow(db, media_user, q, model)
+
     def _attach_variants(rtype, model, rows):
         """Hang each row's other versions off it, in one query for the page.
 
@@ -249,7 +257,7 @@ def search_resources_global(
             return rows
         children = {}
         for item in (
-            book_folders.narrow(db, media_user, db.query(model), model)
+            _offered(model, db.query(model))
             .filter(model.variant_parent_id.in_(ids))
             .order_by(model.variant_kind, model.variant_label, model.filename)
             .all()
@@ -274,9 +282,7 @@ def search_resources_global(
     def _media_results(rtype, model):
         # One read from a book folder answers to its shelf (issue #1008): the
         # picker must not name what the gallery hides.
-        query = book_folders.narrow(
-            db, media_user, variants.parents_only(db.query(model), model), model
-        )
+        query = _offered(model, variants.parents_only(db.query(model), model))
         if like is not None:
             conditions = [
                 ilike(model.filename, like),
@@ -341,7 +347,7 @@ def suggested_resources(
     system = db.query(GameSystem).filter_by(id=system_id).first()
     if system is None or not access_control.can_access_system(db, access_user, system):
         return []
-    books = access_control.visible_books(
+    books = browsable_books(
         db,
         variants.parents_only(db.query(Book).filter(book_links.on_shelf(system_id)), Book),
         access_user,

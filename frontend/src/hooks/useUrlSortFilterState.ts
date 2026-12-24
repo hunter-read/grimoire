@@ -20,9 +20,10 @@ import {
  * entry rather than adding one - a keystroke in the search box is not a page -
  * and Back or Forward to an address with other filters applies them.
  *
- * `plain` is the state an address leaves unsaid. It differs from `initial` where
- * the view starts from a preference of the user's: that is written out, so the
- * address shows the next person the same thing.
+ * `plain` is what an address naming only filters means by saying nothing of the
+ * sort. It differs from `initial` where the view starts from a preference of the
+ * user's. Then the sort and order are always written out: a bare address would
+ * bring that preference back over whatever was chosen instead.
  */
 export default function useUrlSortFilterState<S extends SortFilterState = SortFilterState>(
   key: string,
@@ -40,9 +41,12 @@ export default function useUrlSortFilterState<S extends SortFilterState = SortFi
   const synced = useRef<string | null>(null)
   const initialRef = useRef(initial)
   const plainRef = useRef(plain)
+  const unsaidRef = useRef(
+    initial.sort === plain.sort && initial.order === plain.order ? plain : undefined
+  )
 
   useEffect(() => {
-    const pairs = encodeSortFilter(state, plainRef.current)
+    const pairs = encodeSortFilter(state, unsaidRef.current)
     const query = sortFilterQuery(pairs)
     synced.current = query
     if (query === sortFilterPart(searchParams)) return

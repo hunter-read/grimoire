@@ -94,9 +94,10 @@ def _detach_list(db: Session, column: Any, name: str) -> None:
             setattr(row, column.key, kept)
 
 
-def detach_genre(db: Session, name: str) -> None:
-    _detach_list(db, GameSystem.genres, name)
-    _detach_list(db, Book.genres, name)
+def detach_genres(db: Session, names: list[str]) -> None:
+    for name in names:
+        _detach_list(db, GameSystem.genres, name)
+        _detach_list(db, Book.genres, name)
 
 
 def detach_family(db: Session, name: str) -> None:
@@ -116,8 +117,16 @@ def detach_dice_material(db: Session, name: str) -> None:
     _detach_list(db, GameSystem.dice_materials, name)
 
 
-def count_genre_usage(db: Session, name: str) -> int:
-    """Count systems + books whose ``genres`` list contains ``name``.
+def genre_and_descendants(genre: Genre) -> list[str]:
+    """The names that go when ``genre`` is deleted: its own and all those nested under it."""
+    names = [genre.name]
+    for child in genre.children:
+        names.extend(genre_and_descendants(child))
+    return names
+
+
+def count_genre_usage(db: Session, names: list[str]) -> int:
+    """Count systems + books whose ``genres`` list contains any of ``names``.
 
     JSON membership isn't portable in SQLite without json1 filtering, so this
     loads the (small) candidate columns and checks in Python. Genre lists are
@@ -125,10 +134,10 @@ def count_genre_usage(db: Session, name: str) -> int:
     """
     count = 0
     for (genres,) in db.query(GameSystem.genres).all():
-        if _matches(genres, name):
+        if any(_matches(genres, name) for name in names):
             count += 1
     for (genres,) in db.query(Book.genres).all():
-        if _matches(genres, name):
+        if any(_matches(genres, name) for name in names):
             count += 1
     return count
 

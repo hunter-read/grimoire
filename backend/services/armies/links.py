@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from ...models import Book, GameSystem, PublicationLink
 from ...models.game_types import GAME_TYPE_WARGAME
-from ..access_control import visible_books
+from ..books.explicit import browsable_books
 from ..campaigns.access import user_can_access_resource
 from ..sql_like import icontains
 from . import guests
@@ -74,7 +74,7 @@ def resolve(
             PublicationLink.publication.in_(wanted),
         )
     )
-    rows = visible_books(db, q, user).all()
+    rows = browsable_books(db, q, user).all()
     if guests.is_guest(user):
         rows = [
             (link, title)
@@ -104,7 +104,7 @@ def _wargame_books(db: Session, user: Any, game_system_id: Optional[str]) -> Any
             r[0] for r in db.query(GameSystem.id).filter(GameSystem.parent_id == game_system_id)
         ]
         q = q.filter(Book.game_system_id.in_(ids))
-    return visible_books(db, q, user)
+    return browsable_books(db, q, user)
 
 
 def suggest(
@@ -156,7 +156,7 @@ def readable_book(db: Session, user: Any, book_id: str) -> Optional[Book]:
     """The book ``book_id`` names, if ``user`` may see it - the only books a link may open."""
     if guests.is_guest(user):
         return None
-    book: Optional[Book] = visible_books(db, db.query(Book).filter(Book.id == book_id), user).first()
+    book: Optional[Book] = browsable_books(db, db.query(Book).filter(Book.id == book_id), user).first()
     return book
 
 

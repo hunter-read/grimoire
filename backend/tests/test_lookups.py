@@ -307,3 +307,24 @@ class TestForcedDeleteDetaches:
         for model, row_id in rows:
             assert self._read(model, row_id, field) == ""
         assert self._read(GameSystem, other, field) == f"{name} 2e"
+
+    def test_a_genre_takes_those_nested_under_it_along(self, client, admin_headers):
+        stamp = uuid.uuid4().hex[:6]
+        parent = client.post(
+            "/api/genres", json={"name": f"Top-{stamp}"}, headers=admin_headers
+        ).json()
+        client.post(
+            "/api/genres",
+            json={"name": f"Sub-{stamp}", "parent_id": parent["id"]},
+            headers=admin_headers,
+        )
+        # In use only through the nested one, which still asks first.
+        system = make_game_system(genres=[f"Sub-{stamp}", "Kept"]).id
+        both = make_game_system(genres=[f"Top-{stamp}", f"Sub-{stamp}"]).id
+        url = f"/api/genres/{parent['id']}"
+        refused = client.delete(url, headers=admin_headers)
+        assert refused.status_code == 409
+        assert refused.json()["detail"]["usage_count"] == 2
+        assert client.delete(f"{url}?force=true", headers=admin_headers).status_code == 200
+        assert self._read(GameSystem, system, "genres") == ["Kept"]
+        assert self._read(GameSystem, both, "genres") == []

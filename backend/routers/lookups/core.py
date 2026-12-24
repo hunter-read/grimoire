@@ -19,9 +19,10 @@ from ._helpers import (
     count_parent_system_usage,
     detach_dice_material,
     detach_family,
-    detach_genre,
+    detach_genres,
     detach_license,
     detach_parent_system,
+    genre_and_descendants,
     serialize_dice_material,
     serialize_family,
     serialize_genre,
@@ -83,7 +84,9 @@ def delete_genre(
     genre = db.query(Genre).filter_by(id=genre_id).first()
     if not genre:
         raise HTTPException(404, "Genre not found")
-    usage = count_genre_usage(db, genre.name)
+    # Those nested under it go with it, by the cascade on the relationship.
+    names = genre_and_descendants(genre)
+    usage = count_genre_usage(db, names)
     if usage and not force:
         raise HTTPException(
             409,
@@ -94,8 +97,7 @@ def delete_genre(
             },
         )
     if usage:
-        detach_genre(db, genre.name)
-    # Children are removed by the cascade on the self-referential relationship.
+        detach_genres(db, names)
     db.delete(genre)
     db.commit()
     return {"status": "ok", "removed_usage": usage}

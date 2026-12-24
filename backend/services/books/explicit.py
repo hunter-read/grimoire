@@ -8,8 +8,11 @@ answers to the system it belongs to, not the one it is shown on.
 from typing import Any
 
 from sqlalchemy import ColumnElement, and_, or_, select
+from sqlalchemy.orm import Query, Session
 
 from ...models import Book, GameSystem
+from .. import access_control
+from ..media.access import allow_explicit
 
 # The same rule for the hand-written page-text queries, which name a ``book_id``.
 EXPLICIT_BOOK_IDS_SQL = (
@@ -32,3 +35,18 @@ def not_explicit_clause() -> ColumnElement[bool]:
         # A book of no system has a NULL here, which NOT IN would drop.
         or_(Book.game_system_id.is_(None), Book.game_system_id.not_in(explicit_systems)),
     )
+
+
+def hides_explicit(db: Session, user: Any) -> bool:
+    """Whether explicit content is kept from ``user``.
+
+    Never from a guest: they have no preference of their own, and see only what
+    somebody shared with them.
+    """
+    return getattr(user, "role", None) != "guest" and not allow_explicit(db, user.id)
+
+
+def browsable_books(db: Session, q: Query, user: Any) -> Query:
+    """``q`` narrowed to the books to offer ``user`` by name: visible, and not hidden as explicit."""
+    q = access_control.visible_books(db, q, user)
+    return q.filter(not_explicit_clause()) if hides_explicit(db, user) else q

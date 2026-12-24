@@ -269,7 +269,7 @@ describe('SystemEditor', () => {
             : { families: [] }
       )
     )
-    render(<SystemEditor system={system({ books: undefined })} onSave={vi.fn()} />)
+    render(<SystemEditor system={system({ books: [], book_count: 1 })} onSave={vi.fn()} />)
     await userEvent.click(await screen.findByTitle('Core Book'))
     await userEvent.click(screen.getByText(/save changes/i))
     await waitFor(() => expect(api.patch).toHaveBeenCalled())
