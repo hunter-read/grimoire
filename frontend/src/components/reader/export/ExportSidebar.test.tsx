@@ -287,7 +287,7 @@ describe('ExportSidebar - save to library', () => {
     await user.click(screen.getByRole('button', { name: /Save to library/ }))
 
     const dialog = await screen.findByRole('dialog', { name: 'Save to library' })
-    expect(within(dialog).getByText('Saving into books/Ashen/core')).toBeInTheDocument()
+    expect(await within(dialog).findByText('Saving into books/Ashen/core')).toBeInTheDocument()
     expect(within(dialog).getByRole('button', { name: 'Beside the original' })).toHaveAttribute(
       'aria-pressed',
       'true'
@@ -317,6 +317,64 @@ describe('ExportSidebar - save to library', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 
+  it('neither starts on a read-only folder nor offers one', async () => {
+    const user = userEvent.setup()
+    const dir = (path: string, writable: boolean) => ({
+      name: path.split('/').pop(),
+      path,
+      is_dir: true,
+      writable,
+    })
+    mockBrowse().mockImplementation((path: string) =>
+      Promise.resolve(
+        {
+          '': {
+            writable: true,
+            entries: [dir('books', true), dir('maps', false), dir('tokens', true)],
+          },
+          books: { writable: true, entries: [dir('books/Ashen', true)] },
+          'books/Ashen': { writable: true, entries: [dir('books/Ashen/core', false)] },
+        }[path] || { writable: false, entries: [] }
+      )
+    )
+    render(<Harness />)
+    await user.click(screen.getByRole('button', { name: /Save to library/ }))
+    const dialog = await screen.findByRole('dialog', { name: 'Save to library' })
+
+    // Shown in the tree, so its absence elsewhere is not a listing still to come.
+    expect(await within(dialog).findByRole('button', { name: 'core' })).toBeDisabled()
+    expect(await within(dialog).findByRole('button', { name: 'Tokens' })).toBeInTheDocument()
+    expect(within(dialog).queryByRole('button', { name: 'Maps' })).not.toBeInTheDocument()
+    expect(
+      within(dialog).queryByRole('button', { name: 'Beside the original' })
+    ).not.toBeInTheDocument()
+    expect(within(dialog).queryByText(/^Saving into/)).not.toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Save here' })).toBeDisabled()
+
+    await user.click(within(dialog).getByRole('button', { name: 'Ashen' }))
+    expect(within(dialog).getByText('Saving into books/Ashen')).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Save here' })).toBeEnabled()
+  })
+
+  it('keeps a folder picked before the suggested one has loaded', async () => {
+    const user = userEvent.setup()
+    let answer: (listing: unknown) => void = () => {}
+    const listing = mockBrowse().getMockImplementation()!
+    mockBrowse().mockImplementation((path: string) =>
+      path === 'books/Ashen/core' ? new Promise((resolve) => (answer = resolve)) : listing(path)
+    )
+    render(<Harness />)
+    await user.click(screen.getByRole('button', { name: /Save to library/ }))
+    const dialog = await screen.findByRole('dialog', { name: 'Save to library' })
+    await user.click(await within(dialog).findByRole('button', { name: 'Maps' }))
+
+    answer({ writable: true, entries: [] })
+    expect(
+      await within(dialog).findByRole('button', { name: 'Beside the original' })
+    ).toHaveAttribute('aria-pressed', 'false')
+    expect(within(dialog).getByText('Saving into maps')).toBeInTheDocument()
+  })
+
   it('says when the files will be indexed later, and shows a failed save', async () => {
     const user = userEvent.setup()
     mockPost().mockImplementation((url: string) =>
@@ -329,13 +387,15 @@ describe('ExportSidebar - save to library', () => {
     )
     render(<Harness />)
     await user.click(screen.getByRole('button', { name: /Save to library/ }))
-    await user.click(await screen.findByRole('button', { name: 'Save here' }))
+    await screen.findByText('Saving into books/Ashen/core')
+    await user.click(screen.getByRole('button', { name: 'Save here' }))
     expect(await screen.findByText(/already running/)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Done' }))
 
     mockPost().mockRejectedValueOnce(new Error('Read-only library'))
     await user.click(screen.getByRole('button', { name: /Save to library/ }))
-    await user.click(await screen.findByRole('button', { name: 'Save here' }))
+    await screen.findByText('Saving into books/Ashen/core')
+    await user.click(screen.getByRole('button', { name: 'Save here' }))
     expect(await screen.findByText('Read-only library')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()

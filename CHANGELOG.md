@@ -93,7 +93,7 @@ Release candidates are omitted; their contents are rolled into the stable releas
 - The changelog in the About window shows bold text and settings as such, instead of raw `**` marks
 - Escape closes the file manager's right-click menu
 - A system whose books are all missing can be deleted from its edit form
-- The file manager no longer offers to move, rename, upload or delete files where the library is read-only
+- The file manager no longer offers to move, rename, upload or delete files where the library is read-only, and saving an export no longer starts on a read-only folder
 - Books titled from a filename such as `Codex - Orks.pdf` no longer have extra spaces in the middle, including those already in the library
 
 ## [1.12.1] - 2026-12-17
