@@ -37,6 +37,7 @@ from ..filename_rules.folders import relink_rules
 from .. import folder_access
 from .constants import COLLECTIONS, FOLDER_MODELS, _THUMB_SECTIONS, LibraryFSError
 from .paths import (
+    assert_name_usable,
     MAX_SEGMENT_BYTES,
     assert_holds_no_link,
     assert_not_linked,
@@ -47,6 +48,7 @@ from .paths import (
     library_root,
     not_writable,
     os_reason,
+    safe_destination,
     safe_join,
     sidecars_for,
     to_relative,
@@ -538,7 +540,7 @@ def move_paths(
     move of forty files should not abort on the one that clashes, and the caller
     needs to know which ones did not make it.
     """
-    dest_dir = safe_join(destination, must_exist=True)
+    dest_dir = safe_destination(destination)
     if not dest_dir.is_dir():
         raise LibraryFSError("Destination is not a folder", code="invalid")
     assert_writable(dest_dir)
@@ -896,6 +898,7 @@ def rename_path(db: Session, target: str, new_name: str) -> dict:
         raise LibraryFSError("Name is empty", code="invalid")
     if "/" in clean or "\\" in clean or "\x00" in clean:
         raise LibraryFSError("Name cannot contain a path separator", code="invalid")
+    assert_name_usable(clean, had=src.name)
 
     _check_name_length(clean)
     if not src.is_dir():

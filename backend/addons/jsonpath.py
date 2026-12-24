@@ -30,20 +30,25 @@ them does, and ``in`` looks inside a list on its right:
 """
 import functools
 import re
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
-from typing import Any, Callable, Optional, Union
+from typing import Any, Callable, Iterator, Optional, Union
 
 #: Upper bound on the nodes one step may produce. A five-megabyte export has
 #: tens of thousands of nodes; this only exists so a pathological path over a
 #: pathological document fails fast instead of stalling a request worker.
 MAX_NODES = 200_000
+#: Upper bound on the work one budget covers (see :class:`Budget`): far past what
+#: reading a real export takes, and a few seconds at most.
+MAX_WORK = 5_000_000
 MAX_PATH_LENGTH = 500
 
 Node = tuple[Any, Any]  # (key or index it was reached by, value)
 
 
 class JsonPathError(ValueError):
-    """A path that does not parse, or that blew through ``MAX_NODES``."""
+    """A path that does not parse, or that blew through ``MAX_NODES`` or ``MAX_WORK``."""
 
 
 # --- tokens ----------------------------------------------------------------
@@ -300,16 +305,105 @@ def compile_path(text: str) -> Path:
 # --- evaluation ------------------------------------------------------------
 
 
+class Budget:
+    """How much work paths may still do: values visited, and values compared.
+
+    ``MAX_NODES`` bounds what one step selects, but a filter can test every item
+    against every value another path selects, and an importer runs many paths
+    over one document. One budget covers all of it.
+    """
+
+    def __init__(self) -> None:
+        self.left = MAX_WORK
+
+    def spend(self, amount: int) -> None:
+        self.left -= amount
+        if self.left < 0:
+            raise JsonPathError("the document takes too much work to read")
+
+
+_shared_budget: ContextVar[Optional[Budget]] = ContextVar("jsonpath_budget", default=None)
+
+
+@contextmanager
+def one_budget() -> Iterator[Budget]:
+    """Make every path evaluated inside share one :class:`Budget`."""
+    budget = Budget()
+    token = _shared_budget.set(budget)
+    try:
+        yield budget
+    finally:
+        _shared_budget.reset(token)
+
+
+def spend(amount: int) -> None:
+    """Charge work done on what a path selected to the shared budget, if any."""
+    budget = _shared_budget.get()
+    if budget is not None:
+        budget.spend(amount)
+
+
+def _size(value: Any) -> int:
+    """How many values comparing ``value`` with another may have to look at."""
+    if not isinstance(value, (dict, list)):
+        return 1
+    total = 0
+    stack = [value]
+    while stack:
+        item = stack.pop()
+        total += 1
+        if isinstance(item, dict):
+            stack.extend(item.values())
+        elif isinstance(item, list):
+            stack.extend(item)
+    return total
+
+
+class _Pool:
+    """What ``in`` looks through. A plain value is found by hash; a list or an
+    object only ever equals another one, so just those are compared in turn."""
+
+    def __init__(self, found: list[Any], budget: Budget) -> None:
+        self.budget = budget
+        self.plain: set[tuple[bool, Any]] = set()
+        self.nested: list[tuple[int, Any]] = []
+        for item in found:
+            members = item if isinstance(item, list) else [item]
+            budget.spend(len(members))
+            for member in members:
+                if isinstance(member, (dict, list)):
+                    size = _size(member)
+                    budget.spend(size)
+                    self.nested.append((size, member))
+                elif member == member:  # NaN equals nothing, but a set finds the same one
+                    self.plain.add((isinstance(member, bool), member))
+
+    def __contains__(self, value: Any) -> bool:
+        if not isinstance(value, (dict, list)):
+            return (isinstance(value, bool), value) in self.plain
+        if not self.nested:
+            return False
+        size = _size(value)
+        self.budget.spend(size)
+        for candidate_size, candidate in self.nested:
+            self.budget.spend(min(size, candidate_size))
+            if _equal(value, candidate):
+                return True
+        return False
+
+
 class _Context:
     """Per-query state: the root, and absolute sub-paths already evaluated.
 
     ``[?(@.id in $..selectedIDs)]`` would otherwise re-walk the whole document
-    for every item it tests.
+    for every item it tests, and compare that item with everything it found.
     """
 
-    def __init__(self, root: Any) -> None:
+    def __init__(self, root: Any, budget: Budget) -> None:
         self.root = root
+        self.budget = budget
         self.absolute: dict[int, list[Any]] = {}
+        self.pools: dict[int, _Pool] = {}
 
 
 def _children(value: Any) -> list[Node]:
@@ -340,7 +434,9 @@ def _apply(step: _Step, value: Any, context: _Context) -> list[Node]:
             return [(name, value[name]) for name in step.names if name in value]
         return []
     if step.kind == "wild":
-        return _children(value)
+        children = _children(value)
+        context.budget.spend(len(children))
+        return children
     if step.kind == "index":
         if isinstance(value, list) and -len(value) <= step.index < len(value):
             return [(step.index % len(value), value[step.index])]
@@ -352,7 +448,9 @@ def _apply(step: _Step, value: Any, context: _Context) -> list[Node]:
         return []
     if step.kind == "filter" and step.test is not None:
         test = step.test
-        return [child for child in _children(value) if _holds(test, child[1], context)]
+        children = _children(value)
+        context.budget.spend(len(children))
+        return [child for child in children if _holds(test, child[1], context)]
     return []
 
 
@@ -362,6 +460,7 @@ def _run(path: Path, start: Any, context: _Context) -> list[Node]:
         produced: list[Node] = []
         for _, value in nodes:
             targets = _descendants((None, value)) if step.descend else [(None, value)]
+            context.budget.spend(len(targets))
             for _, target in targets:
                 produced.extend(_apply(step, target, context))
             if len(produced) > MAX_NODES:
@@ -379,6 +478,17 @@ def _operand_values(operand: Union[Path, _Literal], current: Any, context: _Cont
     if key not in context.absolute:
         context.absolute[key] = [value for _, value in _run(operand, context.root, context)]
     return context.absolute[key]
+
+
+def _pool(operand: Union[Path, _Literal], current: Any, context: _Context) -> _Pool:
+    """What ``in`` looks through, made once when it is the same for every item."""
+    if isinstance(operand, Path) and operand.relative:
+        return _Pool(_operand_values(operand, current, context), context.budget)
+    key = id(operand)
+    if key not in context.pools:
+        found = _operand_values(operand, current, context)
+        context.pools[key] = _Pool(found, context.budget)
+    return context.pools[key]
 
 
 def _truthy(value: Any) -> bool:
@@ -411,17 +521,25 @@ def _holds(expr: _Expr, current: Any, context: _Context) -> bool:
     if isinstance(expr, _Not):
         return not _holds(expr.inner, current, context)
     if isinstance(expr, _Truthy):
-        return any(_truthy(v) for v in _operand_values(expr.operand, current, context))
+        found = _operand_values(expr.operand, current, context)
+        context.budget.spend(len(found))
+        return any(_truthy(v) for v in found)
 
     left = _operand_values(expr.left, current, context)
-    right = _operand_values(expr.right, current, context)
     if expr.op == "in":
-        pool: list[Any] = []
-        for item in right:
-            pool.extend(item if isinstance(item, list) else [item])
-        return any(_equal(value, candidate) for value in left for candidate in pool)
+        pool = _pool(expr.right, current, context)
+        return any(value in pool for value in left)
+    right = _operand_values(expr.right, current, context)
     compare = _COMPARE[expr.op]
     for a in left:
+        context.budget.spend(len(right))
+        if isinstance(a, (dict, list)):
+            # Two lists or objects may be compared all the way through, which looks
+            # at no more than ``a`` holds. Anything else is one step, however large
+            # the other side: it is not measured, as that would be the slow part.
+            nested = sum(isinstance(b, (dict, list)) for b in right)
+            if nested:
+                context.budget.spend(_size(a) * (nested + 1))
         for b in right:
             try:
                 if compare(a, b):
@@ -439,7 +557,7 @@ def query(document: Any, path: Union[str, Path], current: Any = None) -> list[No
     list field maps its columns - and an absolute one at ``document``.
     """
     compiled = compile_path(path) if isinstance(path, str) else path
-    context = _Context(document)
+    context = _Context(document, _shared_budget.get() or Budget())
     start = current if compiled.relative else document
     return _run(compiled, start, context)
 

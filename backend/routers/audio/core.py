@@ -11,7 +11,7 @@ from .._user_files import serve_user_file
 from ...config import _THUMBNAIL_CACHE_HEADERS, get_db, release_connection
 from ...file_cache import etag_matches
 from ...models import Audio, AudioFolder
-from ...security import inert_svg_headers
+from ...security import INERT_DOCUMENT_HEADERS
 from ...models.base import utc_iso
 from ...services import bulk_service, tag_service, variants
 from ...services.browse.media import MediaBrowse, MediaBrowser
@@ -33,6 +33,7 @@ from ...services.media.audio_artwork import (
     small_cover,
     small_embedded,
 )
+from ...services.media.maps import sniff_image_mime
 from ...services.media.access import (
     assert_media_access,
     assert_shelf_readable,
@@ -222,6 +223,25 @@ def _serve_small_artwork(request: Request, art: SmallArtwork) -> Response:
     return Response(image, media_type="image/webp", headers=headers)
 
 
+# Picture types a cover's own bytes don't name to ``sniff_image_mime``.
+_DECLARED_PICTURES = frozenset({"image/svg+xml", "image/avif", "image/tiff"})
+
+
+def _picture_mime(data: bytes, declared: str) -> Optional[str]:
+    """The type to serve an embedded cover as, or None when it is not a picture.
+
+    Read from the bytes: a tag's own word is whatever wrote the file put there,
+    and is often wrong (``image/jpg``, or PNG for a JPEG).
+    """
+    sniffed = sniff_image_mime(data)
+    if sniffed.startswith("image/"):
+        return sniffed
+    if data.startswith(b"BM"):
+        return "image/bmp"
+    declared = (declared or "").split(";")[0].strip().lower()
+    return declared if declared in _DECLARED_PICTURES else None
+
+
 def serve_audio_artwork(
     audio_id: str,
     request: Request,
@@ -255,10 +275,10 @@ def serve_audio_artwork(
         return _serve_small_artwork(request, art)
     embedded = _extract_embedded_art(filepath)
     if embedded:
-        data, mime = embedded
-        return Response(
-            content=data, media_type=mime or "image/jpeg", headers=inert_svg_headers(mime)
-        )
+        data, declared = embedded
+        mime = _picture_mime(data, declared)
+        if mime:
+            return Response(content=data, media_type=mime, headers=INERT_DOCUMENT_HEADERS)
     raise HTTPException(404)
 
 

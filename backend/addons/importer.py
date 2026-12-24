@@ -142,6 +142,7 @@ def _raw(
             if spec.keys:
                 out.append(key)
             elif isinstance(value, list) and flatten:
+                jsonpath.spend(len(value))
                 out.extend(value)
             else:
                 out.append(value)
@@ -253,17 +254,20 @@ def map_document(manifest: AddonManifest, document: Any) -> dict[str, Any]:
     if not isinstance(document, (dict, list)):
         raise ImporterError("that file is not a JSON document")
     try:
-        fields: dict[str, list[Any]] = {}
-        for field_name, entry in spec.fields.items():
-            values = [
-                value
-                for field_spec in (entry if isinstance(entry, list) else [entry])
-                for value in read_field(field_spec, document)
-            ]
-            if values:
-                fields[field_name] = values
-        name = read_value(spec.name, document) if spec.name is not None else []
-        portrait = read_value(spec.portrait, document) if spec.portrait is not None else []
+        # One budget for the whole document: its fields can each be cheap to
+        # read and still take minutes between them.
+        with jsonpath.one_budget():
+            fields: dict[str, list[Any]] = {}
+            for field_name, entry in spec.fields.items():
+                values = [
+                    value
+                    for field_spec in (entry if isinstance(entry, list) else [entry])
+                    for value in read_field(field_spec, document)
+                ]
+                if values:
+                    fields[field_name] = values
+            name = read_value(spec.name, document) if spec.name is not None else []
+            portrait = read_value(spec.portrait, document) if spec.portrait is not None else []
     except jsonpath.JsonPathError as exc:
         raise ImporterError(f"could not read the file: {exc}") from exc
     return {

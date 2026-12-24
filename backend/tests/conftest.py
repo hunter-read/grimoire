@@ -1,6 +1,6 @@
 """Shared fixtures for Grimoire backend tests.
 
-All backend modules are imported AFTER the temp DATA_PATH is set: config.py
+All backend modules are imported AFTER the temp DATA_PATH is set: backend/config
 reads its settings at import, so this is what puts the database (created by
 startup(), or by the first session opened) in a throwaway directory.
 """

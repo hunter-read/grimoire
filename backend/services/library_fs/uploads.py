@@ -29,12 +29,14 @@ from ...indexer.constants import (
 from .constants import _UPLOAD_CHUNK, LibraryFSError
 from .moves import _dest_for
 from .paths import (
+    assert_name_usable,
     MAX_SEGMENT_BYTES,
     assert_not_linked,
     assert_writable,
     collection_of,
     in_book_section,
     os_reason,
+    safe_destination,
     safe_join,
     to_relative,
 )
@@ -95,6 +97,7 @@ def validate_upload_name(filename: str, destination: Path) -> str:
         raise LibraryFSError("That file has no usable name", code="invalid")
     if "\x00" in name:
         raise LibraryFSError("File name contains an invalid character", code="invalid")
+    assert_name_usable(name, typed=False)
     if len(os.fsencode(name)) > MAX_SEGMENT_BYTES:
         raise LibraryFSError(
             f"A file or folder name can be at most {MAX_SEGMENT_BYTES} bytes long", code="invalid"
@@ -217,7 +220,7 @@ def replace_upload(
 
 def _upload_dir(destination: str, relative_dir: str, *, create: bool) -> Path:
     """Resolve the folder an upload lands in, creating a folder upload's tree."""
-    dest_dir = safe_join(destination, must_exist=True)
+    dest_dir = safe_destination(destination)
     if not dest_dir.is_dir():
         raise LibraryFSError("Destination is not a folder", code="invalid")
     assert_not_linked(dest_dir)
@@ -232,6 +235,8 @@ def _upload_dir(destination: str, relative_dir: str, *, create: bool) -> Path:
     # a link further down (``Core/`` linked in from elsewhere).
     assert_not_linked(dest_dir)
     if not dest_dir.exists():
+        for segment in relative_dir.replace("\\", "/").split("/"):
+            assert_name_usable(segment.strip(), typed=False)
         if not create:
             # A replace targets an existing book, so its folder must exist too.
             raise LibraryFSError(f"{relative_dir} does not exist", code="not_found")

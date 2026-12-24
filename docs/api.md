@@ -32,7 +32,7 @@ get the same JSON `404`.
 The interactive docs (`/api/docs`, `/api/redoc`) and `/api/openapi.json` need a signed-in session by default; set [`API_DOCS`](configuration.md) to `public` or `off` to change that.
 
 
-All endpoints except `/api/health`, `/api/auth/status`, `/api/auth/setup`, `/api/auth/login`, `/api/auth/guest-login`, `/api/auth/logout`, `/api/auth/refresh`, `/api/auth/config` and the `/api/auth/openid` sign-in routes require a JWT - or, for external integrations, an [API key](#api-keys).
+All endpoints except `/api/health`, `/api/auth/status`, `/api/auth/setup`, `/api/auth/login`, `/api/auth/guest-login`, `/api/auth/logout`, `/api/auth/refresh`, `/api/auth/config` and the `/api/auth/openid` sign-in routes require a JWT - or, for external integrations, an [API key](#api-keys). Routes with a credential of their own in the address take neither: public share links (`/api/share/*`), the OPDS feeds and the calendar feed.
 
 **Header** (preferred for API clients):
 ```
@@ -143,6 +143,7 @@ A permission is an area of the API, taken from each endpoint's OpenAPI tag:
 | `files` | `files` | The library file manager |
 | `duplicates` | `duplicates` | Duplicate detection and resolution |
 | `addons` | `addons` | Community metadata add-ons |
+| `connectors` | `connectors` | The owner's saved connections to other services: list, test and forget them, and what can be sent to |
 | `codex` | `codex` | Grimoire Codex DB connection settings, sending and unlinking records |
 | `maintenance` | `maintenance` | Metadata sidecar settings and export |
 | `backups` | `backups` | Backups and the backup schedule |
@@ -188,7 +189,10 @@ code routes (`POST`/`GET /api/campaigns/{id}/guests`,
 and `/share`), the
 OIDC login-button icon (`/api/settings/oidc-button-icon`), the add-on source
 settings (`PATCH /api/addons/settings`), private source tokens
-(`/api/addons/sources/credential`) and the backup settings
+(`/api/addons/sources/credential`), saving or changing a key for another service
+(`POST /api/connectors/{id}/connections`,
+`PATCH /api/connectors/{id}/connections/{connection_id}`) or a connector's address
+(`PATCH /api/connectors/{id}/settings`) and the backup settings
 (`PUT /api/backups/settings`), which choose where on the server backups are
 written. OPDS and the calendar feeds keep their
 own per-user tokens.
@@ -743,7 +747,7 @@ by installed add-ons. See
 | Endpoint | Method | Auth | Description |
 |----------|--------|------|-------------|
 | `/api/systems/:id/metadata-sources` | GET | gm/admin | Grimoire Codex DB (when enabled) and installed, enabled add-ons that can supply game system metadata. Returns `{sources: [{id, name, description, homepage, attribution, supports_paste}]}` |
-| `/api/systems/:id/metadata-search` | POST | gm/admin | Ranked candidates from one source. Body `{source_id, query?}` - a blank `query` defaults to the system's own name. Returns `{query, results: [{identity, label, score, url}]}` |
+| `/api/systems/:id/metadata-search` | POST | gm/admin | Ranked candidates from one source. Body `{source_id, query?}` - a blank `query` defaults to the system's own name, and one over 500 characters is a `422`. Returns `{query, results: [{identity, label, score, url}]}` |
 | `/api/systems/:id/metadata-fetch` | POST | gm/admin | One candidate's fields, diffed against the system. Body `{source_id, identity?, query?, paste?}`. Returns `{source_id, identity, url, attribution, fields}` |
 
 All three are **read-only** - they never write to `game_systems`. Applying goes
@@ -958,7 +962,7 @@ its existing shares.
 | Endpoint | Method | Auth | Description |
 |----------|--------|------|-------------|
 | `/api/books/:id/metadata-sources` | GET | gm/admin | Grimoire Codex DB (when enabled), installed, enabled add-ons that can supply book metadata, then the built-in `file-metadata` source |
-| `/api/books/:id/metadata-search` | POST | gm/admin | Ranked candidates. Body `{source_id, query?}` - a blank `query` defaults to the book's title |
+| `/api/books/:id/metadata-search` | POST | gm/admin | Ranked candidates. Body `{source_id, query?}` - a blank `query` defaults to the book's title, and one over 500 characters is a `422` |
 | `/api/books/:id/metadata-fetch` | POST | gm/admin | One candidate's fields, diffed against the book. Body `{source_id, identity?, query?, paste?}` |
 
 Identical in shape and semantics to the game-system endpoints above (same
@@ -1423,7 +1427,7 @@ Audio tracks behave like maps/tokens, with embedded metadata. Supported formats:
 | `/api/audio/:id` | PATCH | gm/admin | Update `description`, `tags` |
 | `/api/audio/:id/chapters` | GET | any | Chapter markers embedded in the file, read on request: `{chapters: [{start, title}]}` ordered by `start` (seconds). Reads `.m4b`/`.m4a` QuickTime chapter tracks and Nero `chpl` lists, and MP3 ID3 `CHAP` frames. `title` is `""` when the file names none. Empty for a track without chapters, an archive, or a missing file |
 | `/api/audio/:id/file` | GET | any | Stream/download the audio file (supports HTTP range requests), or the archive (served with the archive's MIME type) |
-| `/api/audio/:id/artwork` | GET | any | Track artwork, resolving a cover set through the UI first, then folder cover art, then embedded album art. 404 if none. Query: `size=thumb` for a WebP copy of at most 320x320, for lists (any other value is 422). The copy sends an `ETag` and honours `If-None-Match` (`304`); art that is not a readable image is 404, and an SVG is returned as it is |
+| `/api/audio/:id/artwork` | GET | any | Track artwork, resolving a cover set through the UI first, then folder cover art, then embedded album art. 404 if none. Query: `size=thumb` for a WebP copy of at most 320x320, for lists (any other value is 422). The copy sends an `ETag` and honours `If-None-Match` (`304`); art that is not a readable image is 404, and an SVG is returned as it is. Embedded art is typed by what it is, not by what the file's tag calls it, and is a 404 when it is no image |
 | `/api/audio/:id/cover` | GET | gm/admin | Only a cover set through the UI, for the editor preview. 404 when the track has none, even if it has folder or embedded art |
 | `/api/audio/:id/cover` | POST | gm/admin | Upload a cover image (multipart `file`). PNG/JPEG/WebP/GIF, max 10 MB. Takes precedence over folder and embedded art |
 | `/api/audio/:id/cover/from-source` | POST | gm/admin | Set the cover from an image Grimoire already holds. Body: `{source_type, source_id}` - see [Setting an image from an existing asset](#setting-an-image-from-an-existing-asset) |
@@ -1970,7 +1974,7 @@ reopen. Only whoever may change the token reads its recipe or its art.
 | `/api/campaigns/resources/search` | GET | any | Search books/maps/tokens/audio. Matching runs in SQL across the whole library. Books match on title, relative path, category, or game-system name (filter with `system_id?`); maps/tokens/audio match on filename or relative path, and audio also on its title. Results are ranked with folder-path matches above name-only matches. A `system_id` naming a container system (issues #261/#262) also matches the books of every system nested under it, at any depth (issue #891), since a container holds none of its own. Each result's `subtitle` is its folder-tree path and its `category` is a book's category (`null` for media). The path lets the picker build a nested tree: for books this is `<System>/<category>/<subcategory>/…` (the game system leads; falls back to `<System>/<category>` when the book sits directly in the system dir); for media it is the folder path under the top-level media dir. A book in a system the caller cannot see - an open book inside a GM-only system - has no system segment and leaves out the system's folder and any container folders above it, in `subtitle` and in what `q` matches, as `GET /api/books/:id` does for `relative_path`. Query: `q`, `resource_type?`, `system_id?`, `limit?` (default 5000, clamped to 20000) - `limit` applies **per resource type**, so requesting several types does not shrink each one's share. Results are main versions only - one row per item, not one per cut of it - and each map/token/audio hit carries its other versions in `variants` (`resource_id`, `name`, `has_thumbnail`, `variant_kind`, `variant_label`), empty when it has none. Campaign resource linking ignores the field; it exists for pickers that *compose* with the file, such as the token editor, where which version becomes the token is a real choice |
 | `/api/campaigns/resources/suggested/:system_id` | GET | any | Books in a game system for the create wizard. Core-category books are flagged `suggested` and ordered first. |
 | `/api/campaigns/:id/resources` | GET | member | List linked resources (each with `visibility`, `category_id`, `sort_order`, `has_thumbnail`; for a GM also `shared_user_ids`). Ordered public → private → gm, then by `sort_order`. Players see only what their visibility allows. A linked book is listed only to viewers who can read it themselves (its access level, and explicit content for accounts that turned it off), the owner included - the same filter applies to `resources` on the campaign detail. |
-| `/api/campaigns/:id/resources` | POST | GM | Link a resource. Body: `{resource_type, resource_id, visibility?, shared_user_ids?, category_id?}`. A book must be one the caller can read, and a `file` must belong to this campaign - otherwise 404, the same as an id that does not exist. A restricted book is linked at `gm` visibility whatever was asked. A `shared_user_ids` entry that names no user is `400`. |
+| `/api/campaigns/:id/resources` | POST | GM | Link a resource. Body: `{resource_type, resource_id, visibility?, shared_user_ids?, category_id?}`. A book must be one the caller can read, a `file` must belong to this campaign, and an explicit item needs a caller with explicit content on - otherwise 404, the same as an id that does not exist. A restricted book is linked at `gm` visibility whatever was asked. A `shared_user_ids` entry that names no user is `400`. |
 | `/api/campaigns/:id/resources/bulk` | POST | GM | Link many resources at once. Body: `{resources: [{resource_type, resource_id, visibility?, ...}]}`. Duplicates, unknown types, and items the single add would refuse are skipped; returns the rows created. A `shared_user_ids` entry that names no user is `400` for the whole batch. At most 1000 resources per call, and 500 `shared_user_ids` per resource (`422` beyond). |
 | `/api/campaigns/:id/resources/reorder` | PUT | GM | Drag-and-drop order. Body: `{ordered_ids}` |
 | `/api/campaigns/:id/resources/:res_id` | PATCH | GM | Update visibility/shares/category. Body: `{visibility?, shared_user_ids?, category_id?}` (each optional; `category_id: ""` clears it). A `shared_user_ids` entry that names no user is `400` |
@@ -2111,7 +2115,7 @@ Because a player, or another GM, edits a body without them, saving an edit would
 | Endpoint | Method | Auth | Description |
 |----------|--------|------|-------------|
 | `/api/campaigns/:id/wiki` | GET | member | List pages the caller can see (`id, title, slug, visibility, page_type, session_date, parent_id, icon, icon_color, sort_order, updated_at, can_edit, can_delete, is_mine, can_classify, is_hidden`), ordered by `sort_order`. Build the page tree client-side from `parent_id`. Query: `mine=true` restricts to pages the caller authored; `include_hidden=true` also returns the pages they have [hidden](#hidden-pages) (omitted by default) |
-| `/api/campaigns/:id/wiki` | POST | member | Create a page. Body: `{title?, body?, visibility?, page_type?, session_date?, shared_user_ids?, shared_write_user_ids?, parent_id?, icon?, icon_color?, map_id?, map_file_id?, autosave?}` (`page_type` is `note`, `session` or `map`; the map fields apply to a [map page](#map-pages)) (`parent_id` nests the page and requires write access to that parent; see [Page permissions](#page-permissions) and [Entry icons](#entry-icons)). Any visibility may be created by any member. A share list entry that names no user is `400`. `autosave: true` leaves `[[links]]` to pages that don't exist yet alone instead of creating them, and creates the page visible to its author only. A body's `\r\n` and lone `\r` line endings are stored as `\n`, here and on every other write of a page, version or template |
+| `/api/campaigns/:id/wiki` | POST | member | Create a page. Body: `{title?, body?, visibility?, page_type?, session_date?, shared_user_ids?, shared_write_user_ids?, parent_id?, icon?, icon_color?, map_id?, map_file_id?, autosave?}` (`page_type` is `note`, `session` or `map`; the map fields apply to a [map page](#map-pages)) (`parent_id` nests the page and requires write access to that parent; see [Page permissions](#page-permissions) and [Entry icons](#entry-icons)). A `title` over 255 characters is a `422`, here and when a page is renamed; an imported one is cut to fit. Any visibility may be created by any member. A share list entry that names no user is `400`. `autosave: true` leaves `[[links]]` to pages that don't exist yet alone instead of creating them, and creates the page visible to its author only. A body's `\r\n` and lone `\r` line endings are stored as `\n`, here and on every other write of a page, version or template |
 | `/api/campaigns/:id/wiki/search` | GET | member | Search visible pages by title/body. Query: `q` |
 | `/api/campaigns/:id/wiki/titles` | GET | member | `{id, title, slug, ambiguous, parent_title, headings[]}` list for `[[link]]` autocomplete. `ambiguous` is true when another visible page normalizes to the same slug (the editor then emits `:id-`, and labels the suggestion `Title (parent_title)` to tell the collisions apart); `parent_title` is the immediate parent's title, or null at top level **or when that parent isn't visible to the caller**; `headings` is the page's ATX headings as `{text, level}` in document order, for `:#Heading` completions. Headings inside a `\|\|GM secret\|\|` that isn't the caller's to read are omitted |
 | `/api/campaigns/:id/wiki/reorder` | PUT | member | Drag-and-drop order. Body: `{ordered_ids}`. **Relative, not absolute**: `sort_order` is global but a caller only sees a subset, so the submitted list is applied as an ordering *of the slots those pages already occupy* - the pages named are redealt into their own existing positions, and every other page (invisible to the caller, or visible but not writable by them) keeps the `sort_order` it had. A caller's drag therefore never renumbers pages they cannot see. Ids the caller cannot write are skipped and hold their slot; unknown and duplicate ids are ignored rather than rejected |
@@ -2489,8 +2493,9 @@ An address is the server's own (set by an admin, or pinned by
 `CONNECTOR_ADDRESSES`; it may be on the local network) or one the user enters,
 which must be `https` and resolve to a public address. A failure on the other
 service comes back as `502` with a message for the user (`503` with
-`Retry-After` when it is busy, `504` when it does not answer), never as that
-service's own status. Guests cannot use connectors.
+`Retry-After` when it is busy, `504` when it does not answer, or has not finished
+within 10 minutes), never as that service's own status. A user with 4 requests to
+other services still waiting gets a `429` for the next. Guests cannot use connectors.
 
 | Endpoint | Method | Auth | Description |
 |----------|--------|------|-------------|
@@ -2621,7 +2626,7 @@ repo. See [`docs/addons.md`](addons.md) for the full picture.
 | `/api/addons/settings` | PATCH | admin | Set `index_url` and/or `allow_scripts`. An index URL must be `https://`, or `http://` on `localhost` or a private network address; anything else is a `422` |
 | `/api/addons/sources/credential` | PUT | admin | Store a [private source's](addons.md#private-sources) access token. Body `{url, token, header?}`; `url` must be a configured index URL, and `header` defaults to `Authorization` (sent as `Bearer <token>`). `400` for an unconfigured URL, one pinned by `ADDON_INDEX_CREDENTIALS`, or an unusable token or header. Returns `{source_credentials}`. Session only |
 | `/api/addons/sources/credential?url=` | DELETE | admin | Forget a source's stored token. Returns `{source_credentials}`. Session only |
-| `/api/addons/:id/install` | POST | admin | Install or update from the index. Body `{approve_script: bool}` |
+| `/api/addons/:id/install` | POST | admin | Install or update from the index. Body `{approve_script: bool, index_url?, expected_script_sha256?}`. `index_url` picks one of the sources in the add-on's `available_in`, each of which lists its own `script_sha256`, `script_env` and `source_url`. Send the `script_sha256` that was approved as `expected_script_sha256`: a `400` if the script to install has another |
 | `/api/addons/:id` | PATCH | admin | Set `enabled` and/or `script_approved` (approving records the script's SHA-256); an empty body changes nothing and returns the add-on. Both are saved together or not at all: 404 when the add-on is not installed, 400 when a change can't be made - approving a script for an add-on that has none, or whose script file is missing |
 | `/api/addons/:id` | DELETE | admin | Uninstall and forget its state |
 
@@ -2760,7 +2765,7 @@ user's own copy always wins over it. The browse listing marks each sheet with
 | `/api/characters/:id` | GET | user | One character with its `data` and freshly evaluated `computed` |
 | `/api/characters/:id` | PUT | user | Update `name`, `data`, `unset`, `campaign_id`, `status`, `portrait_crop` and/or `gm_can_edit`. `data` is a **partial patch** - only the fields it names are touched. See below for the reserved keys. The owner, or the campaign's GM when `gm_can_edit` is on; a GM sending `campaign_id`, `status` or `gm_can_edit` gets 403, anyone else 404 |
 | `/api/characters/:id` | DELETE | user | Delete a character. Owner only |
-| `/api/characters/import` | POST | user | Rebuild a character from an exported file |
+| `/api/characters/import` | POST | user | Rebuild a character from an exported file. `400` when its `data` is not an object, or the schema it carries is not the one its `schema_id` names |
 | `/api/characters/importers` | GET | user | `{importers, available, downloads_enabled}`. `importers` are the ones you can run - the server's and your own - each with `scope` (`server`/`user`), the `sheet` it builds on, `sheet_installed`, `extensions`, `accepts_files`, `accepts_url`, the `inputs` it asks for (`{key, label, help, secret, required, when}`), and `available_version` when your own copy has an update. `available` are catalogue importers you lack, each with `install_as`: `user` (install it yourself), `server` (an admin installs it for everyone via `POST /api/addons/:id/install`), `settings` (an admin installs it from Settings, where a script's consent is asked) or `admin` (ask one). An empty add-on index is refreshed once from the configured sources |
 | `/api/characters/importers/:id/install` | POST | user | Install a catalogue importer into your own account, or update your copy. Only one that reads files with YAML - the downloaded manifest is checked, whatever the index says; 400 otherwise, 403 when installs are switched off |
 | `/api/characters/importers/:id` | DELETE | user | Remove an importer you installed. Characters imported with it are kept |
@@ -3560,7 +3565,7 @@ merged into another account.
 | `/api/rulesets/:id/import` | POST | editor | Import a `pack_id`, a `document`, or that document as `text` (JSON or YAML). `conflict` is `skip` (default), `overwrite`, or `rename` |
 | `/api/rulesets/:id/fork` | POST | editor | Copy a catalogue or readable ruleset entry into this one |
 | `/api/rulesets/:id/entries` | GET | user | Its entries. `content_type` filters |
-| `/api/rulesets/:id/entries` | POST | editor | Write an entry |
+| `/api/rulesets/:id/entries` | POST | editor | Write an entry. `entry_id` is at most 200 characters and `forked_from` 300 |
 | `/api/rulesets/:id/entries/:entry_id` | GET | user | One entry, with its `data` |
 | `/api/rulesets/:id/entries/:entry_id` | PUT | editor | Edit an entry |
 | `/api/rulesets/:id/entries/:entry_id` | DELETE | editor | Delete an entry |
@@ -4128,7 +4133,7 @@ full directory walk per row; it is `null` when the folder cannot be read.
 **`POST /api/files/move`** - `{sources: [path], destination: path, on_conflict}`.
 `on_conflict` is `skip` (default - report the collision and leave the file) or
 `rename` (land it under a suffixed name). Neither ever overwrites an existing
-file. Per-item failures are collected rather than aborting the batch: the
+file. The library root is not a destination, however it is spelled: `400`. Per-item failures are collected rather than aborting the batch: the
 response is `{moved: [...], skipped: [{path, reason, code}], count}`. Moving a
 folder relinks every record beneath it. An item whose records cannot be updated
 is moved back and listed in `skipped` with code `io_error`; the items around it
@@ -4157,7 +4162,10 @@ it left is dropped: its factions when it changes system, and its category (to
 `uncategorized`) when it changes game type.
 
 **`POST /api/files/rename`** - `{path, new_name}`. `new_name` is a bare name, not
-a path. This renames the file on disk, distinct from editing an item's display
+a path, with no line breaks or other control characters, no invisible characters
+(the joiners some scripts and emoji need are fine, and so is any the old name
+already has), and not starting
+`.grimoire-deleting-`; a new folder's name follows the same rules. This renames the file on disk, distinct from editing an item's display
 title. Returns `{from, to, records}`. If the records cannot be updated or the
 rename cannot be saved, it is renamed back and the request fails with `500`.
 

@@ -98,5 +98,11 @@ MAX_SEARCH_LIMIT = 50
 # happen.
 MAX_PATTERN_LENGTH = 200
 MAX_IDENTITY_INPUT = 2048
+
+# What a metadata search accepts - as wide as the longest title, since a title is
+# what it is usually given - and how much of it is compared, letter by letter,
+# with every record of a catalogue.
+MAX_QUERY_LENGTH = 500
+MAX_SCORED_QUERY = 200
 # A resolved identity becomes part of a URL path, so it stays short and plain.
 MAX_IDENTITY_LENGTH = 200

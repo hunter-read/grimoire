@@ -155,7 +155,7 @@ class SettingsResponse(BaseModel):
     book_folder_media_in_galleries_env_locked: bool
     custom_login_message_enabled: bool
     custom_login_message: str
-    # OIDC config (`_helpers._oidc_to_typed`) — the client secret is never
+    # OIDC config (`services.app_settings._oidc_to_typed`) — the client secret is never
     # returned, only whether one is set and how long it is.
     oidc_enabled: bool
     # Enabled AND has the issuer, client id and secret a sign-in needs.

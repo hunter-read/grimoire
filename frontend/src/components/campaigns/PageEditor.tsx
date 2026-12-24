@@ -459,6 +459,7 @@ export default function PageEditor({
           }}
           onBlur={() => setTitling(false)}
           placeholder={t('wiki.titlePlaceholder')}
+          maxLength={255}
           autoFocus
           style={{
             flex: 1,

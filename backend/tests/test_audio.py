@@ -528,6 +528,23 @@ class TestSmallArtwork:
         assert resp.content == svg
         assert "sandbox" in resp.headers["content-security-policy"]
 
+    @pytest.mark.parametrize("size", ["", "?size=thumb"])
+    def test_a_cover_is_typed_by_its_bytes_not_its_tag(self, client, admin_headers, album, size):
+        a = album()
+        url = f"/api/audio/{a.id}/artwork{size}"
+        _embed(a.filepath, b"<html><script>1</script></html>", "text/html")
+        assert client.get(url, headers=admin_headers).status_code == 404
+        _embed(a.filepath, _jpeg(), "text/html")
+        resp = client.get(url, headers=admin_headers)
+        assert resp.status_code == 200
+        assert resp.headers["content-type"].startswith("image/")
+        if not size:
+            buf = io.BytesIO()
+            Image.new("RGB", (4, 4)).save(buf, "BMP")
+            _embed(a.filepath, buf.getvalue(), "")
+            assert client.get(url, headers=admin_headers).headers["content-type"] == "image/bmp"
+            assert "sandbox" in resp.headers["content-security-policy"]
+
     def test_no_cover_and_unknown_size(self, client, admin_headers, album):
         a = album()
         assert self._get(client, admin_headers, a).status_code == 404

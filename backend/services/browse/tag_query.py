@@ -20,6 +20,7 @@ from sqlalchemy import BindParameter, and_, bindparam, false, not_, or_, select,
 from sqlalchemy.orm import Session
 
 from ...models import ResourceTag, Tag
+from ...unicode_guard import holds_lone_surrogate
 from .. import variants
 from ..tag_service import FolderResolver, normalize_internal, tagged_folders
 from ..tag_service._folder_scopes import outermost
@@ -43,8 +44,10 @@ def parse_tag_groups(raw: Optional[str]) -> list[dict]:
         return []
     try:
         value = json.loads(raw)
-    except json.JSONDecodeError as exc:
+    except (ValueError, RecursionError) as exc:
         raise ValueError("tags must be JSON") from exc
+    if holds_lone_surrogate(value):
+        raise ValueError("tags must be valid Unicode")
     if not isinstance(value, list):
         raise ValueError("tags must be a JSON list")
     first = next((v for v in value if v is not None), None)

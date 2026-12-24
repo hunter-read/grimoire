@@ -4,6 +4,7 @@ from typing import Optional
 
 from pydantic import BaseModel, Field, field_validator
 
+from ...addons.constants import MAX_IDENTITY_INPUT, MAX_QUERY_LENGTH
 from ...models.languages import stored_language
 from ...services import tag_service
 from ...services.library_fs import is_category_name
@@ -166,7 +167,7 @@ class MetadataSearch(BaseModel):
 
     source_id: str
     # Blank means "use the book's own title", which is the common case.
-    query: str = ""
+    query: str = Field(default="", max_length=MAX_QUERY_LENGTH)
 
 
 class MetadataFetch(BaseModel):
@@ -174,10 +175,10 @@ class MetadataFetch(BaseModel):
 
     source_id: str
     # Empty when `paste` is supplied instead.
-    identity: str = ""
+    identity: str = Field(default="", max_length=MAX_IDENTITY_INPUT)
     # Search-backed sources answer per query rather than serving a whole
     # catalogue, so the client echoes back the query its candidate came from.
-    query: str = ""
+    query: str = Field(default="", max_length=MAX_QUERY_LENGTH)
     # A source URL or bare ID pasted by the user, used instead of `identity`
     # when they already know exactly which item they want.
     paste: str = ""

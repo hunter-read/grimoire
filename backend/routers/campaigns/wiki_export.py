@@ -27,6 +27,15 @@ from .wiki import slugify
 BUNDLE_VERSION = 1
 
 
+# Bytes of a page's name a file in the zip keeps, leaving room under the 255 most
+# filesystems allow for "-2" and ".md". The page's title is in its frontmatter.
+_MAX_STEM_BYTES = 240
+
+
+def _file_stem(slug: str) -> str:
+    return slug.encode("utf-8")[:_MAX_STEM_BYTES].decode("utf-8", "ignore") or "page"
+
+
 def _frontmatter(
     page: WikiPage,
     parent_slug,
@@ -261,7 +270,7 @@ def export_wiki(
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
         used = set()
         for p in pages:
-            name = p.slug or slugify(p.title)
+            name = _file_stem(p.slug or slugify(p.title))
             fname = f"{name}.md"
             n = 2
             while fname in used:

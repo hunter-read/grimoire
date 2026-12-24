@@ -4,6 +4,7 @@ A closed table rather than an expression language: a definition can only name a
 transform that exists here, so no add-on YAML can ever cause arbitrary code to
 run. Add new entries here (and to the schema) when a real source needs one.
 """
+import math
 import re
 from typing import Callable, Iterable, Union
 from urllib.parse import urlsplit, urlunsplit
@@ -100,6 +101,9 @@ def _number(value: str) -> Union[int, float, None]:
     try:
         number = float(value.strip())
     except ValueError:
+        return None
+    # "inf", "nan" and "1e999" all parse, and none of them is a score.
+    if not math.isfinite(number):
         return None
     return int(number) if number.is_integer() else number
 

@@ -12,7 +12,7 @@ from difflib import SequenceMatcher
 from typing import Any, Optional
 
 from . import transforms
-from .constants import MAX_IDENTITY_INPUT, MAX_IDENTITY_LENGTH
+from .constants import MAX_IDENTITY_INPUT, MAX_IDENTITY_LENGTH, MAX_SCORED_QUERY
 from .manifest import (
     INT_FIELDS,
     LINK_LIST_FIELDS,
@@ -218,6 +218,7 @@ def search(query: str, document: Any, manifest: AddonManifest) -> list[dict]:
     if manifest.search is None:
         return []
     spec = manifest.search
+    query = query[:MAX_SCORED_QUERY]
     records = extract_records(document, manifest)
 
     scored = []

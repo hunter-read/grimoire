@@ -38,7 +38,7 @@ from sqlalchemy import ColumnElement, and_, exists, func, or_, select
 from sqlalchemy.orm import Session
 
 from ...indexer.constants import IMAGE_EXTS, PDF_EXTS
-from ...models import Audio, Book, GameSystem, GenericMap, Token
+from ...models import Audio, Book, GameSystem, GenericMap, Model3D, Token
 from ...models.access import LEVEL_ADMIN, LEVEL_OPEN
 from .. import access_control
 
@@ -133,6 +133,19 @@ def is_explicit_id(db: Session, resource_type: str, resource_id: str) -> bool:
         .filter(_explicit_clause(model))
         .first()
     )
+
+
+def is_marked_explicit(db: Session, resource_type: str, resource_id: str) -> bool:
+    """Whether one gallery row is explicit: marked so itself, or by its shelf."""
+    # 3D models are never read from a book folder, but are marked like the rest.
+    model = Model3D if resource_type == "model" else MODELS.get(resource_type)
+    if model is None:
+        return False
+    if hasattr(model, "is_explicit") and (
+        db.query(model.id).filter(model.id == resource_id, model.is_explicit.is_(True)).first()
+    ):
+        return True
+    return is_explicit_id(db, resource_type, resource_id)
 
 
 def _shelf_book(db: Session, record: Any) -> Optional[Book]:
