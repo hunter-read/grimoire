@@ -60,6 +60,28 @@ Release candidates are omitted; their contents are rolled into the stable releas
 - A slow search that finishes late no longer replaces the results of a newer one, on the Search page or inside a system
 - Approving or editing an app connected over MCP lists only the permissions that do something for it
 - The desktop and mobile apps can sign in with an API key, which every server refused until now
+- Marking a game system explicit now covers its books everywhere, and an `(nsfw)` container folder covers every system inside it
+- A year, a date or a chosen cover can be cleared again when editing books and systems, one at a time or in bulk
+- Removing a genre, family, license or other list entry that is in use now takes it off the systems and books that had it, and a genre takes those nested under it along
+- Tags that only folders carry keep their spelling after a rescan
+- Reloading a page while it renews your sign-in no longer signs you out
+- A scan no longer skips a new system because something else was writing to the database
+- EPUB and DjVu books have their contents, selectable text and search highlights in the reader, and only PDFs offer the browser's PDF mode
+- Text documents in the reader keep their page in the address, turn one page at a time and open where a link points
+- Escape closes the reader's open panel and its search box
+- Tag, grid and virtual tabletop editors on maps, tokens, audio and models are offered only to those who can save them, and adding several tags in a row no longer loses any
+- The rescan button is shown to admins only, and says so when a scan can't start
+- Renaming a character also changes the name on sheets that have a name field of their own
+- An archived or locked campaign no longer offers to add, edit or delete its notes
+- Dates for new games and schedules start on your own today, not the one in UTC
+- An address the app doesn't have now says so instead of showing an empty page
+- The Library and Armory start in the order chosen in Preferences
+- Search counts 3D models in its total, and the settings page shows the campaign upload limits that are in force
+- Exporting a ruleset saves a file, and the rulesets page no longer closes what you had open when it refreshes
+- Updating several add-ons at once says which ones failed
+- The changelog in the About window shows bold text and settings as such, instead of raw `**` marks
+- Escape closes the file manager's right-click menu
+- A system whose books are all missing can be deleted from its edit form
 
 ## [1.12.1] - 2026-12-17
 

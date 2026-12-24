@@ -96,16 +96,14 @@ export default function ModelDetailView() {
   const saveModelTags = async (tags: string[]) => {
     await runSave(async () => {
       await api.patch(`/models/${modelId}`, { tags })
-      setModel({ ...model, tags })
-      setEditingModelTags(false)
+      setModel((m) => (m && m.id === modelId ? { ...m, tags } : m))
     })
   }
 
   const saveFolderTags = async (tags: string[]) => {
     await runSave(async () => {
       await api.patch('/model-folders', { path: model.folder_path, tags })
-      setModel({ ...model, folder_tags: tags })
-      setEditingFolderTags(false)
+      setModel((m) => (m && m.folder_path === model.folder_path ? { ...m, folder_tags: tags } : m))
     })
   }
 
@@ -381,7 +379,7 @@ export default function ModelDetailView() {
                 </h3>
                 <InlineTagEditor
                   tags={currentFolderTags}
-                  onSave={(tags) => void saveFolderTags(tags)}
+                  onSave={saveFolderTags}
                   onCancel={() => setEditingFolderTags(false)}
                   resourceType="model"
                 />
@@ -390,7 +388,7 @@ export default function ModelDetailView() {
               <TagSection
                 label={t('models.detail.folderTags')}
                 tags={currentFolderTags}
-                canEdit={true}
+                canEdit={canEdit}
                 onEdit={() => setEditingFolderTags(true)}
                 editLabel={t('models.detail.editTags')}
                 noTagsLabel={t('models.detail.noTags')}
@@ -415,7 +413,7 @@ export default function ModelDetailView() {
               </h3>
               <InlineTagEditor
                 tags={model.tags}
-                onSave={(tags) => void saveModelTags(tags)}
+                onSave={saveModelTags}
                 onCancel={() => setEditingModelTags(false)}
                 resourceType="model"
               />
@@ -424,7 +422,7 @@ export default function ModelDetailView() {
             <TagSection
               label={t('models.detail.modelTags')}
               tags={model.tags}
-              canEdit
+              canEdit={canEdit}
               onEdit={() => setEditingModelTags(true)}
               editLabel={t('models.detail.editTags')}
               noTagsLabel={t('models.detail.noTags')}

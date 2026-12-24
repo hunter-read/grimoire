@@ -30,6 +30,7 @@ from ._helpers import (
     extract_snippet,
     get_campaign_or_404,
     is_gm,
+    is_locked,
     require_known_users,
     save_body,
 )
@@ -122,13 +123,16 @@ def list_pages(
     parents = {p.parent_id for p in pages if p.parent_id}
     if not include_hidden:
         visible = [p for p in visible if p.id not in hidden]
+    # What the viewer may do on a campaign nobody can write to is nothing.
+    writable = not is_locked(db, c)
     # Manual order first; fall back to title for pages never reordered.
     visible.sort(key=lambda p: (p.sort_order or 0, (p.title or "").lower()))
     return [
         {
             **_page_summary(p),
-            "can_edit": access.can_edit(p),
-            "can_delete": can_delete_page(
+            "can_edit": writable and access.can_edit(p),
+            "can_delete": writable
+            and can_delete_page(
                 p,
                 current_user,
                 runs_it=access.runs_it,
@@ -138,7 +142,8 @@ def list_pages(
             "is_hidden": p.id in hidden,
             "is_mine": p.created_by_id == current_user.id,
             # Reclassifying is an edit, so it needs write access as well.
-            "can_classify": acts_as_author(p, current_user, runs_it=access.runs_it)
+            "can_classify": writable
+            and acts_as_author(p, current_user, runs_it=access.runs_it)
             and access.can_edit(p),
         }
         for p in visible
@@ -229,7 +234,8 @@ def get_page(
     runs_it = secrets.is_gm(current_user.id)
     is_author = page.created_by_id == current_user.id
     classifies = acts_as_author(page, current_user, runs_it=runs_it)
-    can_edit = can_edit_page(page, c, current_user, db)
+    writable = not is_locked(db, c)
+    can_edit = writable and can_edit_page(page, c, current_user, db)
     author = (
         db.query(User).filter_by(id=page.created_by_id).first() if page.created_by_id else None
     )
@@ -288,7 +294,8 @@ def get_page(
         "created_by_id": page.created_by_id,
         "created_by_name": (author.display_name or author.username) if author else None,
         "can_edit": can_edit,
-        "can_delete": can_delete_page(
+        "can_delete": writable
+        and can_delete_page(
             page,
             current_user,
             runs_it=runs_it,

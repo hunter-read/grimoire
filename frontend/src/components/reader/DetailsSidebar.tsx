@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LuInfo, LuX, LuPencil } from 'react-icons/lu'
 import { useAuth } from '../../context/AuthContext'
@@ -16,6 +16,8 @@ export interface DetailsSidebarProps {
   book: Book
   onClose: () => void
   onSave?: (book: Book) => void
+  /** Told when the form opens and closes, for whoever would close the panel over it. */
+  onEditingChange?: (editing: boolean) => void
 }
 
 /**
@@ -28,10 +30,19 @@ export interface DetailsSidebarProps {
  * rendered blank, so a sparsely tagged book reads as short instead of
  * mostly-empty.
  */
-export default function DetailsSidebar({ book, onClose, onSave }: DetailsSidebarProps) {
+export default function DetailsSidebar({
+  book,
+  onClose,
+  onSave,
+  onEditingChange,
+}: DetailsSidebarProps) {
   const { t } = useTranslation()
   const { user } = useAuth()!
   const [editing, setEditing] = useState(false)
+  useEffect(() => {
+    onEditingChange?.(editing)
+    return () => onEditingChange?.(false)
+  }, [editing, onEditingChange])
 
   const canEdit = user?.role === 'admin' || user?.role === 'gm'
   const date = publicationDate(book)

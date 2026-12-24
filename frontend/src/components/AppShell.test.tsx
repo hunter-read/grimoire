@@ -179,6 +179,18 @@ describe('AppShell', () => {
     expect(await screen.findByText(expected)).toBeInTheDocument()
   })
 
+  it.each(['/login', '/guest?code=abc'])('goes home from %s once signed in', async (path) => {
+    renderAt(path)
+    expect(await screen.findByText('library')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('says so at an address the app does not have', async () => {
+    renderAt('/no-such-page')
+    expect(await screen.findByRole('alert')).toHaveTextContent('This could not be found')
+    expect(screen.getByText('sidebar')).toBeInTheDocument()
+  })
+
   it('lands on the Library', async () => {
     renderAt('/')
     expect(await screen.findByText('library')).toBeInTheDocument()

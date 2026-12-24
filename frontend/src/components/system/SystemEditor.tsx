@@ -8,6 +8,7 @@ import api from '../../api'
 import type { Schema } from '../../api'
 import type { CoverChange } from './CoverUpload'
 import CoverPicker from './CoverPicker'
+import useCoverBooks from './useCoverBooks'
 import CoverUpload from './CoverUpload'
 import MetadataFetchDialog from './MetadataFetchDialog'
 import DeleteSystemButton from './DeleteSystemButton'
@@ -61,8 +62,9 @@ interface SystemForm {
 }
 
 /** What is PATCHed: the form with the year parsed and empty links dropped. */
-type SystemPayload = Omit<SystemForm, 'access_level' | 'year'> & {
+type SystemPayload = Omit<SystemForm, 'access_level' | 'year' | 'cover_book_id'> & {
   year: number | null
+  cover_book_id?: string | null
   access_level?: string
 }
 
@@ -133,6 +135,10 @@ export default function SystemEditor({
       : t('systemEditor.nameDerivedHint')
     : null
 
+  const coverBooks = useCoverBooks(system)
+  // Books whose files are gone don't keep a system: deleting it clears them too.
+  const booksOnDisk = (system.book_count ?? 0) - (system.missing_book_count ?? 0)
+
   const familyOptions = families.map((f) => f.name)
   const parentSystemOptions = parentSystems.map((p) => p.name)
   const licenseOptions = licenses.map((l) => l.name)
@@ -145,7 +151,7 @@ export default function SystemEditor({
   const handleSave = () => {
     const publishers = form.publishers.filter((p) => p.name!.trim())
     const year = form.year === '' ? null : Number(form.year)
-    const { access_level, ...rest } = form
+    const { access_level, cover_book_id, ...rest } = form
     const data: SystemPayload = {
       ...rest,
       publishers,
@@ -153,6 +159,9 @@ export default function SystemEditor({
       character_builder_urls: cleanLinks(form.character_builder_urls),
       year,
     }
+    // Only when it was changed: the cover the form starts with may be the one the
+    // system picks for itself, and sending that back would pin it.
+    if (cover_book_id !== (system.cover_book_id || null)) data.cover_book_id = cover_book_id
     // Only an admin may set this, and only when it changed — the endpoint 403s
     // any non-admin request carrying the key at all.
     if (isAdmin && access_level !== (system.access_level || '')) {
@@ -504,9 +513,10 @@ export default function SystemEditor({
         </div>
       </div>
       <CoverPicker
-        books={system.books}
+        books={coverBooks}
         value={form.cover_book_id}
         onChange={(id) => setForm((f) => ({ ...f, cover_book_id: id }))}
+        loading={coverBooks === null}
       />
       {/* Uploads apply immediately (they're file operations, not part of the
           form payload), so this sits outside the save flow. It is the only way
@@ -569,7 +579,7 @@ export default function SystemEditor({
         )}
 
         {/* Only an empty system: one with books or systems inside would take them along. */}
-        {onDelete && !system.book_count && !system.child_count && (
+        {onDelete && booksOnDisk <= 0 && !system.child_count && (
           <DeleteSystemButton systemId={system.id} name={system.name} onDeleted={onDelete} />
         )}
       </div>

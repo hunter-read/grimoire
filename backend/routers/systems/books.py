@@ -43,6 +43,7 @@ from ...services.browse.tag_query import FILTER_ANY, FILTER_NONE, TagMatcher
 from ...services.search_query import parse_query
 from .._browse import MAX_OFFSET, parse_tags_param
 from ...services.book_search import apply_field_filters, free_text_clause
+from ...services.books.explicit import not_explicit_clause
 from ...services.factions import factions_for_books, system_factions
 from ...services.reader_paths import ReaderPaths
 from ...services.sql_like import LIKE_ESCAPE, starts_with
@@ -159,7 +160,7 @@ class ShelfBrowser:
         # Its own books, and those linked onto it from another system (issue #446).
         q = q.filter(book_links.on_shelf(self.system.id), variants.parent_filter(Book))
         if not self.see_explicit:
-            q = q.filter(Book.is_explicit != True)  # noqa: E712
+            q = q.filter(not_explicit_clause())
         return access_control.visible_books(self.db, q, self.access_user)
 
     def subfolder(self, folder_path: Optional[str]) -> str:

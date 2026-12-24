@@ -4,6 +4,9 @@ import api, { type Schema } from '../api'
 export type AudioSetSummary = Schema<'AudioSetSummary'>
 export type AudioSet = Schema<'AudioSetOut'>
 
+/** Sent when a set is saved, renamed or removed, carrying the sender's `refresh`. */
+const CHANGED_EVENT = 'grimoire:audio-sets-changed'
+
 export interface AudioSetsHandle {
   sets: AudioSetSummary[]
   loading: boolean
@@ -29,6 +32,9 @@ export interface AudioSetsHandle {
  * shelf you save them to, so a board built once comes back next session on any
  * device. Listing is cheap (name + count only) — a set's entries arrive from
  * `load(id)` when it is actually loaded.
+ *
+ * The queue panel, the soundboard and the Saved sets dialog can be open at once,
+ * each with this hook, so a write in one has the others read the list again.
  *
  * Exposes:
  *  - sets:    [{ id, kind, name, count, layout, updated_at }]
@@ -57,6 +63,20 @@ export default function useAudioSets(): AudioSetsHandle {
     void refresh()
   }, [refresh])
 
+  useEffect(() => {
+    const onChanged = (e: Event) => {
+      if ((e as CustomEvent).detail !== refresh) void refresh()
+    }
+    window.addEventListener(CHANGED_EVENT, onChanged)
+    return () => window.removeEventListener(CHANGED_EVENT, onChanged)
+  }, [refresh])
+
+  // After a write: this list and everyone else's.
+  const refreshAll = useCallback(() => {
+    window.dispatchEvent(new CustomEvent(CHANGED_EVENT, { detail: refresh }))
+    return refresh()
+  }, [refresh])
+
   const save = useCallback(
     (
       kind: string,
@@ -74,13 +94,13 @@ export default function useAudioSets(): AudioSetsHandle {
           entries: entries || [],
           ...(layout ? { layout } : {}),
         })
-        .then((created) => refresh().then(() => created as AudioSet))
+        .then((created) => refreshAll().then(() => created as AudioSet))
         .catch((e: Error | null | undefined) => {
           setError(e?.message || 'save failed')
           return null
         })
     },
-    [refresh]
+    [refreshAll]
   )
 
   // Deliberately not caught: the caller needs to tell "loaded nothing" from
@@ -95,13 +115,13 @@ export default function useAudioSets(): AudioSetsHandle {
       setError(null)
       return api
         .patch(`/audio-sets/${id}`, { name: trimmed })
-        .then((updated) => refresh().then(() => updated as AudioSet))
+        .then((updated) => refreshAll().then(() => updated as AudioSet))
         .catch((e: Error | null | undefined) => {
           setError(e?.message || 'rename failed')
           return null
         })
     },
-    [refresh]
+    [refreshAll]
   )
 
   const remove = useCallback(
@@ -109,12 +129,12 @@ export default function useAudioSets(): AudioSetsHandle {
       setError(null)
       return api
         .delete(`/audio-sets/${id}`)
-        .then(() => refresh())
+        .then(() => refreshAll())
         .catch((e: Error | null | undefined) => {
           setError(e?.message || 'delete failed')
         })
     },
-    [refresh]
+    [refreshAll]
   )
 
   return { sets, loading, error, refresh, save, load, rename, remove }

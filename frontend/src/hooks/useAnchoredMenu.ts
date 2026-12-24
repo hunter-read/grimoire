@@ -173,9 +173,11 @@ export default function useAnchoredMenu<
     position: 'fixed',
     top: pos ? pos.top : 0,
     left: pos ? pos.left : 0,
-    // Hidden rather than unmounted for the measuring pass: it needs to be in the
-    // document to have a height, but must not flash at the provisional spot.
-    visibility: pos ? 'visible' : 'hidden',
+    // Transparent rather than unmounted for the measuring pass: it needs to be in
+    // the document to have a height, but must not flash at the provisional spot.
+    // Not `visibility: hidden`: focus moves into the panel as it opens, and a
+    // browser will not focus anything inside a hidden one.
+    ...(pos ? null : { opacity: 0, pointerEvents: 'none' }),
     ...(width != null ? { width } : null),
     ...(maxHeight != null ? { maxHeight, overflowY: 'auto' } : null),
   }

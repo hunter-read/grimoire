@@ -1,3 +1,4 @@
+import { useState, type ComponentProps } from 'react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -26,11 +27,25 @@ vi.mock('../Spinner', () => ({ default: () => <div data-testid="spinner" /> }))
 
 const toggleFavorite = vi.fn()
 
+// Stands in for the reader, which keeps the page.
+function Reader({
+  startPage = 1,
+  ...props
+}: Omit<ComponentProps<typeof TextBookViewer>, 'page' | 'onPageChange'> & { startPage?: number }) {
+  const [page, setPage] = useState(startPage)
+  return <TextBookViewer {...props} page={page} onPageChange={setPage} />
+}
+
 function setup({
   favorite = false,
   book,
   ...props
-}: { favorite?: boolean; book?: Record<string, unknown>; backPath?: string } = {}) {
+}: {
+  favorite?: boolean
+  book?: Record<string, unknown>
+  backPath?: string
+  startPage?: number
+} = {}) {
   vi.mocked(useFavorites).mockReturnValue({
     isFavorite: () => favorite,
     toggleFavorite,
@@ -44,7 +59,7 @@ function setup({
   } as unknown as Schema<'BookDetail'>
   return render(
     <MemoryRouter>
-      <TextBookViewer book={merged} bookId="b1" {...props} />
+      <Reader book={merged} bookId="b1" {...props} />
     </MemoryRouter>
   )
 }
@@ -86,6 +101,23 @@ describe('TextBookViewer', () => {
 
     await userEvent.click(screen.getByLabelText('reader.nextPage'))
     await waitFor(() => expect(api.get).toHaveBeenCalledWith('/books/b1/page/2/text'))
+    expect(screen.getByText('2 / 3')).toBeInTheDocument()
+  })
+
+  it('opens on the page it is given', async () => {
+    setup({ startPage: 2 })
+    expect(await screen.findByText('Page one text')).toBeInTheDocument()
+    expect(api.get).toHaveBeenCalledTimes(1)
+    expect(api.get).toHaveBeenCalledWith('/books/b1/page/2/text')
+    expect(screen.getByText('2 / 3')).toBeInTheDocument()
+  })
+
+  it('leaves a modified arrow key to the browser', async () => {
+    setup()
+    await screen.findByText('Page one text')
+    await userEvent.keyboard('{Alt>}{ArrowRight}{/Alt}')
+    expect(screen.getByText('1 / 3')).toBeInTheDocument()
+    await userEvent.keyboard('{ArrowRight}')
     expect(screen.getByText('2 / 3')).toBeInTheDocument()
   })
 

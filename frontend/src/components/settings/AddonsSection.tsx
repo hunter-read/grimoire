@@ -32,12 +32,19 @@ interface ContextMenuState {
 }
 
 // What an add-on action resolves to: a refresh lists the sources it could not
-// reach, an update-all how many it updated.
-type RunResult = { errors?: { url: string; error: string }[]; updated?: number } | null | undefined
+// reach, an update-all what it updated and what it could not.
+type RunResult =
+  | {
+      errors?: { url: string; error: string }[]
+      updated?: { id: string }[]
+      failed?: { id: string; error: string }[]
+    }
+  | null
+  | undefined
 
 interface RunOptions {
   scope?: string
-  success?: string | ((result: RunResult) => string) | null
+  success?: string | ((result: RunResult) => string | null) | null
   onError?: ((message: string) => void) | null
   onSuccess?: (() => void) | null
 }
@@ -96,9 +103,12 @@ export default function AddonsSection() {
     return promise
       .then((value) => {
         const result = value as RunResult
-        const failures = result?.errors || []
+        const failures = [
+          ...(result?.errors || []).map((e) => `${e.url}: ${e.error}`),
+          ...(result?.failed || []).map((e) => `${e.id}: ${e.error}`),
+        ]
         const notice = typeof success === 'function' ? success(result) : success
-        const error = failures.map((e) => `${e.url}: ${e.error}`).join(' | ')
+        const error = failures.join(' | ')
         if (notice || error) setStatus({ scope, notice, error })
         if (onSuccess) onSuccess()
         load()
@@ -183,10 +193,12 @@ export default function AddonsSection() {
 
   const updateAll = () =>
     run(api.post('/addons/update-all'), {
-      success: (res) =>
-        res?.updated
-          ? t('addons.updatedCount', { count: res.updated })
-          : t('addons.alreadyUpToDate'),
+      success: (res) => {
+        const updated = res?.updated?.length ?? 0
+        if (updated) return t('addons.updatedCount', { count: updated })
+        // Nothing updated because it failed is not "up to date"; the errors say so.
+        return res?.failed?.length ? null : t('addons.alreadyUpToDate')
+      },
     })
 
   const startInstall = (addon: PluginAddon, specificIndexUrl: string | null = null) => {
@@ -390,11 +402,8 @@ export default function AddonsSection() {
 
       {/* The index URL section is closed by default — the default suits almost every install. */}
       <CollapsibleSection
-        title={t('addons.configuredSources', 'Add-on Sources')}
-        description={t(
-          'addons.sourcesDesc',
-          'Configure where Grimoire looks for add-ons, themes, and note templates.'
-        )}
+        title={t('addons.configuredSources')}
+        description={t('addons.sourcesDesc')}
         storageKey="grimoire:settings:addons:sources"
         defaultOpen={false}
       >
@@ -462,7 +471,7 @@ export default function AddonsSection() {
               }}
             >
               <LuPlus size={14} />
-              {t('addons.add', 'Add')}
+              {t('addons.add')}
             </button>
             <button
               onClick={requestResetIndex}
@@ -563,8 +572,8 @@ export default function AddonsSection() {
 
       {confirmRemove !== null && (
         <ConfirmModal
-          title={t('addons.confirmRemoveIndexTitle', 'Remove Index')}
-          message={t('addons.confirmRemoveIndex', 'Are you sure you want to remove this index?')}
+          title={t('addons.confirmRemoveIndexTitle')}
+          message={t('addons.confirmRemoveIndex')}
           onConfirm={executeRemoveIndex}
           onClose={() => setConfirmRemove(null)}
         />
@@ -572,8 +581,8 @@ export default function AddonsSection() {
 
       {confirmReset && (
         <ConfirmModal
-          title={t('addons.confirmResetIndexTitle', 'Reset Indexes')}
-          message={t('addons.confirmResetIndex', 'Reset to default index?')}
+          title={t('addons.confirmResetIndexTitle')}
+          message={t('addons.confirmResetIndex')}
           onConfirm={executeResetIndex}
           onClose={() => setConfirmReset(false)}
         />

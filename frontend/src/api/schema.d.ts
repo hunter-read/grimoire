@@ -7403,7 +7403,7 @@ export interface paths {
         };
         /**
          * Export a ruleset
-         * @description Export a ruleset as a portable document.
+         * @description Export a ruleset as a portable document, for the browser to save.
          */
         get: operations["export_ruleset_api_rulesets__ruleset_id__export_get"];
         put?: never;
@@ -16407,6 +16407,8 @@ export interface components {
             file_size?: number | null;
             /** Filename */
             filename: string;
+            /** Grid Size */
+            grid_size?: string | null;
             /** Has Thumbnail */
             has_thumbnail?: boolean | null;
             /** Id */
@@ -17833,6 +17835,8 @@ export interface components {
          * @description One book/map/token/audio hit from ``search_resources_global``.
          */
         ResourceSearchHit: {
+            /** Category */
+            category?: string | null;
             /** Has Thumbnail */
             has_thumbnail?: boolean | null;
             /** Name */
@@ -19269,6 +19273,12 @@ export interface components {
             book_folder_media_in_galleries: boolean;
             /** Book Folder Media In Galleries Env Locked */
             book_folder_media_in_galleries_env_locked: boolean;
+            /** Campaign Upload Max File Mb */
+            campaign_upload_max_file_mb: number;
+            /** Campaign Upload Max Total Mb */
+            campaign_upload_max_total_mb: number;
+            /** Campaign Uploads Disabled */
+            campaign_uploads_disabled: boolean;
             /** Cleanup On Rescan */
             cleanup_on_rescan: boolean;
             /** Custom Login Message */
@@ -20061,6 +20071,11 @@ export interface components {
             is_system_agnostic: boolean;
             /** License */
             license: string;
+            /**
+             * Missing Book Count
+             * @default 0
+             */
+            missing_book_count?: number;
             /** Name */
             name: string;
             /** Name Is Custom */

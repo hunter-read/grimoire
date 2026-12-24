@@ -48,6 +48,7 @@ import {
   LeagueDetailView,
 } from './routeViews'
 import RouteFallback from './RouteFallback'
+import LoadError from './LoadError'
 import RouteAnnouncer from './RouteAnnouncer'
 import ErrorBoundary from './ErrorBoundary'
 import PendingInvitesBanner from './campaigns/PendingInvitesBanner'
@@ -357,6 +358,11 @@ export default function AppShell() {
                     path="/settings/:tab"
                     element={<SettingsView user={user} onLogout={logout} />}
                   />
+                  {/* The sign-in form's own addresses, once there is no more need
+                  of it: the form goes, and leaves the address as it was. */}
+                  <Route path="/login" element={<Navigate to="/" replace />} />
+                  <Route path="/guest" element={<Navigate to="/" replace />} />
+                  <Route path="*" element={<LoadError notFound />} />
                 </Routes>
               )}
             </Suspense>

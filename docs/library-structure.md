@@ -311,7 +311,7 @@ books/
         └── rulebook.pdf
 ```
 
-Users with explicit content disabled will not see this system or its books.
+Users with explicit content disabled will not see this system or its books. On a container folder it marks every system inside.
 
 Alternatively, drop an empty `.nsfw` file at the system's root - useful when parenthesised folder names are awkward for your filesystem or sync tool:
 

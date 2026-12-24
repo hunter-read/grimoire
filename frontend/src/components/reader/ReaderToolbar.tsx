@@ -13,6 +13,7 @@ import {
   LuRotateCcw,
 } from 'react-icons/lu'
 import type { IconType } from 'react-icons'
+import { isDocumentBook } from '../../constants'
 import type { Schema } from '../../api'
 import BookSystemCrumb from './BookSystemCrumb'
 import ReaderMoreMenu from './ReaderMoreMenu'
@@ -138,7 +139,7 @@ export default function ReaderToolbar({
   const nativePdf = mode === 'pdf' && !pdfInApp
 
   const panels: { key: PanelKey; Icon: IconType; label: string }[] = [
-    book.mime_type === 'application/pdf' && !nativePdf
+    isDocumentBook(book) && !nativePdf
       ? { key: 'toc', Icon: LuList, label: t('reader.contents') }
       : null,
     !nativePdf ? { key: 'bookmarks', Icon: LuBookmark, label: t('reader.bookmarks') } : null,

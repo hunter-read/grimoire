@@ -77,6 +77,7 @@ class MapOut(VariantCountMixin):
     description: Optional[str] = None
     tags: list[str]
     map_type: Optional[str] = None
+    grid_size: Optional[str] = None
     file_size: Optional[int] = None
     has_thumbnail: Optional[bool] = None
     is_missing: bool

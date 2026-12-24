@@ -146,6 +146,16 @@ class TestGetSystem:
         assert resp.status_code == 404
 
 
+class TestMissingBookCount:
+    @pytest.mark.parametrize("params", [{}, {"include_books": False}])
+    def test_says_how_many_books_have_no_file(self, client, admin_headers, params):
+        gone = make_game_system()
+        for missing in (True, True, False):
+            make_book(gone.id, is_missing=missing)
+        body = client.get(f"/api/systems/{gone.id}", params=params, headers=admin_headers).json()
+        assert (body["book_count"], body["missing_book_count"]) == (3, 2)
+
+
 class TestBookFolders:
     """Tests for GET/PATCH /api/systems/{id}/book-folders."""
 

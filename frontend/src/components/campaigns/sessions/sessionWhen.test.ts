@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { formatWhen, isOverdue, localDate, whenHere } from './sessionWhen'
+import { formatWhen, isOverdue, whenHere } from './sessionWhen'
 
 const at = (iso: string) => new Date(iso)
 const when = (over = {}) => ({
@@ -65,6 +65,5 @@ describe('isOverdue', () => {
     const here = new Date(2026, 6, 5, 13).toISOString()
     expect(isOverdue({ ...day('2026-07-04'), starts_at: here }, '2026-07-05')).toBe(false)
     expect(isOverdue({ ...day('2026-07-06'), starts_at: here }, '2026-07-06')).toBe(true)
-    expect(localDate(new Date(2026, 0, 9))).toBe('2026-01-09')
   })
 })

@@ -27,6 +27,12 @@ class TestListMaps:
         ids = [m["id"] for m in resp.json()["maps"]]
         assert map_entry.id in ids
 
+    def test_list_includes_the_grid_size(self, client, admin_headers):
+        gridded = make_map(grid_size="22x34")
+        rows = client.get("/api/maps", params={"limit": 500}, headers=admin_headers).json()
+        rows = rows["maps"] if isinstance(rows, dict) else rows
+        assert next(r for r in rows if r["id"] == gridded.id)["grid_size"] == "22x34"
+
     def test_list_includes_is_missing_field(self, client, admin_headers, map_entry):
         resp = client.get("/api/maps", headers=admin_headers)
         assert resp.status_code == 200

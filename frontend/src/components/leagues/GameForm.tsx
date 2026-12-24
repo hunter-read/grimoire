@@ -1,6 +1,7 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Schema } from '../../api'
+import { localDate } from '../../utils/localDate'
 import { card, errorText, input, label, primaryBtn, row, secondaryBtn } from '../armies/armyStyles'
 import { errorMessage, numberOrNull } from '../armies/armyText'
 
@@ -18,7 +19,7 @@ interface FormState {
   notes: string
 }
 
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => localDate(new Date())
 
 const empty = (userId: string): FormState => ({
   player_a_id: userId,

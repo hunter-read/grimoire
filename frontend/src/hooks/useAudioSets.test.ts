@@ -53,6 +53,19 @@ describe('useAudioSets', () => {
     expect(api.get).toHaveBeenCalledTimes(2)
   })
 
+  it('has every other list on the page read it again after a change', async () => {
+    const queue = await ready()
+    const shelf = await ready()
+    mockApi.get.mockResolvedValue({ sets: [{ id: 'a', kind: 'playlist', name: 'Night' }] })
+    await act(async () => {
+      await shelf.current.rename('a', 'Night')
+    })
+    await waitFor(() => expect(queue.current.sets.map((s) => s.name)).toEqual(['Night']))
+    expect(shelf.current.sets.map((s) => s.name)).toEqual(['Night'])
+    // One read each on mounting, and one each after the change.
+    expect(api.get).toHaveBeenCalledTimes(4)
+  })
+
   it('sends a layout only when one is given', async () => {
     const result = await ready()
     await act(async () => {

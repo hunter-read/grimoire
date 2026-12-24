@@ -632,6 +632,18 @@ class TestResources:
 
 
 class TestResourceSearch:
+    def test_a_book_hit_names_its_category_and_a_map_has_none(self, client, gm_headers):
+        token = f"srch{uid()}"
+        make_book(system_id=make_game_system().id, title=token, category="adventure")
+        make_map(filename=f"{token}.png", relative_path=f"Maps/{token}.png")
+        hits = client.get(
+            f"/api/campaigns/resources/search?q={token}", headers=gm_headers
+        ).json()
+        assert {h["resource_type"]: h["category"] for h in hits} == {
+            "book": "adventure",
+            "map": None,
+        }
+
     def test_system_filter_narrows_books(self, client, gm_headers):
         sys_a = make_game_system()
         sys_b = make_game_system()

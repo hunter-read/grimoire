@@ -18,6 +18,7 @@ from ...config import get_db
 from ...models import Book, Campaign, CampaignFile
 from ...services import access_control
 from ...services.books.access import can_read_book
+from ...services.books.explicit import browsable_books
 from ._helpers import can_view, get_campaign_or_404
 from .uploads import (
     _FILES_DIR,
@@ -45,7 +46,7 @@ def _sheet_books(db: Session, c: Campaign, user: CurrentUser) -> list[Book]:
     q = db.query(Book).filter(Book.category == "character-sheet")
     if c.system_id:
         q = q.filter(Book.game_system_id == c.system_id)
-    q = access_control.visible_books(db, q, access_control.load_user(db, user))
+    q = browsable_books(db, q, access_control.load_user(db, user))
     books = [b for b in q.order_by(Book.title).all() if _is_pdf_name(b.relative_path)]
     if user.role == "guest":
         books = [b for b in books if can_read_book(db, b, user)]

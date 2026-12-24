@@ -230,7 +230,8 @@ export default function SearchView() {
     groupedBooks.reduce((s, g) => s + g.pages.length, 0) +
     (results?.maps?.length ?? 0) +
     (results?.tokens?.length ?? 0) +
-    (results?.audio?.length ?? 0)
+    (results?.audio?.length ?? 0) +
+    (results?.models?.length ?? 0)
 
   // A long result list starts with its sections and book groups collapsed, so
   // the headers (with their counts) are the overview; anything the user has

@@ -11,12 +11,13 @@ re-derived per endpoint.
 import logging
 from typing import Any, Optional
 
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Response
 from sqlalchemy.orm import Session
 
 from ...addons.constants import external_installs_enabled
 from ...auth import CurrentUser, get_current_user
 from ...config import get_db
+from ...http_headers import content_disposition
 from ...models import Campaign, ContentEntry, ContentPack, Ruleset, RulesetEntry
 from ...services import characters as svc
 from ...services.catalogue_sources import shows_sources
@@ -693,10 +694,11 @@ def import_into_ruleset(
 
 def export_ruleset(
     ruleset_id: str,
+    response: Response,
     current_user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Export a ruleset as a portable document."""
+    """Export a ruleset as a portable document, for the browser to save."""
     ruleset = _readable_or_404(db, ruleset_id, current_user.id)
     entries = (
         db.query(RulesetEntry)
@@ -704,4 +706,5 @@ def export_ruleset(
         .order_by(RulesetEntry.content_type, RulesetEntry.name)
         .all()
     )
+    response.headers["Content-Disposition"] = content_disposition(f"{ruleset.name}.json")
     return rs.export_ruleset(ruleset, entries)

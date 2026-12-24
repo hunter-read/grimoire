@@ -7,6 +7,7 @@ from ...config import get_db
 from ...auth import get_current_user, CurrentUser
 from ...models import Favorite, Book, GenericMap, Token, Audio, Model3D, GameSystem
 from ...services import access_control, tag_service
+from ...services.books.explicit import browsable_books, hides_explicit
 from ...services.systems import resolve_cover_book_ids
 from ...services.media import book_folders
 from ..systems.covers import has_cover_file
@@ -35,7 +36,7 @@ def list_favorites(user: CurrentUser = Depends(get_current_user), db: Session = 
     # rather than 404ing when opened (issue #258).
     books = {
         b.id: b
-        for b in access_control.visible_books(
+        for b in browsable_books(
             db, db.query(Book).filter(Book.id.in_(book_ids)), access_user
         )
     }
@@ -55,6 +56,11 @@ def list_favorites(user: CurrentUser = Depends(get_current_user), db: Session = 
             db, db.query(GameSystem).filter(GameSystem.id.in_(system_ids)), access_user
         )
     }
+    if hides_explicit(db, user):
+        tokens, models, systems = (
+            {k: v for k, v in found.items() if not v.is_explicit}
+            for found in (tokens, models, systems)
+        )
     tag_meta = tag_service.tags_meta_for_internals(db, tag_internals, user=access_user)
 
     if user.role == "guest":

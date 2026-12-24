@@ -142,6 +142,9 @@ class GameSystemUpdate(BaseModel):
         return out
 
 
+# Fields a null empties, rather than leaving them alone (see bulk_service.update_payload).
+SYSTEM_CLEARABLE = frozenset({"year", "cover_book_id"})
+
 # Batch form of GameSystemUpdate: {"items": [{"id": ..., ...GameSystemUpdate fields}]}.
 GameSystemBulkUpdate = bulk_update_model(GameSystemUpdate, "GameSystem")
 
@@ -343,6 +346,9 @@ class SystemDetail(SystemSummary):
     # The system's own folder, library-relative ("books/{System}"), for a
     # rescan scoped to it; null for a system with no books.
     scope_path: Optional[str] = None
+    # How many of `book_count` have no file on disk any more. A system holding
+    # only those can be deleted.
+    missing_book_count: int = 0
 
 
 class SystemBooksPage(BaseModel):

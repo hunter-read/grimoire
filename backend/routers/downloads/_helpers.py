@@ -16,6 +16,7 @@ from ...filenames import is_undecodable
 from ...models import Model3D, Audio, Book, GameSystem, GenericMap, Token, User
 from ...models.collections import COLLECTIONS
 from ...services import access_control, book_links, tag_service
+from ...services.books.explicit import not_explicit_clause
 from ...services.browse.paths import gallery_folder
 from ...services.media import book_folders
 
@@ -319,7 +320,7 @@ def _files_for_system(db, system_id: str, see_explicit: bool, user=None) -> tupl
         book_links.on_shelf(system_id)
     )
     if not see_explicit:
-        q = q.filter(Book.is_explicit != True)
+        q = q.filter(not_explicit_clause())
     q = _visible(db, q, user)
 
     files = [
@@ -347,7 +348,7 @@ def _files_for_system_category(
         book_links.on_shelf(system_id), book_links.shelf_category(system_id) == category
     )
     if not see_explicit:
-        q = q.filter(Book.is_explicit != True)
+        q = q.filter(not_explicit_clause())
     q = _visible(db, q, user)
 
     files = [
@@ -376,7 +377,7 @@ def _files_for_book_folder(
 
     q = db.query(Book).filter_by(game_system_id=system_id)
     if not see_explicit:
-        q = q.filter(Book.is_explicit != True)
+        q = q.filter(not_explicit_clause())
     q = _visible(db, q, user)
 
     target = [seg for seg in folder.replace("\\", "/").split("/") if seg]
@@ -543,7 +544,9 @@ def _tag_items_by_type(
         model = spec.model
         q = db.query(model).filter(model.id.in_(ids))
         # Not every collection carries an explicit flag (maps and audio do not).
-        if not see_explicit and hasattr(model, "is_explicit"):
+        if not see_explicit and model is Book:
+            q = q.filter(not_explicit_clause())
+        elif not see_explicit and hasattr(model, "is_explicit"):
             q = q.filter(model.is_explicit != True)  # noqa: E712
         if model is Book:
             q = _visible(db, q, user)

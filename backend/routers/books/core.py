@@ -53,7 +53,8 @@ from ...services.books.access import (
 )
 from ...services.books import covers as book_covers
 from ...services.books.documents import invalidate_book_cache
-from ._schemas import BookBulkUpdate, BookUpdate
+from ...services.books.explicit import is_explicit_book, not_explicit_clause
+from ._schemas import BOOK_CLEARABLE, BookBulkUpdate, BookUpdate
 
 # OCR DPI bounds, mirroring backend.config._read_ocr_dpi clamping.
 _OCR_DPI_MIN = 72
@@ -123,7 +124,7 @@ def list_books(
     elif category:
         q = q.filter_by(category=category)
     if not can_see_explicit:
-        q = q.filter(Book.is_explicit != True)
+        q = q.filter(not_explicit_clause())
     if added_since is not None:
         # Stored datetimes are naive UTC, so compare against the same. A naive
         # query value is taken to be UTC too. Books with no recorded date never
@@ -211,7 +212,7 @@ def get_book(
 
         if not user_can_access_resource(db, current_user.id, "book", book.id):
             raise HTTPException(404, "Book not found")
-    elif book.is_explicit and not allow_explicit(db, current_user.id):
+    elif is_explicit_book(book) and not allow_explicit(db, current_user.id):
         # 404 like a restricted book: a distinct answer would confirm the book
         # exists. MCP's book tools load through here, so they answer the same.
         raise HTTPException(404, "Book not found")
@@ -320,7 +321,7 @@ def update_book(
 ):
     book = get_visible_book(db, book_id, current_user)
     previous_category = book.category
-    payload = data.model_dump(exclude_none=True)
+    payload = bulk_service.update_payload(data, clearable=BOOK_CLEARABLE)
     # Pulled out before apply_updates, which would otherwise setattr it blind —
     # skipping the admin check and the inherit-sentinel translation.
     has_access, access_level = pop_access_level(payload, current_user)
@@ -388,7 +389,9 @@ def bulk_update_books(
         db,
         "book",
         items,
-        payload_for=lambda item: item.model_dump(exclude_none=True, exclude={"id"}),
+        payload_for=lambda item: bulk_service.update_payload(
+            item, clearable=BOOK_CLEARABLE, exclude={"id"}
+        ),
         validate=_apply_access,
         # Edits reach only the books the editor can see; the rest read as unknown ids.
         scope=lambda q: access_control.visible_books(db, q, access_user),

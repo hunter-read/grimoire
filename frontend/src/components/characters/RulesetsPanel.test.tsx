@@ -60,8 +60,9 @@ const SERVER = {
 // The installed packs have their own tests; here they are stubbed, so these are
 // about the rulesets half of the tab. The stub shows which sheets it was given.
 vi.mock('./InstalledPacks', () => ({
-  default: ({ schemas }: { schemas: { name: string }[] }) => (
+  default: ({ schemas, onChanged }: { schemas: { name: string }[]; onChanged: () => void }) => (
     <section aria-label="installed packs">
+      <button onClick={onChanged}>pack installed</button>
       packs for {schemas.map((s) => s.name).join(', ')}
     </section>
   ),
@@ -91,6 +92,23 @@ describe('RulesetsPanel', () => {
     // Which table a ruleset is for is the thing that matters most here.
     expect(screen.getByText(/Curse of Strahd/)).toBeInTheDocument()
     expect(screen.getByText(/Everyone on this server/)).toBeInTheDocument()
+  })
+
+  it('stays up while it reloads, so an open catalogue does too', async () => {
+    renderView()
+    const packs = await screen.findByLabelText('installed packs')
+    mockList.mockResolvedValue({ rulesets: [{ ...MINE, name: 'Renamed rules' }] })
+    await userEvent.click(screen.getByText('pack installed'))
+    expect(await screen.findByText('Renamed rules')).toBeInTheDocument()
+    // The very same section: one put up again would have lost what was open.
+    expect(screen.getByLabelText('installed packs')).toBe(packs)
+  })
+
+  it('saves an exported ruleset as a file', async () => {
+    renderView()
+    const link = await screen.findByRole('link', { name: /Strahd house rules/ })
+    expect(link).toHaveAttribute('href', '/api/rulesets/r1/export')
+    expect(link).toHaveAttribute('download')
   })
 
   it('labels a personal ruleset as reaching only its owner', async () => {

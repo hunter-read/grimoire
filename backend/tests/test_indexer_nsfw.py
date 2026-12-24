@@ -125,3 +125,25 @@ class TestNsfwFolderDetection:
 
         system = _get_system_by_slug("later-marked-nsfw")
         assert system.is_explicit is True
+
+    def test_an_explicit_container_marks_every_system_inside(self):
+        tmp, lib = _mk_lib()
+        for edition in ("First Edition", "Second Edition"):
+            _touch_pdf(_books_dir(lib, f"Dark zz-line (parent-system) (nsfw)/{edition}/core"))
+        _touch_pdf(_books_dir(lib, "Bright zz-line (parent-system)/First Edition/core"))
+        db = SessionLocal()
+        try:
+            scan_library(str(lib), tmp, db)
+            marked = {
+                s.name: bool(s.is_explicit)
+                for s in db.query(GameSystem).filter(GameSystem.name.like("%zz-line%"))
+            }
+        finally:
+            db.close()
+        assert marked == {
+            "Dark zz-line": True,
+            "Dark zz-line First Edition": True,
+            "Dark zz-line Second Edition": True,
+            "Bright zz-line": False,
+            "Bright zz-line First Edition": False,
+        }

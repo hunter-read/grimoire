@@ -7,7 +7,8 @@ import usePeopleSearch, { memberText } from '../usePeopleSearch'
 import GmSelect from './GmSelect'
 import SessionDialog from './SessionDialog'
 import SessionWhenFields from './SessionWhenFields'
-import { localDate, type GameSession } from './sessionWhen'
+import { localDate } from '../../../utils/localDate'
+import type { GameSession } from './sessionWhen'
 import { checkLabel, fieldLabel } from './sessionStyles'
 
 type Person = Pick<

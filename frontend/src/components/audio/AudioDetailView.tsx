@@ -62,7 +62,7 @@ export default function AudioDetailView() {
   // `useAuth()` is null outside a provider, so read through it rather than
   // destructuring — this view also renders in contexts without one.
   const user = useAuth()?.user
-  const canEditCover = user?.role === 'admin' || user?.role === 'gm'
+  const canEdit = user?.role === 'admin' || user?.role === 'gm'
   const [showCoverPicker, setShowCoverPicker] = useState(false)
   // Cache-buster so a replaced cover isn't served from the browser cache.
   const [coverVersion, setCoverVersion] = useState(0)
@@ -109,17 +109,17 @@ export default function AudioDetailView() {
   const isArchive = isArchiveMedia(track)
 
   const saveTrackTags = (tags: string[]) =>
-    void tagSave.run(async () => {
+    tagSave.run(async () => {
       await api.patch(`/audio/${audioId}`, { tags })
-      setTrack({ ...track, tags })
-      setEditingTrackTags(false)
+      setTrack((tr) => (tr && tr.id === audioId ? { ...tr, tags } : tr))
     })
 
   const saveFolderTags = (tags: string[]) =>
-    void tagSave.run(async () => {
+    tagSave.run(async () => {
       await api.patch('/audio-folders', { path: track.folder_path, tags })
-      setTrack({ ...track, folder_tags: tags })
-      setEditingFolderTags(false)
+      setTrack((tr) =>
+        tr && tr.folder_path === track.folder_path ? { ...tr, folder_tags: tags } : tr
+      )
     })
 
   return (
@@ -289,7 +289,7 @@ export default function AudioDetailView() {
                 <LuMusic size={72} color="var(--text-muted)" style={{ opacity: 0.4 }} />
               )}
             </div>
-            {canEditCover && (
+            {canEdit && (
               <button
                 type="button"
                 onClick={() => setShowCoverPicker(true)}
@@ -399,7 +399,7 @@ export default function AudioDetailView() {
               <TagSection
                 label={t('audio.detail.folderTags')}
                 tags={currentFolderTags}
-                canEdit={true}
+                canEdit={canEdit}
                 onEdit={() => setEditingFolderTags(true)}
                 editLabel={t('audio.detail.editTags')}
                 noTagsLabel={t('audio.detail.noTags')}
@@ -431,7 +431,7 @@ export default function AudioDetailView() {
             <TagSection
               label={t('audio.detail.trackTags')}
               tags={track.tags}
-              canEdit
+              canEdit={canEdit}
               onEdit={() => setEditingTrackTags(true)}
               editLabel={t('audio.detail.editTags')}
               noTagsLabel={t('audio.detail.noTags')}

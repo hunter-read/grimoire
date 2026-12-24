@@ -5,14 +5,16 @@ import AddonsSection from './AddonsSection'
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (k: string, opts?: { name?: string; names?: string; action?: string }) =>
-      opts?.action
-        ? `${opts.action} ${opts.name}`
-        : opts?.name
-          ? `${k}:${opts.name}`
-          : opts?.names
-            ? `${k}:${opts.names}`
-            : k,
+    t: (k: string, opts?: { name?: string; names?: string; action?: string; count?: number }) =>
+      opts?.count !== undefined
+        ? `${k}:${opts.count}`
+        : opts?.action
+          ? `${opts.action} ${opts.name}`
+          : opts?.name
+            ? `${k}:${opts.name}`
+            : opts?.names
+              ? `${k}:${opts.names}`
+              : k,
   }),
 }))
 
@@ -416,6 +418,23 @@ describe('AddonsSection', () => {
 
       await user.click(screen.getByRole('button', { name: /addons.updateAll/ }))
       await waitFor(() => expect(api.post).toHaveBeenCalledWith('/addons/update-all'))
+      expect(await screen.findByText('addons.updatedCount:1')).toBeInTheDocument()
+    })
+
+    it.each([
+      [[{ id: 'a' }], 'addons.updatedCount:1'],
+      [[], null],
+    ])('names what update all could not update', async (updated, notice) => {
+      mockState({ installed: [OUTDATED] })
+      vi.mocked(api.post).mockResolvedValue({
+        updated,
+        failed: [{ id: 'wreck-registry', error: 'checksum mismatch' }],
+      })
+      render(<AddonsSection />)
+      await userEvent.click(await screen.findByRole('button', { name: /addons.updateAll/ }))
+      expect(await screen.findByText(/wreck-registry: checksum mismatch/)).toBeInTheDocument()
+      if (notice) expect(screen.getByText(notice)).toBeInTheDocument()
+      expect(screen.queryByText('addons.alreadyUpToDate')).not.toBeInTheDocument()
     })
 
     it('asks for consent again when an update changes a script', async () => {

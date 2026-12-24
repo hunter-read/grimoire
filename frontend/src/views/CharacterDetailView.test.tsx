@@ -170,6 +170,28 @@ describe('CharacterDetailView', () => {
     await waitFor(() => expect(mockUpdate).toHaveBeenCalledWith('c1', { name: 'Kael' }))
   })
 
+  it("renames the sheet's own name field along with the header", async () => {
+    const user = userEvent.setup()
+    mockGet.mockResolvedValue({ ...CHARACTER, data: { strength: 16, hero_name: 'Vex' } })
+    mockGetSchema.mockResolvedValue({
+      document: {
+        ...DOCUMENT,
+        name_field: 'hero_name',
+        fields: { ...DOCUMENT.fields, hero_name: { type: 'text', label: 'Hero name' } },
+        layout: [{ title: 'Basics', fields: ['hero_name', 'strength', 'notes'] }],
+      },
+    })
+    renderView()
+    const own = await screen.findByLabelText('Hero name')
+    const header = screen.getByLabelText('Name')
+    await user.clear(header)
+    await user.type(header, 'Kael')
+    await user.tab()
+    await waitFor(() => expect(own).toHaveValue('Kael'))
+    // Shown, not edited: there is nothing for the sheet to save.
+    expect(mockUpdate).toHaveBeenCalledTimes(1)
+  })
+
   it('navigates back to the list', async () => {
     renderView()
     await screen.findByLabelText('Strength')

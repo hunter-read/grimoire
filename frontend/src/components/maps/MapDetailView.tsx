@@ -6,6 +6,7 @@ import useImageGestures from '../../hooks/useImageGestures'
 import useImagePrefetch from '../../hooks/useImagePrefetch'
 import useSiblingNavigation from '../../hooks/useSiblingNavigation'
 import api, { mediaUrl } from '../../api'
+import { useAuth } from '../../context/AuthContext'
 import type { Schema } from '../../api'
 import PageLoader from '../PageLoader'
 import LoadError from '../LoadError'
@@ -54,6 +55,8 @@ export default function MapDetailView() {
   const backPath = backPathRef.current || '/maps'
   const { t } = useTranslation()
   const isMobilePhone = useIsMobile(640)
+  const role = useAuth()?.user?.role
+  const canEdit = role === 'admin' || role === 'gm'
   // Only the response for the item on screen lands, and a failure shows instead
   // of a spinner that never ends.
   const {
@@ -90,9 +93,11 @@ export default function MapDetailView() {
     get: api.get,
   })
 
+  // On a PDF of several pages the arrow keys turn those, in MapPdfViewer.
+  const turnsPages = !!map?.is_pdf && (map.page_count || 1) > 1
   const { imageStyle } = useImageGestures({
-    onNext,
-    onPrev,
+    onNext: turnsPages ? null : onNext,
+    onPrev: turnsPages ? null : onPrev,
     containerRef: imagePane,
     resetKey: mapId,
   })
@@ -132,17 +137,15 @@ export default function MapDetailView() {
   const isVtt = map.media_kind === 'vtt'
 
   const saveMapTags = (tags: string[]) =>
-    void tagSave.run(async () => {
+    tagSave.run(async () => {
       await api.patch(`/maps/${mapId}`, { tags })
-      setMap({ ...map, tags })
-      setEditingMapTags(false)
+      setMap((m) => (m && m.id === mapId ? { ...m, tags } : m))
     })
 
   const saveFolderTags = (tags: string[]) =>
-    void tagSave.run(async () => {
+    tagSave.run(async () => {
       await api.patch('/map-folders', { path: map.folder_path, tags })
-      setMap({ ...map, folder_tags: tags })
-      setEditingFolderTags(false)
+      setMap((m) => (m && m.folder_path === map.folder_path ? { ...m, folder_tags: tags } : m))
     })
 
   const gridSourceLabel: Record<string, string> = {
@@ -266,7 +269,7 @@ export default function MapDetailView() {
             A .uvtt opens on the geometry it already carries; a map paired with
             one offers the choice, since only the user knows which they mean.
             Nothing saved here touches the file on disk. */}
-        <EditVttButton map={map} compact={isMobilePhone} />
+        {canEdit && <EditVttButton map={map} compact={isMobilePhone} />}
         <DownloadVersionButton
           type="maps"
           id={mapId}
@@ -487,7 +490,7 @@ export default function MapDetailView() {
                 >
                   {t('maps.detail.grid')}
                 </h3>
-                {!editingGrid && isRasterMap && (
+                {canEdit && !editingGrid && isRasterMap && (
                   <button
                     type="button"
                     data-testid="open-grid-editor"
@@ -573,7 +576,7 @@ export default function MapDetailView() {
               <TagSection
                 label={t('maps.detail.folderTags')}
                 tags={currentFolderTags}
-                canEdit={true}
+                canEdit={canEdit}
                 onEdit={() => setEditingFolderTags(true)}
                 editLabel={t('maps.detail.editTags')}
                 noTagsLabel={t('maps.detail.noTags')}
@@ -607,7 +610,7 @@ export default function MapDetailView() {
             <TagSection
               label={t('maps.detail.mapTags')}
               tags={map.tags}
-              canEdit
+              canEdit={canEdit}
               onEdit={() => setEditingMapTags(true)}
               editLabel={t('maps.detail.editTags')}
               noTagsLabel={t('maps.detail.noTags')}

@@ -1,3 +1,4 @@
+import { useLayoutEffect } from 'react'
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
@@ -47,6 +48,37 @@ describe('WikiMapCanvas', () => {
     const marker = screen.getByRole('link', { name: 'Tower - Tower of Ash' })
     expect(marker.style.left).toBe('20%')
     expect(marker.style.top).toBe('40%')
+  })
+
+  it('shows a picture the browser had ready before any effect ran', () => {
+    // Loading fires as the picture is put on the page, ahead of the effects.
+    const LoadsAtOnce = () => {
+      useLayoutEffect(() => {
+        screen.getByRole('img', { name: 'Region' }).dispatchEvent(new Event('load'))
+      }, [])
+      return null
+    }
+    const canvas = (src: string) => (
+      <MemoryRouter>
+        <WikiMapCanvas
+          src={src}
+          alt="Region"
+          pins={[]}
+          editing={false}
+          selectedPinId={null}
+          hrefFor={() => ''}
+          onSelectPin={vi.fn()}
+          onAddPin={vi.fn()}
+          onMovePin={vi.fn()}
+        />
+        <LoadsAtOnce />
+      </MemoryRouter>
+    )
+    const { rerender } = render(canvas('/map.png'))
+    expect(screen.getByRole('img', { name: 'Region' }).style.opacity).toBe('1')
+    // Another picture starts over.
+    rerender(canvas('/other.png'))
+    expect(screen.getByRole('img', { name: 'Region' }).style.opacity).toBe('0')
   })
 
   it('names a pin when hovered', () => {

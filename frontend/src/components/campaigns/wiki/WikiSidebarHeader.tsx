@@ -10,6 +10,8 @@ interface WikiSidebarHeaderProps {
   campaignId: string
   userId: string | undefined
   creating: boolean
+  /** False on a locked or archived campaign, which takes no new pages. */
+  canCreate: boolean
   startCreate: (parentId?: string, pageType?: string) => void
   query: string
   setQuery: Dispatch<SetStateAction<string>>
@@ -31,6 +33,7 @@ export default function WikiSidebarHeader({
   campaignId,
   userId,
   creating,
+  canCreate,
   startCreate,
   query,
   setQuery,
@@ -46,25 +49,27 @@ export default function WikiSidebarHeader({
   const { t } = useTranslation()
   return (
     <>
-      <div style={{ display: 'flex', gap: 6, marginBottom: 10, flexShrink: 0 }}>
-        <button
-          onClick={() => startCreate('')}
-          style={{ ...goldBtn, flex: 1, justifyContent: 'center' }}
-        >
-          <LuPlus size={14} /> {t('wiki.newPage')}
-        </button>
-        {/* A page built around a map, with pins linking to other pages. */}
-        <button
-          onClick={() => startCreate('', 'map')}
-          aria-label={t('wikiMap.newMapPage')}
-          title={t('wikiMap.newMapPage')}
-          style={{ ...ghostBtn, justifyContent: 'center', padding: '7px 10px' }}
-        >
-          <LuMap size={14} />
-        </button>
-      </div>
+      {canCreate && (
+        <div style={{ display: 'flex', gap: 6, marginBottom: 10, flexShrink: 0 }}>
+          <button
+            onClick={() => startCreate('')}
+            style={{ ...goldBtn, flex: 1, justifyContent: 'center' }}
+          >
+            <LuPlus size={14} /> {t('wiki.newPage')}
+          </button>
+          {/* A page built around a map, with pins linking to other pages. */}
+          <button
+            onClick={() => startCreate('', 'map')}
+            aria-label={t('wikiMap.newMapPage')}
+            title={t('wikiMap.newMapPage')}
+            style={{ ...ghostBtn, justifyContent: 'center', padding: '7px 10px' }}
+          >
+            <LuMap size={14} />
+          </button>
+        </div>
+      )}
 
-      {!creating && hasDraft(draftKey(userId, campaignId, null)) && (
+      {canCreate && !creating && hasDraft(draftKey(userId, campaignId, null)) && (
         <DraftNotice message={t('wiki.draft.newPage')} onReview={() => startCreate()} />
       )}
 

@@ -49,6 +49,29 @@ describe('useUrlSortFilterState', () => {
     )
   })
 
+  it('always writes the order out when the start is not the plain one', async () => {
+    const start = { sort: 'name', order: 'desc', filters: {} }
+    const useStart = () => {
+      const [state, setState] = useUrlSortFilterState('test:start', NO_PRESET, start, INITIAL)
+      return { state, setState, location: useLocation() }
+    }
+    const { result, unmount } = renderHook(useStart, { wrapper: wrapper('/library') })
+    expect(result.current.state).toEqual(start)
+    await waitFor(() => expect(result.current.location.search).toBe('?sort=name&order=desc'))
+
+    // The plain order is a choice here: a bare address would undo it on reload.
+    act(() => result.current.setState(INITIAL))
+    await waitFor(() => expect(result.current.location.search).toBe('?sort=name&order=asc'))
+    unmount()
+    sessionStorage.clear()
+    const again = renderHook(useStart, { wrapper: wrapper('/library?sort=name&order=asc') })
+    expect(again.result.current.state).toEqual(INITIAL)
+    again.unmount()
+
+    const other = renderHook(useStart, { wrapper: wrapper('/library?q=orc') })
+    expect(other.result.current.state).toEqual({ ...INITIAL, filters: { search: 'orc' } })
+  })
+
   it('applies the address when Back or a link changes it', async () => {
     const { result } = renderHook(() => useHarness(), { wrapper: wrapper('/maps') })
     act(() => result.current.navigate('/maps?q=goblin'))

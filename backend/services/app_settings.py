@@ -196,6 +196,15 @@ def set_raw(db: Session, key: str, value: str) -> None:
         db.add(AppSetting(key=key, value=value))
 
 
+def campaign_uploads_to_typed(raw: dict) -> dict:
+    """The campaign upload rules, for both settings responses. 0 = unlimited."""
+    return {
+        "campaign_uploads_disabled": raw["campaign_uploads_disabled"] == "true",
+        "campaign_upload_max_file_mb": int(raw.get("campaign_upload_max_file_mb") or 0),
+        "campaign_upload_max_total_mb": int(raw.get("campaign_upload_max_total_mb") or 0),
+    }
+
+
 def to_typed(raw: dict) -> dict:
     return {
         "rescan_schedule_enabled": raw["rescan_schedule_enabled"] == "true",
@@ -214,6 +223,7 @@ def to_typed(raw: dict) -> dict:
         "hide_campaigns": raw["hide_campaigns"] == "true",
         "hide_armies": raw["hide_armies"] == "true",
         "hide_leagues": raw["hide_leagues"] == "true",
+        **campaign_uploads_to_typed(raw),
         "restricted_categories": _restricted_categories_to_typed(raw),
         **sidebar_stats.legacy_flags(sidebar_stats.default_layout(raw)),
         "sidebar_stats": sidebar_stats.default_layout(raw),

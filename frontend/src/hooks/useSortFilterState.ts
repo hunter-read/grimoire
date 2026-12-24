@@ -1,6 +1,7 @@
 import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
 import useSessionState from './useSessionState'
 import useRestoredView from './useRestoredView'
+import { getUserPrefs } from './useUserPrefs'
 import type { SavedFiltersResult } from './useSavedFilters'
 import type { SortFilterState } from '../components/library/FilterModal'
 
@@ -8,6 +9,11 @@ import type { SortFilterState } from '../components/library/FilterModal'
 export type SortFilter = SortFilterState
 
 export const DEFAULT_SORT_FILTER: SortFilter = { sort: 'name', order: 'asc', filters: {} }
+
+/** Where the library starts: by name, in the order chosen in Preferences. */
+export function librarySortFilter(): SortFilter {
+  return { ...DEFAULT_SORT_FILTER, order: getUserPrefs().librarySort === 'za' ? 'desc' : 'asc' }
+}
 
 /**
  * The sort/filter state for a gallery, plus the "apply the saved default" rule.

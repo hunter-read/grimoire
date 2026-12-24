@@ -1804,3 +1804,22 @@ describe('WikiView keeping the screen awake', () => {
     expect(keepAwake).not.toHaveBeenCalledWith(true)
   })
 })
+
+describe('WikiView in a locked campaign', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    campaignsMock.listWikiPages.mockResolvedValue([page])
+    campaignsMock.getWikiPage.mockResolvedValue(page)
+  })
+
+  it.each([
+    [false, 1],
+    [true, 0],
+  ])('offers new pages unless it is locked (%s)', async (locked, count) => {
+    renderView({ campaign: { ...campaign, locked } })
+    await screen.findByText('Here be dragons')
+    expect(screen.queryAllByRole('button', { name: 'New Page' })).toHaveLength(count)
+    expect(screen.queryAllByRole('button', { name: 'New map page' })).toHaveLength(count)
+    expect(screen.getByRole('searchbox')).toBeInTheDocument()
+  })
+})

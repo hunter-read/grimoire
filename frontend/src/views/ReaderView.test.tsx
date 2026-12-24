@@ -38,6 +38,16 @@ vi.mock('../context/FavoritesContext', () => ({
   }),
 }))
 
+const mockAuth = vi.hoisted(() => ({ value: null as { user: { role: string } } | null }))
+vi.mock('../context/AuthContext', () => ({ useAuth: () => mockAuth.value }))
+
+// The form itself is tested on its own; here it only has to be open.
+vi.mock('../components/reader/DetailsSidebarEditor', () => ({
+  default: ({ onCancel }: { onCancel: () => void }) => (
+    <button onClick={onCancel}>cancel-editor</button>
+  ),
+}))
+
 vi.mock('../components/campaigns/AddToCampaignButton', () => ({
   default: () => null,
 }))
@@ -898,6 +908,99 @@ describe('ReaderView — screen readers', () => {
     })
     expect(screen.getAllByRole('status').some((s) => s.textContent === 'Added to favorites')).toBe(
       false
+    )
+  })
+})
+
+describe('ReaderView - Escape', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    setupApiMocks()
+  })
+
+  it.each([
+    ['t', 'the contents'],
+    ['b', 'bookmarks'],
+    ['s', 'search, from its own field'],
+  ])('closes the panel "%s" opened: %s', async (key) => {
+    renderReader()
+    await screen.findByText('Test Book')
+    await waitForReaderIdle()
+    await userEvent.keyboard(key)
+    expect(await screen.findByTestId('reader-sidebar')).toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByTestId('reader-sidebar')).not.toBeInTheDocument()
+  })
+
+  it('leaves the details open while they are being edited', async () => {
+    mockAuth.value = { user: { role: 'gm' } }
+    renderReader()
+    await screen.findByText('Test Book')
+    await waitForReaderIdle()
+    await userEvent.click(screen.getByRole('button', { name: 'More actions' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'View details' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Edit metadata' }))
+    await userEvent.keyboard('{Escape}')
+    await userEvent.click(screen.getByText('cancel-editor'))
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByTestId('reader-sidebar')).not.toBeInTheDocument()
+    mockAuth.value = null
+  })
+
+  it('closes the shortcut list first, and then the panel under it', async () => {
+    renderReader()
+    await screen.findByText('Test Book')
+    await waitForReaderIdle()
+    await userEvent.keyboard('b')
+    await userEvent.keyboard('?')
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByTestId('reader-sidebar')).toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByTestId('reader-sidebar')).not.toBeInTheDocument()
+  })
+})
+
+describe('ReaderView - text documents', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    localStorage.clear()
+    setupApiMocks()
+    const base = mockGet.getMockImplementation()!
+    mockGet.mockImplementation((url) =>
+      url === '/books/book-1'
+        ? Promise.resolve({ ...BOOK, mime_type: 'text/plain', page_count: 5 })
+        : base(url)
+    )
+  })
+  afterEach(() => {
+    mockSearchParams.value = new URLSearchParams()
+  })
+
+  it('opens on its last page when the address names one past the end', async () => {
+    mockSearchParams.value = new URLSearchParams('page=99')
+    renderReader()
+    expect(await screen.findByText('5 / 5')).toBeInTheDocument()
+    expect(api.get).toHaveBeenCalledWith('/books/book-1/page/5/text')
+    expect(api.get).not.toHaveBeenCalledWith('/books/book-1/page/99/text')
+  })
+
+  it('opens on the page the address names and turns one page at a time', async () => {
+    // A spread is two pages of a PDF; a text document has none.
+    mockSearchParams.value = new URLSearchParams('page=2&view=spread')
+    renderReader()
+    expect(await screen.findByText('2 / 5')).toBeInTheDocument()
+    expect(api.get).toHaveBeenCalledWith('/books/book-1/page/2/text')
+    expect(api.get).not.toHaveBeenCalledWith('/books/book-1/page/1/text')
+
+    await userEvent.keyboard('{ArrowRight}')
+    expect(await screen.findByText('3 / 5')).toBeInTheDocument()
+    await userEvent.click(screen.getByLabelText('Next page'))
+    expect(await screen.findByText('4 / 5')).toBeInTheDocument()
+    expect(mockSetSearchParams).toHaveBeenLastCalledWith(
+      { page: '4', view: 'spread' },
+      { replace: true }
     )
   })
 })

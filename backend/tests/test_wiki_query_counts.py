@@ -133,7 +133,7 @@ class TestListQueryCount:
         many, rows_many = _count(listing)
 
         assert len(rows_many) > len(rows_one)
-        assert one <= 6
+        assert one <= 7
         assert many == one
 
     def test_listing_flags_still_follow_visibility(self):

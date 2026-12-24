@@ -252,3 +252,42 @@ def test_a_failed_registration_leaves_no_stale_view_for_the_next_write(monkeypat
     finally:
         _drop_probe()
         shutil.rmtree(tmp, ignore_errors=True)
+
+
+def test_a_writer_still_at_work_is_waited_for(monkeypatch):
+    """Not a stale read but a busy one: the second try holds the write lock first."""
+    from backend.config import begin_write
+
+    name = f"Busy-{uuid.uuid4().hex[:6]}"
+    tmp = tempfile.mkdtemp()
+    core = Path(tmp) / "library" / "books" / name / "core"
+    core.mkdir(parents=True)
+    (core / "tome.pdf").write_bytes(b"%PDF-1.4")
+    real = systems._db_call
+    tries: list[str] = []
+    locked: list[bool] = []
+
+    def busy_once(fn, label, session):
+        if label == f"flush system '{name}'":
+            tries.append(label)
+            if len(tries) == 1:
+                raise DatabaseBusyError(label)
+        return real(fn, label, session)
+
+    def begin(session, **kwargs):
+        locked.append(kwargs.get("immediate", False))
+        return begin_write(session, **kwargs)
+
+    monkeypatch.setattr(systems, "_db_call", busy_once)
+    monkeypatch.setattr(systems, "begin_write", begin)
+    try:
+        assert _scan(Path(tmp) / "library", tmp) == []
+        assert len(tries) == 2
+        assert locked == [True]
+        db = SessionLocal()
+        try:
+            assert db.query(GameSystem).filter_by(name=name).count() == 1
+        finally:
+            db.close()
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)

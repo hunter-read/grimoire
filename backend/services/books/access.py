@@ -13,6 +13,7 @@ from ...models import Book
 from .. import access_control
 from ..campaigns.access import user_can_access_resource
 from ..media.access import allow_explicit
+from .explicit import is_explicit_book
 
 # Accepted ``access_level`` values on the wire. "inherit" is the API spelling of
 # a NULL column (no book-level opinion); "" is an explicit "open" that overrides
@@ -118,7 +119,8 @@ def assert_book_access(db: Session, book: Book, user: Any) -> None:
         deliberately shared into their campaign is allowed regardless, since a
         guest has no explicit-content preference of their own.
       * Non-guests keep library-wide read access, but a book flagged explicit is
-        denied when the user has disabled explicit content (allow_explicit=false).
+        denied when the user has disabled explicit content (allow_explicit=false),
+        and so is every book of a system flagged explicit.
 
     Raises HTTPException(403) when access is not permitted.
     """
@@ -134,7 +136,7 @@ def assert_book_access(db: Session, book: Book, user: Any) -> None:
             raise HTTPException(403, "This book is not shared with you")
         return
 
-    if book.is_explicit and not allow_explicit(db, user.id):
+    if is_explicit_book(book) and not allow_explicit(db, user.id):
         raise HTTPException(403, "Explicit content is disabled for your account")
 
 

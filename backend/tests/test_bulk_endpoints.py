@@ -7,7 +7,7 @@ cover the single-request replacements and the race-safety fix underneath them.
 import threading
 
 from backend.config import SessionLocal
-from backend.models import Tag, TokenFolder
+from backend.models import GameSystem, Tag, TokenFolder
 from backend.services import tag_service
 from backend.tests.conftest import (
     make_audio,
@@ -344,5 +344,55 @@ class TestApplyUpdatesFields:
             row = db.query(Book).filter_by(id=book.id).first()
             with pytest.raises(ValueError):
                 bulk_service.apply_updates(db, "book", row, {"access_level": ""})
+        finally:
+            db.close()
+
+
+class TestClearingWithNull:
+    """A null empties the fields that have no other way to say "nothing"."""
+
+    def test_a_books_date(self, client, admin_headers):
+        system = make_game_system()
+        dated = {"year": 1999, "month": 5, "day": 4, "description": "Kept"}
+        one, many = make_book(system.id, **dated), make_book(system.id, **dated)
+        cleared = {"year": None, "month": None, "day": None, "description": None}
+        assert client.patch(
+            f"/api/books/{one.id}", json=cleared, headers=admin_headers
+        ).status_code == 200
+        assert client.post(
+            "/api/books/bulk", json={"items": [{"id": many.id, **cleared}]}, headers=admin_headers
+        ).json()["updated"] == [many.id]
+        for book in (one, many):
+            body = client.get(f"/api/books/{book.id}", headers=admin_headers).json()
+            assert [body[k] for k in ("year", "month", "day")] == [None] * 3
+            # Text is emptied with "", so a null still leaves it alone.
+            assert body["description"] == "Kept"
+
+    def test_a_field_left_out_is_left_alone(self, client, admin_headers):
+        book = make_book(make_game_system().id, year=1999, month=5)
+        client.patch(f"/api/books/{book.id}", json={"month": None}, headers=admin_headers)
+        body = client.get(f"/api/books/{book.id}", headers=admin_headers).json()
+        assert (body["year"], body["month"]) == (1999, None)
+
+    def test_a_systems_year_and_cover(self, client, admin_headers):
+        db = SessionLocal()
+        try:
+            for bulk in (False, True):
+                system = make_game_system(year=1974)
+                book = make_book(system.id, has_thumbnail=True)
+                url = f"/api/systems/{system.id}"
+                client.patch(url, json={"cover_book_id": book.id}, headers=admin_headers)
+                cleared = {"year": None, "cover_book_id": None}
+                if bulk:
+                    resp = client.post(
+                        "/api/systems/bulk",
+                        json={"items": [{"id": system.id, **cleared}]},
+                        headers=admin_headers,
+                    )
+                else:
+                    resp = client.patch(url, json=cleared, headers=admin_headers)
+                assert resp.status_code == 200, resp.text
+                row = db.get(GameSystem, system.id)
+                assert (row.year, row.cover_book_id) == (None, None)
         finally:
             db.close()

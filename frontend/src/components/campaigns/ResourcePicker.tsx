@@ -198,15 +198,7 @@ export default function ResourcePicker({
     preselectedRef.current = true
     setSelected((prev) => {
       if (prev.length > 0) return prev
-      return all
-        .filter(
-          (r) =>
-            r.resource_type === 'book' &&
-            // subtitle is now "<System>/core" (or bare "core"); match the last
-            // path segment so the system prefix doesn't break pre-selection.
-            (r.subtitle || '').split('/').pop() === 'core'
-        )
-        .map(asSelection)
+      return all.filter((r) => r.resource_type === 'book' && r.category === 'core').map(asSelection)
     })
   }, [all, systemId, preselectCore, setSelected, typeFilter, debouncedQuery])
 

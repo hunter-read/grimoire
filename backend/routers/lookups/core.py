@@ -17,6 +17,12 @@ from ._helpers import (
     count_genre_usage,
     count_license_usage,
     count_parent_system_usage,
+    detach_dice_material,
+    detach_family,
+    detach_genres,
+    detach_license,
+    detach_parent_system,
+    genre_and_descendants,
     serialize_dice_material,
     serialize_family,
     serialize_genre,
@@ -78,7 +84,9 @@ def delete_genre(
     genre = db.query(Genre).filter_by(id=genre_id).first()
     if not genre:
         raise HTTPException(404, "Genre not found")
-    usage = count_genre_usage(db, genre.name)
+    # Those nested under it go with it, by the cascade on the relationship.
+    names = genre_and_descendants(genre)
+    usage = count_genre_usage(db, names)
     if usage and not force:
         raise HTTPException(
             409,
@@ -88,7 +96,8 @@ def delete_genre(
                 "name": genre.name,
             },
         )
-    # Children are removed by the cascade on the self-referential relationship.
+    if usage:
+        detach_genres(db, names)
     db.delete(genre)
     db.commit()
     return {"status": "ok", "removed_usage": usage}
@@ -142,6 +151,8 @@ def delete_system_family(
                 "name": family.name,
             },
         )
+    if usage:
+        detach_family(db, family.name)
     db.delete(family)
     db.commit()
     return {"status": "ok", "removed_usage": usage}
@@ -195,6 +206,8 @@ def delete_parent_system(
                 "name": parent.name,
             },
         )
+    if usage:
+        detach_parent_system(db, parent.name)
     db.delete(parent)
     db.commit()
     return {"status": "ok", "removed_usage": usage}
@@ -246,6 +259,8 @@ def delete_license(
                 "name": lic.name,
             },
         )
+    if usage:
+        detach_license(db, lic.name)
     db.delete(lic)
     db.commit()
     return {"status": "ok", "removed_usage": usage}
@@ -304,6 +319,8 @@ def delete_dice_material(
                 "name": material.name,
             },
         )
+    if usage:
+        detach_dice_material(db, material.name)
     db.delete(material)
     db.commit()
     return {"status": "ok", "removed_usage": usage}

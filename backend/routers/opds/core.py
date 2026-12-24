@@ -40,6 +40,7 @@ from ...clock import utcnow_naive
 from ...config import get_db, release_connection
 from ...models import Book, GameSystem, User
 from ...services import access_control, book_links, tag_service
+from ...services.books.explicit import is_explicit_book, not_explicit_clause
 
 
 _ATOM_NS = 'xmlns="http://www.w3.org/2005/Atom"'
@@ -150,7 +151,7 @@ def _visible_books(db: Session, user: User) -> Query:
     # printer-friendly edition would read as a missing book.
     q = db.query(Book).filter(Book.is_missing != True)  # noqa: E712
     if not _allows_explicit(user):
-        q = q.filter(Book.is_explicit != True)  # noqa: E712
+        q = q.filter(not_explicit_clause())
     # The OPDS token authenticates the user, so their access level applies here
     # exactly as it does in the web UI (issue #258) — an e-reader must not be a
     # way around a restriction.
@@ -214,7 +215,7 @@ def _entry_feed(
         # 404, matching the web UI: a restricted book stays indistinguishable
         # from one that does not exist.
         raise HTTPException(404, "Book not found")
-    if book.is_explicit and not _allows_explicit(user):
+    if is_explicit_book(book) and not _allows_explicit(user):
         raise HTTPException(403, "Forbidden")
 
     feed_url = f"{root}/entry/{book_id}"
@@ -427,7 +428,7 @@ def download_book(token: str, book_id: str, db: Session = Depends(get_db)) -> Fi
         # 404, matching the web UI: a restricted book stays indistinguishable
         # from one that does not exist.
         raise HTTPException(404, "Book not found")
-    if book.is_explicit and not (user.allow_explicit if user.allow_explicit is not None else True):
+    if is_explicit_book(book) and not (user.allow_explicit if user.allow_explicit is not None else True):
         raise HTTPException(403, "Forbidden")
     if not os.path.isfile(book.filepath):
         raise HTTPException(404, "File not found on disk")
@@ -458,7 +459,7 @@ def _readable_book(db, user: User, book_id: str) -> Book:
         # 404, matching the web UI: a restricted book stays indistinguishable
         # from one that does not exist.
         raise HTTPException(404, "Book not found")
-    if book.is_explicit and not (user.allow_explicit if user.allow_explicit is not None else True):
+    if is_explicit_book(book) and not (user.allow_explicit if user.allow_explicit is not None else True):
         raise HTTPException(404, "Book not found")
     return book
 

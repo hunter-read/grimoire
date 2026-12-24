@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import InlineTagEditor from './InlineTagEditor'
 
@@ -33,6 +33,24 @@ describe('InlineTagEditor', () => {
     render(<InlineTagEditor tags={['keep', 'drop']} onSave={onSave} onCancel={vi.fn()} />)
     await userEvent.click(screen.getByLabelText(/remove drop/i))
     expect(onSave).toHaveBeenCalledWith(['keep'])
+  })
+
+  it('sends one change at a time, in order', async () => {
+    const done: (() => void)[] = []
+    const onSave = vi.fn(() => new Promise<void>((resolve) => done.push(resolve)))
+    render(<InlineTagEditor tags={[]} onSave={onSave} onCancel={vi.fn()} />)
+    await userEvent.type(screen.getByRole('combobox'), 'cave{Enter}lair{Enter}')
+    expect(screen.getByText('lair')).toBeInTheDocument()
+    expect(onSave.mock.calls).toEqual([[['cave']]])
+    done[0]()
+    await waitFor(() => expect(onSave.mock.calls).toEqual([[['cave']], [['cave', 'lair']]]))
+  })
+
+  it('carries on after a save that failed', async () => {
+    const onSave = vi.fn().mockRejectedValueOnce(new Error('no')).mockResolvedValue(undefined)
+    render(<InlineTagEditor tags={[]} onSave={onSave} onCancel={vi.fn()} />)
+    await userEvent.type(screen.getByRole('combobox'), 'cave{Enter}lair{Enter}')
+    await waitFor(() => expect(onSave).toHaveBeenLastCalledWith(['cave', 'lair']))
   })
 
   it('calls onCancel from the Done button', async () => {

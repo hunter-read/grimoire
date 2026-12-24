@@ -249,6 +249,33 @@ describe('SystemEditor', () => {
     expect(mockApi.patch.mock.calls[0][1].cover_book_id).toBeNull()
   })
 
+  it('does not send back a cover it was only shown', async () => {
+    // It may be the one the system picked for itself, which sending would pin.
+    const onSave = vi.fn()
+    render(<SystemEditor system={system({ cover_book_id: 'b1' })} onSave={onSave} />)
+    await userEvent.click(screen.getByText(/save changes/i))
+    await waitFor(() => expect(onSave).toHaveBeenCalled())
+    expect(mockApi.patch.mock.calls[0][1]).not.toHaveProperty('cover_book_id')
+    expect(onSave.mock.calls[0][0]).not.toHaveProperty('cover_book_id')
+  })
+
+  it('fetches the books to choose a cover from when the system came without them', async () => {
+    mockApi.get.mockImplementation((path: string) =>
+      Promise.resolve(
+        path === '/systems/sys1'
+          ? { books: [{ id: 'b1', title: 'Core Book', has_thumbnail: true }] }
+          : path.includes('genres')
+            ? { genres: [] }
+            : { families: [] }
+      )
+    )
+    render(<SystemEditor system={system({ books: [], book_count: 1 })} onSave={vi.fn()} />)
+    await userEvent.click(await screen.findByTitle('Core Book'))
+    await userEvent.click(screen.getByText(/save changes/i))
+    await waitFor(() => expect(api.patch).toHaveBeenCalled())
+    expect(mockApi.patch.mock.calls[0][1].cover_book_id).toBe('b1')
+  })
+
   it('omits the cover picker when no book has a thumbnail', () => {
     render(
       <SystemEditor
@@ -446,8 +473,20 @@ describe('SystemEditor delete', () => {
     expect(mockApi.delete).toHaveBeenCalledWith('/systems/sys1')
   })
 
+  it('offers to delete a system whose books are all missing from the disk', () => {
+    render(
+      <SystemEditor
+        system={system({ book_count: 2, missing_book_count: 2, child_count: 0 })}
+        onSave={vi.fn()}
+        onDelete={vi.fn()}
+      />
+    )
+    expect(screen.getByRole('button', { name: /delete system/i })).toBeInTheDocument()
+  })
+
   it.each([
     ['holds books', { book_count: 2, child_count: 0 }, true],
+    ['still has some of its books', { book_count: 2, missing_book_count: 1 }, true],
     ['holds other systems', { book_count: 0, child_count: 1 }, true],
     ['is shown without a delete handler', { book_count: 0, child_count: 0 }, false],
   ])('offers no delete when the system %s', (_label, counts, withHandler) => {

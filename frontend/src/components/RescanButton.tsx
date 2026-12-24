@@ -4,10 +4,12 @@ import { LuRefreshCw } from 'react-icons/lu'
 import Spinner from './Spinner'
 import RescanModal from './RescanModal'
 import useScanStatus from '../hooks/useScanStatus'
+import { useAuth } from '../context/AuthContext'
 
 /**
  * Rescan control for a folder row or panel. Opens RescanModal to pick a mode,
  * then triggers a (optionally scoped) rescan via the shared useScanStatus hook.
+ * Shown to admins only, since nobody else may start one.
  *
  * Props:
  *   scope   – path string under books/ maps/ tokens/, or null for whole library
@@ -22,21 +24,29 @@ export interface RescanButtonProps {
 
 export default function RescanButton({ scope = null, compact = true, label }: RescanButtonProps) {
   const { t } = useTranslation()
+  const isAdmin = useAuth()?.user?.role === 'admin'
   const { status, startRescan } = useScanStatus()
   const [open, setOpen] = useState(false)
   const [triggered, setTriggered] = useState(false)
+  const [error, setError] = useState('')
 
   const running = status.running && triggered
 
   const handleConfirm = (metadata_mode: string) => {
     setTriggered(true)
-    startRescan({ scope, metadata_mode }).catch(() => setTriggered(false))
+    setError('')
+    startRescan({ scope, metadata_mode }).catch((e: Error | undefined) => {
+      setTriggered(false)
+      setError(e?.message || t('common.error'))
+    })
   }
 
   // Clear our "this button started it" flag once the global scan finishes.
   useEffect(() => {
     if (triggered && !status.running) setTriggered(false)
   }, [triggered, status.running])
+
+  if (!isAdmin) return null
 
   const title = t('rescan.button.title')
 
@@ -72,6 +82,12 @@ export default function RescanButton({ scope = null, compact = true, label }: Re
         {running ? <Spinner size={compact ? 11 : 13} /> : <LuRefreshCw size={compact ? 11 : 13} />}
         {!compact && (label || t('rescan.button.label'))}
       </button>
+
+      {error && (
+        <span role="alert" style={{ fontSize: 12, color: 'var(--danger)' }}>
+          {error}
+        </span>
+      )}
 
       {open && (
         <RescanModal scope={scope} onConfirm={handleConfirm} onClose={() => setOpen(false)} />

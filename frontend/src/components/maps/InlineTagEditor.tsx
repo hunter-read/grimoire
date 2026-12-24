@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 import TagPicker from '../metadata/TagPicker'
@@ -11,7 +11,8 @@ import TagPicker from '../metadata/TagPicker'
  */
 export interface InlineTagEditorProps {
   tags: string[]
-  onSave: (tags: string[]) => void
+  /** Sends the whole list. Its promise holds the next save back until it settles. */
+  onSave: (tags: string[]) => void | Promise<unknown>
   onCancel: () => void
   resourceType?: string | null
 }
@@ -25,9 +26,13 @@ export default function InlineTagEditor({
   const { t } = useTranslation()
   const [draft, setDraft] = useState([...tags])
 
+  // One save at a time, in order: each sends the whole list, so an older one
+  // arriving last would undo the change after it.
+  const saves = useRef<Promise<unknown>>(Promise.resolve())
+
   const update = (next: string[]) => {
     setDraft(next)
-    onSave(next)
+    saves.current = saves.current.then(() => onSave(next)).catch(() => {})
   }
 
   return (

@@ -336,9 +336,12 @@ class TestImportExport:
         ruleset = _create(client, gm_headers, campaign_id=gm_campaign).json()
         _add_entry(client, gm_headers, ruleset["id"])
 
-        document = client.get(
-            f"/api/rulesets/{ruleset['id']}/export", headers=gm_headers
-        ).json()
+        response = client.get(f"/api/rulesets/{ruleset['id']}/export", headers=gm_headers)
+        # A file to keep, named after the ruleset, rather than a page of JSON.
+        disposition = response.headers["content-disposition"]
+        assert disposition.startswith("attachment")
+        assert ".json" in disposition
+        document = response.json()
         assert document["$schema"] == "grimoire://ruleset/v1"
         assert document["entries"]["spell"][0]["_id"] == "hellfire-bolt"
 

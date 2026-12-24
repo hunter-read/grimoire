@@ -2,6 +2,7 @@ import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LuChevronRight } from 'react-icons/lu'
 import type { Schema } from '../api'
+import { inlineMarks } from '../utils/inlineMarks'
 
 /**
  * One collapsible release in the About dialog's changelog.
@@ -93,7 +94,7 @@ export default function ChangelogRelease({
                 color: 'var(--text-dim)',
               }}
             >
-              {summary}
+              {inlineMarks(summary)}
             </p>
           )}
           {sections.map((section, i) => (
@@ -125,7 +126,7 @@ export default function ChangelogRelease({
                       marginBottom: 2,
                     }}
                   >
-                    {entry}
+                    {inlineMarks(entry)}
                   </li>
                 ))}
               </ul>

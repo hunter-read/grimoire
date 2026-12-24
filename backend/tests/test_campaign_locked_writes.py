@@ -272,3 +272,33 @@ class TestWhatStaysOpenWhileArchived:
         client.put(f"/api/campaigns/{c['id']}/archive", json={"archived": True}, headers=c["owner"])
         url = f"/api/campaigns/{c['id']}/members/{c['player_id']}"
         assert client.delete(url, headers=c["player"]).status_code < 300
+
+
+class TestNothingIsOffered:
+    """What a page says you may do matches what the campaign would accept."""
+
+    FLAGS = ("can_edit", "can_delete", "can_classify")
+
+    def _flags(self, client, campaign, headers):
+        url = f"/api/campaigns/{campaign['id']}/wiki"
+        listed = next(
+            p for p in client.get(url, headers=headers).json() if p["id"] == campaign["page_id"]
+        )
+        page = client.get(f"{url}/{campaign['page_id']}", headers=headers).json()
+        return [[body[flag] for flag in self.FLAGS] for body in (listed, page)]
+
+    def test_archiving_takes_the_actions_away_and_unarchiving_returns_them(
+        self, client, admin_headers
+    ):
+        campaign = _campaign_with_member(client, admin_headers)
+        url = f"/api/campaigns/{campaign['id']}/archive"
+        assert self._flags(client, campaign, campaign["owner"]) == [[True] * 3] * 2
+        client.put(url, json={"archived": True}, headers=campaign["owner"])
+        assert self._flags(client, campaign, campaign["owner"]) == [[False] * 3] * 2
+        assert self._flags(client, campaign, campaign["player"]) == [[False] * 3] * 2
+        client.put(url, json={"archived": False}, headers=campaign["owner"])
+        assert self._flags(client, campaign, campaign["owner"]) == [[True] * 3] * 2
+
+    def test_nor_while_the_owners_access_is_off(self, client, gm_access_disabled):
+        campaign = gm_access_disabled
+        assert self._flags(client, campaign, campaign["player"]) == [[False] * 3] * 2
