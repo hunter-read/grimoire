@@ -93,7 +93,8 @@ Grimoire indexes more than PDFs. Every format below appears in the library, gets
 A few notes:
 
 - **EPUB is reflowable**, so it has no fixed page count of its own. Grimoire lays every EPUB out at one fixed page size, which keeps page numbers stable: a search result for page 12 always opens the same page 12 you would see while reading.
-- **Text files are paginated** into fixed-size pages, split at paragraph boundaries so a page break never lands mid-sentence. Markdown keeps its source markers (`#`, `*`) rather than being rendered as HTML, so searching for a heading finds what you typed.
+- **Text files are paginated** into fixed-size pages, split at paragraph boundaries so a page break never lands mid-sentence. `.txt` and `.rtf` files are shown as plain text.
+- **Markdown is drawn as Markdown**, with headings, lists and tables. Single line breaks are kept. Images are shown as their description, raw HTML (such as `<br>`) as text, and only web and email links can be followed. A page of more than 100,000 characters, such as one very long table, is shown as plain text. Search reads the file as it was written.
 - **`.rtf` files are unwrapped to plain text**; formatting is not preserved. Older files saved in a legacy Windows encoding are decoded correctly.
 - **Comic archives have no text layer**, so they are readable but not searchable.
 
