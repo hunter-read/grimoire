@@ -39,11 +39,13 @@ from .constants import (
     LibraryFSError,
 )
 from .paths import (
+    assert_name_usable,
     assert_writable,
     in_book_section,
     is_armory,
     library_root,
     os_reason,
+    safe_destination,
     safe_join,
     to_relative,
 )
@@ -78,7 +80,7 @@ def create_folder(
     moment it exists, and the next scan interprets it correctly with no further
     steps.
     """
-    parent_dir = safe_join(parent, must_exist=True)
+    parent_dir = safe_destination(parent)
     if not parent_dir.is_dir():
         raise LibraryFSError("Parent is not a folder", code="invalid")
     assert_writable(parent_dir)
@@ -88,6 +90,7 @@ def create_folder(
         raise LibraryFSError("Name is empty", code="invalid")
     if "/" in clean or "\\" in clean or "\x00" in clean:
         raise LibraryFSError("Name cannot contain a path separator", code="invalid")
+    assert_name_usable(clean)
     if container_kind and container_kind not in CONTAINER_MARKERS:
         raise LibraryFSError(f"Unknown container kind: {container_kind}", code="invalid")
     # Through the same guard as the parent, which refuses a name over 255 bytes

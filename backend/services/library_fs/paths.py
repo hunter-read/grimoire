@@ -9,11 +9,13 @@ scanner stored.
 """
 import errno
 import os
+import unicodedata
 from pathlib import Path
 from typing import Optional
 
 from ... import library_links
 from ...config import LIBRARY_PATH
+from ...hidden_chars import NAME_JOINERS, strip_ignorable
 from ...indexer.constants import (
     ARCHIVE_EXTS,
     AUDIO_EXTS,
@@ -28,6 +30,11 @@ from .constants import ASIDE_PREFIX, BOOK_SECTIONS, COLLECTIONS, LibraryFSError
 # The longest name one folder entry may have, in bytes: ext4, btrfs, XFS, APFS
 # and NTFS all stop at 255.
 MAX_SEGMENT_BYTES = 255
+
+_ROOT_HOLDS_NO_FILES = (
+    "The library root cannot hold files directly - choose a collection "
+    "folder such as books/ or maps/, or a folder inside one."
+)
 
 
 def library_root() -> Path:
@@ -69,11 +76,7 @@ def safe_join(relative: str, *, must_exist: bool = False) -> Path:
         # write *there* rather than by sending a malformed path — and "Path is
         # empty" left the user staring at a valid file wondering what was wrong
         # with it.
-        raise LibraryFSError(
-            "The library root cannot hold files directly - choose a collection "
-            "folder such as books/ or maps/, or a folder inside one.",
-            code="invalid",
-        )
+        raise LibraryFSError(_ROOT_HOLDS_NO_FILES, code="invalid")
     if "\x00" in cleaned:
         raise LibraryFSError("Path contains an invalid character", code="invalid")
     # An absolute path is never a valid library-relative path. Silently
@@ -124,6 +127,50 @@ def safe_join(relative: str, *, must_exist: bool = False) -> Path:
     if must_exist and not exists:
         raise LibraryFSError(f"Path does not exist: {cleaned}", code="not_found")
     return lexical
+
+
+def safe_destination(relative: str) -> Path:
+    """``safe_join`` for an existing folder something is about to be put in.
+
+    The root by another spelling (``.``, ``books/..``) is refused as the empty path
+    is. Other callers have their own words for the root, so this is not theirs.
+    """
+    dest = safe_join(relative, must_exist=True)
+    if str(dest) == os.path.normpath(str(library_root())):
+        raise LibraryFSError(_ROOT_HOLDS_NO_FILES, code="invalid")
+    return dest
+
+
+#: What ends or garbles a line wherever a name is written: C0 controls, DEL and
+#: the three Unicode line ends.
+_LINE_BREAKERS = frozenset(map(chr, [*range(0x20), 0x7F, 0x85, 0x2028, 0x2029]))
+
+
+def assert_name_usable(name: str, *, typed: bool = True, had: str = "") -> None:
+    """Refuse a name the library should not hold, for one file or folder.
+
+    A control character, such as a line break, splits the name in every listing
+    and log, and a name a delete gives what it is still removing (``set_aside``)
+    would be taken for one. A ``typed`` name - chosen here, rather than brought
+    along by an upload - may not gain invisible characters either: it would read
+    the same as another. The joiners some scripts and emoji need are allowed, and
+    so is what the name it replaces, ``had``, holds already: nobody can see what
+    they would have to take out.
+    """
+    if not _LINE_BREAKERS.isdisjoint(name):
+        raise LibraryFSError(
+            "A name cannot contain control characters or line breaks", code="invalid"
+        )
+    if name.startswith(ASIDE_PREFIX):
+        raise LibraryFSError(
+            f"Names starting with '{ASIDE_PREFIX}' are kept for files being deleted",
+            code="invalid",
+        )
+    if typed and (
+        strip_ignorable(name, keep=NAME_JOINERS | frozenset(had)) != name
+        or any(unicodedata.category(ch) == "Cc" and ch not in had for ch in name)
+    ):
+        raise LibraryFSError("A name cannot contain invisible characters", code="invalid")
 
 
 def os_reason(exc: OSError) -> str:

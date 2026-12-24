@@ -1683,8 +1683,12 @@ class TestResolveUserIssuer:
         finally:
             db.close()
 
-    def test_a_new_subject_from_another_issuer_relinks_by_email(self, client, admin_setup):
-        # A real provider switch: the new provider knows the person by another subject.
+    @pytest.mark.parametrize("match_by", ["email", "username"])
+    @pytest.mark.parametrize("auto_register", [True, False])
+    def test_a_new_subject_from_another_issuer_does_not_take_a_linked_account(
+        self, client, admin_setup, match_by, auto_register
+    ):
+        # An admin says who moves with the provider, by keeping or forgetting links.
         from backend.config import SessionLocal
 
         db = SessionLocal()
@@ -1693,11 +1697,21 @@ class TestResolveUserIssuer:
             old = self._make(
                 db, username=sub, email=f"{sub}@example.com", oidc_subject=sub, issuer=self.A
             )
-            user = _resolve_user(
-                db,
-                {"sub": f"{sub}-b", "iss": self.B, "email": f"{sub}@example.com"},
-                self._eff(oidc_match_by="email", oidc_auto_register=False),
-            )
+            claims = {
+                "sub": f"{sub}-b",
+                "iss": self.B,
+                "email": f"{sub}@example.com",
+                "preferred_username": sub,
+            }
+            eff = self._eff(oidc_match_by=match_by, oidc_auto_register=auto_register)
+            with pytest.raises(_OIDCError):
+                _resolve_user(db, claims, eff)
+            db.refresh(old)
+            assert (old.oidc_subject, old.oidc_issuer) == (sub, self.A)
+            # With the link forgotten, the same sign-in links the account.
+            old.oidc_subject = old.oidc_issuer = None
+            db.commit()
+            user = _resolve_user(db, claims, eff)
             assert user.id == old.id
             assert (user.oidc_subject, user.oidc_issuer) == (f"{sub}-b", self.B)
             self._drop(db, user)

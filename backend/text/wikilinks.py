@@ -209,6 +209,10 @@ def slugify(title: Optional[str]) -> str:
 _TITLE_FORBIDDEN_RE = re.compile(r"[|\[\]\r\n]+")
 
 
+#: The longest title a page may have, as wide as its column.
+MAX_TITLE_LENGTH = 255
+
+
 def title_is_linkable(title: Optional[str]) -> bool:
     """Whether ``title`` can sit inside a `[[...]]` link without changing it."""
     return not _TITLE_FORBIDDEN_RE.search(title or "")

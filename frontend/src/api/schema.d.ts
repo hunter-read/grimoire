@@ -9148,6 +9148,8 @@ export interface components {
              * @default false
              */
             approve_script?: boolean;
+            /** Expected Script Sha256 */
+            expected_script_sha256?: string | null;
             /** Index Url */
             index_url?: string | null;
         };
@@ -9195,6 +9197,29 @@ export interface components {
             index_url?: string | null;
             /** Index Urls */
             index_urls?: string[] | null;
+        };
+        /**
+         * AddonSource
+         * @description One source that offers an add-on, and what installing from it gets.
+         *
+         *     Two sources may offer the same id with different scripts, so what an admin
+         *     approves is described per source.
+         */
+        AddonSource: {
+            /** Index Url */
+            index_url: string;
+            /** Requires Script */
+            requires_script: boolean;
+            /** Script Env */
+            script_env?: string[] | null;
+            /** Script Sha256 */
+            script_sha256: string;
+            /** Source Url */
+            source_url: string;
+            /** Update Available */
+            update_available: boolean;
+            /** Version */
+            version: string;
         };
         /** AddonUpdate */
         AddonUpdate: {
@@ -10053,9 +10078,7 @@ export interface components {
             /** Author Url */
             author_url: string;
             /** Available In */
-            available_in?: {
-                [key: string]: unknown;
-            }[];
+            available_in?: components["schemas"]["AddonSource"][];
             /** Changelog */
             changelog?: components["schemas"]["ChangelogEntry"][] | null;
             /** Description */
@@ -15515,9 +15538,7 @@ export interface components {
             /** Author Url */
             author_url: string;
             /** Available In */
-            available_in?: {
-                [key: string]: unknown;
-            }[];
+            available_in?: components["schemas"]["AddonSource"][];
             /** Available Version */
             available_version: string;
             /** Blocked Reason */

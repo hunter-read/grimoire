@@ -10,7 +10,7 @@ from ._wiki_map_io import clean_import_fog, clean_import_id, clean_import_pins
 from ._wiki_import_models import Bundle, validate_import
 from ._wiki_maps import MAP_PAGE_TYPE
 from ...text.wiki_bodies import normalize_newlines
-from ...text.wikilinks import clean_title
+from ...text.wikilinks import MAX_TITLE_LENGTH, clean_title
 
 
 # Frontmatter keys we read/write. Anything else in a foreign file is ignored.
@@ -52,8 +52,9 @@ def _record(title, body, *, visibility="gm", icon=None, icon_color=None, page_ty
     title = (title or "").strip() or "Untitled"
     return {
         # Links in the other records name it by its source key, which keeps the
-        # title as written; `_remap_links` points them at the cleaned one.
-        "title": clean_title(title) or "Untitled",
+        # title as written; `_remap_links` points them at the cleaned one, cut
+        # to what a page's title can hold.
+        "title": clean_title(title)[:MAX_TITLE_LENGTH].rstrip() or "Untitled",
         "body": body or "",
         "visibility": visibility,
         "icon": icon if isinstance(icon, str) and icon else None,

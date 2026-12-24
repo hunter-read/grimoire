@@ -18,8 +18,8 @@ Two things JSON can spell that the rest of the app cannot hold:
 Form fields, paths and query strings are percent-decoded with replacement, so
 they never carry a lone surrogate; JSON bodies are the only way in through the
 request itself. JSON or YAML that a handler parses for itself - a document sent
-as a string field, or an uploaded file - can spell one too, so those parsers
-check what they read with :func:`holds_lone_surrogate`.
+as a string field or a query parameter, or an uploaded file - can spell one too,
+so those parsers check what they read with :func:`holds_lone_surrogate`.
 
 Pure ASGI, like the other middleware here, so streamed responses are left
 alone. A body is buffered only when it is JSON, which FastAPI reads whole

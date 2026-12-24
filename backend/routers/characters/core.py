@@ -775,6 +775,11 @@ def import_character(
     schema_id = payload.get("schema_id")
     if not isinstance(schema_id, str) or not schema_id.strip():
         raise HTTPException(status_code=400, detail="That file names no schema")
+    submitted = payload.get("data")
+    if submitted is None:
+        submitted = {}
+    if not isinstance(submitted, dict):
+        raise HTTPException(status_code=400, detail="That file's character data is not readable")
 
     schema = _schema_for(db, current_user.id, schema_id)
     if not schema:
@@ -795,6 +800,12 @@ def import_character(
             raise HTTPException(
                 status_code=400, detail=f"The file's schema is not valid: {exc}"
             ) from exc
+        # The character is stored against ``schema_id``, so a schema that calls
+        # itself something else would leave it without a sheet.
+        if validated["id"] != schema_id:
+            raise HTTPException(
+                status_code=400, detail="The file's schema is not the one its character uses"
+            )
         schema = CharacterSchema(
             user_id=current_user.id,
             schema_id=validated["id"],
@@ -821,7 +832,7 @@ def import_character(
         user_id=current_user.id,
         schema_ref=schema_id,
         name=str(payload.get("name") or "")[:200],
-        data=_coerce_all(document, payload.get("data") or {}),
+        data=_coerce_all(document, submitted),
         status=helpers.character_status(payload.get("status")),
     )
     db.add(row)

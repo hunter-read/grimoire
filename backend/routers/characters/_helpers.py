@@ -299,8 +299,10 @@ def import_embedded_entries(
     for entry_id, entry in embedded.items():
         if not isinstance(entry, dict):
             continue
-        content_type = entry.get("content_type") or ""
-        if not content_type:
+        content_type = entry.get("content_type")
+        if not isinstance(content_type, str) or not content_type:
+            continue
+        if len(entry_id) > rs.MAX_ENTRY_ID_LENGTH:
             continue
 
         # Already in the catalog, or already theirs: leave it alone.

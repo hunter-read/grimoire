@@ -158,9 +158,23 @@ export default function AddonsSection() {
       api.post(`/addons/${addon.id}/install`, {
         approve_script: approveScript,
         index_url: specificIndexUrl || addon.index_url,
+        // The script the dialog described; the server refuses any other.
+        ...(approveScript && addon.requires_script && addon.script_sha256
+          ? { expected_script_sha256: addon.script_sha256 }
+          : {}),
       }),
       { scope: scopeOf(addon), success: t('addons.installed', { name: addon.name }) }
     )
+
+  // What the source an add-on is to come from says of its script. The listing's own
+  // fields are its first source's, and another may ship a different script under
+  // the same id.
+  const scriptFrom = (addon: PluginAddon, indexUrl: string | null | undefined) => {
+    const source = addon.available_in?.find((s) => s.index_url === indexUrl)
+    if (!source) return null
+    const { requires_script, script_sha256, script_env, source_url } = source
+    return { requires_script, script_sha256, script_env, source_url }
+  }
 
   // Updating is the same install call — the version in the index is what gets
   // fetched. A script-backed add-on whose script changed comes back unapproved,
@@ -168,7 +182,8 @@ export default function AddonsSection() {
   const update = (addon: PluginAddon, specificIndexUrl: string | null = null) => {
     const hasNewChangelog = (addon.changelog || []).length > 0
     const targetIndexUrl = specificIndexUrl || addon.index_url
-    if (addon.requires_script || hasNewChangelog) {
+    const script = scriptFrom(addon, targetIndexUrl)
+    if ((script ?? addon).requires_script || hasNewChangelog) {
       // The installed row knows what the current script reads; consent is to
       // what the update's will, which only the index entry can say.
       const listed = data?.available.find(
@@ -179,6 +194,8 @@ export default function AddonsSection() {
         updating: true,
         targetIndexUrl,
         script_env: listed?.script_env ?? null,
+        script_sha256: listed?.script_sha256 ?? '',
+        ...script,
       })
     } else {
       void run(
@@ -206,8 +223,9 @@ export default function AddonsSection() {
     // (We also now show the confirmation dialog for YAML add-ons if they have a changelog)
     const hasChangelog = addon.changelog && addon.changelog.length > 0
     const targetIndexUrl = specificIndexUrl || addon.index_url
-    if (addon.requires_script || hasChangelog) {
-      setConfirming({ ...addon, targetIndexUrl })
+    const pending = { ...addon, ...scriptFrom(addon, targetIndexUrl), targetIndexUrl }
+    if (pending.requires_script || hasChangelog) {
+      setConfirming(pending)
     } else {
       void install(addon, false, targetIndexUrl)
     }

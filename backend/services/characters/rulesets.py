@@ -55,6 +55,9 @@ CONFLICT_MODES = ("skip", "overwrite", "rename")
 
 MAX_IMPORT_ENTRIES = 20000
 
+#: As wide as ``ruleset_entries.entry_id``.
+MAX_ENTRY_ID_LENGTH = 200
+
 
 def campaign_ids_for(db: Session, user_id: str) -> list[str]:
     """Every campaign this user is at the table for: owned, or joined.
@@ -261,6 +264,14 @@ def import_entries(
             if not isinstance(item, dict):
                 continue
             raw_id = str(item.get("_id") or "").strip()
+            if len(raw_id) > MAX_ENTRY_ID_LENGTH:
+                failed.append(
+                    {
+                        "entry_id": f"{raw_id[:MAX_ENTRY_ID_LENGTH]}…",
+                        "reason": f"its id is longer than {MAX_ENTRY_ID_LENGTH} characters",
+                    }
+                )
+                continue
             data = {key: value for key, value in item.items() if key != "_id"}
 
             try:

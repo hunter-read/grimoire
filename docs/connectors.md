@@ -57,13 +57,16 @@ What goes:
 | Item | Sent as |
 | --- | --- |
 | Map | A Universal VTT file: the picture, the grid, and the walls, doors and lights drawn in the [map editor](uvtt-editor.md). A picture linked to a `.uvtt` file sends that file's geometry. PDF, video and archive maps cannot be sent |
-| Token | The picture, converted when the service wants another format or a smaller file. Animated and archived tokens cannot be sent |
+| Token | The picture, converted when the service wants another format or a smaller file; an animated GIF that is converted becomes one still picture. Video and archived tokens cannot be sent |
 | Audio | The track as it is. Grimoire never converts audio: a track in a format the service does not take is refused, naming the formats it does |
 | Wiki page | Its markdown, as a handout. `\|\|GM secrets\|\|` are removed, whoever sends it and whoever they are for |
 | Character | The sheet as plain sections - numbers, short lines, long texts and tables, following the sheet's layout - with its token: your token in the character's campaign, or else its portrait |
 
 You can send what you can read in Grimoire, as you could download or export it.
 Guests cannot use connectors.
+
+Grimoire waits up to 10 minutes for the other service to take one item, and works
+on up to 4 things for one person at a time.
 
 ## CozyVTT
 
@@ -115,7 +118,10 @@ What it does with each item:
 - **Your own address must be public.** An address you enter must use `https`
   and resolve to a public address. Grimoire checks the address it actually
   connects to, so a name that resolves somewhere private later is still refused.
-  Only an admin can choose an address on the local network.
+  Only an admin can choose an address on the local network. When Grimoire reaches
+  the internet through a proxy (`HTTPS_PROXY`), the proxy looks names up instead,
+  so Grimoire can refuse a private address typed as one but not a name that leads
+  to one: have the proxy refuse private addresses itself.
 - **Add-ons never see it.** A connector is a declarative definition with no code.
   Grimoire makes every request itself and adds the key on the way out.
 - **Gone with the account.** Keys are deleted with their owner, not carried over

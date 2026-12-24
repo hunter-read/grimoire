@@ -21,6 +21,26 @@ class AddonInstall(BaseModel):
 
     approve_script: bool = False
     index_url: Optional[str] = None
+    # The digest of the script being approved, as the listing gave it for this
+    # source. A script with another one is refused.
+    expected_script_sha256: Optional[str] = Field(default=None, max_length=64)
+
+
+class AddonSource(BaseModel):
+    """One source that offers an add-on, and what installing from it gets.
+
+    Two sources may offer the same id with different scripts, so what an admin
+    approves is described per source.
+    """
+
+    index_url: str
+    version: str
+    update_available: bool
+    requires_script: bool
+    script_sha256: str
+    # The script's env names when the index lists them; null when it does not.
+    script_env: Optional[list[str]] = None
+    source_url: str
 
 
 class AddonUpdate(BaseModel):
@@ -111,7 +131,7 @@ class InstalledAddon(BaseModel):
     changelog: Optional[list[ChangelogEntry]] = None
     source_url: Optional[str] = ""
     index_url: Optional[str] = ""
-    available_in: list[dict] = Field(default_factory=list)
+    available_in: list[AddonSource] = Field(default_factory=list)
 
 
 class AvailableAddon(BaseModel):
@@ -139,7 +159,7 @@ class AvailableAddon(BaseModel):
     changelog: Optional[list[ChangelogEntry]] = None
     source_url: Optional[str] = ""
     index_url: Optional[str] = ""
-    available_in: list[dict] = Field(default_factory=list)
+    available_in: list[AddonSource] = Field(default_factory=list)
 
 
 class VerifyIndexResponse(BaseModel):

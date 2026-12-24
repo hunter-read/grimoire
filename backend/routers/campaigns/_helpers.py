@@ -234,10 +234,14 @@ def can_link_resource(
 
     A book must be one the user can read themselves, and a campaign file must
     belong to this campaign. Other library media is open to every non-guest,
-    except a map, token or track read from a book folder the user cannot see.
+    except a map, token or track read from a book folder the user cannot see, or
+    marked explicit when they have that turned off - what the picker leaves out.
     """
+    from ...services.books.explicit import hides_explicit
     from ...services.media import book_folders
 
+    if book_folders.is_marked_explicit(db, resource_type, resource_id) and hides_explicit(db, user):
+        return False
     if resource_type in book_folders.MODELS:
         return book_folders.can_read_id(db, user, resource_type, resource_id)
     if resource_type == "book":

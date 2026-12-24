@@ -15,6 +15,7 @@ from ...models import WikiPage, WikiPageHidden, WikiPageLink, WikiPageShare
 from ._helpers import campaign_secrets, can_view, is_gm, strip_gm_secrets
 from ...text.gm_secrets import is_for_all_gms, secret_spans
 from ...text.wikilinks import (
+    MAX_TITLE_LENGTH,
     LinkTarget,
     build_target,
     clean_title,
@@ -34,6 +35,8 @@ def check_page_title(title: Optional[str]) -> str:
     title = (title or "").strip() or "Untitled"
     if not title_is_linkable(title):
         raise HTTPException(400, "A page title can't contain |, [, ] or a line break")
+    if len(title) > MAX_TITLE_LENGTH:
+        raise HTTPException(422, f"A page title can be at most {MAX_TITLE_LENGTH} characters")
     return title
 
 
@@ -296,6 +299,12 @@ def hidden_page_ids(db, campaign_id: str, user_id: str, campaign=None) -> set:
     return out
 
 
+def _numbered_slug(base_slug: str, n: int) -> str:
+    """``base_slug`` with ``-n`` added, kept as wide as the column at most."""
+    suffix = f"-{n}"
+    return base_slug[: MAX_TITLE_LENGTH - len(suffix)] + suffix
+
+
 def _ensure_unique_slug(
     db, campaign_id: str, base_slug: str, exclude_id: Optional[str] = None
 ) -> str:
@@ -307,7 +316,7 @@ def _ensure_unique_slug(
             q = q.filter(WikiPage.id != exclude_id)
         if q.first() is None:
             return slug
-        slug = f"{base_slug}-{n}"
+        slug = _numbered_slug(base_slug, n)
         n += 1
 
 
@@ -331,9 +340,9 @@ class SlugAllocator:
         slug = base_slug
         if slug in self._taken:
             n = self._next.get(base_slug, 2)
-            while f"{base_slug}-{n}" in self._taken:
+            while _numbered_slug(base_slug, n) in self._taken:
                 n += 1
-            slug = f"{base_slug}-{n}"
+            slug = _numbered_slug(base_slug, n)
             self._next[base_slug] = n + 1
         self._taken.add(slug)
         return slug
@@ -498,6 +507,10 @@ def rebuild_links(
             continue
         if len(stubs) >= MAX_NEW_PAGES_PER_SAVE:
             continue
+        # Nor can the stub's title be longer than a page's may be.
+        title = clean_title(link.title) or "Untitled"
+        if len(title) > MAX_TITLE_LENGTH:
+            continue
         if allocate is None:
             allocate = SlugAllocator(db, campaign.id)
         # A link's title can still hold a `[` or a line break; the stub's
@@ -505,7 +518,7 @@ def rebuild_links(
         # resolves all the same, by slug.
         stub = WikiPage(
             campaign_id=campaign.id,
-            title=clean_title(link.title) or "Untitled",
+            title=title,
             slug=allocate(slugify(link.title)),
             body="",
             visibility=visibility,

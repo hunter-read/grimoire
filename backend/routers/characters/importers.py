@@ -33,7 +33,7 @@ from ...addons.authors import parse_author
 from ...addons.manifest import AddonManifest
 from ...addons.registry import is_runnable
 from ...auth import CurrentUser, get_current_user
-from ...config import get_db
+from ...config import get_db, release_connection
 from ...models import Character, CharacterSchema
 from ...services import untrusted_yaml
 from ...services.characters import catalogue, importing
@@ -381,6 +381,9 @@ def import_external(
             ),
         )
     helpers.assert_in_campaign(db, current_user.id, body.campaign_id)
+    # Fetching, reading and mapping the character can each take a while, and
+    # none of it reads the database.
+    release_connection(db)
 
     explicit = bool(body.importer_id)
     document: Any = None

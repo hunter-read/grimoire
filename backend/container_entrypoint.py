@@ -180,10 +180,13 @@ def _is_within(path: str, parent: str) -> bool:
 def fix_ownership(root: str, uid: int, gid: int, skip: str | None = None) -> list[str]:
     """Chown everything under ``root`` that isn't already ``uid:gid``.
 
+    ``skip`` and everything in it is left alone, ``root`` too when it is that.
     Symlinks are changed themselves, never followed. Returns the paths whose
     chown failed (capped), so the caller can check those are still writable.
     """
     failed: list[str] = []
+    if skip and _is_within(root, skip):
+        return failed
 
     def fix(path: str) -> None:
         try:
@@ -456,7 +459,8 @@ def prepare(
 
     failed: list[str] = []
     for target in targets:
-        # A library mounted inside the data volume is still the user's files.
+        # A library mounted inside the data volume, or that is the backup
+        # folder as well, is still the user's files.
         skip = library if _is_within(library, target) else None
         failed += fix_ownership(target, uid, gid, skip=skip)
     checks = [(t, _access_mode(t, write=True)) for t in targets if t != HOME_DIR]

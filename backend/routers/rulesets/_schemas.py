@@ -3,6 +3,8 @@ from typing import Any, Optional
 
 from pydantic import BaseModel, Field
 
+from ...services.characters.rulesets import MAX_ENTRY_ID_LENGTH
+
 
 class RulesetSummary(BaseModel):
     """One ruleset as the manager lists it."""
@@ -74,8 +76,9 @@ class RulesetEntryListResponse(BaseModel):
 class EntryCreate(BaseModel):
     content_type: str
     data: dict[str, Any] = Field(default_factory=dict)
-    entry_id: str = ""
-    forked_from: Optional[str] = None
+    # As wide as their columns.
+    entry_id: str = Field(default="", max_length=MAX_ENTRY_ID_LENGTH)
+    forked_from: Optional[str] = Field(default=None, max_length=300)
 
 
 class EntryUpdate(BaseModel):

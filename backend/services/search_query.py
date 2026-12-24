@@ -302,7 +302,7 @@ class ParsedQuery:
     def free_text(self) -> str:
         """The free terms as one string, for the SQL ``LIKE`` search paths.
 
-        ``_books.py`` and ``_helpers.py`` match free text with ``ilike`` on whole
+        the systems and books routers match free text with ``ilike`` on whole
         columns, where a substring comparison is already a phrase match and the
         token boundaries carry no meaning. Only FTS5 needs them, so this stays
         derived rather than stored alongside them.

@@ -481,4 +481,4 @@ Password login can then be disabled (**Settings → Sign-in → Password Authent
 
 ### If you pin the settings by environment variable instead
 
-All of the above exists as `OIDC_*` environment variables (see the README table), which locks the corresponding fields in the UI. One Docker Compose trap: **compose does not pass `.env` variables that the service's `environment:` block doesn't list.** Setting `OIDC_*` only in `.env` looks correct and silently does nothing — every variable needs a line in both files.
+All of the above exists as `OIDC_*` environment variables (listed in [Configuration](configuration.md)), which locks the corresponding fields in the UI. One Docker Compose trap: **compose does not pass `.env` variables that the service's `environment:` block doesn't list.** Setting `OIDC_*` only in `.env` looks correct and silently does nothing — every variable needs a line in both files.

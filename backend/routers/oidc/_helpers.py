@@ -557,7 +557,8 @@ def _match_or_register(db: Session, claims: dict, eff: dict, tried: list[str]) -
     # 2. Existing-user matching (admin-configured). This links an account to
     # the provider for the first time, so it only considers accounts that are
     # not linked to it yet and are full accounts rather than campaign guests.
-    # An account linked through another issuer counts as not linked to this one.
+    # An account linked through another issuer is looked up too, but only to be
+    # refused below unless the link is this person's own.
     if user is None and eff["oidc_match_by"] in ("email", "username"):
         unlinked = db.query(User).filter(
             or_(User.oidc_subject.is_(None), User.oidc_issuer != issuer),
@@ -573,15 +574,24 @@ def _match_or_register(db: Session, claims: dict, eff: dict, tried: list[str]) -
                 unlinked.filter(or_(User.role.is_(None), User.role != "admin")), login_name
             )
 
-    if elsewhere is not None and (
-        user is None or (user is not elsewhere and user.oidc_subject is not None)
+    # The account linked through another issuer that stands in the way, if any:
+    # the matched one, when its link is to a subject of its own rather than this
+    # one, or the subject's own account when nothing matched. Neither is moved to
+    # this sign-in, nor is the person registered anew, which would hand them an
+    # empty account in place of theirs: an admin keeps or forgets the old links
+    # instead.
+    blocked = elsewhere if user is None else None
+    if (
+        user is not None
+        and user is not elsewhere
+        and user.oidc_subject is not None
+        and user.oidc_issuer != issuer
     ):
-        # Neither registered anew, which would hand the person an empty account
-        # in place of theirs, nor moved onto an account that has a subject of
-        # its own: an admin keeps or forgets the old links instead.
+        blocked = user
+    if blocked is not None:
         logger.info(
             "OIDC: user %s is linked through issuer %r, not %r",
-            elsewhere.id, elsewhere.oidc_issuer, issuer,
+            blocked.id, blocked.oidc_issuer, issuer,
         )
         raise _OIDCError(PROVIDER_CHANGED)
 

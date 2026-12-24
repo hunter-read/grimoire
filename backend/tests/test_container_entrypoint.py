@@ -557,6 +557,29 @@ def test_prepare_leaves_a_symlinked_backup_dir_alone(volumes, tmp_path, monkeypa
     assert [root for root, _ in chowned] == [str(data)]
 
 
+@pytest.mark.parametrize("inside", ["", "nested"])
+def test_fix_ownership_leaves_a_tree_the_library_covers(tmp_path, monkeypatch, inside):
+    root = tmp_path / inside
+    root.mkdir(exist_ok=True)
+    (root / "book.pdf").write_bytes(b"x")
+    calls = []
+    monkeypatch.setattr(ep.os, "lchown", lambda path, uid, gid: calls.append(path))
+    assert ep.fix_ownership(str(root), 4242, 4242, skip=str(root)) == []
+    assert calls == []
+
+
+def test_prepare_never_chowns_a_library_that_is_the_backup_dir(tmp_path, monkeypatch):
+    library, data = tmp_path / "library", tmp_path / "data"
+    library.mkdir()
+    (library / "book.pdf").write_bytes(b"x")
+    monkeypatch.setattr(ep, "HOME_DIR", str(tmp_path / "home"))
+    _probe_failing(monkeypatch, set())
+    calls = []
+    monkeypatch.setattr(ep.os, "lchown", lambda path, uid, gid: calls.append(path))
+    ep.prepare({"BACKUP_DIR": str(library)}, str(library), str(data), 4242, 4242, False)
+    assert not [p for p in calls if p.startswith(str(library))]
+
+
 def test_prepare_never_chowns_a_library_inside_data(volumes, tmp_path, monkeypatch):
     _, data, chowned = volumes
     library = data / "library"

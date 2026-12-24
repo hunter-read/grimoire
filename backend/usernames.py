@@ -24,7 +24,7 @@ from sqlalchemy.orm import Query, Session
 
 from .models import User
 from .models.dialect import is_postgres
-from .hidden_chars import has_ignorable, has_visible
+from .hidden_chars import BLANK, has_ignorable, has_visible
 from .sql_functions import fold_text
 
 logger = logging.getLogger("grimoire.users")
@@ -46,8 +46,9 @@ def clean_username(raw: str) -> str:
     account, and a guest converted to one. Blank names (which all fold to one,
     so the second was refused by the database), control characters (a NUL
     PostgreSQL would drop), and characters that show nothing (a zero-width
-    space, a direction mark - see ``backend/hidden_chars.py``), which would let
-    two usernames look the same, are refused.
+    space, a direction mark) or draw as blank space (the Braille blank) - see
+    ``backend/hidden_chars.py`` - which would let two usernames look the same,
+    are refused.
     """
     name = (raw or "").strip()
     if len(name) < USERNAME_MIN_LENGTH:
@@ -56,7 +57,7 @@ def clean_username(raw: str) -> str:
         raise ValueError(f"Username must be at most {USERNAME_MAX_LENGTH} characters")
     if _CONTROL.search(name):
         raise ValueError("Username must not contain control characters")
-    if has_ignorable(name):
+    if has_ignorable(name) or any(ch in BLANK for ch in name):
         raise ValueError(
             "Username can't contain invisible characters, such as zero-width spaces and "
             "joiners or the selectors some emoji use - a display name can have them"

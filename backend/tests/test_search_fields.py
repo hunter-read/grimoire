@@ -61,7 +61,7 @@ class TestParseQuery:
         assert parsed.content_query == '"opportunity attack" wizard'
 
     def test_free_text_still_joins_terms(self):
-        # free_text feeds the SQL LIKE branches in _books.py and _helpers.py,
+        # free_text feeds the SQL LIKE branches of the systems and books routers,
         # which want the flat string. Only FTS5 needs the boundaries.
         assert parse_query('"lucky feat"').free_text == "lucky feat"
 
