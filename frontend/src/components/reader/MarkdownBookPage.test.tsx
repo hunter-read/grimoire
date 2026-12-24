@@ -72,7 +72,7 @@ describe('MarkdownBookPage', () => {
 
   it('names a link around an image without a description by its address', () => {
     show('[![](https://example.com/d.png)](https://example.com) [![Dragon](d.png)](https://a.test)')
-    expect(screen.getByRole('link', { name: /example\.com/ })).toBeInTheDocument()
+    expect(screen.getByText('https://example.com')).toHaveAttribute('href', 'https://example.com')
     expect(screen.getByRole('link', { name: /Dragon/ })).toBeInTheDocument()
   })
 
