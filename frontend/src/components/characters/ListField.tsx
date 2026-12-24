@@ -4,6 +4,7 @@ import DerivedCell from './DerivedCell'
 import type { FieldDefinition } from './FieldRenderer'
 import { ghostBtn, iconBtn, fieldLabel } from './characterStyles'
 import { emptyCellFor } from './expressions'
+import { BLANK_ROWS, usePrintMode } from './print/printMode'
 
 /** One column of a list: a field definition with the key it is stored under. */
 interface ListColumn extends FieldDefinition {
@@ -57,13 +58,19 @@ export default function ListField({
   definition = {},
   value,
   onChange,
-  readOnly = false,
+  readOnly: locked = false,
   hideLabel = false,
   derivedRows,
 }: ListFieldProps) {
   const { t } = useTranslation()
+  const print = usePrintMode()
+  // Nothing to press on paper, but the cells keep their boxes.
+  const readOnly = locked || print
   const columns = definition.columns || []
-  const rows: Row[] = Array.isArray(value) ? value : []
+  const stored: Row[] = Array.isArray(value) ? value : []
+  // An empty list is a few blank rows on paper, to fill in by hand.
+  const blank = print && !stored.length && columns.length > 0
+  const rows = blank ? Array.from({ length: BLANK_ROWS }, (): Row => ({})) : stored
   const derived: unknown[] = Array.isArray(derivedRows) ? derivedRows : []
 
   const setRow = (index: number, key: string, cellValue: unknown) => {
@@ -97,9 +104,11 @@ export default function ListField({
       {definition.label && !hideLabel ? <div style={fieldLabel}>{definition.label}</div> : null}
 
       {rows.length === 0 ? (
-        <p style={{ color: 'var(--text-muted)', fontSize: 13, margin: '4px 0 8px' }}>
-          {definition.empty_text || t('characters.listEmpty')}
-        </p>
+        print ? null : (
+          <p style={{ color: 'var(--text-muted)', fontSize: 13, margin: '4px 0 8px' }}>
+            {definition.empty_text || t('characters.listEmpty')}
+          </p>
+        )
       ) : (
         <div style={{ display: 'grid', gap: 6 }}>
           {/* Column headings, shown once rather than repeated per row — a label
@@ -141,7 +150,7 @@ export default function ListField({
                         ? undefined
                         : (v) => setRow(index, column.key, v)
                     }
-                    readOnly={readOnly || column.readonly === true}
+                    readOnly={locked || column.readonly === true}
                     hideLabel
                   />
                 </div>

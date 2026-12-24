@@ -19,6 +19,7 @@ Release candidates are omitted; their contents are rolled into the stable releas
 - Rosters, share lists, guest lists and the availability chart can be searched in a large group
 - Send maps with their walls and lights, tokens, audio, wiki pages and characters to a virtual tabletop such as CozyVTT, using your own key for it
 - **Open pages stay up to date by themselves**: campaign notes and character sheets show other people's changes as they are saved, and library pages offer to show what a scan found
+- **Print a character sheet or save it as a PDF**, in portrait or landscape, with blanks to write on where a field is empty
 - Share links for character portraits and campaign tokens, which always show the current picture
 - An app connected over MCP can read your theme and its colors, to match how your Grimoire looks
 

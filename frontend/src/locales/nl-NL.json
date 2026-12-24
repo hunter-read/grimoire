@@ -4200,6 +4200,25 @@
     "entryCount_other": "{{count}} items",
     "setPortrait": "Portret instellen",
     "export": "Personage exporteren",
+    "print": "Afdrukken of opslaan als pdf",
+    "printTitle": "Personageblad afdrukken",
+    "printNow": "Afdrukken of opslaan als pdf",
+    "printHint": "Het venster dat opent drukt het blad af. Kies daar ‘Opslaan als pdf’ als printer om een pdf te bewaren.",
+    "printOrientation": "Afdrukstand",
+    "printOrientations": {
+      "portrait": "Staand",
+      "landscape": "Liggend"
+    },
+    "printPaper": "Papier",
+    "printScale": "Grootte",
+    "printScales": {
+      "fit": "Passend op pagina",
+      "small": "Klein",
+      "medium": "Middel",
+      "large": "Groot"
+    },
+    "printEntries": "Volledige beschrijvingen toevoegen",
+    "printEntriesHint": "Voegt na het blad de volledige tekst toe van de spreuken, eigenschappen en andere keuzes van het personage.",
     "importCharacter": "Personage importeren",
     "importHelp": "Haal een personage binnen dat uit Grimoire is geëxporteerd, of een dat in een andere tool is gemaakt, via een importer.",
     "importing": "Importeren…",

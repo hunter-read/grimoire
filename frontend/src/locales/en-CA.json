@@ -4200,6 +4200,25 @@
     "entryCount_other": "{{count}} entries",
     "setPortrait": "Set a portrait",
     "export": "Export character",
+    "print": "Print or save as PDF",
+    "printTitle": "Print character sheet",
+    "printNow": "Print or save as PDF",
+    "printHint": "The dialog that opens prints the sheet. To keep a PDF, choose “Save as PDF” there as the printer.",
+    "printOrientation": "Orientation",
+    "printOrientations": {
+      "portrait": "Portrait",
+      "landscape": "Landscape"
+    },
+    "printPaper": "Paper",
+    "printScale": "Size",
+    "printScales": {
+      "fit": "Fit to page",
+      "small": "Small",
+      "medium": "Medium",
+      "large": "Large"
+    },
+    "printEntries": "Add full descriptions",
+    "printEntriesHint": "Adds the full text of the character's spells, features and other picks after the sheet.",
     "importCharacter": "Import a character",
     "importHelp": "Bring in a character exported from Grimoire, or one built in another tool through an importer.",
     "importing": "Importing…",

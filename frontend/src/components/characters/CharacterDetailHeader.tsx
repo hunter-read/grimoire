@@ -1,7 +1,15 @@
 import type { Dispatch, SetStateAction } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { LuArrowLeft, LuCheck, LuDownload, LuListTree, LuEye, LuPencil } from 'react-icons/lu'
+import {
+  LuArrowLeft,
+  LuCheck,
+  LuDownload,
+  LuListTree,
+  LuEye,
+  LuPencil,
+  LuPrinter,
+} from 'react-icons/lu'
 import SendButton from '../connectors/SendButton'
 import CharacterPortrait from './CharacterPortrait'
 import type { PortraitPatch } from './characterMedia'
@@ -27,12 +35,13 @@ interface Props {
   onError: (message: string) => void
   onRename: (name: string) => Promise<void>
   onExport: () => Promise<void>
+  onPrint: () => void
 }
 
 /**
  * The character detail view's header: back to the list, the portrait, the
  * name, where the character is played and who may edit it, the save status,
- * and the all-values and export buttons.
+ * and the all-values, print and export buttons.
  */
 export default function CharacterDetailHeader({
   character,
@@ -49,6 +58,7 @@ export default function CharacterDetailHeader({
   onError,
   onRename,
   onExport,
+  onPrint,
 }: Props) {
   const navigate = useNavigate()
   const { t } = useTranslation()
@@ -197,6 +207,17 @@ export default function CharacterDetailHeader({
             style={actionBtn}
           >
             <LuListTree size={16} />
+          </button>
+        ) : null}
+        {hasDocument ? (
+          <button
+            type="button"
+            onClick={onPrint}
+            aria-label={t('characters.print')}
+            title={t('characters.print')}
+            style={actionBtn}
+          >
+            <LuPrinter size={16} />
           </button>
         ) : null}
         <button

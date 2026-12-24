@@ -1,3 +1,7 @@
+import type { CSSProperties } from 'react'
+import PrintControl from './print/PrintControl'
+import { usePrintMode } from './print/printMode'
+
 /**
  * One value's rung on a ladder of lists - `<g-tier>` in a layout.
  *
@@ -24,6 +28,18 @@ export interface TierSelectProps {
   onChange?: (level: number) => void
 }
 
+const tierBox: CSSProperties = {
+  gridArea: '1 / 1',
+  width: '100%',
+  minWidth: 0,
+  padding: '2px 4px',
+  font: 'inherit',
+  fontSize: 11,
+  background: 'var(--bg-deep)',
+  border: '1px solid var(--border-control)',
+  borderRadius: 4,
+}
+
 export default function TierSelect({
   level,
   labels,
@@ -32,6 +48,17 @@ export default function TierSelect({
   disabled,
   onChange,
 }: TierSelectProps) {
+  const print = usePrintMode()
+  if (print) {
+    return (
+      <span className="gc-tier" style={{ display: 'inline-grid', alignItems: 'center' }}>
+        <PrintControl control="select" style={{ ...tierBox, textAlign: 'center' }}>
+          {/* Not on the ladder yet: a blank to write in. */}
+          {level ? labels[level] : ''}
+        </PrintControl>
+      </span>
+    )
+  }
   return (
     <span className="gc-tier" style={{ display: 'inline-grid', alignItems: 'center' }}>
       <select
@@ -41,16 +68,8 @@ export default function TierSelect({
         title={titles[level] || labels[level]}
         onChange={(event) => onChange?.(Number(event.target.value))}
         style={{
-          gridArea: '1 / 1',
-          width: '100%',
-          minWidth: 0,
-          padding: '2px 4px',
-          font: 'inherit',
-          fontSize: 11,
+          ...tierBox,
           color: 'transparent',
-          background: 'var(--bg-deep)',
-          border: '1px solid var(--border-control)',
-          borderRadius: 4,
           cursor: disabled ? 'default' : 'pointer',
         }}
       >

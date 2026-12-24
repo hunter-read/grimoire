@@ -79,6 +79,8 @@ ALLOWED_PROPERTIES: frozenset = frozenset(
         "text-align", "text-decoration", "text-transform", "text-indent",
         "text-overflow", "white-space", "word-break", "overflow-wrap",
         "vertical-align", "list-style", "list-style-type", "list-style-position",
+        # where a printed sheet breaks across pages
+        "break-before", "break-after", "break-inside", "orphans", "widows",
         # harmless extras
         "visibility", "cursor", "table-layout", "caption-side", "aspect-ratio",
         "object-fit", "object-position", "writing-mode", "text-shadow",

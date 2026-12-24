@@ -14,6 +14,8 @@ import ContentListField from './ContentListField'
 import ImageField from './ImageField'
 import TextMarkdown from '../TextMarkdown'
 import { isMarkdownField } from './markdownField'
+import PrintControl from './print/PrintControl'
+import { usePrintMode } from './print/printMode'
 import type { ContentTypeDefinition } from './ContentEntryDetail'
 
 /** One option of a select or multiselect: a bare value, or a value with its label. */
@@ -74,6 +76,9 @@ interface Props {
  * says the value shown was worked out from the player's choices; `onReset`,
  * once they have typed over it, hands it back to that automatic value. Neither
  * is set for a plain field, which renders exactly as it always did.
+ *
+ * On paper (`usePrintMode`) a control is drawn as its text in the same box, and
+ * a value that is not there as a blank to write in.
  */
 export default function FieldRenderer({
   name,
@@ -101,6 +106,7 @@ export default function FieldRenderer({
   stepper,
 }: Props) {
   const { t } = useTranslation()
+  const print = usePrintMode()
   const inputId = useId()
   const type = definition.type || 'text'
   const label = definition.label || name
@@ -201,15 +207,24 @@ export default function FieldRenderer({
           {onOverride ? (
             <OverridableValue
               label={label}
-              display={formatDisplay(type, value, definition)}
+              display={formatDisplay(type, value, definition, print)}
               raw={value}
               overridden={overridden}
               onOverride={onOverride}
             />
           ) : (
-            formatDisplay(type, value, definition)
+            formatDisplay(type, value, definition, print)
           )}
         </div>
+      </div>
+    )
+  }
+
+  if (print) {
+    return (
+      <div className="gc-field">
+        {label_el}
+        {renderPrinted(type, value, definition)}
       </div>
     )
   }
@@ -434,6 +449,41 @@ function renderNumberBox({
   )
 }
 
+/** The control for a field as it goes on paper: its text, in the same box. */
+function renderPrinted(type: string, value: unknown, definition: FieldDefinition): ReactNode {
+  if (type === 'checkbox') {
+    // Still a checkbox: a box to tick reads the same on paper.
+    return <input type="checkbox" checked={!!value} readOnly style={{ width: 16, height: 16 }} />
+  }
+  const text = formatDisplay(type, value, definition, true)
+  if (type === 'textarea') {
+    // As tall as the sheet drew it, so there is room to write.
+    const minHeight = `calc(${definition.rows || 4} * 1.2em + 14px)`
+    return (
+      <PrintControl control="textarea" style={{ ...fieldInput, minHeight }}>
+        {text}
+      </PrintControl>
+    )
+  }
+  if (type === 'select') {
+    return (
+      <PrintControl control="select" style={fieldInput}>
+        {text}
+      </PrintControl>
+    )
+  }
+  const isNumber = type === 'number'
+  return (
+    <PrintControl
+      control="input"
+      type={isNumber ? 'number' : 'text'}
+      style={isNumber ? { ...fieldInput, textAlign: 'center' } : fieldInput}
+    >
+      {text}
+    </PrintControl>
+  )
+}
+
 // Read-only display. A checkbox reads as a tick rather than "true", and a select
 // shows its option's label rather than the stored value — the value is an
 // identifier, and showing it would leak a detail the player never chose.
@@ -441,13 +491,20 @@ function optionValueOf(option: Option) {
   return typeof option === 'object' ? option.value : option
 }
 
-function formatDisplay(type: string, value: unknown, definition: FieldDefinition) {
-  if (type === 'checkbox') return value ? '✓' : '—'
+function formatDisplay(
+  type: string,
+  value: unknown,
+  definition: FieldDefinition,
+  // On paper nothing there is a blank to write in, not a dash.
+  print = false
+) {
+  const nothing = print ? '' : '—'
+  if (type === 'checkbox') return value ? '✓' : nothing
   if (type === 'select') {
     const match = (definition.options || []).find((option) => optionValueOf(option) === value)
     if (match !== undefined) return typeof match === 'object' ? match.label || match.value : match
   }
-  if (value === null || value === undefined || value === '') return '—'
+  if (value === null || value === undefined || value === '') return nothing
   if (isMarkdownField(definition)) {
     return <TextMarkdown className="gc-markdown" text={String(value)} />
   }

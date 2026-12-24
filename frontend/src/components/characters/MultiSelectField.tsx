@@ -1,6 +1,7 @@
 import { useId } from 'react'
 import { fieldLabel } from './characterStyles'
 import type { FieldDefinition, Option } from './FieldRenderer'
+import { usePrintMode } from './print/printMode'
 
 export interface MultiSelectFieldProps {
   name: string
@@ -32,6 +33,7 @@ export default function MultiSelectField({
   hideLabel = false,
 }: MultiSelectFieldProps) {
   const groupId = useId()
+  const print = usePrintMode()
   const options = definition.options || []
   const selected: unknown[] = Array.isArray(value) ? value : []
 
@@ -51,7 +53,7 @@ export default function MultiSelectField({
       <div className="gc-field gc-field-readonly">
         {hideLabel ? null : <div style={fieldLabel}>{definition.label || name}</div>}
         <div style={{ padding: '6px 8px', fontSize: 14, color: 'var(--text)' }}>
-          {labels.length ? labels.join(', ') : '—'}
+          {labels.length ? labels.join(', ') : print ? '' : '—'}
         </div>
       </div>
     )
@@ -83,6 +85,7 @@ export default function MultiSelectField({
                 id={optionId}
                 type="checkbox"
                 checked={selected.includes(optionValue)}
+                readOnly={print}
                 onChange={() => toggle(optionValue)}
                 style={{ width: 15, height: 15, accentColor: 'var(--gold)' }}
               />

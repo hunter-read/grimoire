@@ -4,12 +4,14 @@ import { useTranslation } from 'react-i18next'
 import { LuSearch, LuTrash2, LuPencil } from 'react-icons/lu'
 import ContentBrowser from './ContentBrowser'
 import type { ContentRefValue } from './ContentBrowser'
+import ContentListName from './ContentListName'
 import FieldRenderer from './FieldRenderer'
 import type { FieldDefinition } from './FieldRenderer'
 import ContentEntryDetail from './ContentEntryDetail'
 import type { ContentFieldDefinition, ContentTypeDefinition } from './ContentEntryDetail'
 import { ghostBtn, iconBtn, fieldLabel } from './characterStyles'
 import { entryRow, perEntryState, startEntryRow } from './entryRows'
+import { BLANK_ROWS, usePrintMode } from './print/printMode'
 import { SheetFormulaContext } from './sheetFormulaContext'
 
 type EntryValues = Record<string, unknown>
@@ -49,17 +51,25 @@ export default function ContentListField({
   schemaId,
   typeDefinition = {},
   onChange,
-  readOnly = false,
+  readOnly: locked = false,
   hideLabel = false,
 }: ContentListFieldProps) {
   const { t } = useTranslation()
+  const print = usePrintMode()
+  // Nothing to press on paper, but the cells keep their boxes.
+  const readOnly = locked || print
   const [browsing, setBrowsing] = useState(false)
   // Which rows are open to show the whole entry, by position.
   const [open, setOpen] = useState(() => new Set<number>())
   // The character as formulas read it, from the sheet this list is drawn in.
   const sheet = useContext(SheetFormulaContext)
 
-  const rows: ContentRefValue[] = Array.isArray(value) ? value : []
+  const stored: ContentRefValue[] = Array.isArray(value) ? value : []
+  // An empty list is a few blank rows on paper, to fill in by hand.
+  const rows =
+    print && !stored.length
+      ? Array.from({ length: BLANK_ROWS }, (): ContentRefValue => ({ _inline: true, name: '' }))
+      : stored
   const perFields = definition.per_entry_fields || {}
   // `display_columns` draws the list as a table of the entries' own properties
   // - a spell's level, casting time and range - the way a printed sheet lists
@@ -139,8 +149,8 @@ export default function ContentListField({
   const cell: CSSProperties = { padding: '6px 6px', fontSize: 12, verticalAlign: 'middle' }
   const perCells = (row: ContentRefValue, index: number) =>
     perShown.map(([key, perDefinition]) => {
-      const { shown, locked } = states[index][key]
-      const fixed = readOnly || locked
+      const { shown, locked: held } = states[index][key]
+      const fixed = locked || held
       return (
         <td key={key} style={{ ...cell, width: perDefinition.type === 'checkbox' ? 1 : 70 }}>
           {shown ? (
@@ -148,7 +158,7 @@ export default function ContentListField({
               name={`${name}.${index}.${key}`}
               definition={perDefinition}
               value={row?._per?.[key]}
-              onChange={fixed ? undefined : (v) => setPer(index, key, v)}
+              onChange={fixed || print ? undefined : (v) => setPer(index, key, v)}
               readOnly={fixed}
               hideLabel={columns.length > 0}
             />
@@ -195,84 +205,26 @@ export default function ContentListField({
               const missing = !!row?._ref && !entry
               const expanded = open.has(index)
               const detail = entry || (row?._inline ? row : null)
+              const rowName = String(
+                row?._inline
+                  ? row.name || (print ? '' : t('characters.customEntry'))
+                  : entry?.name || row?._ref || ''
+              )
               return (
                 <Fragment key={row?._ref || `inline-${index}`}>
                   <tr style={{ borderBottom: expanded ? 'none' : '1px solid var(--border)' }}>
                     <td style={cell}>
-                      {row?._inline ? (
-                        <button
-                          type="button"
-                          onClick={() => toggle(index)}
-                          aria-expanded={expanded}
-                          aria-label={t(
-                            expanded ? 'characters.hideEntry' : 'characters.showEntry',
-                            {
-                              name: row.name || t('characters.customEntry'),
-                            }
-                          )}
-                          style={nameButton}
-                        >
-                          <span style={{ display: 'block', fontWeight: 600, fontSize: 13 }}>
-                            <span
-                              aria-hidden="true"
-                              style={{ marginRight: 4, color: 'var(--text-muted)' }}
-                            >
-                              {expanded ? '▾' : '▸'}
-                            </span>
-                            <span>{row.name || t('characters.customEntry')}</span>
-                          </span>
-                          {!columns.length && summaryOf(row, typeDefinition) ? (
-                            <span
-                              style={{ display: 'block', fontSize: 11, color: 'var(--text-muted)' }}
-                            >
-                              {summaryOf(row, typeDefinition)}
-                            </span>
-                          ) : null}
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => toggle(index)}
-                          aria-expanded={expanded}
-                          aria-label={t(
-                            expanded ? 'characters.hideEntry' : 'characters.showEntry',
-                            {
-                              name: (entry?.name as string | undefined) || row?._ref,
-                            }
-                          )}
-                          style={nameButton}
-                        >
-                          <span style={{ display: 'block', fontWeight: 600, fontSize: 13 }}>
-                            {/* Its own element, so the name stays a clean text on its
-                                own - for a screen reader, and for finding it. */}
-                            <span
-                              aria-hidden="true"
-                              style={{ marginRight: 4, color: 'var(--text-muted)' }}
-                            >
-                              {expanded ? '▾' : '▸'}
-                            </span>
-                            <span>{(entry?.name as string | undefined) || row?._ref}</span>
-                            {missing ? (
-                              <span
-                                style={{ color: 'var(--warning)', fontSize: 11, marginLeft: 6 }}
-                              >
-                                {t('characters.entryMissing')}
-                              </span>
-                            ) : null}
-                          </span>
-                          {entry && !columns.length ? (
-                            <span
-                              style={{ display: 'block', fontSize: 11, color: 'var(--text-muted)' }}
-                            >
-                              {summaryOf(entry, typeDefinition)}
-                            </span>
-                          ) : null}
-                        </button>
-                      )}
+                      <ContentListName
+                        name={rowName}
+                        summary={columns.length || !detail ? '' : summaryOf(detail, typeDefinition)}
+                        missing={missing}
+                        expanded={expanded}
+                        onToggle={() => toggle(index)}
+                      />
                     </td>
                     {columns.map((column) => (
                       <td key={column.key} style={{ ...cell, color: 'var(--text-dim)' }}>
-                        {formatCell(detail?.[column.key])}
+                        {formatCell(detail?.[column.key], print)}
                       </td>
                     ))}
                     {perCells(row, index)}
@@ -396,21 +348,11 @@ const headCell: CSSProperties = {
   borderBottom: '1px solid var(--border)',
 }
 
-const nameButton: CSSProperties = {
-  background: 'none',
-  border: 'none',
-  padding: 0,
-  color: 'var(--text)',
-  textAlign: 'left',
-  cursor: 'pointer',
-  font: 'inherit',
-  width: '100%',
-}
-
-function formatCell(value: unknown): string {
-  if (value === null || value === undefined || value === '') return '—'
+function formatCell(value: unknown, print: boolean): string {
+  if (value === null || value === undefined || value === '' || value === false) {
+    return print ? '' : '—'
+  }
   if (value === true) return '✓'
-  if (value === false) return '—'
   return Array.isArray(value) ? value.join(', ') : String(value)
 }
 

@@ -8,6 +8,7 @@ import ChoiceDialog from '../components/characters/ChoiceDialog'
 import PromptDialog from '../components/characters/PromptDialog'
 import { PromptLauncher, withoutPending } from '../components/characters/sheetPrompts'
 import AllValuesDialog from '../components/characters/AllValuesDialog'
+import SheetPrintView from '../components/characters/print/SheetPrintView'
 import RawCharacterData from '../components/characters/RawCharacterData'
 import PortraitDialog from '../components/characters/PortraitDialog'
 import { CharacterMediaContext } from '../components/characters/characterMedia'
@@ -69,6 +70,8 @@ export default function CharacterDetailView() {
 
   // Every value, whatever the sheet's layout chooses to show.
   const [showingAll, setShowingAll] = useState(false)
+  // The sheet as it goes on paper.
+  const [printing, setPrinting] = useState(false)
   // The art, large: where it is seen properly, and where the owner frames it.
   const [showingPortrait, setShowingPortrait] = useState(false)
 
@@ -163,6 +166,7 @@ export default function CharacterDetailView() {
           onError={setError}
           onRename={rename}
           onExport={exportCharacter}
+          onPrint={() => setPrinting(true)}
         />
 
         {error ? (
@@ -238,6 +242,18 @@ export default function CharacterDetailView() {
             onOverride={onOverride}
             readOnly={readOnly}
             onClose={() => setShowingAll(false)}
+          />
+        ) : null}
+
+        {printing && document ? (
+          <SheetPrintView
+            name={character.name || t('characters.untitled')}
+            sheetName={sheetName}
+            document={document}
+            data={data}
+            entries={{ ...(character.entries || {}), ...pickedEntries }}
+            schemaId={character.schema_ref}
+            onClose={() => setPrinting(false)}
           />
         ) : null}
 

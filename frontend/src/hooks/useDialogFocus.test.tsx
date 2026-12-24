@@ -70,6 +70,26 @@ describe('useDialogFocus', () => {
     expect(screen.getByText('Last')).toHaveFocus()
   })
 
+  it('passes over controls that are inert', async () => {
+    function WithPreview() {
+      const ref = useRef<HTMLDivElement>(null)
+      useDialogFocus(ref, {})
+      return (
+        <div ref={ref} role="dialog" aria-label="Test" tabIndex={-1}>
+          <button>First</button>
+          <button>Last</button>
+          <div inert>
+            <a href="#preview">Preview</a>
+          </div>
+        </div>
+      )
+    }
+    render(<WithPreview />)
+    screen.getByText('Last').focus()
+    await userEvent.tab()
+    expect(screen.getByText('First')).toHaveFocus()
+  })
+
   it('lets Tab move normally between the ends', async () => {
     render(<Dialog />)
     await userEvent.tab()

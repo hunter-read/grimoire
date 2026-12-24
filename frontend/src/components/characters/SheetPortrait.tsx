@@ -3,6 +3,7 @@ import { LuImagePlus } from 'react-icons/lu'
 import { characters as charactersApi } from '../../api'
 import { useCharacterMedia } from './characterMedia'
 import { framedImageStyle } from './portraitCrop'
+import { usePrintMode } from './print/printMode'
 import usePortraitUpload, { IMAGE_ACCEPT } from './usePortraitUpload'
 
 interface Props {
@@ -24,6 +25,7 @@ interface Props {
 export default function SheetPortrait({ className }: Props) {
   const { t } = useTranslation()
   const media = useCharacterMedia()
+  const print = usePrintMode()
   // Hooks run unconditionally; with no character the upload is never offered.
   const { inputRef, busy, upload, choose } = usePortraitUpload({
     character: media?.character || { id: '' },
@@ -37,7 +39,7 @@ export default function SheetPortrait({ className }: Props) {
   const classes = ['gc-portrait', className].filter(Boolean).join(' ')
 
   if (!character.portrait_path) {
-    if (readOnly) return null
+    if (readOnly || print) return null
     return (
       <figure className={`${classes} gc-portrait-empty`}>
         <button
@@ -63,6 +65,15 @@ export default function SheetPortrait({ className }: Props) {
     )
   }
 
+  const image = (
+    <img
+      src={charactersApi.portraitUrl(character.id, character.portrait_version)}
+      alt={t('characters.portraitOf', { name })}
+      style={framedImageStyle(character.portrait_crop)}
+    />
+  )
+  if (print) return <figure className={classes}>{image}</figure>
+
   return (
     <figure className={classes}>
       <button
@@ -72,11 +83,7 @@ export default function SheetPortrait({ className }: Props) {
         aria-label={t('characters.viewPortrait')}
         title={t('characters.viewPortrait')}
       >
-        <img
-          src={charactersApi.portraitUrl(character.id, character.portrait_version)}
-          alt={t('characters.portraitOf', { name })}
-          style={framedImageStyle(character.portrait_crop)}
-        />
+        {image}
       </button>
     </figure>
   )

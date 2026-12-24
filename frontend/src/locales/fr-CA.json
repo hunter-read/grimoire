@@ -4200,6 +4200,25 @@
     "entryCount_other": "{{count}} entrées",
     "setPortrait": "Définir un portrait",
     "export": "Exporter le personnage",
+    "print": "Imprimer ou enregistrer en PDF",
+    "printTitle": "Imprimer la feuille de personnage",
+    "printNow": "Imprimer ou enregistrer en PDF",
+    "printHint": "La fenêtre qui s'ouvre imprime la feuille. Pour garder un PDF, choisissez-y « Enregistrer au format PDF » comme imprimante.",
+    "printOrientation": "Orientation",
+    "printOrientations": {
+      "portrait": "Portrait",
+      "landscape": "Paysage"
+    },
+    "printPaper": "Papier",
+    "printScale": "Taille",
+    "printScales": {
+      "fit": "Ajuster à la page",
+      "small": "Petite",
+      "medium": "Moyenne",
+      "large": "Grande"
+    },
+    "printEntries": "Ajouter les descriptions complètes",
+    "printEntriesHint": "Ajoute après la feuille le texte complet des sorts, des aptitudes et des autres choix du personnage.",
     "importCharacter": "Importer un personnage",
     "importHelp": "Importez un personnage exporté depuis Grimoire, ou créé dans un autre outil grâce à un importateur.",
     "importing": "Importation…",

@@ -5,18 +5,14 @@ import type { FieldDefinition } from './FieldRenderer'
 import LayoutRenderer from './LayoutRenderer'
 import { SheetFormulaContext } from './sheetFormulaContext'
 import type { SheetDocument } from './LayoutRenderer'
-import {
-  computeValues,
-  runValidators,
-  buildContext,
-  isVisible,
-  computedOverrides,
-} from './expressions'
+import { runValidators, isVisible, computedOverrides } from './expressions'
 import { sectionHeading } from './characterStyles'
 import ValidatorMessages from './ValidatorMessages'
 import { hiddenFields, visibleValidators } from './validatorVisibility'
 import { fieldState } from './onPick'
 import { forViewport, usePhoneViewport } from './phoneLayout'
+import { usePrintMode } from './print/printMode'
+import useSheetValues from './useSheetValues'
 
 type Values = Record<string, unknown>
 
@@ -45,6 +41,8 @@ interface Props {
   readOnly?: boolean
   entries?: Record<string, unknown>
   schemaId?: string
+  /** The class the sheet's stylesheet is confined to, when not the usual one. */
+  scope?: string
 }
 
 /**
@@ -80,30 +78,16 @@ export default function CharacterSheet({
   // detail view so no field has to fetch its own.
   entries = {},
   schemaId,
+  scope,
 }: Props) {
   const { t } = useTranslation()
   // The phone layout, when the sheet has one and the screen is phone-sized,
   // stands in for the desktop one. Values and validators are the same
-  // whichever layout draws them.
-  const phone = usePhoneViewport()
+  // whichever layout draws them. Paper is never a phone.
+  const print = usePrintMode()
+  const phone = usePhoneViewport() && !print
   const layoutDocument = useMemo(() => forViewport(schemaDocument, phone), [schemaDocument, phone])
-  // Entries ride in the evaluation context so `sum_refs(spells, 'level')` can
-  // read a referenced entry's own properties.
-  const withEntries = useMemo<Values>(
-    () => (Object.keys(entries).length ? { ...(data || {}), _entries: entries } : data || {}),
-    [data, entries]
-  )
-  const computed = useMemo<Values>(
-    () => computeValues(schemaDocument, withEntries),
-    [schemaDocument, withEntries]
-  )
-
-  // `visible_if` is evaluated against fields and computed values together, so a
-  // block can hinge on a derived number.
-  const context = useMemo<Values>(
-    () => ({ ...buildContext(schemaDocument, withEntries), ...computed }),
-    [schemaDocument, withEntries, computed]
-  )
+  const { withEntries, computed, context } = useSheetValues(schemaDocument, data, entries)
   // Validators run locally so the sheet reacts as you type; the server reports
   // them too and is the authority. One attached to a field the sheet is hiding
   // waits until the field is shown, as there is nothing on the sheet to fix.
@@ -130,7 +114,7 @@ export default function CharacterSheet({
   if (Array.isArray(layoutDocument.layout_ast) && layoutDocument.layout_ast.length) {
     return (
       <>
-        <ValidatorMessages results={validators} />
+        {print ? null : <ValidatorMessages results={validators} />}
         <LayoutRenderer
           ast={layoutDocument.layout_ast}
           document={layoutDocument}
@@ -143,6 +127,7 @@ export default function CharacterSheet({
           readOnly={readOnly}
           entries={entries}
           schemaId={schemaId}
+          scope={scope}
         />
       </>
     )
@@ -157,7 +142,7 @@ export default function CharacterSheet({
   return (
     <SheetFormulaContext.Provider value={context}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
-        <ValidatorMessages results={validators} />
+        {print ? null : <ValidatorMessages results={validators} />}
         {layout.map((section, index) => {
           // A whole section can hinge on a condition — a spellcasting block for
           // casters only — so it is checked before anything in it is drawn.

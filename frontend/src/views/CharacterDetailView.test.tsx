@@ -386,6 +386,45 @@ describe('CharacterDetailView', () => {
     })
   })
 
+  describe('printing', () => {
+    it('opens the sheet as it prints, and closes it again', async () => {
+      renderView()
+      await userEvent.click(await screen.findByRole('button', { name: 'Print or save as PDF' }))
+      const view = screen.getByRole('dialog', { name: 'Print character sheet' })
+      expect(within(view).getByText('Basics')).toBeInTheDocument()
+      expect(within(view).getByText('16')).toBeInTheDocument()
+
+      await userEvent.click(within(view).getByRole('button', { name: 'Close' }))
+      expect(screen.queryByRole('dialog', { name: 'Print character sheet' })).toBeNull()
+    })
+
+    it('prints an edit that has not been saved yet', async () => {
+      renderView()
+      const input = await screen.findByLabelText('Strength')
+      await userEvent.clear(input)
+      await userEvent.type(input, '18')
+      await userEvent.click(screen.getByRole('button', { name: 'Print or save as PDF' }))
+      const view = screen.getByRole('dialog', { name: 'Print character sheet' })
+      expect(within(view).getByText('18')).toBeInTheDocument()
+    })
+
+    it('is there for someone who may only read the sheet', async () => {
+      mockGet.mockResolvedValue({ ...CHARACTER, owned: false })
+      renderView()
+      expect(await screen.findByText(/read only/i)).toBeInTheDocument()
+      await userEvent.click(await screen.findByRole('button', { name: 'Print or save as PDF' }))
+      expect(screen.getByRole('dialog', { name: 'Print character sheet' })).toBeInTheDocument()
+    })
+
+    it('is not offered when the sheet is not installed', async () => {
+      mockGet.mockResolvedValue({ ...CHARACTER, schema_missing: true })
+      mockGetSchema.mockRejectedValue(new Error('gone'))
+      renderView()
+      await waitFor(() => expect(screen.getByLabelText('Name')).toHaveValue('Vex'))
+      expect(screen.queryByRole('button', { name: 'Print or save as PDF' })).toBeNull()
+    })
+  })
+
   it('surfaces a load failure', async () => {
     mockGet.mockRejectedValue(new Error('nope'))
     renderView()

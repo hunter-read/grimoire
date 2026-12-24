@@ -5,6 +5,7 @@ import { characters as charactersApi } from '../../api'
 import { useCharacterMedia } from './characterMedia'
 import { IMAGE_ACCEPT } from './usePortraitUpload'
 import { fieldLabel, iconBtn } from './characterStyles'
+import { usePrintMode } from './print/printMode'
 
 interface Props {
   name: string
@@ -27,11 +28,12 @@ interface Props {
 export default function ImageField({ name, label, value, readOnly = false, hideLabel }: Props) {
   const { t } = useTranslation()
   const media = useCharacterMedia()
+  const print = usePrintMode()
   const inputRef = useRef<HTMLInputElement>(null)
   const labelId = useId()
   const [busy, setBusy] = useState(false)
   const stored = typeof value === 'string' && value ? value : null
-  const editable = Boolean(media) && !readOnly && !media?.readOnly
+  const editable = Boolean(media) && !print && !readOnly && !media?.readOnly
 
   const upload = async (file?: File | null) => {
     if (!file || !media) return
@@ -81,7 +83,7 @@ export default function ImageField({ name, label, value, readOnly = false, hideL
             <span>{t('characters.addImage')}</span>
           </button>
         ) : (
-          <span className="gc-image-empty">{t('characters.noImage')}</span>
+          <span className="gc-image-empty">{print ? '' : t('characters.noImage')}</span>
         )}
       </div>
       {editable && src ? (
