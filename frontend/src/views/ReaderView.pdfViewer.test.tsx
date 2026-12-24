@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import ReaderView from './ReaderView'
@@ -255,11 +255,15 @@ describe('ReaderView - books that are not PDFs', () => {
     ['an EPUB', EPUB, 1],
     ['a comic', COMIC, 0],
   ])('asks for contents and word positions only where there are any: %s', async (_l, book, n) => {
+    const asked = (what: string) =>
+      mockGet.mock.calls.filter(([url]) => String(url).includes(`/${what}`))
     openBook(book)
     await screen.findByRole('heading', { name: 'Core Rules' })
+    // Both books ask for their page's text, in an effect that can run just after
+    // the title appears. The one asking for words runs with it.
+    await waitFor(() => expect(asked('text')).toHaveLength(1))
     expect(screen.queryAllByRole('button', { name: 'Contents' })).toHaveLength(n)
-    const words = mockGet.mock.calls.filter(([url]) => String(url).includes('/words'))
-    expect(words).toHaveLength(n)
+    expect(asked('words')).toHaveLength(n)
     await userEvent.keyboard('t')
     expect(screen.queryAllByTestId('reader-sidebar')).toHaveLength(n)
   })
