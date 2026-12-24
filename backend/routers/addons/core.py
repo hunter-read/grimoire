@@ -20,6 +20,14 @@ logger = logging.getLogger("grimoire.addons")
 _SCRIPT_APPROVAL_SESSION_ONLY = "Approving an add-on's script needs a signed-in session"
 
 
+def _source_tree(index_url: str) -> str:
+    """The GitHub folder an index's paths are relative to, for "view source" links."""
+    m = re.match(r"^https://raw\.githubusercontent\.com/([^/]+)/([^/]+)/(.*)/[^/]+$", index_url)
+    if m:
+        return f"https://github.com/{m.group(1)}/{m.group(2)}/tree/{m.group(3)}/"
+    return "https://github.com/grimoire-codex/community-add-ons/tree/main/"
+
+
 def list_addons(
     _: CurrentUser = Depends(require_admin),  # noqa: ARG001
     db: Session = Depends(get_db),
@@ -65,7 +73,11 @@ def list_addons(
             available_in.append({
                 "index_url": e.index_url,
                 "version": e.version,
-                "update_available": is_newer
+                "update_available": is_newer,
+                "requires_script": e.requires_script,
+                "script_sha256": e.script_sha256,
+                "script_env": e.script_env,
+                "source_url": _source_tree(e.index_url) + os.path.dirname(e.path),
             })
 
         newer = any(a["update_available"] for a in available_in)
@@ -77,8 +89,7 @@ def list_addons(
                 if addons.is_newer(c["version"], current["version"])
             ]
 
-        m = re.match(r"^https://raw\.githubusercontent\.com/([^/]+)/([^/]+)/(.*)/[^/]+$", primary.index_url)
-        base_source_url = f"https://github.com/{m.group(1)}/{m.group(2)}/tree/{m.group(3)}/" if m else "https://github.com/grimoire-codex/community-add-ons/tree/main/"
+        base_source_url = _source_tree(primary.index_url)
 
         if current is not None:
             matching_entry = source_entry or primary
@@ -266,7 +277,13 @@ def install_addon(
     if data.approve_script:
         api_keys.assert_session(current_user, _SCRIPT_APPROVAL_SESSION_ONLY)
     try:
-        addons.install_addon(db, addon_id, approve_script=data.approve_script, index_url=data.index_url)
+        addons.install_addon(
+            db,
+            addon_id,
+            approve_script=data.approve_script,
+            index_url=data.index_url,
+            expected_script_sha256=data.expected_script_sha256,
+        )
     except addons.AddonFetchError as exc:
         raise HTTPException(502, f"Could not download the add-on: {exc}") from exc
     except addons.AddonError as exc:

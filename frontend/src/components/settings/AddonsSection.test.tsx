@@ -279,7 +279,10 @@ describe('AddonsSection', () => {
     await user.click(within(dialog).getByRole('button', { name: /^addons.install$/i }))
 
     await waitFor(() =>
-      expect(api.post).toHaveBeenCalledWith('/addons/drivethru/install', { approve_script: true })
+      expect(api.post).toHaveBeenCalledWith('/addons/drivethru/install', {
+        approve_script: true,
+        expected_script_sha256: 'a'.repeat(64),
+      })
     )
   })
 
@@ -562,6 +565,50 @@ describe('AddonsSection', () => {
       expect(api.post).toHaveBeenCalledWith('/addons/ttrpg-wiki/install', {
         approve_script: false,
         index_url: 'https://source2.com/index.json',
+      })
+    )
+  })
+
+  it("describes and approves the chosen source's script, not the first one's", async () => {
+    const FIRST = 'https://source1.com/index.json'
+    const SECOND = 'https://source2.com/index.json'
+    const source = (index_url: string, sha: string, script_env: string[]) => ({
+      index_url,
+      version: '1.0.0',
+      update_available: false,
+      requires_script: true,
+      script_sha256: sha.repeat(64),
+      script_env,
+      source_url: '',
+    })
+    mockState({
+      available: [
+        {
+          ...SCRIPT_ADDON,
+          index_url: FIRST,
+          script_env: [],
+          available_in: [source(FIRST, 'a', []), source(SECOND, 'b', ['OTHER_TOKEN'])],
+        },
+      ],
+    })
+    const user = userEvent.setup()
+    render(<AddonsSection />)
+    fireEvent.contextMenu(await screen.findByText(SCRIPT_ADDON.name))
+    await user.click(await screen.findByText('source2.com'))
+
+    expect(await screen.findByText(`sha256: ${'b'.repeat(64)}`)).toBeInTheDocument()
+    expect(screen.queryByText(`sha256: ${'a'.repeat(64)}`)).not.toBeInTheDocument()
+    expect(screen.queryByText('addons.scriptEnvNone')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('checkbox', { name: 'addons.scriptAcknowledge' }))
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'addons.install' })
+    )
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith('/addons/drivethru/install', {
+        approve_script: true,
+        index_url: SECOND,
+        expected_script_sha256: 'b'.repeat(64),
       })
     )
   })

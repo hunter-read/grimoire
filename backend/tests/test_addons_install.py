@@ -351,6 +351,46 @@ class TestScriptInstall:
         ok, reason = registry.is_runnable(db, "demo", registry.load_manifest("demo"))
         assert not ok and "changed since it was approved" in reason
 
+    def test_approval_is_of_the_script_that_was_shown(self, client, db, admin_headers, addons_dir, files):
+        """Two sources, one id, different scripts: approving one never installs the other."""
+        first, second = "https://source1.com/index.json", "https://source2.com/index.json"
+        scripts = {first: SCRIPT_BODY, second: b"def main():\n    raise SystemExit\n"}
+        body = _yaml_bytes({**MANIFEST, "script": {"entry": "demo.py"}})
+        entries = []
+        for url, script in scripts.items():
+            base = url.rsplit("/", 1)[0]
+            files[f"{base}/scrapers/demo/demo.yml"] = body
+            files[f"{base}/scrapers/demo/demo.py"] = script
+            entries.append(
+                _index_entry(
+                    body, requires_script=True, script_sha256=_digest(script), index_url=url
+                )
+            )
+        _seed_index(db, entries, url=f"{first},{second}")
+        db.commit()
+
+        (listed,) = client.get("/api/addons", headers=admin_headers).json()["available"]
+        assert {s["index_url"]: s["script_sha256"] for s in listed["available_in"]} == {
+            url: _digest(script) for url, script in scripts.items()
+        }
+
+        def ask(digest):
+            return client.post(
+                "/api/addons/demo/install",
+                json={
+                    "approve_script": True,
+                    "index_url": second,
+                    "expected_script_sha256": digest,
+                },
+                headers=admin_headers,
+            )
+
+        refused = ask(_digest(scripts[first]))
+        assert refused.status_code == 400 and "not the one you approved" in refused.text
+        assert not (addons_dir / "demo").exists()
+        assert ask(_digest(scripts[second])).status_code == 200
+        assert (addons_dir / "demo" / "demo.py").read_bytes() == scripts[second]
+
     def test_script_checksum_mismatch_is_refused(self, db, addons_dir, files):
         manifest = {**MANIFEST, "script": {"entry": "demo.py"}}
         body = _yaml_bytes(manifest)

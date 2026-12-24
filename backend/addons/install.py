@@ -264,7 +264,13 @@ def needs_newer_grimoire(entry: IndexEntry) -> bool:
     return is_newer(needed, config.VERSION)
 
 
-def install(db: Session, addon_id: str, approve_script: bool = False, index_url: Optional[str] = None) -> dict:
+def install(
+    db: Session,
+    addon_id: str,
+    approve_script: bool = False,
+    index_url: Optional[str] = None,
+    expected_script_sha256: Optional[str] = None,
+) -> dict:
     """Install or update one add-on from the cached index.
 
     A script-backed add-on is written to disk either way, but is only marked
@@ -273,6 +279,10 @@ def install(db: Session, addon_id: str, approve_script: bool = False, index_url:
     script drops back to unapproved. An update that keeps the approved script
     byte for byte, and the environment variables it may read, keeps its
     approval: consent was given to that code, and it has not changed.
+
+    ``expected_script_sha256`` is the digest whoever approved was shown. A script
+    with another one - from a different source, or published since - is refused
+    rather than installed as approved.
     """
     _assert_external_installs_enabled()
     entry = find_entry(db, addon_id, index_url=index_url)
@@ -284,6 +294,17 @@ def install(db: Session, addon_id: str, approve_script: bool = False, index_url:
         raise AddonError(
             f"'{addon_id}' v{entry.version} needs Grimoire {entry.grimoire_min_version} "
             f"or newer (this is {config.VERSION}) - update Grimoire first"
+        )
+
+    if (
+        approve_script
+        and entry.requires_script
+        and expected_script_sha256 is not None
+        and expected_script_sha256.strip().lower() != entry.script_sha256.strip().lower()
+    ):
+        raise AddonError(
+            f"the script of '{addon_id}' is not the one you approved - refresh the add-on "
+            "index and look at it again"
         )
 
     index_urls = get_index_url(db).split(",")
