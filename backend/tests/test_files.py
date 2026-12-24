@@ -2184,6 +2184,32 @@ class TestUpload:
             )
         assert exc.value.code == "forbidden"
 
+    @pytest.mark.parametrize(
+        "relative_dir",
+        ["..", "sub/../..", "sub\\..\\..", "../adventures", "../core-2", "sub/../../made"],
+    )
+    def test_a_relative_dir_stays_under_the_destination(
+        self, client, admin_headers, library_tree, relative_dir
+    ):
+        """Still inside the library, but not in the folder that was picked."""
+        system = f"books/System-{library_tree}"
+        os.makedirs(os.path.join(LIB, system, "core", "sub"))
+        before = sorted(os.walk(os.path.join(LIB, system)))
+        resp = client.post(
+            "/api/files/upload",
+            data={"destination": f"{system}/core", "relative_dir": relative_dir},
+            files={"file": ("x.pdf", b"%PDF", "application/pdf")},
+            headers=admin_headers,
+        )
+        assert resp.status_code == 403, resp.text
+        assert sorted(os.walk(os.path.join(LIB, system))) == before
+
+    def test_a_relative_dir_may_wander_inside_the_destination(self, library_tree):
+        result = fs.save_upload(
+            f"books/System-{library_tree}", "y.pdf", self._stream(b"%PDF"), relative_dir="a/../b"
+        )
+        assert result["path"] == f"books/System-{library_tree}/b/y.pdf"
+
     def test_accepts_a_two_part_archive_suffix(self, library_tree):
         result = fs.save_upload(
             f"maps/Battlemaps-{library_tree}", "pack.tar.gz", self._stream(b"\x1f\x8b")

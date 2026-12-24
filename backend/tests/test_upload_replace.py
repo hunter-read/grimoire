@@ -196,6 +196,22 @@ class TestReplaceUploadService:
         assert exc.value.code == "not_found"
         assert not os.path.exists(os.path.join(LIB, rel, "nowhere"))
 
+    def test_a_relative_dir_cannot_reach_a_file_beside_the_destination(self, shelf):
+        rel, system = shelf
+        os.makedirs(os.path.join(LIB, rel, "sub"))
+        _shelve(rel, system.id, "kept.pdf", b"old")
+        db = SessionLocal()
+        try:
+            with pytest.raises(fs.LibraryFSError) as exc:
+                fs.replace_upload(
+                    db, f"{rel}/sub", "kept.pdf", io.BytesIO(b"new"), relative_dir=".."
+                )
+        finally:
+            db.close()
+        assert exc.value.code == "forbidden"
+        with open(os.path.join(LIB, rel, "kept.pdf"), "rb") as f:
+            assert f.read() == b"old"
+
     def test_resolves_through_an_existing_relative_dir(self, shelf):
         rel, system = shelf
         os.makedirs(os.path.join(LIB, rel, "sub"))
