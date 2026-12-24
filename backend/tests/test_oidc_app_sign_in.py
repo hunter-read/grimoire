@@ -16,6 +16,7 @@ import pytest
 from backend import config
 from backend.config import SessionLocal
 from backend.models import AuthSession, User
+from backend.services.app_settings import oidc_redirect_uri
 from backend.routers.oidc import _state
 from backend.routers.oidc.app_sign_in import APP_CODE_TTL, is_app_redirect
 from backend.tests.conftest import OIDC_CLEARED, OIDC_CONFIGURED
@@ -334,7 +335,8 @@ class TestAppCallbackErrors:
         cb = client.get(CALLBACK, params=grant, follow_redirects=False)
         assert cb.headers["location"].startswith(f"{APP_URI}?")
         error = _query(cb.headers["location"])["error"]
-        assert error == f"to sign in this way, connect the app to {config.BASE_URL}"
+        base = oidc_redirect_uri().removesuffix("/api/auth/openid/callback")
+        assert error == f"to sign in this way, connect the app to {base}"
 
     def test_turned_off_mid_flow_signs_nobody_in(self, client, idp, monkeypatch):
         _new_sub(idp)
