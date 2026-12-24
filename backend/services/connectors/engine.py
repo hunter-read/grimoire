@@ -15,6 +15,7 @@ import json
 import logging
 from typing import Any, Optional
 
+import httpx
 from sqlalchemy.orm import Session
 
 from ...addons.connector_manifest import CONTENT_KINDS, PLACEHOLDER, OptionSpec, SendSpec, StepSpec
@@ -24,7 +25,7 @@ from ...config import release_connection
 from ...models import ConnectorSend
 from ...models.base import _utcnow
 from . import connections
-from .client import Endpoint, open_client, send as send_request
+from .client import Endpoint, open_client, send as send_request, without_controls
 from .content import FilePart, SendItem, fit
 from .errors import ConnectorError
 from .templates import lookup_in, render, render_path, render_text
@@ -57,13 +58,14 @@ def list_targets(manifest: AddonManifest, endpoint: Endpoint, target: str) -> li
     for item in items[:MAX_TARGET_ITEMS]:
         ids = values(item, target_spec.id, current=item)
         names = values(item, target_spec.name, current=item)
-        if not ids or ids[0] is None:
+        # An id is sent back as it came, so one that cannot be is no use.
+        if not ids or ids[0] is None or without_controls(str(ids[0])) != str(ids[0]).strip():
             continue
-        entry = {"id": str(ids[0])[:MAX_TARGET_ID_LENGTH], "name": str(names[0]) if names else ""}
+        entry = {"id": str(ids[0])[:MAX_TARGET_ID_LENGTH], "name": without_controls(str(names[0])) if names else ""}
         if target_spec.detail:
             details = values(item, target_spec.detail, current=item)
             if details and details[0] is not None:
-                entry["detail"] = str(details[0])
+                entry["detail"] = without_controls(str(details[0]))
         found.append(entry)
     return found
 
@@ -156,55 +158,54 @@ def _build_files(
 
 
 def _run_steps(
-    endpoint: Endpoint, steps: list[StepSpec], context: dict[str, Any]
+    client: httpx.Client, endpoint: Endpoint, steps: list[StepSpec], context: dict[str, Any]
 ) -> dict[str, Any]:
     """Run ``steps``; returns what they saved. Raises on the first failure."""
     saved: dict[str, Any] = context["saved"]
     find = lookup_in(context)
-    with open_client(endpoint) as client:
-        for index, step in enumerate(steps):
-            if step.when is not None and find(step.when) in _ABSENT:
-                continue
-            if step.unless is not None and find(step.unless) not in _ABSENT:
-                continue
-            path = render_path(step.path, find)
-            query = {k: render_text(v, find) for k, v in step.query.items()}
-            fields: Optional[dict[str, str]] = None
-            files: Optional[dict[str, FilePart]] = None
-            body: Any = None
-            if step.multipart is not None:
-                fields, files = {}, {}
-                for name, template in step.multipart.items():
-                    value = render(template, find)
-                    if isinstance(value, FilePart):
-                        files[name] = value
-                    elif value is not None:
-                        fields[name] = render_text(template, find)
-            elif step.json_ is not None:
-                body = render(step.json_, find)
-            if step.multipart is not None and not fields and not files:
-                raise ConnectorError(
-                    f"Nothing to send to {step.path}: the add-on needs a 'when' on that step",
-                    status=502,
-                )
-            try:
-                answer = send_request(
-                    client,
-                    endpoint,
-                    step.method,
-                    path,
-                    query=query,
-                    json_body=body,
-                    fields=fields,
-                    files=files or None,
-                )
-            except ConnectorError as exc:
-                exc.first_step = index == 0
-                exc.names_remote = _names_remote(step)
-                raise
-            for name, json_path in step.save.items():
-                found = values(answer.body, json_path) if answer.body is not None else []
-                saved[name] = found[0] if found else None
+    for index, step in enumerate(steps):
+        if step.when is not None and find(step.when) in _ABSENT:
+            continue
+        if step.unless is not None and find(step.unless) not in _ABSENT:
+            continue
+        path = render_path(step.path, find)
+        query = {k: render_text(v, find) for k, v in step.query.items()}
+        fields: Optional[dict[str, str]] = None
+        files: Optional[dict[str, FilePart]] = None
+        body: Any = None
+        if step.multipart is not None:
+            fields, files = {}, {}
+            for name, template in step.multipart.items():
+                value = render(template, find)
+                if isinstance(value, FilePart):
+                    files[name] = value
+                elif value is not None:
+                    fields[name] = render_text(template, find)
+        elif step.json_ is not None:
+            body = render(step.json_, find)
+        if step.multipart is not None and not fields and not files:
+            raise ConnectorError(
+                f"Nothing to send to {step.path}: the add-on needs a 'when' on that step",
+                status=502,
+            )
+        try:
+            answer = send_request(
+                client,
+                endpoint,
+                step.method,
+                path,
+                query=query,
+                json_body=body,
+                fields=fields,
+                files=files or None,
+            )
+        except ConnectorError as exc:
+            exc.first_step = index == 0
+            exc.names_remote = _names_remote(step)
+            raise
+        for name, json_path in step.save.items():
+            found = values(answer.body, json_path) if answer.body is not None else []
+            saved[name] = found[0] if found else None
     return saved
 
 
@@ -288,36 +289,38 @@ def send(
 
     ctx = context()
     updated = use_update
-    try:
-        _run_steps(endpoint, steps, ctx)
-    except ConnectorError as exc:
-        # Only the first update step finding no copy means the copy is gone:
-        # a 404 later on, or from a step that does not address the copy, is
-        # an error like any other, and making a new copy would duplicate it.
-        gone = (
-            use_update
-            and exc.remote_status == 404
-            and getattr(exc, "first_step", False)
-            and getattr(exc, "names_remote", False)
-        )
-        if not gone:
-            raise
-        # The copy an earlier send made is gone on the other side: make a new one.
-        steps = list(send_spec.steps)
-        files = _build_files(item, send_spec, steps, manifest.name)
-        ctx = context()
-        updated = False
-        _run_steps(endpoint, steps, ctx)
+    # One client for both tries, so that they share its time limit.
+    with open_client(endpoint) as client:
+        try:
+            _run_steps(client, endpoint, steps, ctx)
+        except ConnectorError as exc:
+            # Only the first update step finding no copy means the copy is gone:
+            # a 404 later on, or from a step that does not address the copy, is
+            # an error like any other, and making a new copy would duplicate it.
+            gone = (
+                use_update
+                and exc.remote_status == 404
+                and getattr(exc, "first_step", False)
+                and getattr(exc, "names_remote", False)
+            )
+            if not gone:
+                raise
+            # The copy an earlier send made is gone on the other side: make a new one.
+            steps = list(send_spec.steps)
+            files = _build_files(item, send_spec, steps, manifest.name)
+            ctx = context()
+            updated = False
+            _run_steps(client, endpoint, steps, ctx)
 
     find = lookup_in(ctx)
     new_remote_id = remote_id if updated else None
     if send_spec.remember:
-        remembered = render_text(send_spec.remember, find)
+        remembered = without_controls(render_text(send_spec.remember, find))
         new_remote_id = remembered[:200] or new_remote_id
     # A link is opened in a browser: built on the public address, so a Docker
     # address only Grimoire can reach never ends up in one.
     link_find = lookup_in({**ctx, "address": endpoint.link_base})
-    link = render_text(send_spec.link, link_find) if send_spec.link else None
+    link = without_controls(render_text(send_spec.link, link_find)) if send_spec.link else None
     if link is not None and not link.startswith(("http://", "https://")):
         link = None
 

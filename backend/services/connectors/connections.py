@@ -26,7 +26,7 @@ from ...models import ConnectorConnection
 from ...addons.jsonpath import values
 from ...models.base import _utcnow, utc_iso
 from . import addresses
-from .client import Endpoint, open_client, send
+from .client import Endpoint, open_client, send, without_controls
 from .errors import ConnectorError
 from .templates import lookup_in, render, render_path, render_text
 
@@ -69,7 +69,6 @@ def installed(db: Session) -> list[AddonManifest]:
 #: How many servers of one service a user may add of their own.
 MAX_OWN_CONNECTIONS = 20
 MAX_LABEL_LENGTH = 100
-_CONTROL = re.compile(r"[\x00-\x1f\x7f]+")
 
 
 def connections_for(db: Session, user_id: str, connector_id: str) -> list[ConnectorConnection]:
@@ -100,7 +99,7 @@ def connection_by_id(
 
 
 def _clean_label(label: Optional[str]) -> str:
-    return _CONTROL.sub(" ", label or "").strip()[:MAX_LABEL_LENGTH]
+    return without_controls(label or "")[:MAX_LABEL_LENGTH]
 
 
 def _clean_key(manifest: AddonManifest, key: str) -> str:
@@ -150,6 +149,8 @@ def _endpoint(
     public_only: bool,
     public_address: Optional[str] = None,
     connection_id: Optional[str] = None,
+    *,
+    user_id: str,
 ) -> Endpoint:
     spec = manifest.connector
     assert spec is not None
@@ -163,6 +164,7 @@ def _endpoint(
         error_message=spec.error_message,
         public_address=public_address if public_address != address else None,
         connection_id=connection_id,
+        user_id=user_id,
     )
 
 
@@ -182,8 +184,8 @@ def check(manifest: AddonManifest, endpoint: Endpoint) -> Optional[str]:
         )
     if spec.test.account and answer.body is not None:
         for value in values(answer.body, spec.test.account):
-            if isinstance(value, (str, int, float)) and str(value).strip():
-                return str(value).strip()[:200]
+            if isinstance(value, (str, int, float)) and (name := without_controls(str(value))):
+                return name[:200]
     return None
 
 
@@ -235,7 +237,7 @@ def save(
     # The service may take a while to answer; don't hold a pooled connection.
     release_connection(db)
     public = addresses.link_address(db, manifest, chosen, uses_instance)
-    account = check(manifest, _endpoint(manifest, chosen, key, public_only, public))
+    account = check(manifest, _endpoint(manifest, chosen, key, public_only, public, user_id=user_id))
 
     row = _row_for(db, user_id, manifest.id, chosen, uses_instance)
     if row is None:
@@ -360,7 +362,9 @@ def endpoint_for(
     key = token_vault.unseal_secret(row.credential_sealed)
     assert key is not None
     public = addresses.link_address(db, manifest, row.address, bool(row.uses_instance))
-    return _endpoint(manifest, row.address, key, not row.uses_instance, public, row.id)
+    return _endpoint(
+        manifest, row.address, key, not row.uses_instance, public, row.id, user_id=user_id
+    )
 
 
 def touch(db: Session, connection_id: Optional[str]) -> None:

@@ -19,6 +19,7 @@ import socket
 from typing import Optional
 from urllib.parse import urlsplit, urlunsplit
 
+import httpx
 from sqlalchemy.orm import Session
 
 from ... import config
@@ -57,7 +58,17 @@ def normalize(address: str) -> str:
     if port is not None:
         netloc = f"{netloc}:{port}"
     path = parts.path.rstrip("/")
-    return urlunsplit((parts.scheme.lower(), netloc, path, "", ""))
+    normalized = urlunsplit((parts.scheme.lower(), netloc, path, "", ""))
+    try:
+        # What will send to it reads some addresses more strictly: an unprintable
+        # character, or a host no domain name can be written as.
+        # ``host`` decodes a punycode name, as sending does.
+        url = httpx.URL(normalized)
+        if not (url.raw_host and url.host):
+            raise ConnectorError("That address is not a valid URL")
+    except (httpx.InvalidURL, UnicodeError):
+        raise ConnectorError("That address is not a valid URL") from None
+    return normalized
 
 
 def assert_public(address: str) -> None:
