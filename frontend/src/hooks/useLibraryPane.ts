@@ -406,6 +406,11 @@ export function useLibraryPane(initialPath = '') {
     anchor.current = target
   }, [rows])
 
+  // `writable` for an arbitrary folder, so a drop target deep in the tree can
+  // be validated without assuming the root's permissions.
+  const isWritable = (folderPath: string) =>
+    folders[folderPath]?.writable ?? root?.writable ?? false
+
   return {
     path,
     rows,
@@ -443,9 +448,12 @@ export function useLibraryPane(initialPath = '') {
     cursorTo,
     pruneCursor,
     cursorWhenReady,
-    // `writable` for an arbitrary folder, so a drop target deep in the tree can
-    // be validated without assuming the root's permissions.
-    isWritable: (folderPath: string) => folders[folderPath]?.writable ?? root?.writable ?? false,
+    isWritable,
+    // Whether an entry can be moved, renamed or deleted from disk. That takes
+    // write access to the folder *holding* it, whose listing is loaded for any
+    // entry on screen; the entry's own `writable` is about what goes inside it.
+    canChange: (entryPath: string) =>
+      isWritable(entryPath.slice(0, Math.max(0, entryPath.lastIndexOf('/')))),
   }
 }
 

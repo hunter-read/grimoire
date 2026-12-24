@@ -1451,3 +1451,108 @@ describe('FileManagerView linked entries', () => {
     expect(screen.queryByLabelText('files.newName')).not.toBeInTheDocument()
   })
 })
+
+// Nothing that writes is offered where the mount would refuse it. A mount can
+// start at any folder, so each row is judged by itself and the folder holding it.
+describe('FileManagerView on a read-only library', () => {
+  const WRITES_INSIDE = ['upload-files', 'upload-folder', 'scaffold-categories']
+  const CHANGES = ['move-entry', 'rename-entry']
+
+  const listing = (writable: boolean, coreWritable: boolean) =>
+    browseResult(
+      [
+        folder('core', 'books', { writable: coreWritable, category_host: true }),
+        file('rules.pdf', 'books'),
+      ],
+      'books',
+      { writable }
+    )
+
+  async function openRowMenu(name: string) {
+    const pane = await screen.findByTestId('file-pane-primary')
+    fireEvent.contextMenu(await within(pane).findByTestId(`entry-${name}`), {
+      clientX: 10,
+      clientY: 10,
+    })
+    await screen.findByTestId('delete-entry')
+  }
+
+  it('offers only what reads, and removing from the index', async () => {
+    mockFiles.browse.mockResolvedValue(listing(false, false))
+    render(<FileManagerView />)
+    await openRowMenu('core')
+
+    for (const id of [...WRITES_INSIDE, ...CHANGES, 'container-submenu']) {
+      expect(screen.queryByTestId(id)).not.toBeInTheDocument()
+    }
+    expect(screen.queryByText('files.newFolderInside')).not.toBeInTheDocument()
+    expect(screen.queryByText('files.markNsfw')).not.toBeInTheDocument()
+    expect(screen.getByTestId('download-folder')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByTestId('delete-entry'))
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+    expect(screen.queryByTestId('delete-files-toggle')).not.toBeInTheDocument()
+  })
+
+  it('lets a writable folder be filled but not moved', async () => {
+    mockFiles.browse.mockResolvedValue(listing(false, true))
+    render(<FileManagerView />)
+    await openRowMenu('core')
+
+    for (const id of WRITES_INSIDE) expect(screen.getByTestId(id)).toBeInTheDocument()
+    for (const id of CHANGES) expect(screen.queryByTestId(id)).not.toBeInTheDocument()
+  })
+
+  it('lets a read-only folder be moved but not filled', async () => {
+    mockFiles.browse.mockResolvedValue(listing(true, false))
+    render(<FileManagerView />)
+    await openRowMenu('core')
+
+    for (const id of WRITES_INSIDE) expect(screen.queryByTestId(id)).not.toBeInTheDocument()
+    for (const id of CHANGES) expect(screen.getByTestId(id)).toBeInTheDocument()
+    // Its contents could not be erased with it.
+    await userEvent.click(screen.getByTestId('delete-entry'))
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+    expect(screen.queryByTestId('delete-files-toggle')).not.toBeInTheDocument()
+  })
+
+  it('says why a key does not rename, and deletes only from the index', async () => {
+    mockFiles.browse.mockResolvedValue(listing(false, false))
+    render(<FileManagerView />)
+    const pane = await screen.findByTestId('file-pane-primary')
+    await userEvent.click(await within(pane).findByTestId('entry-rules.pdf'))
+    const list = screen.getByTestId('file-list-primary')
+
+    fireEvent.keyDown(list, { key: 'F2' })
+    expect(await screen.findByRole('status')).toHaveTextContent('files.readOnlyHint')
+    expect(screen.queryByLabelText('files.newName')).not.toBeInTheDocument()
+
+    fireEvent.keyDown(list, { key: 'Delete' })
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+    expect(screen.queryByTestId('delete-files-toggle')).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['the folder it would leave', false, true],
+    ['the folder it would go to', true, false],
+  ])('does not offer to move across when %s is read-only', async (_label, from, to) => {
+    mockFiles.browse.mockImplementation((path: string) =>
+      Promise.resolve(
+        path === 'books/core'
+          ? browseResult([file('inside.pdf', path)], path, { writable: to })
+          : listing(from, to)
+      )
+    )
+    render(<FileManagerView />)
+    await openRowMenu('core')
+    await userEvent.click(screen.getByTestId('pin-submenu'))
+    await userEvent.click(await screen.findByTestId('pin-right'))
+    const second = await screen.findByTestId('file-pane-secondary')
+    await within(second).findByTestId('entry-inside.pdf')
+
+    const row = within(screen.getByTestId('file-pane-primary')).getByTestId('entry-rules.pdf')
+    await userEvent.click(row)
+    await waitFor(() => expect(row).toHaveAttribute('aria-selected', 'true'))
+    expect(screen.queryByTitle('files.moveAcrossHint')).not.toBeInTheDocument()
+  })
+})

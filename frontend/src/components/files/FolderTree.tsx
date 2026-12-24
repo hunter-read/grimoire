@@ -23,6 +23,8 @@ export interface FolderTreeProps {
   onSelect: (path: string) => void
   isBlocked?: (path: string) => boolean
   blockedLabel?: string
+  /** Refuse folders nothing can be written into: read-only or linked ones. */
+  writableOnly?: boolean
   revealPath?: string
   onLoaded?: (path: string, folder: FolderListing) => void
   testId?: string
@@ -40,8 +42,12 @@ const ancestorsOf = (path: string) => {
  * Only folders are listed, because the only question being asked is *where*.
  * Folders expand in place and load one request per folder on first open, so
  * showing the tree costs a single listing of the root rather than a walk of the
- * library. Unwritable folders stay visible but unselectable: hiding them would
- * make a read-only mount look like a missing folder.
+ * library.
+ *
+ * `writableOnly` is for picking a place to put files. Unwritable folders then
+ * stay visible but unselectable: hiding them would make a read-only mount look
+ * like a missing folder, and a folder inside one may be mounted writable. A
+ * picker that only names a folder, for a rule about it, takes any.
  *
  * `revealPath` opens the tree down to that folder (and its ancestors) on mount,
  * so a picker that suggests a destination shows it rather than a closed root.
@@ -56,6 +62,7 @@ export default function FolderTree({
   onSelect,
   isBlocked = () => false,
   blockedLabel,
+  writableOnly = false,
   revealPath = '',
   onLoaded,
   testId,
@@ -140,29 +147,37 @@ export default function FolderTree({
         {t('files.libraryRoot')}
       </button>
 
-      {rows.map((row) =>
-        row.kind === 'loading' ? (
-          <div
-            key={`loading-${row.path}`}
-            style={{ ...moveRowStyle(row.depth + 1, false, true), cursor: 'default' }}
-          >
-            <Spinner size={12} />
-          </div>
-        ) : (
+      {rows.map((row) => {
+        if (row.kind === 'loading') {
+          return (
+            <div
+              key={`loading-${row.path}`}
+              style={{ ...moveRowStyle(row.depth + 1, false, true), cursor: 'default' }}
+            >
+              <Spinner size={12} />
+            </div>
+          )
+        }
+        const readOnly = writableOnly && row.entry.writable === false
+        return (
           <MoveFolderRow
             key={row.entry.path}
             entry={row.entry}
             depth={row.depth + 1}
             open={expanded.has(row.entry.path)}
             selected={selected === row.entry.path}
-            blocked={isBlocked(row.entry.path)}
+            blocked={readOnly || isBlocked(row.entry.path)}
             onToggle={() => toggle(row.entry.path)}
             onSelect={() => onSelect(row.entry.path)}
-            blockedLabel={blockedLabel}
+            blockedLabel={
+              readOnly
+                ? t(row.entry.linked ? 'files.linkedReadOnly' : 'files.readOnlyHint')
+                : blockedLabel
+            }
             expandLabel={t('files.expandFolder', { name: row.entry.name })}
           />
         )
-      )}
+      })}
     </div>
   )
 }

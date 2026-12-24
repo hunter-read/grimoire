@@ -517,6 +517,25 @@ describe('useLibraryPane cursor', () => {
     expect(result.current.selected.size).toBe(0)
   })
 
+  it('judges a change to an entry by the folder holding it', async () => {
+    browse.mockImplementation((p) =>
+      Promise.resolve(
+        p === 'books/core'
+          ? listing(p, [file('phb.pdf', p)], { writable: false })
+          : listing('books', [dir('core', 'books'), file('loose.pdf', 'books')])
+      )
+    )
+    const { result } = await ready()
+    act(() => result.current.toggleExpand('books/core'))
+    await waitFor(() =>
+      expect(result.current.rows.some((r) => r.entry?.path === 'books/core/phb.pdf')).toBe(true)
+    )
+    expect(result.current.canChange('books/core/phb.pdf')).toBe(false)
+    expect(result.current.canChange('books/core')).toBe(true)
+    // A folder that has not been listed is taken to be like the pane's own.
+    expect(result.current.isWritable('books/elsewhere')).toBe(true)
+  })
+
   it('selects every row in the pane', async () => {
     const { result } = await ready()
     act(() => result.current.selectAll())

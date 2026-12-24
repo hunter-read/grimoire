@@ -217,6 +217,7 @@ export default function SaveToLibraryModal({
               selected={selected}
               onSelect={setSelected}
               revealPath={beside}
+              writableOnly
               onLoaded={onLoaded}
             />
 

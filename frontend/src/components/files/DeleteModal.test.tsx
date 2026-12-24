@@ -224,3 +224,16 @@ describe('DeleteModal on a linked entry', () => {
     )
   })
 })
+
+describe('DeleteModal on a read-only library', () => {
+  it('only offers to remove it from the index', async () => {
+    render(
+      <DeleteModal entry={file} canDeleteFiles={false} onClose={vi.fn()} onDeleted={vi.fn()} />
+    )
+    expect(screen.queryByTestId('delete-files-toggle')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByText('files.removeFromLibrary'))
+    await waitFor(() =>
+      expect(filesApi.deleteEntry).toHaveBeenCalledWith('books/System/bestiary.pdf', null, false)
+    )
+  })
+})

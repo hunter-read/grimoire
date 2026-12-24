@@ -42,7 +42,7 @@ from ._context import (
     _keep_entry,
     _prune_dirs,
     _readable_name,
-    _title_from_filename,
+    stem_words,
 )
 from .categories import (
     folder_category_inference_disabled,
@@ -228,7 +228,7 @@ def _container_siblings(
             shown = [_child_display_name_for(container, n, kind) for n in names]
             pairs = list(zip(names, shown))
             if kind == CONTAINER_ONE_PAGE:
-                stems = [_title_from_filename(f.name) for f in loose_files if _is_one_page_game(f)]
+                stems = [stem_words(f.name) for f in loose_files if _is_one_page_game(f)]
                 pairs += [(stem, prettify_collection_name(stem)) for stem in stems]
             listed.append(index_siblings(pairs))
         return listed[0]
@@ -542,7 +542,7 @@ def _scan_one_page_loose_files(
     for path in loose_files:
         if not _is_one_page_game(path):
             continue
-        stem = _title_from_filename(path.name)
+        stem = stem_words(path.name)
         child_folder = _SystemFolder(
             path=path.parent,
             name=stem,

@@ -3147,6 +3147,30 @@ class TestBrowseEndpoint:
         assert entry["title"] == "Known Book"
         assert entry["collection"] == "books"
 
+    def test_browse_says_which_folders_can_be_written(
+        self, client, admin_headers, library_tree, monkeypatch
+    ):
+        # Patched rather than chmod'ed: the tests may run as root, which
+        # os.access answers yes for whatever the mode is.
+        locked = str(Path(LIBRARY_PATH) / f"books/System-{library_tree}/core")
+        real = os.access
+        monkeypatch.setattr(
+            os, "access", lambda p, mode, **kw: str(p) != locked and real(p, mode, **kw)
+        )
+        _write(f"books/System-{library_tree}/open/a.pdf")
+        _write(f"books/System-{library_tree}/loose.pdf")
+
+        def browse(path):
+            return client.get(
+                "/api/files/browse", headers=admin_headers, params={"path": path}
+            ).json()
+
+        listing = browse(f"books/System-{library_tree}")
+        writable = {e["name"]: e["writable"] for e in listing["entries"]}
+        assert listing["writable"] is True
+        assert (writable["core"], writable["open"], writable["loose.pdf"]) == (False, True, None)
+        assert browse(f"books/System-{library_tree}/core")["writable"] is False
+
     def test_browse_hides_marker_files(self, client, admin_headers, library_tree):
         fs.create_folder(f"books/System-{library_tree}", "hidden-markers", nsfw=True)
         resp = client.get(

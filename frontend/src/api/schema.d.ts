@@ -11224,6 +11224,8 @@ export interface components {
              * @default false
              */
             unreadable_name?: boolean;
+            /** Writable */
+            writable?: boolean | null;
         };
         /**
          * BrowseIndexResponse

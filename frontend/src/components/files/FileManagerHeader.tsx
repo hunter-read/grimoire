@@ -41,6 +41,10 @@ export default function FileManagerHeader({
 }: FileManagerHeaderProps) {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  // Moving across writes at both ends. One entry that can go is enough: the move
+  // takes what it can and says why the rest stayed, as it does for a drag.
+  const canSend = (from: Pane, to: Pane) =>
+    !!split && from.selected.size > 0 && to.writable && [...from.selected].some(from.canChange)
 
   return (
     <>
@@ -69,7 +73,7 @@ export default function FileManagerHeader({
             flexWrap: 'wrap',
           }}
         >
-          {primary.selected.size > 0 && split && (
+          {canSend(primary, secondary) && (
             <button
               onClick={() => sendAcross(primary, secondary)}
               disabled={busy}
@@ -80,7 +84,7 @@ export default function FileManagerHeader({
               {t('files.moveAcross', { count: primary.selected.size })}
             </button>
           )}
-          {split && secondary.selected.size > 0 && (
+          {canSend(secondary, primary) && (
             <button
               onClick={() => sendAcross(secondary, primary)}
               disabled={busy}

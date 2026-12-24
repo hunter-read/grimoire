@@ -158,7 +158,7 @@ def resolve_frame_path(frame_id: str) -> Path:
 
 def _frame_name(stem: str) -> str:
     """Humanise a filename stem for display, mirroring the indexer's title rule."""
-    return stem.replace("_", " ").replace("-", " ").strip() or stem
+    return " ".join(stem.replace("_", " ").replace("-", " ").split()) or stem
 
 
 def _frame_row(path: Path, root: Path) -> dict[str, str]:
