@@ -11,6 +11,8 @@ export type DeleteTarget = Pick<Schema<'BrowseEntry'>, 'path' | 'name' | 'is_dir
 
 export interface DeleteModalProps<E extends DeleteTarget> {
   entry: E
+  /** False where the files cannot be erased, which leaves only the soft remove. */
+  canDeleteFiles?: boolean
   onClose: () => void
   onDeleted?: (result: Schema<'DeleteResponse'>, entry: E) => void
 }
@@ -52,6 +54,7 @@ import CampaignMapCopiesNotice from './CampaignMapCopiesNotice'
  */
 export default function DeleteModal<E extends DeleteTarget>({
   entry,
+  canDeleteFiles = true,
   onClose,
   onDeleted,
 }: DeleteModalProps<E>) {
@@ -158,9 +161,10 @@ export default function DeleteModal<E extends DeleteTarget>({
         {/* The mode switch. Unchecked is a reversible remove; checked erases the
             file. Kept below the explanation so the text above it has already
             said what each one does by the time it is read. Not offered on a
-            linked entry (issue #978): Grimoire never deletes through a link, so
-            forgetting the rows is the only remove there is. */}
-        {!entry.linked && (
+            linked entry (issue #978), as Grimoire never deletes through a link,
+            nor on a read-only library: forgetting the rows is the only remove
+            there is. */}
+        {!entry.linked && canDeleteFiles && (
           <label style={checkboxRow}>
             <input
               type="checkbox"

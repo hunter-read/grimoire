@@ -36,6 +36,8 @@ type BrowseEntry = Schema<'BrowseEntry'>
 export interface EntryContextMenuProps {
   /** The row that was right-clicked, and where. */
   context: ContextTarget
+  /** Whether the folder holding the row can be written: move and rename need it. */
+  canMove: boolean
   /** The edge the second pane is pinned to, or null with one pane open. */
   split: SplitEdge | null
   /** Whether a library scan is running, which disables a scoped rescan. */
@@ -65,6 +67,7 @@ export interface EntryContextMenuProps {
  */
 export default function EntryContextMenu({
   context,
+  canMove,
   split,
   scanRunning,
   takenSingletons,
@@ -86,6 +89,9 @@ export default function EntryContextMenu({
   // Grimoire reads through a symbolic link and never writes through one (issue
   // #978), so a linked row's menu offers nothing that changes the disk.
   const contextLinked = !!context.entry.linked
+  // The same goes for a folder on a read-only mount. Asked of the folder itself,
+  // where `canMove` is about the one holding it: either may be the mount.
+  const canWriteInside = !contextLinked && context.entry.writable !== false
 
   return (
     <ContextMenu
@@ -165,9 +171,10 @@ export default function EntryContextMenu({
 
           {/* Creating a folder is a property of the place you clicked, so it
               belongs here rather than in a toolbar that has no idea which
-              folder you meant. Not in a linked folder, which Grimoire only
-              reads (issue #978) - and nor is anything else that writes. */}
-          {!contextLinked && (
+              folder you meant. Not in a folder Grimoire only reads - a linked
+              one (issue #978) or a read-only mount - and nor is anything else
+              that writes. */}
+          {canWriteInside && (
             <>
               <button
                 style={menuItem}
@@ -217,7 +224,7 @@ export default function EntryContextMenu({
               which folders those are — a container holds systems, so its
               children get the option and it does not, however deeply the
               containers nest. */}
-          {context.entry.category_host && !contextLinked && (
+          {context.entry.category_host && canWriteInside && (
             <button
               style={menuItem}
               {...menuHover}
@@ -260,7 +267,7 @@ export default function EntryContextMenu({
           )}
 
           {/* Markers are files written into the folder. */}
-          {!contextLinked && (
+          {canWriteInside && (
             <>
               <div style={{ borderTop: '1px solid var(--border)', margin: '4px 0' }} />
 
@@ -337,9 +344,8 @@ export default function EntryContextMenu({
           undone. Rename appears here too rather than at the top, so the
           three file operations read as one group. */}
       <div style={{ borderTop: '1px solid var(--border)', margin: '4px 0' }} />
-      {contextLinked ? (
-        <LinkedNote entry={context.entry} />
-      ) : (
+      {contextLinked && <LinkedNote entry={context.entry} />}
+      {!contextLinked && canMove && (
         <>
           <button
             style={menuItem}
@@ -365,8 +371,8 @@ export default function EntryContextMenu({
           </button>
         </>
       )}
-      {/* Offered on a linked entry too: there the dialog can only forget
-          the rows, never delete the files. */}
+      {/* Offered on a linked or read-only entry too: there the dialog can only
+          forget the rows, never delete the files. */}
       <button
         style={{ ...menuItem, color: 'var(--danger)' }}
         {...menuHover}

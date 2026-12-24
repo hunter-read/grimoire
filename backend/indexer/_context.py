@@ -387,5 +387,16 @@ def thumb_path_for(thumb_dir: str | Path, section: str, title: str, filepath: st
     )
 
 
-def _title_from_filename(filename: str) -> str:
+def stem_words(filename: str) -> str:
+    """The stem with each ``_`` and ``-`` made a space, and runs of spaces kept.
+
+    What a one-page game's system is known by: its slug may hold a hash of this
+    exact spelling, so tidying it would lose the row an earlier scan made.
+    Anything shown to a person wants :func:`_title_from_filename`.
+    """
     return Path(filename).stem.replace("_", " ").replace("-", " ").strip()
+
+
+def _title_from_filename(filename: str) -> str:
+    """The title a filename gives: "Codex - Orks.pdf" reads "Codex Orks"."""
+    return " ".join(stem_words(filename).split())

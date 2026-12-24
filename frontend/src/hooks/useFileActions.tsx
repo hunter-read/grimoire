@@ -75,8 +75,12 @@ export interface FileActions {
  * to disk: it drops the record and lets a rescan decide. That is *most* useful
  * on a read-only mount, where the file cannot be deleted and tidying the index
  * is the only recourse available; hiding it there would withhold the one action
- * that still works. The permanent flavour is guarded inside the dialog, and the
- * API refuses it on a read-only library regardless of what the UI offered.
+ * that still works. The permanent flavour is left out of the dialog there, and
+ * the API refuses it regardless of what the UI offered.
+ *
+ * "Writable" is asked of the library root here, as these menus hold a record and
+ * no folder listing. Where only some folders are mounted writable, the file
+ * manager judges each one and offers the rest.
  *
  * Every completed action also broadcasts `grimoire:library-changed` on window,
  * carrying the same detail as `onChanged`. A book row sits four components below
@@ -101,7 +105,8 @@ export default function useFileActions({ onChanged }: UseFileActionsOptions = {}
   const [deleting, setDeleting] = useState<FileEntry | null>(null)
 
   const isAdmin = user?.role === 'admin'
-  const available = isAdmin && libraryWritable !== false
+  const canWrite = libraryWritable !== false
+  const available = isAdmin && canWrite
   // Move and rename must write; removing from the library need not.
   const canRemove = isAdmin
 
@@ -164,6 +169,7 @@ export default function useFileActions({ onChanged }: UseFileActionsOptions = {}
       {deleting && (
         <DeleteModal
           entry={deleting}
+          canDeleteFiles={canWrite}
           onClose={() => setDeleting(null)}
           onDeleted={(res: unknown) =>
             announce({ action: 'delete', path: deleting.path, result: res })

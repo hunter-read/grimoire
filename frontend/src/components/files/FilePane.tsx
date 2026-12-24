@@ -240,6 +240,18 @@ const FilePane = forwardRef<FilePaneHandle, FilePaneProps>(function FilePane(
     [onDropPaths, onDropFiles]
   )
 
+  // Leave a folder nothing can be put in out of the drag, without letting the
+  // pane behind it offer itself instead. An internal drag is refused by not
+  // being accepted; a desktop file has to be refused outright, or the browser
+  // takes the drop as a request to open the file and leaves Grimoire.
+  const refuseDrop = useCallback((e: DragEvent) => {
+    e.stopPropagation()
+    setDragOver(null)
+    if (!isFileDrag(e)) return
+    e.preventDefault()
+    e.dataTransfer.dropEffect = 'none'
+  }, [])
+
   const allowDrop = useCallback((e: DragEvent, key: string) => {
     const internal = e.dataTransfer.types.includes(DRAG_MIME)
     const external = e.dataTransfer.types.includes('Files')
@@ -268,18 +280,19 @@ const FilePane = forwardRef<FilePaneHandle, FilePaneProps>(function FilePane(
     (e: DragEvent, entry: BrowseEntry, isOpen: boolean) => {
       if (!entry.is_dir) return
       // A linked folder takes no drops: Grimoire never writes through a link.
-      // Swallowed rather than ignored, or the pane behind it would offer itself
-      // as the target and the drop would land somewhere the user did not aim.
-      if (entry.linked) return e.stopPropagation()
+      if (entry.linked) return refuseDrop(e)
       e.stopPropagation()
-      allowDrop(e, entry.path)
+      // A read-only folder takes none either, but it still springs open: a
+      // folder inside it may be mounted writable.
+      if (entry.writable === false) refuseDrop(e)
+      else allowDrop(e, entry.path)
       // Spring-loaded folders: hovering a collapsed one during a drag opens it.
       clearTimeout(springTimer.current)
       if (!isOpen) {
         springTimer.current = setTimeout(() => pane.expand(entry.path), SPRING_OPEN_MS)
       }
     },
-    [allowDrop, pane]
+    [allowDrop, refuseDrop, pane]
   )
 
   const handleDragLeaveRow = useCallback((entry: BrowseEntry) => {
@@ -289,7 +302,7 @@ const FilePane = forwardRef<FilePaneHandle, FilePaneProps>(function FilePane(
   const handleDropRow = useCallback(
     (e: DragEvent, entry: BrowseEntry) => {
       if (!entry.is_dir) return
-      if (entry.linked) {
+      if (entry.linked || entry.writable === false) {
         // See handleDragOverRow: never let it fall through to the pane.
         e.preventDefault()
         e.stopPropagation()
@@ -546,13 +559,17 @@ const FilePane = forwardRef<FilePaneHandle, FilePaneProps>(function FilePane(
         overflow: 'hidden',
         outline: dragOver === '__pane__' ? '2px solid var(--gold)' : 'none',
       }}
-      onDragOver={(e) => allowDrop(e, '__pane__')}
+      onDragOver={(e) => (pane.writable ? allowDrop(e, '__pane__') : refuseDrop(e))}
       onDragLeave={(e) => {
         // Only clear when the pointer actually leaves the pane, not when it
         // crosses between child rows.
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragOver(null)
       }}
-      onDrop={(e) => finishDrop(e, pane.path)}
+      onDrop={(e) => {
+        if (pane.writable) return finishDrop(e, pane.path)
+        // Not refused in time (the listing had only just loaded, say).
+        e.preventDefault()
+      }}
       data-testid={`file-pane-${side}`}
     >
       {/* Breadcrumb */}
@@ -800,6 +817,7 @@ const FilePane = forwardRef<FilePaneHandle, FilePaneProps>(function FilePane(
               isSelected={pane.selected.has(row.entry.path)}
               isCursor={pane.cursor === row.entry.path}
               isDropTarget={dragOver === row.entry.path}
+              canMove={pane.canChange(row.entry.path)}
               height={ROW_HEIGHT}
               onToggleExpand={pane.toggleExpand}
               onOpenFolder={handleOpenFolder}
@@ -817,7 +835,7 @@ const FilePane = forwardRef<FilePaneHandle, FilePaneProps>(function FilePane(
 
         {/* A drop zone for the pane's own folder, so items can be moved *out* of
             a subfolder without collapsing the tree to reach the root row. */}
-        {dragging && rows.length > 0 && (
+        {dragging && pane.writable && rows.length > 0 && (
           <div
             onDragOver={(e) => allowDrop(e, '__pane__')}
             onDrop={(e) => finishDrop(e, pane.path)}

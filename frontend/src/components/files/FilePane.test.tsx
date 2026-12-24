@@ -66,6 +66,7 @@ function makePane(overrides: Record<string, unknown> & { rows?: PaneRow[] } = {}
     cursor: null,
     cursorTo: vi.fn(),
     isWritable: () => true,
+    canChange: () => true,
     ...overrides,
   } as unknown as Pane
 }
@@ -1015,5 +1016,96 @@ describe('FilePane linked entries', () => {
     renderPane(makePane({ writable: false }))
     const badge = screen.getByText('files.readOnly').closest('span')!
     expect(badge.getAttribute('title')).toBe('files.readOnlyHint')
+  })
+})
+
+// A folder on a read-only mount: nothing in it can be moved, and nothing dropped.
+describe('FilePane read-only folders', () => {
+  const dragOver = (el: HTMLElement, dataTransfer: Record<string, unknown>) => {
+    const over = new Event('dragover', { bubbles: true, cancelable: true })
+    Object.assign(over, { dataTransfer })
+    act(() => {
+      el.dispatchEvent(over)
+    })
+    return over
+  }
+  const pdf = () => new File(['x'], 'x.pdf')
+
+  it('does not drag a row out of one', () => {
+    renderPane(makePane({ writable: false, canChange: () => false }))
+    expect(screen.getByTestId('entry-bestiary.pdf').getAttribute('draggable')).toBe('false')
+  })
+
+  it('takes no drop on the pane', () => {
+    const onDropFiles = vi.fn()
+    const { onDropPaths } = renderPane(makePane({ writable: false }), { onDropFiles })
+    const pane = screen.getByTestId('file-pane-primary')
+
+    expect(dragOver(pane, dragData({ paths: ['books/x.pdf'] })).defaultPrevented).toBe(false)
+    fireEvent.drop(pane, { dataTransfer: dragData({ paths: ['books/x.pdf'] }) })
+    fireEvent.drop(pane, { dataTransfer: fileDragData([pdf()]) })
+
+    expect(onDropPaths).not.toHaveBeenCalled()
+    expect(onDropFiles).not.toHaveBeenCalled()
+  })
+
+  it('refuses a desktop file outright, so the browser does not open it', () => {
+    renderPane(makePane({ writable: false }))
+    const data = fileDragData([pdf()])
+    const over = dragOver(screen.getByTestId('file-pane-primary'), data)
+    expect(over.defaultPrevented).toBe(true)
+    expect(data.dropEffect).toBe('none')
+  })
+
+  it('takes no drop on a read-only folder in a writable one, but opens it', () => {
+    vi.useFakeTimers()
+    try {
+      const pane = makePane({
+        rows: [{ entry: entryDir('core', { writable: false }), depth: 0, isOpen: false }],
+      })
+      const { onDropPaths } = renderPane(pane)
+      const row = screen.getByTestId('entry-core')
+
+      const over = dragOver(row, dragData({ paths: ['books/x.pdf'] }))
+      expect(over.defaultPrevented).toBe(false)
+      act(() => {
+        vi.advanceTimersByTime(1000)
+      })
+      expect(pane.expand).toHaveBeenCalledWith('books/System/core')
+
+      fireEvent.drop(row, { dataTransfer: dragData({ paths: ['books/x.pdf'] }) })
+      expect(onDropPaths).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('stops marking the last folder as the target once over a read-only one', () => {
+    renderPane(
+      makePane({
+        rows: [
+          { entry: entryDir('open', { writable: true }), depth: 0, isOpen: true },
+          { entry: entryDir('core', { writable: false }), depth: 0, isOpen: true },
+        ],
+      })
+    )
+    const open = screen.getByTestId('entry-open')
+    dragOver(open, dragData({ paths: ['books/x.pdf'] }))
+    expect(open.style.outline).toContain('dashed')
+    dragOver(screen.getByTestId('entry-core'), dragData({ paths: ['books/x.pdf'] }))
+    expect(open.style.outline).not.toContain('dashed')
+  })
+
+  it('takes a drop on a writable folder in a read-only one', () => {
+    const { onDropPaths } = renderPane(
+      makePane({
+        writable: false,
+        rows: [{ entry: entryDir('core', { writable: true }), depth: 0, isOpen: false }],
+      })
+    )
+    fireEvent.drop(screen.getByTestId('entry-core'), {
+      dataTransfer: dragData({ paths: ['books/x.pdf'] }),
+    })
+    expect(onDropPaths).toHaveBeenCalledWith(['books/x.pdf'], 'books/System/core')
   })
 })

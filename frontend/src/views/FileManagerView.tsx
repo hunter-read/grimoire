@@ -73,7 +73,10 @@ export default function FileManagerView() {
   // have the answer from the browse response.
   const [creatingIn, setCreatingIn] = useState<CreateTarget | null>(null)
   const [renaming, setRenaming] = useState<BrowseEntry | null>(null) // entry
-  const [deleting, setDeleting] = useState<BrowseEntry | null>(null) // entry pending delete confirmation
+  // The entry pending delete confirmation, and whether its files can go too.
+  const [deleting, setDeleting] = useState<{ entry: BrowseEntry; canDeleteFiles: boolean } | null>(
+    null
+  )
   const [movingEntries, setMovingEntries] = useState<BrowseEntry[] | null>(null) // entries pending a destination
   // Path a context-menu rescan will be scoped to, while its mode modal is open.
   const [rescanning, setRescanning] = useState<string | null>(null)
@@ -152,6 +155,16 @@ export default function FileManagerView() {
   // menu leaves out of its container-kind submenu.
   const takenSingletons = primary.singletonsTaken || {}
 
+  // Erasing a folder takes write access inside it too, for whatever it holds.
+  const askDelete = (entry: BrowseEntry, pane: Pane) =>
+    setDeleting({
+      entry,
+      canDeleteFiles: pane.canChange(entry.path) && !(entry.is_dir && entry.writable === false),
+    })
+
+  // Whether the right-clicked row can be moved or renamed.
+  const contextCanChange = !!context && paneFor(context.side).canChange(context.entry.path)
+
   const stacked = split === 'top' || split === 'bottom'
   // The second pane comes first in DOM order for 'left' and 'top' so the pinned
   // folder actually appears on that side.
@@ -193,12 +206,15 @@ export default function FileManagerView() {
       }}
       onRename={(entry: BrowseEntry) => {
         if (entry.linked) return setFlash({ tone: 'warn', text: t('files.linkedReadOnly') })
+        if (!pane.canChange(entry.path)) {
+          return setFlash({ tone: 'warn', text: t('files.readOnlyHint') })
+        }
         focusSide.current = side
         setRenaming(entry)
       }}
       onDelete={(entry: BrowseEntry) => {
         focusSide.current = side
-        setDeleting(entry)
+        askDelete(entry, pane)
       }}
       onOpenMetadata={(entry: BrowseEntry) => {
         focusSide.current = side
@@ -301,6 +317,7 @@ export default function FileManagerView() {
       {context && (
         <EntryContextMenu
           context={context}
+          canMove={contextCanChange}
           split={split}
           scanRunning={scanStatus.running}
           takenSingletons={takenSingletons}
@@ -316,7 +333,7 @@ export default function FileManagerView() {
           onToggleMarker={toggleMarker}
           onMove={setMovingEntries}
           onRename={setRenaming}
-          onDelete={setDeleting}
+          onDelete={(entry: BrowseEntry) => askDelete(entry, paneFor(context.side))}
         />
       )}
 
@@ -351,7 +368,8 @@ export default function FileManagerView() {
 
       {deleting && (
         <DeleteModal
-          entry={deleting}
+          entry={deleting.entry}
+          canDeleteFiles={deleting.canDeleteFiles}
           onClose={() => {
             setDeleting(null)
             refocusPane()

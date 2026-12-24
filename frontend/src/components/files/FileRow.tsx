@@ -19,6 +19,8 @@ export interface FileRowProps {
   isSelected?: boolean
   isCursor?: boolean
   isDropTarget?: boolean
+  /** Whether the folder holding the entry can be written, so it can be moved. */
+  canMove: boolean
   height: number
   onToggleExpand: (path: string) => void
   onOpenFolder: (path: string) => void
@@ -58,6 +60,7 @@ function FileRow({
   isSelected,
   isCursor,
   isDropTarget,
+  canMove,
   height,
   onToggleExpand,
   onOpenFolder,
@@ -84,12 +87,14 @@ function FileRow({
   // in its path, which names nothing on disk — so the row is shown but every
   // handler is withheld, and the "?" beside it says why.
   const locked = !!entry.unreadable_name
+  // A linked entry cannot be moved (issue #978), nor one in a read-only folder,
+  // so neither is dragged.
+  const draggable = !touch && !entry.linked && canMove
   const handlers = locked
     ? {}
     : {
         ...longPress,
-        // A linked entry cannot be moved (issue #978), so it is not dragged.
-        draggable: !touch && !entry.linked,
+        draggable,
         onDragStart: (e: DragEvent<HTMLDivElement>) => onDragStart(e, entry),
         onDragOver: (e: DragEvent<HTMLDivElement>) => onDragOverRow(e, entry, isOpen),
         onDragLeave: () => onDragLeaveRow(entry),
@@ -118,7 +123,7 @@ function FileRow({
         padding: '0 10px',
         paddingLeft: 10 + depth * 16,
         fontSize: 13,
-        cursor: locked ? 'default' : 'grab',
+        cursor: locked || !draggable ? 'default' : 'grab',
         userSelect: 'none',
         // Suppress the browser's own long-press behaviours — the iOS callout
         // menu and the Android text selection — which would otherwise appear on

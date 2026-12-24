@@ -50,6 +50,10 @@ class BrowseEntry(BaseModel):
     # second copy in the client would drift from it.
     accepts_container_kind: bool = False
     accepts_frames_marker: bool = False
+    # Folder-only: whether anything can be created, moved into or marked in this
+    # folder. Reported per folder because a mount can start anywhere in the
+    # library, so its parent's answer need not be its own.
+    writable: Optional[bool] = None
     # Capped at CHILD_COUNT_CAP; None when the folder could not be read.
     child_count: Optional[int] = None
     # The name on disk is not valid UTF-8 (issue #547), so `name` and `path`

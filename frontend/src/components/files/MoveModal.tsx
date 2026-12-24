@@ -84,6 +84,7 @@ export default function MoveModal({ items, onClose, onMoved }: MoveModalProps) {
           onSelect={setSelected}
           isBlocked={isBlocked}
           blockedLabel={t('files.moveBlocked')}
+          writableOnly
         />
 
         {error && (

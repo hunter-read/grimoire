@@ -73,6 +73,35 @@ describe('FolderTree', () => {
     expect(screen.queryByRole('button', { name: 'Ashen' })).not.toBeInTheDocument()
   })
 
+  it('takes a read-only folder only where nothing is to be written', async () => {
+    browseMock.mockImplementation((path) =>
+      Promise.resolve({
+        writable: true,
+        entries: path
+          ? [{ ...dir('open', 'locked/open'), writable: true }]
+          : [
+              { ...dir('locked', 'locked'), writable: false },
+              { ...dir('linked', 'linked'), writable: false, linked: true },
+            ],
+      } as Partial<Schema<'BrowseResponse'>>)
+    )
+    const { rerender } = render(<FolderTree selected={null} onSelect={vi.fn()} writableOnly />)
+    const locked = await screen.findByRole('button', { name: 'locked' })
+    expect(locked).toBeDisabled()
+    expect(locked).toHaveAttribute('title', 'files.readOnlyHint')
+    expect(screen.getByRole('button', { name: 'linked' })).toHaveAttribute(
+      'title',
+      'files.linkedReadOnly'
+    )
+    // It still opens, for a writable folder mounted inside it.
+    await userEvent.click(screen.getByRole('button', { name: 'files.expandFolder:locked' }))
+    expect(await screen.findByRole('button', { name: 'open' })).toBeEnabled()
+
+    // A rule about a folder writes nothing into it.
+    rerender(<FolderTree selected={null} onSelect={vi.fn()} />)
+    expect(screen.getByRole('button', { name: 'locked' })).toBeEnabled()
+  })
+
   it('will not select an unwritable root, and survives a failed listing', async () => {
     browseMock.mockImplementation((path) =>
       path === ''

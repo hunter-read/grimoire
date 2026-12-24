@@ -183,6 +183,7 @@ def browse(
                     category_host=children_may_host and not markers["container_kind"],
                     accepts_container_kind=children_may_contain,
                     accepts_frames_marker=children_may_frame,
+                    writable=not link["linked"] and _can_write_in(child_path),
                     child_count=_child_count(child_path),
                     record_id=getattr(system, "id", None),
                     title=getattr(system, "name", None),
@@ -226,7 +227,7 @@ def browse(
     return BrowseResponse(
         path="" if target == root else fs.to_relative(target),
         parent=parent,
-        writable=not folder_linked and os.access(target, os.W_OK | os.X_OK),
+        writable=not folder_linked and _can_write_in(target),
         linked=folder_linked,
         # Asked about the browsed folder itself, so the UI can offer the
         # scaffold action from a pane already anchored inside a system folder —
@@ -240,6 +241,10 @@ def browse(
         truncated=total > len(entries),
         singletons_taken=taken,
     )
+
+
+def _can_write_in(folder: Path) -> bool:
+    return os.access(folder, os.W_OK | os.X_OK)
 
 
 def _is_dir(child: os.DirEntry) -> bool:

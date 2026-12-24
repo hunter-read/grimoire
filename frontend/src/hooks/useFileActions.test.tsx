@@ -43,9 +43,9 @@ function Host({
         <>
           <button onClick={() => actions.move(item)}>move</button>
           <button onClick={() => actions.rename(item)}>rename</button>
-          <button onClick={() => actions.remove(item)}>remove</button>
         </>
       )}
+      {actions.canRemove && <button onClick={() => actions.remove(item)}>remove</button>}
       {actions.modals}
     </div>
   )
@@ -85,12 +85,23 @@ describe('useFileActions', () => {
   it('still allows removing on a read-only library', () => {
     // The soft remove writes nothing to disk, so a read-only mount is no reason
     // to withhold it: it is the only cleanup such a library can perform. Move
-    // and rename stay hidden, and the permanent mode is refused by the API.
+    // and rename stay hidden.
     mockUseUISettings.mockReturnValue({ library_writable: false })
     render(<Host item={book} />)
 
     expect(screen.getByTestId('available')).toHaveTextContent('false')
     expect(screen.getByTestId('can-remove')).toHaveTextContent('true')
+  })
+
+  it.each([
+    [true, 1],
+    [false, 0],
+  ])('offers to delete the files too only when writable (%s)', async (writable, toggles) => {
+    mockUseUISettings.mockReturnValue({ library_writable: writable })
+    render(<Host item={book} />)
+    await userEvent.click(screen.getByText('remove'))
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+    expect(screen.queryAllByTestId('delete-files-toggle')).toHaveLength(toggles)
   })
 
   it('withholds removing from a non-admin regardless of writability', () => {

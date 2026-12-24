@@ -4062,8 +4062,8 @@ orphaned one is listed normally. They are moved and re-stemmed automatically by
 `/api/files/move` and `/api/files/rename`. Returns
 `{path, parent, writable, category_host, entries[], total, truncated}`. Each entry carries
 `name`, `path`, `is_dir`, and `size`; folders add `container_kind`, `nsfw`,
-`frames_container`, `child_count`, `category_host`, `accepts_container_kind`, and
-`accepts_frames_marker`, while files add `record_id`, `title`, `collection`,
+`frames_container`, `writable`, `child_count`, `category_host`,
+`accepts_container_kind`, and `accepts_frames_marker`, while files add `record_id`, `title`, `collection`,
 `has_thumbnail`, and `is_missing` when Grimoire has indexed them. A folder
 directly under `books/` that maps to a game system also carries `record_id`,
 `title`, and `collection: "system"`, so a client can offer the system editor on
@@ -4094,6 +4094,12 @@ where the scanner reads it - the same rules the write endpoints enforce. The
 top-level `children_accept_container_kind` and `children_accept_frames_marker`
 ask the question about a folder created *inside* the one being browsed, for a
 "new folder" action anchored on it that has no row to read the flags from.
+
+`writable` says whether anything can be created in, moved into or marked on a
+folder: false for one on a read-only mount or reached through a link, and `null`
+on a file. The top-level `writable` answers the same about the folder being
+browsed, which is also what moving, renaming or deleting any of its entries
+needs. A client should offer only what the answer allows.
 
 An entry whose name on disk is not valid UTF-8 carries `unreadable_name: true`.
 JSON cannot hold the real name, so its `name` and `path` show `U+FFFD` (`�`) in
