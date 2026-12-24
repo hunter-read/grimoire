@@ -29,6 +29,8 @@ export interface ContentEntryDetailProps {
   // Leave out fields the entry has no value for. A compendium entry is read,
   // not filled in, and a stat block's dozen empty resistances are noise.
   hideEmpty?: boolean
+  // Fields to leave out whatever they hold.
+  omit?: string[]
 }
 
 const isEmpty = (value: unknown) =>
@@ -48,6 +50,7 @@ export default function ContentEntryDetail({
   entry,
   typeDefinition,
   hideEmpty = false,
+  omit = [],
 }: ContentEntryDetailProps) {
   const fields = typeDefinition.fields || {}
   const identity = typeDefinition.identity_field || 'name'
@@ -67,7 +70,7 @@ export default function ContentEntryDetail({
     >
       {Object.entries(fields)
         // The name is already the row's heading; repeating it wastes a cell.
-        .filter(([name]) => name !== identity)
+        .filter(([name]) => name !== identity && !omit.includes(name))
         .filter(([name]) => !hideEmpty || !isEmpty(entry.data?.[name]))
         .map(([name, definition]) => (
           <div

@@ -6,6 +6,7 @@ from ...auth import require_not_guest
 from ._schemas import (
     CompendiumBrowseResponse,
     CompendiumEntryDetail,
+    CompendiumRelatedResponse,
     CompendiumSearchResponse,
     CompendiumSummary,
 )
@@ -13,6 +14,7 @@ from .core import (
     browse_compendium,
     get_compendium,
     get_compendium_entry,
+    get_related_entries,
     search_compendiums,
     search_system_compendium,
     update_links,
@@ -69,4 +71,11 @@ router.add_api_route(
     methods=["GET"],
     summary="One compendium entry",
     response_model=CompendiumEntryDetail,
+)
+router.add_api_route(
+    "/systems/{system_id}/compendium/{content_type}/{entry_id}/related",
+    get_related_entries,
+    methods=["GET"],
+    summary="The compendium entries one entry is linked to, in both directions",
+    response_model=CompendiumRelatedResponse,
 )

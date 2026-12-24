@@ -7,6 +7,7 @@ import Spinner from '../Spinner'
 import ContentEntryDetail from '../characters/ContentEntryDetail'
 import type { ContentTypeDefinition } from '../characters/ContentEntryDetail'
 import CompendiumEntryCredits from './CompendiumEntryCredits'
+import CompendiumRelated from './CompendiumRelated'
 import { compendiumTypePath, type CompendiumRef } from './compendiumPaths'
 
 export interface CompendiumEntryViewProps extends CompendiumRef {
@@ -19,8 +20,8 @@ export interface CompendiumEntryViewProps extends CompendiumRef {
  * One compendium entry, on its own URL so entries can be linked and shared.
  *
  * Drawn by the same read-only renderer the sheet's catalogue uses, against the
- * definition the entry's own sheet or pack gives it, and closed by the credits
- * it must be shown under.
+ * definition the entry's own sheet or pack gives it, followed by the entries it
+ * is linked to, and closed by the credits it must be shown under.
  */
 export default function CompendiumEntryView({
   systemId,
@@ -88,6 +89,15 @@ export default function CompendiumEntryView({
             entry={entry}
             typeDefinition={definition as ContentTypeDefinition}
             hideEmpty
+            // Ids mean nothing to a reader; the entries they name are linked below.
+            omit={entry.id_fields}
+          />
+          <CompendiumRelated
+            systemId={systemId}
+            gameType={gameType}
+            contentType={contentType}
+            entryId={entryId}
+            origin={origin}
           />
           <CompendiumEntryCredits credits={entry.credits || []} />
         </>

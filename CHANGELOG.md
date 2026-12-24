@@ -23,6 +23,7 @@ Release candidates are omitted; their contents are rolled into the stable releas
 - Share links for character portraits and campaign tokens, which always show the current picture
 - An app connected over MCP can read your theme and its colors, to match how your Grimoire looks
 - The desktop and mobile apps can sign in with single sign-on (OpenID Connect), once you say yes in the browser and with nothing to change at the provider. Set `OIDC_APP_SIGN_IN=false` to turn it off
+- **Compendium entries link to each other**: a class lists its subclasses, features and spells, and each of them links back. It works with the content packs you already have
 - Markdown (`.md`) books are shown formatted in the reader, with headings, lists and tables
 
 ### Changed

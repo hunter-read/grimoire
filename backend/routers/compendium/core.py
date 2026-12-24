@@ -168,6 +168,25 @@ def get_compendium_entry(
     return entry
 
 
+def get_related_entries(
+    system_id: str,
+    content_type: str,
+    entry_id: str,
+    origin: Optional[str] = Query(
+        None, description="A pack id, or `ruleset:<id>`, when two entries share an id"
+    ),
+    current_user: CurrentUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """The entries this one refers to and those that refer to it, by content type."""
+    system = svc.readable_system(db, system_id, current_user)
+    comp = svc.load(db, system, current_user.id)
+    groups = svc.related_entries(db, comp, content_type, entry_id, origin)
+    if groups is None:
+        raise HTTPException(status_code=404, detail="Entry not found")
+    return {"groups": groups}
+
+
 def search_system_compendium(
     system_id: str,
     q: str = Query("", description="Search text"),

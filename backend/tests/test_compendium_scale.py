@@ -296,6 +296,31 @@ class TestAtScale:
         assert seen["entries"] <= compendium._INFER_SAMPLE + 20
 
 
+    def test_finding_links_reads_whole_only_what_it_lists(self, shelf):
+        _fill(shelf, 5000)
+        db = SessionLocal()
+        try:
+            db.add_all(
+                ContentEntry(pack_id=shelf["pack_row"], schema_id=SHEET_ID, content_type="class",
+                             entry_id=name.lower(), source="srd", name=name, data={"name": name})
+                for name in ("Druid", "Bard")
+            )
+            db.add(ContentEntry(
+                pack_id=shelf["pack_row"], schema_id=SHEET_ID, content_type="spell",
+                entry_id="goodberry", source="srd", name="Goodberry",
+                data={"name": "Goodberry", "classes": "Druid"},
+            ))
+            db.commit()
+            comp = _comp(db, shelf)
+            with _counted(db) as seen:
+                [group] = compendium.related_entries(db, comp, "class", "druid")
+        finally:
+            db.close()
+        assert [entry["entry_id"] for entry in group["entries"]] == ["goodberry"]
+        # The class asked for and the spell listed, of more than 5,000.
+        assert seen["entries"] == 2
+
+
 # --- same answers -------------------------------------------------------------
 
 
@@ -454,6 +479,23 @@ class TestJsonFields:
             assert [decode(row) for row in rows] == [{"a": None, "b": None}] * 3
         finally:
             db.close()
+
+    def test_every_key_is_found_whatever_the_documents_are(self, shelf):
+        db = SessionLocal()
+        try:
+            for index, data in enumerate([{"a": 1, "odd key": None}, {"b": [2]}, [3, 4], "x", None]):
+                db.add(ContentEntry(pack_id=shelf["pack_row"], schema_id=SHEET_ID, data=data,
+                                    content_type="spell", entry_id=str(index), name=""))
+            db.add(ContentEntry(pack_id=shelf["pack_row"], schema_id=SHEET_ID, data={"other": 1},
+                                content_type="rule", entry_id="rule", name=""))
+            db.commit()
+            keys = json_fields.distinct_keys(
+                db, ContentEntry.data, ContentEntry.pack_id == shelf["pack_row"],
+                ContentEntry.content_type == "spell",
+            )
+        finally:
+            db.close()
+        assert keys == ["a", "b", "odd key"]
 
 
 class _Bind:

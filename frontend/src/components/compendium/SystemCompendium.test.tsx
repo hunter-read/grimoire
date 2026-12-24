@@ -20,6 +20,7 @@ vi.mock('../../api', () => ({
     searchSystem: (...a: unknown[]) => mockSearch(...a),
     browse: (...a: unknown[]) => mockBrowse(...a),
     entry: (...a: unknown[]) => mockEntry(...a),
+    related: () => Promise.resolve({ groups: [] }),
   },
 }))
 

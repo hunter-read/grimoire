@@ -21,6 +21,10 @@ Fireballs side by side say nothing.
 Access follows the system. A reader who cannot see the system cannot see its
 compendium, and ruleset content reaches only those who may read the ruleset
 (``rulesets.readable_filter``).
+
+An entry's page also lists the entries it refers to and those that refer to it -
+a class its subclasses and features, a feature its class. Nothing declares
+those links: ``compendium_links`` reads them out of the entries' own fields.
 """
 from dataclasses import dataclass, field
 from typing import Any, Iterable, Optional, Sequence
@@ -44,6 +48,7 @@ from . import catalog_query as query
 from . import rulesets as rs
 from .catalog_query import CatalogRow
 from .compendium_credits import entry_credits
+from .compendium_links import LinkIndex, id_fields, references
 from .user_schemas import catalog_document
 
 __all__ = [
@@ -57,6 +62,7 @@ __all__ = [
     "content_types",
     "browse",
     "find_entry",
+    "related_entries",
     "search",
     "systems_with_packs",
 ]
@@ -691,18 +697,151 @@ def find_entry(
     ``origin`` (a pack id, or ``ruleset:<id>``) picks between two entries with
     the same id; without it, a linked pack's entry wins, in link order.
     """
-    rows = _entry_rows(db, comp, content_type, entry_id, origin)
-    if not rows:
+    row = _find_row(db, comp, content_type, entry_id, origin)
+    if row is None:
         return None
-    rank = {pid: index for index, pid in enumerate(comp.pack_ids)}
-    rows.sort(key=lambda row: (row.ruleset, rank.get(row.origin, len(rank))))
-    row = rows[0]
     fallback = _primary_definition(comp, content_type, [row])
     payload = _serialize(comp, row, fallback)
     definition = _row_definition(comp, row, fallback)
     payload["type_definition"] = _summary(content_type, definition, 0)
     payload["credits"] = entry_credits(db, row)
+    # By the declared types, which are loaded already: opening an entry reads no
+    # other. A type nobody declares shows its ids, like every other raw value.
+    payload["id_fields"] = id_fields(
+        definition.get("fields") or {}, comp.definitions.get(row.schema_id, {})
+    )
     return payload
+
+
+def _find_row(
+    db: Session, comp: Compendium, content_type: str, entry_id: str, origin: Optional[str]
+) -> Optional[CatalogRow]:
+    rows = _entry_rows(db, comp, content_type, entry_id, origin)
+    rank = {pid: index for index, pid in enumerate(comp.pack_ids)}
+    rows.sort(key=lambda row: (row.ruleset, rank.get(row.origin, len(rank))))
+    return rows[0] if rows else None
+
+
+def related_entries(
+    db: Session,
+    comp: Compendium,
+    content_type: str,
+    entry_id: str,
+    origin: Optional[str] = None,
+) -> Optional[list[dict]]:
+    """The entries one entry refers to and those that refer to it, by content type.
+
+    ``None`` when there is no such entry; ``origin`` picks between two that share
+    an id, as in :func:`find_entry`.
+
+    The smallest group comes first, so a class opens with its subclasses rather
+    than burying them under a hundred spells; of two the same size, the one it
+    refers to itself. A link in both directions is listed once.
+
+    Following a name means knowing every entry's name, so this reads those for
+    the whole compendium, then only the few fields that could refer to this
+    entry's type, and whole entries only for what it lists.
+    """
+    row = _find_row(db, comp, content_type, entry_id, origin)
+    if row is None:
+        return None
+    ruleset_rows = _ruleset_rows(db, comp)
+    index_rows = _pack_index(db, comp) + ruleset_rows
+    present = list(dict.fromkeys(item.content_type for item in index_rows))
+    refs = references({name: _all_fields(db, comp, name, ruleset_rows) for name in present})
+    index = LinkIndex(index_rows, comp.pack_ids)
+
+    linked = {item.id: item for item in index.follow(row, refs.get(row.content_type, []))}
+    for name in sorted(present):
+        relevant = [ref for ref in refs[name] if row.content_type in ref.targets]
+        if not relevant:
+            continue
+        sources, _whole_rows = _browse_pack_rows(db, comp, name, [ref.key for ref in relevant])
+        sources += [item for item in ruleset_rows if item.content_type == name]
+        for source in sources:
+            if source.id != row.id and any(
+                target.id == row.id for target in index.follow(source, relevant)
+            ):
+                linked.setdefault(source.id, source)
+
+    groups: dict[str, list[CatalogRow]] = {}
+    for item in linked.values():
+        groups.setdefault(item.content_type, []).append(item)
+    by_size = sorted(groups.items(), key=lambda group: len(group[1]))
+    return [_related_group(db, comp, name, items) for name, items in by_size]
+
+
+def _related_group(
+    db: Session, comp: Compendium, content_type: str, rows: Sequence[CatalogRow]
+) -> dict:
+    rows = _whole(db, comp, content_type, rows, {})
+    definition = _primary_definition(comp, content_type, rows)
+    return {
+        "content_type": content_type,
+        "label": definition.get("label") or _label(content_type),
+        "label_plural": definition.get("label_plural", ""),
+        "entries": [
+            _serialize(comp, item, definition)
+            for item in query.sort_entries(rows, definition.get("sort_default", []) or [])
+        ],
+    }
+
+
+def _pack_index(db: Session, comp: Compendium) -> list[CatalogRow]:
+    """Every linked pack entry by id and name alone, without its data."""
+    if not comp.packs:
+        return []
+    origin = {pack.id: pack.pack_id for pack in comp.packs}
+    return [
+        CatalogRow(
+            id=item.id,
+            entry_id=item.entry_id,
+            source=item.source,
+            name=item.name,
+            data={},
+            content_type=item.content_type,
+            schema_id=item.schema_id,
+            origin=origin.get(item.pack_id, ""),
+        )
+        for item in db.query(
+            ContentEntry.id,
+            ContentEntry.pack_id,
+            ContentEntry.entry_id,
+            ContentEntry.source,
+            ContentEntry.name,
+            ContentEntry.content_type,
+            ContentEntry.schema_id,
+        )
+        .filter(ContentEntry.pack_id.in_(comp.pack_rows))
+        .order_by(ContentEntry.id)
+        .all()
+    ]
+
+
+def _all_fields(
+    db: Session, comp: Compendium, content_type: str, ruleset_rows: Sequence[CatalogRow]
+) -> dict[str, Any]:
+    """A type's fields under every schema that declares it, else its entries' keys.
+
+    Every entry's keys, not the sample an inferred definition is made from: a
+    field only some entries carry can still be the one that links them.
+    """
+    fields: dict[str, Any] = {}
+    for schema_id in comp.schema_ids:
+        for key, value in ((definition_for(comp, schema_id, content_type) or {})
+                           .get("fields") or {}).items():
+            fields.setdefault(key, value)
+    if fields:
+        return fields
+    keys = [key for item in ruleset_rows if item.content_type == content_type for key in item.data]
+    if comp.packs:
+        keys += json_fields.distinct_keys(
+            db,
+            ContentEntry.data,
+            ContentEntry.pack_id.in_(comp.pack_rows),
+            ContentEntry.content_type == content_type,
+        )
+    return {key: {} for key in keys}
 
 
 def search(
