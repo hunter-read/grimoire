@@ -14,6 +14,10 @@ import BookSystemCrumb from './BookSystemCrumb'
 import MarkdownBookPage from './MarkdownBookPage'
 import { isMarkdownBook } from '../../constants'
 
+// A table or list without blank lines stays one page however long it is, and
+// drawing Markdown takes seconds past this size, so such a page is shown as text.
+export const MAX_MARKDOWN_CHARS = 100_000
+
 const btnStyle = {
   background: 'var(--bg-card)',
   border: '1px solid var(--border)',
@@ -198,7 +202,7 @@ export default function TextBookViewer({
           <div style={{ textAlign: 'center', padding: 40 }}>
             <Spinner size={PAGE_SPINNER_SIZE} />
           </div>
-        ) : text !== null && isMarkdownBook(book) ? (
+        ) : text !== null && isMarkdownBook(book) && text.length <= MAX_MARKDOWN_CHARS ? (
           <MarkdownBookPage text={text} page={page} />
         ) : (
           <pre

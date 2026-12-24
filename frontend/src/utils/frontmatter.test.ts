@@ -9,6 +9,11 @@ describe('splitFrontmatter', () => {
     })
   })
 
+  it('takes lists, nested values and keys with spaces', () => {
+    const yaml = 'tags:\n- spell\n- fire\nCasting time: 1 action\nsource:\n  book: PHB'
+    expect(splitFrontmatter(`---\n${yaml}\n---\nBody`)).toEqual({ frontmatter: yaml, body: 'Body' })
+  })
+
   it('takes a file that is only frontmatter', () => {
     expect(splitFrontmatter('---\ntitle: Spells\n---')).toEqual({
       frontmatter: 'title: Spells',
@@ -19,6 +24,7 @@ describe('splitFrontmatter', () => {
   it.each([
     ['no block', '# Fireball'],
     ['a horizontal rule', '---\n\nSome text\n\n---\nMore'],
+    ['prose between two rules', '---\nSource: PHB\n\n# Fireball\n\nBoom.\n\n---\nMore'],
     ['a block that never closes', '---\ntitle: Spells\n\n# Fireball'],
     ['a block further down', '# Fireball\n\n---\ntitle: Spells\n---'],
   ])('leaves %s alone', (_name, text) => {

@@ -52,6 +52,28 @@ describe('MarkdownBookPage', () => {
     const { container } = show('![A dragon](https://example.com/d.png)\n\n<img src="x" id="raw">')
     expect(screen.getByText('A dragon')).toBeInTheDocument()
     expect(container.querySelector('img')).toBeNull()
+    expect(container).toHaveTextContent('<img src="x" id="raw">')
+  })
+
+  it('keeps the lines of a stat block apart', () => {
+    const { container } = show('**Fireball**\nLevel: 3\nRange: 150 ft')
+    expect(container.querySelectorAll('p br')).toHaveLength(2)
+  })
+
+  it('draws footnotes without dead links or a visible heading', () => {
+    const { container } = show('Fire[^1] burns.\n\n[^1]: Player book')
+    expect(container.querySelector('sup')).toHaveTextContent('1')
+    expect(screen.getByRole('listitem').textContent?.trim()).toBe('Player book')
+    expect(screen.queryByRole('link')).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'campaignDetail.tabs.notes' })).toHaveClass(
+      'sr-only'
+    )
+  })
+
+  it('names a link around an image without a description by its address', () => {
+    show('[![](https://example.com/d.png)](https://example.com) [![Dragon](d.png)](https://a.test)')
+    expect(screen.getByRole('link', { name: /example\.com/ })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Dragon/ })).toBeInTheDocument()
   })
 
   it('sets frontmatter apart on the first page only', () => {
