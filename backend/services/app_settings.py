@@ -422,3 +422,8 @@ def oidc_is_configured(raw: dict) -> bool:
     if not oidc_effective_client_secret(raw):
         return False
     return True
+
+
+def oidc_app_sign_in_enabled(raw: dict) -> bool:
+    """Whether the desktop and mobile apps may sign in through the provider."""
+    return config.OIDC_APP_SIGN_IN and oidc_is_configured(raw)

@@ -537,6 +537,11 @@ GUEST_ACCESS_ENABLED_ENV: Optional[bool] = _bool_env("GUEST_ACCESS_ENABLED")
 # /api/api-keys endpoints refuse, and the UI hides them.
 API_KEYS_ENABLED: bool = _bool_env("API_KEYS_ENABLED", True)
 
+# Whether the desktop and mobile apps may sign in through the OIDC provider, in
+# the device's browser. On unless set to "false"; needs OIDC set up. See
+# docs/oidc.md.
+OIDC_APP_SIGN_IN: bool = _bool_env("OIDC_APP_SIGN_IN", True)
+
 # Share links for the whole instance (issue #541): public, revocable URLs for a
 # single library item. On unless set to "false", which turns them off for
 # everyone: every existing link stops resolving (404), creating one is refused,

@@ -99,6 +99,31 @@ references are ignored). Either way the result is stored as a PNG no larger than
 payload. Colors and the radius are checked against a strict format on save, and again when the
 page renders, so no setting can inject arbitrary CSS.
 
+## Desktop and mobile apps
+
+The Grimoire desktop and mobile apps can sign in through your provider too. The app opens your
+server's normal sign-in in the device's browser, you sign in there as usual, and the browser hands
+the app a one-time code that it trades for a session. The provider still sends the browser back to
+Grimoire's usual callback URL, so **there is no extra redirect URI to register**.
+
+Connect the app to the same address you open Grimoire at in a browser (`BASE_URL`). Signing in
+starts and ends there, and a sign-in that changes address on the way is refused.
+
+It works as soon as OpenID Connect does. To allow it only in a browser, set:
+
+```yaml
+environment:
+  - OIDC_APP_SIGN_IN=false
+```
+
+The code is only ever sent to `grimoire://oauth`, which opens the mobile app, or to `127.0.0.1` -
+the same computer - where the desktop app is waiting for it. It works once, for 60 seconds, and only
+together with a secret the app kept to itself (PKCE), so another program that catches it can't sign
+in with it. Grimoire can't tell its own apps from another program that starts a sign-in of its own,
+though, and your provider may answer without asking anything if you are already signed in there. On
+computers shared by people who don't trust each other, turn this off. The endpoints are in the
+[API reference](api.md#auth).
+
 ## Notes
 
 - First-run setup always uses username + password. The OIDC button only appears after the IdP is fully configured.
@@ -107,7 +132,7 @@ page renders, so no setting can inject arbitrary CSS.
 - **Back to the page you opened.** A link opened while signed out - a book, a campaign page - opens once the provider sends you back, for the button and auto-launch alike. A sign-in started from the home page, the login page or a guest invite goes to the home page. Grimoire only ever returns to a page on itself, never another site.
 - The login button text is configurable per deployment (e.g. "Sign in with Acme SSO"), and so is its look - see [Style the sign-in button](#style-the-sign-in-button).
 - **A provider answering with something other than JSON** - an HTML error page from a proxy in front of it, say - fails the sign-in with a message on the login page ("token exchange failed", or "the sign-in could not be verified" when it's the signing keys), and the server log says which response it was. Without a working discovery document and no endpoints filled in, the login page shows "authorization endpoint not configured".
-- **Multiple replicas:** when `VALKEY_URL` is set, the short-lived login state and the cached IdP signing keys (JWKS) are shared through Valkey, so a callback can be handled by any worker or replica. Without it both are kept in process memory - fine for a single instance, but if you scale out without Valkey a login can land on a worker that never saw the flow start and fail with "invalid or expired login state".
+- **Multiple replicas:** when `VALKEY_URL` is set, the short-lived login state and the cached IdP signing keys (JWKS) are shared through Valkey, so a callback can be handled by any worker or replica. Without it both are kept in process memory - fine for a single instance, but if you scale out without Valkey a login can land on a worker that never saw the flow start and fail with "invalid or expired login state". The one-time code that signs an app in is shared the same way, and fails there with "This sign-in has expired - please try again".
 
 ---
 
