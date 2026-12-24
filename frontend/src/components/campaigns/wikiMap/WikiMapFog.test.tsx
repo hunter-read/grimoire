@@ -336,7 +336,8 @@ describe('fog on a map page', () => {
 
     api.updateWikiFog.mockResolvedValue(fog({ shape: 'hex_flat', size: 0.1 }))
     fireEvent.click(screen.getByRole('button', { name: 'Use this grid' }))
-    expect(await screen.findByRole('button', { name: 'Change grid' })).toHaveFocus()
+    // The focus moves in an effect, which can run just after the button appears.
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Change grid' })).toHaveFocus())
     expect(api.updateWikiFog).toHaveBeenCalledWith('c1', 'map1', {
       shape: 'hex_flat',
       size: 0.1,
