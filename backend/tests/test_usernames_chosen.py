@@ -12,10 +12,11 @@ ZERO_WIDTH_SPACE, ZWJ, RLO, BRAILLE_BLANK = chr(0x200B), chr(0x200D), chr(0x202E
 BAD = [
     "", "   ", "a", " a ", "a\x00", "tab\there", "x" * (USERNAME_MAX_LENGTH + 1),
     "admin" + ZERO_WIDTH_SPACE, "ad" + ZWJ + "min", RLO + "nimda", BRAILLE_BLANK * 3,
+    "admin" + BRAILLE_BLANK,
 ]
 BAD_IDS = [
     "empty", "blank", "one", "one-padded", "nul", "tab", "too-long",
-    "zero-width-space", "zwj", "bidi-override", "blank-looking",
+    "zero-width-space", "zwj", "bidi-override", "blank-looking", "trailing-blank",
 ]
 
 
@@ -69,6 +70,7 @@ def test_oidc_skips_a_claim_that_would_make_a_hidden_username():
 
     assert _new_username(["admin" + ZERO_WIDTH_SPACE, "Ada"], "sub-1") == "Ada"
     assert _new_username([RLO + "nimda"], "abcdef123456") == "oidc-abcdef12"
+    assert _new_username(["admin" + BRAILLE_BLANK, "Ada"], "sub-1") == "Ada"
 
 
 @pytest.mark.parametrize(
