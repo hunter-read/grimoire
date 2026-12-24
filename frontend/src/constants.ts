@@ -155,6 +155,11 @@ export function isTextBook(book: BookLike | null | undefined): boolean {
   return !!book && TEXT_MIME_TYPES.has(book.mime_type ?? '')
 }
 
+/** True when a book is a Markdown file, whose text the reader draws as Markdown. */
+export function isMarkdownBook(book: BookLike | null | undefined): boolean {
+  return book?.mime_type === 'text/markdown'
+}
+
 /**
  * True when a book is a single image file shown without paging.
  *

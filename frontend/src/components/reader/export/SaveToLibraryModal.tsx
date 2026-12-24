@@ -40,7 +40,9 @@ const collectionOf = (path: string | null) => (path || '').split('/')[0].toLower
  *
  * Opens on the folder the source file lives in, with one-tap jumps to the
  * Tokens and Maps collections when the library has them, since a token sheet's
- * cut-outs belong with the tokens and a book's map with the maps.
+ * cut-outs belong with the tokens and a book's map with the maps. Only folders
+ * that can be written are preselected or offered: a mount can begin at any
+ * folder, so a writable library may still hold read-only ones.
  *
  * A PDF headed for Tokens is flagged before saving rather than after: Tokens
  * only index images, and the server would refuse it anyway.
@@ -60,7 +62,8 @@ export default function SaveToLibraryModal({
   const { t } = useTranslation()
   const dialogRef = useRef<HTMLDivElement>(null)
   const beside = parentOf(sourcePath || '')
-  const [selected, setSelected] = useState<string | null>(beside || null)
+  const [selected, setSelected] = useState<string | null>(null)
+  const [besideWritable, setBesideWritable] = useState(false)
   const [roots, setRoots] = useState<BrowseEntry[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -68,13 +71,24 @@ export default function SaveToLibraryModal({
 
   useDialogFocus(dialogRef, { onClose: busy ? undefined : onClose })
 
-  const onLoaded = useCallback((path: string, folder: FolderListing) => {
-    if (path === '') setRoots(folder.entries)
-  }, [])
+  // The tree lists the source's folder on opening, as it reveals it, and that
+  // listing says whether anything can be saved there. It never replaces a folder
+  // the user picked while it was loading.
+  const onLoaded = useCallback(
+    (path: string, folder: FolderListing) => {
+      if (path === '') setRoots(folder.entries)
+      else if (path === beside && folder.writable !== false) {
+        setBesideWritable(true)
+        setSelected((cur) => cur ?? beside)
+      }
+    },
+    [beside]
+  )
 
-  const rootNamed = (name: string) => roots.find((e) => e.name.toLowerCase() === name)
+  const rootNamed = (name: string) =>
+    roots.find((e) => e.name.toLowerCase() === name && e.writable !== false)
   const quick = [
-    beside ? { key: 'beside', label: t('pageExport.quickBeside'), path: beside } : null,
+    besideWritable ? { key: 'beside', label: t('pageExport.quickBeside'), path: beside } : null,
     rootNamed('tokens')
       ? { key: 'tokens', label: t('nav.tokens'), path: rootNamed('tokens')!.path }
       : null,

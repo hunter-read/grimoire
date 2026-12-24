@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
-import TextBookViewer from './TextBookViewer'
+import TextBookViewer, { MAX_MARKDOWN_CHARS } from './TextBookViewer'
 import api from '../../api'
 import { useFavorites } from '../../context/FavoritesContext'
 import type { Schema } from '../../api'
@@ -74,6 +74,24 @@ describe('TextBookViewer', () => {
     setup()
     await waitFor(() => expect(screen.getByText('Page one text')).toBeInTheDocument())
     expect(api.get).toHaveBeenCalledWith('/books/b1/page/1/text')
+  })
+
+  it('draws a Markdown file as Markdown', async () => {
+    vi.mocked(api.get).mockResolvedValue({ text: '## Fireball' })
+    setup()
+    expect(await screen.findByRole('heading', { name: 'Fireball' })).toBeInTheDocument()
+  })
+
+  it('shows a page too long to draw as Markdown as written', async () => {
+    vi.mocked(api.get).mockResolvedValue({ text: '# ' + 'a'.repeat(MAX_MARKDOWN_CHARS) })
+    setup()
+    expect((await screen.findByText(/^# aaa/)).tagName).toBe('PRE')
+  })
+
+  it.each(['text/plain', 'application/rtf'])('shows a %s file as written', async (mime_type) => {
+    vi.mocked(api.get).mockResolvedValue({ text: '## Fireball' })
+    setup({ book: { mime_type } })
+    expect((await screen.findByText('## Fireball')).tagName).toBe('PRE')
   })
 
   it('links the system ahead of the title', async () => {
