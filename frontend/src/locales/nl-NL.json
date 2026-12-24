@@ -4637,6 +4637,17 @@
     "open": "Openen",
     "sharedFrom": "Gedeeld via Grimoire"
   },
+  "appSignIn": {
+    "title": "De Grimoire-app aanmelden als {{name}}?",
+    "access": "De app kan dan alles doen wat je account kan.",
+    "warning": "Ga alleen verder als je zojuist in de Grimoire-app op dit apparaat hebt gekozen om je aan te melden. Zo niet, kies Annuleren.",
+    "allow": "Aanmelden",
+    "answeredTitle": "Je kunt terug naar de app",
+    "answeredBody": "Je kunt deze pagina sluiten zodra de app open is.",
+    "openApp": "App openen",
+    "cancelledTitle": "Aanmelden geannuleerd",
+    "cancelledBody": "De app is niet aangemeld. Je kunt deze pagina sluiten."
+  },
   "mcpConsent": {
     "title": "{{app}} wil je Grimoire-bibliotheek gebruiken",
     "signedInAs": "Aangemeld als {{name}}",

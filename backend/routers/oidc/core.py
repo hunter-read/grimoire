@@ -58,7 +58,8 @@ from ._helpers import (
 )
 from ._schemas import DiscoverRequest
 from ._state import _STATE_TTL
-from .app_sign_in import app_flow_payload, app_redirect_uri, issue_app_code, redirect_to_app
+from .app_confirm import ask_in_browser
+from .app_sign_in import app_flow_payload, app_redirect_uri, refuse_app
 
 
 # Starting a sign-in stores state server-side before anything is checked, so
@@ -291,7 +292,7 @@ def _redirect_with_error(msg: str, saved: Optional[dict] = None) -> RedirectResp
     # An app's sign-in reports failure to the app, not the web login page.
     app_uri = app_redirect_uri(saved)
     if app_uri and saved:
-        return redirect_to_app(app_uri, saved, error=msg)
+        return refuse_app(app_uri, saved, msg)
     return RedirectResponse(f"/login?{urlencode({'oidc_error': msg})}", status_code=302)
 
 
@@ -455,12 +456,11 @@ def _finish_sign_in(
         return _redirect_with_error(str(e), saved)
 
     # An app gets a one-time code for /app-token rather than cookies in the
-    # browser, which it can't read.
-    app_uri = app_redirect_uri(saved)
-    if app_uri:
+    # browser, which it can't read - and only once the person says so.
+    if app_redirect_uri(saved):
         if not oidc_app_sign_in_enabled(raw):
             return _redirect_with_error("signing apps in through the browser is turned off", saved)
-        return redirect_to_app(app_uri, saved, code=issue_app_code(user.id, saved))
+        return ask_in_browser(request, user.id, saved)
 
     # OIDC logins get a real session like every other login path, so they are
     # equally revocable (issue #157).

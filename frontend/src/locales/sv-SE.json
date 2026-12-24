@@ -4637,6 +4637,17 @@
     "open": "Öppna",
     "sharedFrom": "Delat från Grimoire"
   },
+  "appSignIn": {
+    "title": "Logga in Grimoire-appen som {{name}}?",
+    "access": "Appen kan då göra allt som ditt konto kan.",
+    "warning": "Fortsätt bara om du nyss valde att logga in från Grimoire-appen på den här enheten. Välj annars Avbryt.",
+    "allow": "Logga in",
+    "answeredTitle": "Du kan gå tillbaka till appen",
+    "answeredBody": "Du kan stänga den här sidan när appen är öppen.",
+    "openApp": "Öppna appen",
+    "cancelledTitle": "Inloggningen avbröts",
+    "cancelledBody": "Appen loggades inte in. Du kan stänga den här sidan."
+  },
   "mcpConsent": {
     "title": "{{app}} vill använda ditt Grimoire-bibliotek",
     "signedInAs": "Inloggad som {{name}}",

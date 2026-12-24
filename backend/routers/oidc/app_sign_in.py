@@ -3,10 +3,11 @@
 An app opens the normal ``/api/auth/openid/login`` in the device's browser with
 an address of its own to come back to and a PKCE challenge. The round trip to
 the provider is unchanged (it still comes back to this server's callback), but
-instead of setting session cookies the callback sends the browser to the app
-with a one-time code. The app trades the code and its PKCE verifier at
-``/app-token`` for an ordinary session, so a code another program on the device
-catches is useless without the verifier.
+instead of setting session cookies the callback asks the person whether to sign
+the app in (``app_confirm.py``) and, on a yes, sends the browser to the app with
+a one-time code. The app trades the code and its PKCE verifier at ``/app-token``
+for an ordinary session, so a code another program on the device catches is
+useless without the verifier.
 """
 import base64
 import hashlib
@@ -93,18 +94,28 @@ def app_redirect_uri(saved: Optional[dict]) -> Optional[str]:
     return uri if isinstance(uri, str) and is_app_redirect(uri) else None
 
 
-def redirect_to_app(uri: str, saved: dict, **params: str) -> RedirectResponse:
-    """Send the browser back to the app with ``params`` and the app's state."""
+def app_address(uri: str, saved: dict, **params: str) -> str:
+    """The app's address with ``params`` and the app's state."""
     query = dict(params)
     app_state = saved.get("app_state")
     if isinstance(app_state, str) and app_state:
         query["state"] = app_state
+    return f"{uri}?{urlencode(query)}"
+
+
+def refuse_app(uri: str, saved: dict, error: str) -> RedirectResponse:
+    """Send the browser back to the app with the reason nobody was signed in."""
     return RedirectResponse(
-        f"{uri}?{urlencode(query)}",
+        app_address(uri, saved, error=error),
         status_code=302,
-        # The address holds the code: nothing may keep it or pass it on.
         headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
     )
+
+
+def signable_user(db: Session, user_id: Any) -> Optional[User]:
+    """The account an app may be signed in to, or None if there isn't one now."""
+    user = db.query(User).filter_by(id=user_id).first()
+    return None if user is None or user.role == "guest" or user.is_guest else user
 
 
 def issue_app_code(user_id: str, saved: dict) -> str:
@@ -144,7 +155,7 @@ def oidc_app_token(
     # account, since the callback.
     if not oidc_app_sign_in_enabled(get_raw(db)):
         raise HTTPException(400, "Signing apps in through the browser is turned off")
-    user = db.query(User).filter_by(id=saved.get("user_id")).first()
-    if user is None or user.role == "guest" or user.is_guest:
+    user = signable_user(db, saved.get("user_id"))
+    if user is None:
         raise HTTPException(400, "This account can no longer sign in")
     return issue_login(db, user, response, request, origin="oidc")

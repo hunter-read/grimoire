@@ -4637,6 +4637,17 @@
     "open": "Apri",
     "sharedFrom": "Condiviso da Grimoire"
   },
+  "appSignIn": {
+    "title": "Accedere all'app Grimoire come {{name}}?",
+    "access": "L'app potrà fare tutto ciò che può fare il tuo account.",
+    "warning": "Continua solo se hai appena scelto di accedere dall'app Grimoire su questo dispositivo. In caso contrario, scegli Annulla.",
+    "allow": "Accedi",
+    "answeredTitle": "Puoi tornare all'app",
+    "answeredBody": "Puoi chiudere questa pagina quando l'app è aperta.",
+    "openApp": "Apri l'app",
+    "cancelledTitle": "Accesso annullato",
+    "cancelledBody": "L'accesso all'app non è stato effettuato. Puoi chiudere questa pagina."
+  },
   "mcpConsent": {
     "title": "{{app}} vuole usare la tua biblioteca Grimoire",
     "signedInAs": "Accesso eseguito come {{name}}",

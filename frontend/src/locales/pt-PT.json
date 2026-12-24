@@ -4637,6 +4637,17 @@
     "open": "Abrir",
     "sharedFrom": "Partilhado a partir do Grimoire"
   },
+  "appSignIn": {
+    "title": "Iniciar sessão na aplicação Grimoire como {{name}}?",
+    "access": "A aplicação poderá fazer tudo o que a sua conta pode.",
+    "warning": "Continue apenas se acabou de escolher iniciar sessão na aplicação Grimoire neste dispositivo. Caso contrário, escolha Cancelar.",
+    "allow": "Iniciar sessão",
+    "answeredTitle": "Pode voltar à aplicação",
+    "answeredBody": "Pode fechar esta página quando a aplicação estiver aberta.",
+    "openApp": "Abrir a aplicação",
+    "cancelledTitle": "Início de sessão cancelado",
+    "cancelledBody": "Não foi iniciada sessão na aplicação. Pode fechar esta página."
+  },
   "mcpConsent": {
     "title": "{{app}} quer usar a sua biblioteca do Grimoire",
     "signedInAs": "Sessão iniciada como {{name}}",

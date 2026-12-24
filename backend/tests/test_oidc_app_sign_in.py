@@ -2,8 +2,9 @@
 
 Runs the whole flow against the mock identity provider from
 test_oidc_mock_idp: the browser starts at /login with the app's own address and
-a PKCE challenge, the callback sends it to the app with a one-time code, and the
-app trades the code and its verifier for a session at /app-token.
+a PKCE challenge, the callback sends it to the page that asks "Sign this app in
+as you?", a yes sends it to the app with a one-time code, and the app trades the
+code and its verifier for a session at /app-token.
 """
 import secrets
 import time
@@ -18,6 +19,7 @@ from backend.config import SessionLocal
 from backend.models import AuthSession, User
 from backend.services.app_settings import oidc_redirect_uri
 from backend.routers.oidc import _state
+from backend.routers.oidc.app_confirm import APP_CONFIRM_COOKIE, APP_CONFIRM_TTL
 from backend.routers.oidc.app_sign_in import APP_CODE_TTL, is_app_redirect
 from backend.tests.conftest import OIDC_CLEARED, OIDC_CONFIGURED
 from backend.tests.test_oidc_mock_idp import CLIENT_ID, CLIENT_SECRET, MockIdP, _s256
@@ -26,6 +28,7 @@ APP_URI = "grimoire://oauth"
 LOGIN = "/api/auth/openid/login"
 CALLBACK = "/api/auth/openid/callback"
 EXCHANGE = "/api/auth/openid/app-token"
+ASK = "/api/auth/openid/app-sign-in"
 TURNED_OFF = "Signing apps in through the browser is turned off"
 NOT_AN_APP = "redirect_uri is not an address of a Grimoire app"
 
@@ -96,8 +99,8 @@ def _start(client, verifier=None, **params):
                       follow_redirects=False)
 
 
-def _app_redirect(client, idp, **params):
-    """Run the browser half; returns (callback response, verifier)."""
+def _callback(client, idp, **params):
+    """Sign in at the provider; returns (callback response, verifier)."""
     verifier = secrets.token_urlsafe(48)
     start = _start(client, verifier, **params)
     assert start.status_code == 302, start.text
@@ -106,11 +109,33 @@ def _app_redirect(client, idp, **params):
     return cb, verifier
 
 
-def _code(client, idp, **params):
-    cb, verifier = _app_redirect(client, idp, **params)
+def _asked(cb) -> str:
+    """The id of the request the callback's page asks about."""
     assert cb.status_code == 302
-    assert cb.headers["location"].startswith(f"{APP_URI}?"), cb.headers["location"]
-    return _query(cb.headers["location"])["code"], verifier
+    assert cb.headers["location"].startswith("/oauth/app?"), cb.headers["location"]
+    return _query(cb.headers["location"])["request"]
+
+
+def _answer(client, request_id, allow=True):
+    return client.post(f"{ASK}/{request_id}", json={"allow": allow})
+
+
+def _back_to_app(client, idp, **params):
+    """Run the whole browser half; returns (the app's address, verifier)."""
+    cb, verifier = _callback(client, idp, **params)
+    answer = _answer(client, _asked(cb))
+    assert answer.status_code == 200, answer.text
+    return answer.json()["redirect_to"], verifier
+
+
+def _code(client, idp, **params):
+    address, verifier = _back_to_app(client, idp, **params)
+    assert address.startswith(f"{APP_URI}?"), address
+    return _query(address)["code"], verifier
+
+
+def _stored(key):
+    return _state._state_store._backend()._d[key]  # type: ignore[attr-defined]
 
 
 def _user(sub):
@@ -124,16 +149,20 @@ def _user(sub):
 class TestAppSignIn:
     def test_happy_path_end_to_end(self, client, idp):
         sub = _new_sub(idp)
-        cb, verifier = _app_redirect(client, idp)
+        cb, verifier = _callback(client, idp)
+        answer = _answer(client, _asked(cb))
 
-        assert cb.status_code == 302
-        q = _query(cb.headers["location"])
-        assert cb.headers["location"].startswith(f"{APP_URI}?")
+        assert answer.status_code == 200, answer.text
+        assert answer.headers["cache-control"] == "no-store"
+        address = answer.json()["redirect_to"]
+        assert address.startswith(f"{APP_URI}?")
+        q = _query(address)
         assert set(q) == {"code", "state"}
         assert q["state"] == "app-state-123"
         # The system browser gets no session: the app can't read its cookies.
-        assert _set_cookie(cb, "grimoire_session") is None
-        assert _set_cookie(cb, "grimoire_refresh") is None
+        for resp in (cb, answer):
+            assert _set_cookie(resp, "grimoire_session") is None
+            assert _set_cookie(resp, "grimoire_refresh") is None
         # The IdP still came back to the server's own callback.
         assert idp.token_requests[-1]["redirect_uri"].endswith(CALLBACK)
 
@@ -177,13 +206,12 @@ class TestAppSignIn:
 
     def test_state_is_optional(self, client, idp):
         _new_sub(idp)
-        cb, _ = _app_redirect(client, idp, state=None)
-        assert set(_query(cb.headers["location"])) == {"code"}
+        address, _ = _back_to_app(client, idp, state=None)
+        assert set(_query(address)) == {"code"}
 
     def test_method_defaults_to_s256(self, client, idp):
         _new_sub(idp)
-        cb, verifier = _app_redirect(client, idp, code_challenge_method=None)
-        code = _query(cb.headers["location"])["code"]
+        code, verifier = _code(client, idp, code_challenge_method=None)
         assert client.post(EXCHANGE, json={"code": code, "code_verifier": verifier}).status_code == 200
 
     def test_verifier_mismatch_is_refused_and_spends_the_code(self, client, idp):
@@ -209,8 +237,7 @@ class TestAppSignIn:
     def test_expired_code_is_refused(self, client, idp):
         _new_sub(idp)
         code, verifier = _code(client, idp)
-        store = _state._state_store._backend()  # type: ignore[attr-defined]
-        entry = store._d[f"app-code:{code}"]
+        entry = _stored(f"app-code:{code}")
         assert entry["_ttl"] == APP_CODE_TTL
         entry["_ts"] = time.time() - APP_CODE_TTL - 1
         resp = client.post(EXCHANGE, json={"code": code, "code_verifier": verifier})
@@ -248,6 +275,140 @@ class TestAppSignIn:
         resp = client.post(EXCHANGE, json={"code": code, "code_verifier": verifier})
         assert resp.status_code == 400
         assert resp.json()["detail"] == TURNED_OFF
+
+
+class TestAskingFirst:
+    def test_the_callback_hands_out_no_code(self, client, idp):
+        _new_sub(idp)
+        cb, _ = _callback(client, idp)
+        assert set(_query(cb.headers["location"])) == {"request"}
+        assert cb.headers["cache-control"] == "no-store"
+        cookie = next(
+            v for k, v in cb.headers.multi_items()
+            if k.lower() == "set-cookie" and v.startswith(f"{APP_CONFIRM_COOKIE}=")
+        ).lower()
+        assert "httponly" in cookie and "samesite=strict" in cookie
+        assert f"max-age={APP_CONFIRM_TTL}" in cookie
+
+    def test_two_at_once_are_each_answered_for_themselves(self, client, idp):
+        _new_sub(idp)
+        first, first_verifier = _callback(client, idp, state="first")
+        second, _ = _callback(client, idp, state="second")
+        answer = _answer(client, _asked(first))
+        assert answer.status_code == 200, answer.text
+        q = _query(answer.json()["redirect_to"])
+        assert q["state"] == "first"
+        assert client.post(
+            EXCHANGE, json={"code": q["code"], "code_verifier": first_verifier}
+        ).status_code == 200
+        # The other is still a question of its own.
+        no = _answer(client, _asked(second), allow=False)
+        assert _query(no.json()["redirect_to"])["state"] == "second"
+
+    def test_the_cookie_goes_with_the_answer(self, client, idp):
+        _new_sub(idp)
+        request_id = _asked(_callback(client, idp)[0])
+        assert client.cookies.get(APP_CONFIRM_COOKIE)
+        _answer(client, request_id)
+        assert client.cookies.get(APP_CONFIRM_COOKIE) is None
+
+    def test_it_says_who_and_can_be_asked_again(self, client, idp):
+        sub = _new_sub(idp)
+        request_id = _asked(_callback(client, idp)[0])
+        for _ in range(2):  # a reload
+            resp = client.get(f"{ASK}/{request_id}")
+            assert resp.status_code == 200, resp.text
+            assert resp.json() == {"username": sub, "display_name": _user(sub).display_name}
+            assert resp.headers["cache-control"] == "no-store"
+
+    def test_no_tells_the_app_and_signs_nobody_in(self, client, idp):
+        _new_sub(idp)
+        request_id = _asked(_callback(client, idp)[0])
+        resp = _answer(client, request_id, allow=False)
+        assert resp.status_code == 200
+        address = resp.json()["redirect_to"]
+        assert address.startswith(f"{APP_URI}?")
+        assert _query(address) == {"error": "sign-in was cancelled", "state": "app-state-123"}
+        # It can't be turned into a yes afterwards.
+        assert _answer(client, request_id).status_code == 404
+
+    def test_it_is_answered_once(self, client, idp):
+        _new_sub(idp)
+        cb, _ = _callback(client, idp)
+        request_id = _asked(cb)
+        cookie = _set_cookie(cb, APP_CONFIRM_COOKIE)
+        assert _answer(client, request_id).status_code == 200
+        client.cookies.clear()
+        again = client.post(
+            f"{ASK}/{request_id}",
+            json={"allow": True},
+            headers={"Cookie": f"{APP_CONFIRM_COOKIE}={cookie}"},
+        )
+        assert again.status_code == 404
+
+    def test_only_the_browser_that_signed_in_can_answer(self, client, idp):
+        _new_sub(idp)
+        cb, _ = _callback(client, idp)
+        request_id = _asked(cb)
+        cookie = _set_cookie(cb, APP_CONFIRM_COOKIE)
+        client.cookies.clear()
+        for headers in ({}, {"Cookie": f"{APP_CONFIRM_COOKIE}=wrong"}):
+            assert client.get(f"{ASK}/{request_id}", headers=headers).status_code == 404
+            assert client.post(
+                f"{ASK}/{request_id}", json={"allow": True}, headers=headers
+            ).status_code == 404
+        # Nor can another browser use the request up.
+        mine = {"Cookie": f"{APP_CONFIRM_COOKIE}={cookie}"}
+        assert client.get(f"{ASK}/{request_id}", headers=mine).status_code == 200
+
+    def test_an_unknown_request_is_refused(self, client, idp):
+        _new_sub(idp)
+        _callback(client, idp)
+        assert client.get(f"{ASK}/nope").status_code == 404
+        assert _answer(client, "nope").status_code == 404
+
+    def test_it_expires(self, client, idp):
+        _new_sub(idp)
+        request_id = _asked(_callback(client, idp)[0])
+        _stored(f"app-confirm:{request_id}")["_ts"] = time.time() - APP_CONFIRM_TTL - 1
+        assert client.get(f"{ASK}/{request_id}").status_code == 404
+        assert _answer(client, request_id).status_code == 404
+
+    def test_turned_off_while_asking(self, client, idp, monkeypatch):
+        _new_sub(idp)
+        request_id = _asked(_callback(client, idp)[0])
+        monkeypatch.setattr(config, "OIDC_APP_SIGN_IN", False)
+        assert client.get(f"{ASK}/{request_id}").status_code == 404
+        assert _answer(client, request_id).status_code == 404
+
+    def test_the_account_is_gone(self, client, idp):
+        sub = _new_sub(idp)
+        request_id = _asked(_callback(client, idp)[0])
+        db = SessionLocal()
+        try:
+            db.query(User).filter_by(oidc_subject=sub).delete()
+            db.commit()
+        finally:
+            db.close()
+        assert client.get(f"{ASK}/{request_id}").status_code == 404
+        assert _answer(client, request_id).status_code == 404
+
+    def test_the_account_became_a_guest(self, client, idp):
+        sub = _new_sub(idp)
+        request_id = _asked(_callback(client, idp)[0])
+        db = SessionLocal()
+        try:
+            db.query(User).filter_by(oidc_subject=sub).one().role = "guest"
+            db.commit()
+        finally:
+            db.close()
+        assert _answer(client, request_id).status_code == 404
+
+    def test_a_request_is_not_a_code(self, client, idp):
+        _new_sub(idp)
+        cb, verifier = _callback(client, idp)
+        resp = client.post(EXCHANGE, json={"code": _asked(cb), "code_verifier": verifier})
+        assert resp.status_code == 400
 
 
 class TestAppLoginValidation:
@@ -319,7 +480,7 @@ class TestAppCallbackErrors:
             return MockIdP._json(url, {"error": "invalid_grant"}, status=400, method="POST")
 
         monkeypatch.setattr(httpx, "post", refuse)
-        cb, _ = _app_redirect(client, idp)
+        cb, _ = _callback(client, idp)
         assert _query(cb.headers["location"])["error"] == "token exchange failed"
         assert cb.headers["location"].startswith(f"{APP_URI}?")
 
@@ -395,10 +556,9 @@ class TestAppAddresses:
     def test_a_desktop_app_signs_in_through_its_own_computer(self, client, idp):
         _new_sub(idp)
         uri = "http://127.0.0.1:49731/oauth"
-        cb, verifier = _app_redirect(client, idp, redirect_uri=uri)
-        assert cb.headers["location"].startswith(f"{uri}?")
-        assert cb.headers["cache-control"] == "no-store"
-        code = _query(cb.headers["location"])["code"]
+        address, verifier = _back_to_app(client, idp, redirect_uri=uri)
+        assert address.startswith(f"{uri}?")
+        code = _query(address)["code"]
         resp = client.post(EXCHANGE, json={"code": code, "code_verifier": verifier})
         assert resp.status_code == 200, resp.text
 
@@ -412,6 +572,28 @@ class TestStateStoreTTL:
         store._d["long"]["_ts"] -= 6
         assert store.pop("short") is None
         assert store.pop("long")["b"] == 2
+
+    def test_looking_leaves_it_in_place(self):
+        from backend.tests.test_oidc_state import FakeValkey
+
+        for store in (_state.MemoryStateStore(), _state.ValkeyStateStore(FakeValkey())):
+            store.put("k", {"a": 1})
+            assert store.get("k")["a"] == 1
+            assert store.pop("k")["a"] == 1
+            assert store.get("k") is None
+
+    def test_two_pops_at_once_on_an_older_valkey(self):
+        from backend.tests.test_oidc_state import FakeValkey
+
+        class Raced(FakeValkey):
+            def get(self, key):
+                raw = super().get(key)
+                self.data.pop(key, None)  # the other pop's DELETE lands first
+                return raw
+
+        store = _state.ValkeyStateStore(Raced(supports_getdel=False))
+        store.put("k", {"a": 1})
+        assert store.pop("k") is None
 
     def test_valkey_store_passes_the_ttl(self):
         from backend.tests.test_oidc_state import FakeValkey

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LuPlug, LuTriangleAlert } from 'react-icons/lu'
 import { apiKeys, mcpSignIns, type ApiError, type Schema } from '../api'
@@ -6,27 +6,13 @@ import { useAuth } from '../context/AuthContext'
 import Spinner from '../components/Spinner'
 import { PAGE_SPINNER_SIZE } from '../components/spinnerVariants'
 import ApiKeyPermissionPicker from '../components/settings/ApiKeyPermissionPicker'
+import ConsentNotice from '../components/ConsentNotice'
+import ConsentPage from '../components/ConsentPage'
+import { consentButtonStyle } from '../components/consentStyles'
 import { sendBrowserTo } from '../utils/sendBrowserTo'
 
 type SignInRequest = Schema<'OAuthRequestOut'>
 type Permission = Schema<'ApiKeyPermissionOut'>
-
-const buttonStyle = (primary: boolean, busy: boolean): CSSProperties => ({
-  display: 'inline-flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  gap: 8,
-  flex: '1 1 140px',
-  padding: '10px 16px',
-  borderRadius: 6,
-  fontSize: 14,
-  fontWeight: 600,
-  cursor: busy ? 'default' : 'pointer',
-  opacity: busy ? 0.7 : 1,
-  background: primary ? 'var(--gold-dim)' : 'var(--bg-card)',
-  color: primary ? 'var(--bg-deep)' : 'var(--text)',
-  border: `1px solid ${primary ? 'var(--gold-dim)' : 'var(--border)'}`,
-})
 
 const message = (err: unknown): string | undefined => {
   const text = (err as ApiError | null)?.message
@@ -134,15 +120,14 @@ export default function McpConsentView({ requestId }: McpConsentViewProps) {
     )
   } else if (status === 'gone' || status === 'failed' || !request) {
     body = (
-      <div style={{ textAlign: 'center' }}>
-        <LuTriangleAlert size={32} style={{ color: 'var(--text-muted)' }} aria-hidden="true" />
-        <h1 style={{ fontSize: 20, margin: '12px 0 8px' }}>
-          {status === 'failed' ? t('mcpConsent.failedTitle') : t('mcpConsent.goneTitle')}
-        </h1>
-        <p style={{ fontSize: 14, color: 'var(--text-dim)', margin: 0, lineHeight: 1.6 }}>
-          {status === 'failed' ? loadError || t('mcpConsent.failedBody') : t('mcpConsent.goneBody')}
-        </p>
-      </div>
+      <ConsentNotice
+        icon={
+          <LuTriangleAlert size={32} style={{ color: 'var(--text-muted)' }} aria-hidden="true" />
+        }
+        title={status === 'failed' ? t('mcpConsent.failedTitle') : t('mcpConsent.goneTitle')}
+      >
+        {status === 'failed' ? loadError || t('mcpConsent.failedBody') : t('mcpConsent.goneBody')}
+      </ConsentNotice>
     )
   } else {
     const host = request.redirect_host
@@ -219,7 +204,11 @@ export default function McpConsentView({ requestId }: McpConsentViewProps) {
                   type="button"
                   onClick={openCustomise}
                   disabled={busy !== null}
-                  style={{ ...buttonStyle(false, busy !== null), flex: '0 0 auto', fontSize: 13 }}
+                  style={{
+                    ...consentButtonStyle(false, busy !== null),
+                    flex: '0 0 auto',
+                    fontSize: 13,
+                  }}
                 >
                   {t('mcpConsent.customise')}
                 </button>
@@ -255,7 +244,7 @@ export default function McpConsentView({ requestId }: McpConsentViewProps) {
             onClick={() => void answer('deny')}
             disabled={busy !== null}
             aria-describedby="consent-destination"
-            style={buttonStyle(false, busy !== null)}
+            style={consentButtonStyle(false, busy !== null)}
           >
             {busy === 'deny' && <Spinner size={12} />}
             {t('mcpConsent.deny')}
@@ -266,7 +255,7 @@ export default function McpConsentView({ requestId }: McpConsentViewProps) {
               onClick={() => void answer('approve')}
               disabled={busy !== null}
               aria-describedby="consent-destination"
-              style={buttonStyle(true, busy !== null)}
+              style={consentButtonStyle(true, busy !== null)}
             >
               {busy === 'approve' && <Spinner size={12} />}
               {t('mcpConsent.approve')}
@@ -277,33 +266,5 @@ export default function McpConsentView({ requestId }: McpConsentViewProps) {
     )
   }
 
-  return (
-    <div
-      style={{
-        minHeight: '100vh',
-        background: 'var(--bg-deep)',
-        color: 'var(--text)',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '32px 16px',
-        boxSizing: 'border-box',
-      }}
-    >
-      <main
-        style={{
-          width: customise ? 640 : 460,
-          maxWidth: '100%',
-          background: 'var(--bg-panel)',
-          border: '1px solid var(--border)',
-          borderRadius: 12,
-          padding: 24,
-          boxSizing: 'border-box',
-        }}
-      >
-        {body}
-      </main>
-    </div>
-  )
+  return <ConsentPage width={customise ? 640 : 460}>{body}</ConsentPage>
 }

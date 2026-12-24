@@ -4637,6 +4637,17 @@
     "open": "Öffnen",
     "sharedFrom": "Geteilt über Grimoire"
   },
+  "appSignIn": {
+    "title": "Die Grimoire-App als {{name}} anmelden?",
+    "access": "Die App kann dann alles tun, was dein Konto darf.",
+    "warning": "Fahre nur fort, wenn du gerade in der Grimoire-App auf diesem Gerät die Anmeldung gewählt hast. Wenn nicht, wähle Abbrechen.",
+    "allow": "Anmelden",
+    "answeredTitle": "Du kannst zur App zurückkehren",
+    "answeredBody": "Sobald die App offen ist, kannst du diese Seite schließen.",
+    "openApp": "App öffnen",
+    "cancelledTitle": "Anmeldung abgebrochen",
+    "cancelledBody": "Die App wurde nicht angemeldet. Du kannst diese Seite schließen."
+  },
   "mcpConsent": {
     "title": "{{app}} möchte deine Grimoire-Bibliothek verwenden",
     "signedInAs": "Angemeldet als {{name}}",

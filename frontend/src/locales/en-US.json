@@ -4637,6 +4637,17 @@
     "open": "Open",
     "sharedFrom": "Shared from Grimoire"
   },
+  "appSignIn": {
+    "title": "Sign the Grimoire app in as {{name}}?",
+    "access": "The app will be able to do everything your account can.",
+    "warning": "Only continue if you just chose to sign in from the Grimoire app on this device. If you didn't, choose Cancel.",
+    "allow": "Sign in",
+    "answeredTitle": "You can go back to the app",
+    "answeredBody": "You can close this page once the app is open.",
+    "openApp": "Open the app",
+    "cancelledTitle": "Sign-in cancelled",
+    "cancelledBody": "The app wasn't signed in. You can close this page."
+  },
   "mcpConsent": {
     "title": "{{app}} wants to use your Grimoire library",
     "signedInAs": "Signed in as {{name}}",
