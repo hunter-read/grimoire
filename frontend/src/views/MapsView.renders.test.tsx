@@ -44,9 +44,15 @@ describe('MapsView with many folders', () => {
           relative_path: `maps/${f}/${i}.png`,
           tags: [],
         })),
-        folders: [],
-        fallback: (url: string) =>
-          Promise.resolve(url.startsWith('/saved-filters') ? { filters: [] } : {}),
+        folders: [{ path: FOLDERS[0], tags: ['tagged'] }],
+        fallback: (url: string) => {
+          if (url.startsWith('/saved-filters')) return Promise.resolve({ filters: [] })
+          if (url.startsWith('/pins'))
+            return Promise.resolve({
+              pins: [{ id: 'p', collection: 'maps', target: 'Kept Close' }],
+            })
+          return Promise.resolve({})
+        },
       })
     )
     render(
@@ -55,6 +61,10 @@ describe('MapsView with many folders', () => {
       </MemoryRouter>
     )
     await waitFor(() => expect(new Set(drawn.folders).size).toBe(40))
+    // The pins and the folder tags each redraw every folder when they arrive, which
+    // may be after the folders are first drawn: count from when both are shown.
+    await screen.findByText('Kept Close')
+    await screen.findByText('Tagged')
     const folder = screen.getByRole('button', { name: 'Folder D3' })
 
     drawn.folders = []

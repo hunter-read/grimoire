@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest'
+import { describe, it, expect, vi, beforeEach, onTestFinished, type Mock } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
@@ -1184,25 +1184,31 @@ describe('LibraryView', () => {
           'D'
         )
       )
-      expect(within(rail).getByRole('link', { name: 'D, 6 systems' })).toHaveAttribute(
-        'aria-current',
-        'location'
+      await waitFor(() =>
+        expect(within(rail).getByRole('link', { name: 'D, 6 systems' })).toHaveAttribute(
+          'aria-current',
+          'location'
+        )
       )
     })
 
     it('lights a letter whose first card shares a row with the one before', async () => {
       // Four cards a row: row 1 holds the last two A's and the first two B's.
       const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1000)
+      // Even if this fails: a width left behind changes the next test's rows.
+      onTestFinished(() => width.mockRestore())
       mockGet.mockResolvedValue(many())
       showRows(rowsFrom(1, 3))
       renderView()
       const rail = await screen.findByRole('navigation', { name: 'Jump to systems by letter' })
-      // Row 1 is at the top, so the B's have been reached, not just the A's.
-      expect(within(rail).getByRole('link', { name: 'B, 6 systems' })).toHaveAttribute(
-        'aria-current',
-        'location'
+      // Row 1 is at the top, so the B's have been reached, not just the A's. The
+      // grid says which row that is after it draws, so the rail can be there first.
+      await waitFor(() =>
+        expect(within(rail).getByRole('link', { name: 'B, 6 systems' })).toHaveAttribute(
+          'aria-current',
+          'location'
+        )
       )
-      width.mockRestore()
     })
 
     it('selects a shift-click range across cards that are not mounted', async () => {
