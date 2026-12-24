@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import ContextMenu from './ContextMenu'
 
 // jsdom gives every element a zero-sized box, so the measuring layout effect
@@ -24,9 +24,9 @@ const mockSize = (width: number, height: number) =>
     } as DOMRect
   })
 
-const renderMenu = (x: number, y: number) =>
+const renderMenu = (x: number, y: number, onClose = vi.fn()) =>
   render(
-    <ContextMenu x={x} y={y} onClick={() => {}}>
+    <ContextMenu x={x} y={y} onClick={() => {}} onClose={onClose}>
       <button>Delete</button>
     </ContextMenu>
   )
@@ -41,6 +41,19 @@ describe('ContextMenu', () => {
 
   afterEach(() => {
     vi.restoreAllMocks()
+  })
+
+  it('closes on Escape, which goes no further', () => {
+    const onClose = vi.fn()
+    const behind = vi.fn()
+    document.body.addEventListener('keydown', behind)
+    renderMenu(100, 100, onClose)
+    fireEvent.keyDown(document.body, { key: 'a' })
+    expect(onClose).not.toHaveBeenCalled()
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(behind).toHaveBeenCalledTimes(1)
+    document.body.removeEventListener('keydown', behind)
   })
 
   it('opens at the click point when the menu fits below it', () => {

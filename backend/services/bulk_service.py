@@ -15,7 +15,7 @@ drift apart.
 """
 from __future__ import annotations
 
-from typing import Any, Callable, Iterable, Optional
+from typing import Any, Callable, Collection, Iterable, Optional
 
 from sqlalchemy.orm import Query, Session
 
@@ -42,6 +42,21 @@ class BulkItemError(Exception):
     Raised by a router-supplied ``validate`` hook to reject one item with a
     reason, without failing the rest of the batch.
     """
+
+
+def update_payload(
+    data: Any, *, clearable: Collection[str] = (), exclude: Optional[set[str]] = None
+) -> dict:
+    """The fields of an update request to write, as a dict.
+
+    A null means "leave this alone", as an omitted field does - except for the
+    ``clearable`` ones, where a null the client sent empties the field.
+    """
+    payload = data.model_dump(exclude_none=True, exclude=exclude)
+    for field in clearable:
+        if field in data.model_fields_set and getattr(data, field) is None:
+            payload[field] = None
+    return payload
 
 
 def apply_updates(

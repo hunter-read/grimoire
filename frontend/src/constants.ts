@@ -137,6 +137,15 @@ export function isArchiveBook(book: BookLike | null | undefined): boolean {
   return !!book && ARCHIVE_MIME_TYPES.has(book.mime_type ?? '') && !isComicBook(book)
 }
 
+// Documents the backend opens page by page: they have a table of contents and
+// know where each word sits on the page, which comics and pictures do not.
+const DOCUMENT_MIME_TYPES = new Set(['application/pdf', 'application/epub+zip', 'image/vnd.djvu'])
+
+/** True for a PDF, EPUB or DjVu: a book with contents and word positions. */
+export function isDocumentBook(book: BookLike | null | undefined): boolean {
+  return !!book && DOCUMENT_MIME_TYPES.has(book.mime_type ?? '')
+}
+
 // MIME types for plain-text books (.txt/.md/.rtf) rendered as formatted text
 // rather than as page images (issue #200).
 const TEXT_MIME_TYPES = new Set(['text/plain', 'text/markdown', 'application/rtf'])

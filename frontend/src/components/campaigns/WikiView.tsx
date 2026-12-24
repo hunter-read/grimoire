@@ -247,6 +247,7 @@ export default function WikiView({ campaign, isOwner, onViewingNoteChange }: Wik
           campaignId={campaign.id}
           userId={userId}
           creating={creating}
+          canCreate={!campaign.locked}
           startCreate={editor.startCreate}
           query={query}
           setQuery={setQuery}

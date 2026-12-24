@@ -55,6 +55,13 @@ describe('i18n — locales load on demand', () => {
     expect(i18n.hasResourceBundle('sv-SE', 'translation')).toBe(false)
   })
 
+  it('says on the page which language it is in', async () => {
+    const { default: i18n, languageReady } = await import('./i18n')
+    await languageReady
+    await i18n.changeLanguage('fr-CA')
+    expect(document.documentElement.lang).toBe('fr-CA')
+  })
+
   it('loads a language when it is switched to', async () => {
     const { default: i18n } = await import('./i18n')
     await i18n.changeLanguage('de-DE')

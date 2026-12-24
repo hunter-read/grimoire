@@ -259,6 +259,8 @@ class ResourceSearchHit(BaseModel):
     name: str
     # Folder path; always a string (possibly empty).
     subtitle: str
+    # A book's category ("core", ...), whatever its folder is called; null for media.
+    category: Optional[str] = None
     # `has_thumbnail` is a `default=False` column for books/maps/tokens; the
     # audio branch coalesces it with `bool(...)`.
     has_thumbnail: Optional[bool] = None

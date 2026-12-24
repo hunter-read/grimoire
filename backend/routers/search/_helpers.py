@@ -18,6 +18,7 @@ from ...models import (
 )
 from ...models.dialect import is_postgres
 from ...services import pg_search, tag_service, variants
+from ...services.books.explicit import EXPLICIT_BOOK_IDS_SQL
 from ...services.media import book_folders
 from ...services.search_query import MEDIA_FIELDS, ParsedQuery
 from ...services.sql_like import LIKE_ESCAPE, contains, icontains, ilike, starts_with
@@ -80,7 +81,7 @@ VISIBLE_BOOKS_SQL = (
 # Appended to an FTS query when the user has explicit content off. A subquery
 # rather than an id list: it holds no request input, and the explicit set can be
 # large where the restricted set is small.
-EXPLICIT_BOOKS_CLAUSE = "AND book_id NOT IN (SELECT id FROM books WHERE is_explicit = TRUE)"
+EXPLICIT_BOOKS_CLAUSE = f"AND book_id NOT IN ({EXPLICIT_BOOK_IDS_SQL})"
 
 
 def access_clause(excluded_book_ids) -> tuple[str, dict]:

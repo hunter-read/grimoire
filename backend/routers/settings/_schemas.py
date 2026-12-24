@@ -123,6 +123,10 @@ class SettingsResponse(BaseModel):
     hide_campaigns: bool
     hide_armies: bool
     hide_leagues: bool
+    # Campaign file uploads: off altogether, and the limits in MB (0 = none).
+    campaign_uploads_disabled: bool
+    campaign_upload_max_file_mb: int
+    campaign_upload_max_total_mb: int
     restricted_categories: dict
     show_stat_systems: bool
     show_stat_books: bool

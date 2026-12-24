@@ -98,11 +98,16 @@ export default function WikiMapCanvas({
   const viewRef = useRef(view)
   viewRef.current = view
 
-  useEffect(() => {
+  // A new picture starts over. Done while rendering, not in an effect: a picture
+  // the browser already has can load before the effect runs, which would then
+  // leave it marked as still loading for good.
+  const [shownKey, setShownKey] = useState(pictureKey)
+  if (shownKey !== pictureKey) {
+    setShownKey(pictureKey)
     setLoaded(false)
     setFailed(false)
     setView(IDENTITY)
-  }, [pictureKey])
+  }
 
   // The point under the pointer, measured from the wrapper's untransformed
   // top-left - the frame zoomAt works in.

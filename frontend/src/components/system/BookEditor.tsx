@@ -144,6 +144,7 @@ export default function BookEditor({
     if (fetchedTags) setTags(fetchedTags as string[])
   }
   const [saving, setSaving] = useState(false)
+  const [failed, setFailed] = useState(false)
 
   // A link's category changed, moving the book on a shelf it is linked onto
   // (issue #1062). When that is this shelf, it reloads once the editor goes
@@ -207,6 +208,7 @@ export default function BookEditor({
 
   const handleSave = () => {
     setSaving(true)
+    setFailed(false)
     const { access_level, ...rest } = form
     const payload: BookPayload = {
       ...rest,
@@ -231,7 +233,10 @@ export default function BookEditor({
         onSave({ ...book, ...payload })
         setSaving(false)
       })
-      .catch(() => setSaving(false))
+      .catch(() => {
+        setFailed(true)
+        setSaving(false)
+      })
   }
 
   return (
@@ -469,6 +474,11 @@ export default function BookEditor({
         >
           {saving ? t('bookEditor.saving') : t('bookEditor.save')}
         </button>
+        {failed && (
+          <span role="alert" style={{ fontSize: 12, color: 'var(--danger)' }}>
+            {t('bookEditor.failed')}
+          </span>
+        )}
         {hasSources && (
           <button
             onClick={() => setFetching(true)}

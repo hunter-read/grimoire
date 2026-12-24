@@ -253,6 +253,21 @@ class TestBatchAndLookups:
         assert removed == 1
         assert db.execute(text("SELECT COUNT(*) FROM tags")).scalar() == 0
 
+    def test_prune_keeps_a_tag_only_folders_carry(self):
+        from backend.models import BookFolder, MapFolder, Tag
+
+        db = _session()
+        for name in ("Deep Dungeons", "Age of Worms", "Nobody's"):
+            tag_service.set_resource_tags(db, "map", "m1", [name])
+        tag_service.set_resource_tags(db, "map", "m1", [])
+        db.add(MapFolder(path="Maps/Caves", tags=["deep dungeons"]))
+        db.add(BookFolder(path="Sys/Adventures/AoW", tags=["age of worms"]))
+        db.add(BookFolder(path="Sys/Adventures/Bare", tags=None))
+        db.commit()
+
+        assert tag_service.prune_orphan_tags(db) == 1
+        assert {t.display for t in db.query(Tag)} == {"Deep Dungeons", "Age of Worms"}
+
 
 class TestFolderTags:
     def _map_in_folder(self, db, folder, rel_name):

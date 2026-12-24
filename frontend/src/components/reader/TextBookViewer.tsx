@@ -35,16 +35,24 @@ interface TextBookViewerProps {
   book: Schema<'BookDetail'>
   bookId: string
   backPath?: string | null
+  /** The page on show; the reader keeps it, with the address and the last page read. */
+  page: number
+  onPageChange: (page: number) => void
 }
 
-export default function TextBookViewer({ book, bookId, backPath }: TextBookViewerProps) {
+export default function TextBookViewer({
+  book,
+  bookId,
+  backPath,
+  page,
+  onPageChange,
+}: TextBookViewerProps) {
   const { t } = useTranslation()
   usePageTitle(book.title)
   const navigate = useNavigate()
   const { isFavorite, toggleFavorite } = useFavorites()
   const { run: runFavorite, error: favoriteError } = useAsyncAction()
   const totalPages = book?.page_count || 1
-  const [page, setPage] = useState(1)
   const [text, setText] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
   const contentRef = useRef<HTMLDivElement>(null)
@@ -78,12 +86,13 @@ export default function TextBookViewer({ book, bookId, backPath }: TextBookViewe
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as Element).matches('input, textarea')) return
-      if (e.key === 'ArrowRight') setPage((p) => Math.min(p + 1, totalPages))
-      if (e.key === 'ArrowLeft') setPage((p) => Math.max(p - 1, 1))
+      if (e.ctrlKey || e.metaKey || e.altKey) return
+      if (e.key === 'ArrowRight') onPageChange(Math.min(page + 1, totalPages))
+      if (e.key === 'ArrowLeft') onPageChange(Math.max(page - 1, 1))
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [totalPages])
+  }, [page, totalPages, onPageChange])
 
   const fav = isFavorite('book', bookId)
 
@@ -137,7 +146,7 @@ export default function TextBookViewer({ book, bookId, backPath }: TextBookViewe
         {totalPages > 1 && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <button
-              onClick={() => setPage((p) => Math.max(p - 1, 1))}
+              onClick={() => onPageChange(Math.max(page - 1, 1))}
               disabled={page <= 1}
               aria-label={t('reader.previousPage')}
               style={{ ...btnStyle, opacity: page <= 1 ? 0.5 : 1 }}
@@ -148,7 +157,7 @@ export default function TextBookViewer({ book, bookId, backPath }: TextBookViewe
               {page} / {totalPages}
             </span>
             <button
-              onClick={() => setPage((p) => Math.min(p + 1, totalPages))}
+              onClick={() => onPageChange(Math.min(page + 1, totalPages))}
               disabled={page >= totalPages}
               aria-label={t('reader.nextPage')}
               style={{ ...btnStyle, opacity: page >= totalPages ? 0.5 : 1 }}

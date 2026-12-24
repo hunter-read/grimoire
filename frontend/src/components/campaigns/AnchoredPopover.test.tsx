@@ -1,6 +1,7 @@
 import { render, screen, fireEvent } from '@testing-library/react'
 import { describe, it, expect, vi } from 'vitest'
 import { createRef } from 'react'
+import { createPortal } from 'react-dom'
 import AnchoredPopover from './AnchoredPopover'
 
 /** Renders the popover anchored to a real button in the document. */
@@ -46,6 +47,23 @@ describe('AnchoredPopover', () => {
     const { onClose } = setup()
     fireEvent.mouseDown(screen.getByText('panel content'))
     expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('stays open when clicking in a dialog opened from inside it', () => {
+    const onClose = vi.fn()
+    const ref = createRef<HTMLButtonElement>()
+    render(
+      <div>
+        <button ref={ref}>anchor</button>
+        <AnchoredPopover anchorRef={ref} onClose={onClose}>
+          {createPortal(<button>copy the link</button>, document.body)}
+        </AnchoredPopover>
+      </div>
+    )
+    fireEvent.mouseDown(screen.getByText('copy the link'))
+    expect(onClose).not.toHaveBeenCalled()
+    fireEvent.mouseDown(document.body)
+    expect(onClose).toHaveBeenCalled()
   })
 
   it('stays open when clicking the anchor itself', () => {

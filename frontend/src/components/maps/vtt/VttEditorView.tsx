@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { LuDownload, LuSave, LuTriangleAlert, LuUsers } from 'react-icons/lu'
 import api, { campaigns as campaignsApi, mediaUrl } from '../../../api'
 import type { Schema } from '../../../api'
+import { useAuth } from '../../../context/AuthContext'
 import PageLoader from '../../PageLoader'
 import Spinner from '../../Spinner'
 import GridCalibrator from './GridCalibrator'
@@ -78,6 +79,10 @@ export default function VttEditorView() {
   const { mapId } = useParams()
   const navigate = useNavigate()
   const { t } = useTranslation()
+  // The map row is for GMs and admins to change; anyone may work on a file of
+  // their own, which is never saved to the library.
+  const role = useAuth()?.user?.role
+  const canSave = role === 'admin' || role === 'gm'
 
   const [meta, setMeta] = useState<Schema<'VttAuthoringResponse'> | null>(null)
   const [loadError, setLoadError] = useState(false)
@@ -593,10 +598,12 @@ export default function VttEditorView() {
             campaign. */}
         {mapId ? (
           <>
-            <button type="button" onClick={() => void save()} disabled={saving} style={btnStyle}>
-              {saving ? <Spinner size={13} /> : <LuSave size={14} aria-hidden="true" />}{' '}
-              {t('common.save')}
-            </button>
+            {canSave && (
+              <button type="button" onClick={() => void save()} disabled={saving} style={btnStyle}>
+                {saving ? <Spinner size={13} /> : <LuSave size={14} aria-hidden="true" />}{' '}
+                {t('common.save')}
+              </button>
+            )}
             <a
               href={mediaUrl(`/maps/${mapId}/export.uvtt`)}
               style={{ ...btnStyle, textDecoration: 'none' }}

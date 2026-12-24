@@ -32,18 +32,22 @@ const byType = {
       resource_id: 'b1',
       name: "Player's Handbook",
       subtitle: 'D&D 5e/core',
+      category: 'core',
     },
     {
       resource_type: 'book',
       resource_id: 'b2',
       name: 'Curse of Strahd',
       subtitle: 'D&D 5e/adventures/ravenloft',
+      category: 'adventure',
     },
     {
       resource_type: 'book',
       resource_id: 'b3',
       name: 'Pathfinder Core',
-      subtitle: 'Pathfinder/core',
+      // The folder's own name, which need not be the category's.
+      subtitle: 'Pathfinder/Rulebooks',
+      category: 'core',
     },
   ],
   map: [{ resource_type: 'map', resource_id: 'm1', name: 'Tavern', subtitle: 'dungeons' }],
@@ -154,7 +158,7 @@ describe('ResourcePicker', () => {
 
   it('pre-selects core books when preselectCore and a system are set', async () => {
     render(<Harness systemId="sys1" preselectCore />)
-    // Both core books (subtitle ends in "/core") land in the selection summary,
+    // Both core books, whatever their folder is called, land in the selection summary,
     // each with its own visibility select.
     await waitFor(() => expect(screen.getAllByRole('combobox')).toHaveLength(2))
   })

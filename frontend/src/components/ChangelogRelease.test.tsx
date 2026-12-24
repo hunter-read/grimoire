@@ -46,6 +46,22 @@ describe('ChangelogRelease', () => {
     expect(screen.getByText('A bug')).toBeInTheDocument()
   })
 
+  it('shows the bold and code marks of an entry, not their asterisks', () => {
+    const entries = ['**Big thing**: set `A_B=**`, or not', '2 * 3 ** 4', '**With `code` in**']
+    renderRelease({
+      isOpen: true,
+      release: { ...release, sections: [{ title: 'Added', entries }] },
+    })
+    const items = screen.getAllByRole('listitem')
+    expect(items.map((li) => li.textContent)).toEqual([
+      'Big thing: set A_B=**, or not',
+      '2 * 3 ** 4',
+      'With code in',
+    ])
+    expect(screen.getByText('Big thing').tagName).toBe('STRONG')
+    expect(screen.getByText('A_B=**').tagName).toBe('CODE')
+  })
+
   it('renders the summary when open', () => {
     renderRelease({ isOpen: true })
     expect(screen.getByText('A short description.')).toBeInTheDocument()

@@ -98,6 +98,18 @@ describe('GameForm', () => {
     )
   })
 
+  it('dates a new game today here, not in UTC', () => {
+    vi.stubEnv('TZ', 'Pacific/Kiritimati')
+    vi.useFakeTimers({ now: new Date('2026-07-04T12:00:00Z') })
+    try {
+      render(<GameForm members={members} userId="u1" onSubmit={vi.fn()} onCancel={vi.fn()} />)
+      expect(screen.getByLabelText('Date')).toHaveValue('2026-07-05')
+    } finally {
+      vi.useRealTimers()
+      vi.unstubAllEnvs()
+    }
+  })
+
   it('edits a game logged without scores, and shows a refusal', async () => {
     const onSubmit = vi.fn().mockRejectedValue(new Error('Give both scores, or say who won'))
     const onCancel = vi.fn()

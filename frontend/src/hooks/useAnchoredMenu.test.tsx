@@ -157,7 +157,20 @@ describe('useAnchoredMenu', () => {
     render(<Harness width={220} />)
     // The layout effect runs before paint, so by the time the test can see it
     // the panel is already placed and shown.
-    expect(panel()).toHaveStyle({ visibility: 'visible' })
+    expect(panel().style.opacity).toBe('')
+    expect(panel().style.pointerEvents).toBe('')
+  })
+
+  it('can take the focus while it is still being measured', () => {
+    // Without a trigger there is nothing to place it by, so it stays unmeasured.
+    function Unplaced() {
+      const { panelRef, style } = useAnchoredMenu(true)
+      return <div ref={panelRef} data-testid="panel" style={style} />
+    }
+    render(<Unplaced />)
+    expect(panel().style.opacity).toBe('0')
+    // A browser will not focus anything inside a panel with visibility: hidden.
+    expect(panel().style.visibility).toBe('')
   })
 
   it('re-places on scroll, so a menu follows the trigger under it', () => {

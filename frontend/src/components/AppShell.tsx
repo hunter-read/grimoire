@@ -48,6 +48,7 @@ import {
   LeagueDetailView,
 } from './routeViews'
 import RouteFallback from './RouteFallback'
+import LoadError from './LoadError'
 import RouteAnnouncer from './RouteAnnouncer'
 import ErrorBoundary from './ErrorBoundary'
 import PendingInvitesBanner from './campaigns/PendingInvitesBanner'
@@ -357,6 +358,7 @@ export default function AppShell() {
                     path="/settings/:tab"
                     element={<SettingsView user={user} onLogout={logout} />}
                   />
+                  <Route path="*" element={<LoadError notFound />} />
                 </Routes>
               )}
             </Suspense>

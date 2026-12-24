@@ -876,6 +876,20 @@ describe('LibraryView', () => {
     })
   })
 
+  it.each([
+    ['az', ['Aardvark', 'Zebra']],
+    ['za', ['Zebra', 'Aardvark']],
+  ])('starts in the order set in Preferences (%s)', async (librarySort, names) => {
+    mockUserPrefs = { ...mockUserPrefs, librarySort }
+    mockGet.mockResolvedValue([
+      makeSystem({ id: 'a', name: 'Aardvark' }),
+      makeSystem({ id: 'z', name: 'Zebra' }),
+    ])
+    renderView()
+    await screen.findByText('Zebra')
+    expect(screen.getAllByText(/^(Aardvark|Zebra)$/).map((el) => el.textContent)).toEqual(names)
+  })
+
   it('names the page for screen readers and the tab', async () => {
     mockRecentBooks = []
     mockGet.mockResolvedValue([makeSystem()])
@@ -1306,6 +1320,7 @@ describe('LibraryView', () => {
       expect(api.get).toHaveBeenCalledWith(
         '/systems?include_children=true&game_type=wargame&description_chars=280&fields=card'
       )
+      expect(screen.getByRole('heading', { level: 1, name: 'Armory' })).toBeInTheDocument()
       expect(screen.getByRole('heading', { level: 2, name: 'Your Armory' })).toBeInTheDocument()
       expect(screen.getByPlaceholderText('Find a wargame…')).toBeInTheDocument()
     })

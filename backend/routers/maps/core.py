@@ -98,6 +98,7 @@ def list_maps(
                 "description": m.description,
                 "tags": map_tags.get(m.id, []),
                 "map_type": m.map_type,
+                "grid_size": m.grid_size,
                 "file_size": m.file_size,
                 "has_thumbnail": m.has_thumbnail,
                 "is_missing": bool(m.is_missing),

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LuCalendar, LuSave, LuTrash2, LuPlus, LuX } from 'react-icons/lu'
 import { campaigns, type Schema } from '../../api'
+import { localDate } from '../../utils/localDate'
 import {
   inputStyle,
   submitBtn,
@@ -85,7 +86,7 @@ export default function ScheduleEditor({
   const setRotationLength = (weeks: number) =>
     setRotation((prev) => Array.from({ length: weeks }, (_, i) => prev[i] ?? []))
 
-  const today = () => new Date().toISOString().slice(0, 10)
+  const today = () => localDate(new Date())
 
   const addCustomDate = () => {
     if (!newCustomDate || customDates.includes(newCustomDate)) return

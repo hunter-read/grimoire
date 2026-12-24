@@ -241,6 +241,12 @@ describe('BookEditor category combobox', () => {
     expect(onSave).not.toHaveBeenCalled()
     // Save button is re-enabled (label back to "save", not "saving").
     await waitFor(() => expect(screen.getByText('bookEditor.save')).toBeInTheDocument())
+    expect(screen.getByRole('alert')).toHaveTextContent('bookEditor.failed')
+
+    // Trying again takes the message away.
+    fireEvent.click(screen.getByText('bookEditor.save'))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    await waitFor(() => expect(onSave).toHaveBeenCalled())
   })
 
   it('closes via the cancel button and the X button', () => {

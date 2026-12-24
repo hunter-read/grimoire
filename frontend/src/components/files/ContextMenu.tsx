@@ -1,4 +1,11 @@
-import { useLayoutEffect, useRef, useState, type MouseEventHandler, type ReactNode } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type MouseEventHandler,
+  type ReactNode,
+} from 'react'
 
 // Breathing room kept between the menu and the viewport edge, so a clamped
 // menu never sits flush against the window.
@@ -27,10 +34,11 @@ export interface ContextMenuProps {
   x: number
   y: number
   onClick?: MouseEventHandler<HTMLDivElement>
+  onClose: () => void
   children?: ReactNode
 }
 
-export default function ContextMenu({ x, y, onClick, children }: ContextMenuProps) {
+export default function ContextMenu({ x, y, onClick, onClose, children }: ContextMenuProps) {
   const ref = useRef<HTMLDivElement>(null)
   // null until measured; the menu stays invisible (but laid out, so it has a
   // height to read) for that first pass.
@@ -67,6 +75,19 @@ export default function ContextMenu({ x, y, onClick, children }: ContextMenuProp
 
     setPos({ top, left })
   }, [x, y])
+
+  // Focus stays on the row behind the menu, so Escape is caught on its way down
+  // to it: there it would clear the selection the menu was opened for.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      e.stopPropagation()
+      onClose()
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [onClose])
 
   return (
     <div

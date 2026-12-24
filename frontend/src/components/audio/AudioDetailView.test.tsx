@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import AudioDetailView from './AudioDetailView'
 import api, { imageSources } from '../../api'
@@ -53,9 +53,15 @@ vi.mock('../maps/InlineTagEditor', () => ({
 }))
 // TagSection exposes an Edit button via onEdit.
 vi.mock('../TagSection', () => ({
-  default: ({ label, onEdit }: { label: string; onEdit: () => void }) => (
-    <button onClick={onEdit}>{`edit-${label}`}</button>
-  ),
+  default: ({
+    label,
+    canEdit,
+    onEdit,
+  }: {
+    label: string
+    canEdit?: boolean
+    onEdit: () => void
+  }) => (canEdit ? <button onClick={onEdit}>{`edit-${label}`}</button> : <span>{label}</span>),
 }))
 
 beforeEach(() => {
@@ -162,6 +168,25 @@ describe('AudioDetailView', () => {
     await userEvent.click(screen.getByText('edit-Folder Tags'))
     await userEvent.click(screen.getByTestId('save-tags'))
     expect(api.patch).toHaveBeenCalledWith('/audio-folders', { path: 'Ambient', tags: ['new'] })
+  })
+
+  it.each(['Track Tags', 'Folder Tags'])('keeps the %s editor open after a save', async (name) => {
+    vi.mocked(api.get).mockResolvedValue(detail())
+    let saved: (v: object) => void = () => {}
+    vi.mocked(api.patch).mockReturnValue(new Promise((r) => (saved = r)) as never)
+    render(<AudioDetailView />)
+    await userEvent.click(await screen.findByText(`edit-${name}`))
+    await userEvent.click(screen.getByTestId('save-tags'))
+    await act(async () => saved({}))
+    expect(screen.getByTestId('save-tags')).toBeInTheDocument()
+  })
+
+  it('offers a player no tag editors', async () => {
+    authUser = { id: 'u2', role: 'player' }
+    vi.mocked(api.get).mockResolvedValue(detail())
+    render(<AudioDetailView />)
+    expect(await screen.findByText('Track Tags')).toBeInTheDocument()
+    expect(screen.getByText('Folder Tags')).toBeInTheDocument()
   })
 
   it('keeps the tag editor open and shows the error when saving folder tags fails', async () => {

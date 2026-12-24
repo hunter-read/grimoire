@@ -61,6 +61,10 @@ def serialize_dice_material(d: DiceMaterial) -> dict[str, Any]:
     }
 
 
+# Rows changed per query when a name is taken off them.
+LOOKUP_BATCH = 500
+
+
 def _matches(field: Any, name: str) -> bool:
     """Case-insensitive test whether a JSON list / scalar column holds ``name``."""
     if field is None:
@@ -69,6 +73,47 @@ def _matches(field: Any, name: str) -> bool:
     if isinstance(field, list):
         return any(str(v).strip().lower() == wanted for v in field)
     return str(field).strip().lower() == wanted
+
+
+def _detach_text(db: Session, column: Any, name: str) -> None:
+    """Empty ``column`` on every row naming ``name``."""
+    held = {value for (value,) in db.query(column).distinct() if _matches(value, name)}
+    if held:
+        db.query(column.class_).filter(column.in_(held)).update(
+            {column: ""}, synchronize_session=False
+        )
+
+
+def _detach_list(db: Session, column: Any, name: str) -> None:
+    """Take ``name`` out of the JSON list ``column`` of every row holding it."""
+    model = column.class_
+    held = [row_id for row_id, values in db.query(model.id, column) if _matches(values, name)]
+    for start in range(0, len(held), LOOKUP_BATCH):
+        for row in db.query(model).filter(model.id.in_(held[start : start + LOOKUP_BATCH])):
+            kept = [v for v in getattr(row, column.key) if not _matches(v, name)]
+            setattr(row, column.key, kept)
+
+
+def detach_genre(db: Session, name: str) -> None:
+    _detach_list(db, GameSystem.genres, name)
+    _detach_list(db, Book.genres, name)
+
+
+def detach_family(db: Session, name: str) -> None:
+    _detach_text(db, GameSystem.system_family, name)
+
+
+def detach_parent_system(db: Session, name: str) -> None:
+    _detach_text(db, GameSystem.parent_system, name)
+
+
+def detach_license(db: Session, name: str) -> None:
+    _detach_text(db, GameSystem.license, name)
+    _detach_text(db, Book.license, name)
+
+
+def detach_dice_material(db: Session, name: str) -> None:
+    _detach_list(db, GameSystem.dice_materials, name)
 
 
 def count_genre_usage(db: Session, name: str) -> int:

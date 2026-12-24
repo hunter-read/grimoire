@@ -1,5 +1,11 @@
 """Tests for the genre / system-family lookup API (issue #202)."""
-from backend.tests.conftest import make_game_system
+import uuid
+
+import pytest
+
+from backend.config import SessionLocal
+from backend.models import Book, GameSystem
+from backend.tests.conftest import make_book, make_game_system
 
 
 class TestGenres:
@@ -249,3 +255,55 @@ class TestDiceMaterials:
     def test_create_requires_admin(self, client, gm_headers):
         resp = client.post("/api/dice-materials", json={"name": "Nope"}, headers=gm_headers)
         assert resp.status_code == 403
+
+
+class TestForcedDeleteDetaches:
+    """Removing an entry that is in use takes it off everything that names it."""
+
+    @staticmethod
+    def _delete(client, headers, path, name):
+        created = client.post(f"/api/{path}", json={"name": name}, headers=headers).json()
+        resp = client.delete(f"/api/{path}/{created['id']}?force=true", headers=headers)
+        assert resp.status_code == 200, resp.text
+        return resp.json()["removed_usage"]
+
+    @staticmethod
+    def _read(model, row_id, field):
+        db = SessionLocal()
+        try:
+            return getattr(db.get(model, row_id), field)
+        finally:
+            db.close()
+
+    @pytest.mark.parametrize(
+        "path, field, on_books",
+        [("genres", "genres", True), ("dice-materials", "dice_materials", False)],
+    )
+    def test_lists_lose_only_that_name(self, client, admin_headers, path, field, on_books):
+        name = f"Gone-{uuid.uuid4().hex[:6]}"
+        rows = [(GameSystem, make_game_system(**{field: ["Kept", name.lower()]}).id)]
+        if on_books:
+            rows.append((Book, make_book(rows[0][1], **{field: [name, "Kept"]}).id))
+        other = make_game_system(**{field: ["Kept"]}).id
+        assert self._delete(client, admin_headers, path, name) == len(rows)
+        for model, row_id in [*rows, (GameSystem, other)]:
+            assert self._read(model, row_id, field) == ["Kept"]
+
+    @pytest.mark.parametrize(
+        "path, field, on_books",
+        [
+            ("system-families", "system_family", False),
+            ("parent-systems", "parent_system", False),
+            ("licenses", "license", True),
+        ],
+    )
+    def test_single_values_are_emptied(self, client, admin_headers, path, field, on_books):
+        name = f"Gone-{uuid.uuid4().hex[:6]}"
+        rows = [(GameSystem, make_game_system(**{field: name.upper()}).id)]
+        if on_books:
+            rows.append((Book, make_book(rows[0][1], **{field: name}).id))
+        other = make_game_system(**{field: f"{name} 2e"}).id
+        assert self._delete(client, admin_headers, path, name) == len(rows)
+        for model, row_id in rows:
+            assert self._read(model, row_id, field) == ""
+        assert self._read(GameSystem, other, field) == f"{name} 2e"

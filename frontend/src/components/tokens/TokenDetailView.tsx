@@ -116,16 +116,16 @@ export default function TokenDetailView() {
   const saveTokenTags = async (tags: string[]) => {
     await runSave(async () => {
       await api.patch(`/tokens/${tokenId}`, { tags })
-      setToken({ ...token, tags })
-      setEditingTokenTags(false)
+      setToken((tk) => (tk && tk.id === tokenId ? { ...tk, tags } : tk))
     })
   }
 
   const saveFolderTags = async (tags: string[]) => {
     await runSave(async () => {
       await api.patch('/token-folders', { path: token.folder_path, tags })
-      setToken({ ...token, folder_tags: tags })
-      setEditingFolderTags(false)
+      setToken((tk) =>
+        tk && tk.folder_path === token.folder_path ? { ...tk, folder_tags: tags } : tk
+      )
     })
   }
 
@@ -415,7 +415,7 @@ export default function TokenDetailView() {
                 </h3>
                 <InlineTagEditor
                   tags={currentFolderTags}
-                  onSave={(tags) => void saveFolderTags(tags)}
+                  onSave={saveFolderTags}
                   onCancel={() => setEditingFolderTags(false)}
                   resourceType="token"
                 />
@@ -424,7 +424,7 @@ export default function TokenDetailView() {
               <TagSection
                 label={t('tokens.detail.folderTags')}
                 tags={currentFolderTags}
-                canEdit={true}
+                canEdit={canEdit}
                 onEdit={() => setEditingFolderTags(true)}
                 editLabel={t('tokens.detail.editTags')}
                 noTagsLabel={t('tokens.detail.noTags')}
@@ -449,7 +449,7 @@ export default function TokenDetailView() {
               </h3>
               <InlineTagEditor
                 tags={token.tags}
-                onSave={(tags) => void saveTokenTags(tags)}
+                onSave={saveTokenTags}
                 onCancel={() => setEditingTokenTags(false)}
                 resourceType="token"
               />
@@ -458,7 +458,7 @@ export default function TokenDetailView() {
             <TagSection
               label={t('tokens.detail.tokenTags')}
               tags={token.tags}
-              canEdit
+              canEdit={canEdit}
               onEdit={() => setEditingTokenTags(true)}
               editLabel={t('tokens.detail.editTags')}
               noTagsLabel={t('tokens.detail.noTags')}

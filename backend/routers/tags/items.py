@@ -23,6 +23,7 @@ from ...config import get_db
 from ...models import RESOURCE_TYPES, GameSystem, ResourceTag, Tag
 from ...models.collections import COLLECTIONS
 from ...services import access_control, tag_service, variants
+from ...services.books.explicit import not_explicit_clause
 from ...services.media import book_folders
 from ._helpers import can_see_explicit, enrich_tagged_items
 
@@ -48,7 +49,9 @@ class _Visibility:
         model = self.model(resource_type)
         if resource_type != "system":
             q = q.filter(variants.parent_filter(model))
-        if not self.see_explicit and hasattr(model, "is_explicit"):
+        if not self.see_explicit and resource_type == "book":
+            q = q.filter(not_explicit_clause())
+        elif not self.see_explicit and hasattr(model, "is_explicit"):
             q = q.filter(model.is_explicit != True)  # noqa: E712
         if resource_type == "book":
             q = access_control.visible_books(self.db, q, self.access_user)

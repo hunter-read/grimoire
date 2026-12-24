@@ -116,6 +116,18 @@ function makeBookMatch(overrides: Fixture = {}): Fixture {
   }
 }
 
+describe('SearchView result count', () => {
+  it('counts 3D models too', async () => {
+    mockGet.mockResolvedValue({
+      ...makeResponse([], [{ id: 'm1', filename: 'keep.png', relative_path: 'keep.png' }]),
+      models: [{ id: 'x1', filename: 'dragon.stl', relative_path: 'dragon.stl' }],
+    })
+    renderView()
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'fireball' } })
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/^2 results/))
+  })
+})
+
 // One response, whatever is typed: the rule itself is the server's.
 describe('SearchView common words', () => {
   it.each([[[]], [[makeBookMatch()]]])('explains why no pages were searched', async (matches) => {

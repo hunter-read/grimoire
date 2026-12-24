@@ -4,7 +4,13 @@ import { useTranslation } from 'react-i18next'
 import { LuArrowLeft, LuDownload } from 'react-icons/lu'
 import api, { bookPageUrl, mediaUrl } from '../api'
 import type { ApiError, Schema } from '../api'
-import { isArchiveBook, isComicBook, isSingleImageBook, isTextBook } from '../constants'
+import {
+  isArchiveBook,
+  isComicBook,
+  isDocumentBook,
+  isSingleImageBook,
+  isTextBook,
+} from '../constants'
 import PageLoader from '../components/PageLoader'
 import { getBookPrefs, saveBookPrefs, saveRecentBook } from '../hooks/useBookPrefs'
 import { getUserPrefs, getWheelAction } from '../hooks/useUserPrefs'
@@ -292,7 +298,7 @@ export default function ReaderView() {
   const togglePanel = (name: Panel) => setPanel((p) => (p === name ? null : name))
 
   useEffect(() => {
-    if (!book || mode === 'pdf') return
+    if (!book || mode === 'pdf' || isTextBook(book)) return
     const pages = [currentPage]
     if (
       mode === 'spread' &&
@@ -317,7 +323,7 @@ export default function ReaderView() {
   }, [currentPage, mode, spreadOffset, book, bookId, totalPages])
 
   useEffect(() => {
-    if (!book || book.mime_type !== 'application/pdf' || mode === 'pdf') return
+    if (!isDocumentBook(book) || mode === 'pdf') return
     const pages = [currentPage]
     if (
       mode === 'spread' &&
@@ -398,7 +404,7 @@ export default function ReaderView() {
   )
 
   useEffect(() => {
-    if (!book || mode === 'pdf') return
+    if (!book || mode === 'pdf' || isTextBook(book)) return
     const w = mode === 'spread' ? SPREAD_WIDTH : PAGE_WIDTH
     const forward = directionRef.current >= 0
     const ahead = mode === 'spread' ? 12 : 6
@@ -441,12 +447,12 @@ export default function ReaderView() {
     if (mode === 'spread') goToPage(currentPage, 'spread')
   }, [spreadOffset]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // The in-app viewer reads only PDFs, so where the browser can't show a file
-  // itself, anything else in PDF mode falls back to page view.
-  const pdfModeAvailable = embedsPdf || !book || book.mime_type === 'application/pdf'
+  // Neither viewer shows anything but a PDF: a frame would only download the
+  // file. Any other book in PDF mode falls back to page view.
+  const pdfModeAvailable = !book || book.mime_type === 'application/pdf'
   const pdfInApp = mode === 'pdf' && !embedsPdf && pdfModeAvailable
   // Until the effect below moves such a book on to page view, it renders as one.
-  const pdfInFrame = mode === 'pdf' && embedsPdf
+  const pdfInFrame = mode === 'pdf' && embedsPdf && pdfModeAvailable
   useEffect(() => {
     if (mode === 'pdf' && !pdfModeAvailable) setMode('page')
   }, [mode, pdfModeAvailable])
@@ -461,6 +467,10 @@ export default function ReaderView() {
     setPageInput(String(page))
   }, [])
 
+  // A text document always turns one page at a time, whatever the view mode.
+  const goToTextPage = useCallback((page: number) => goToPage(page, 'page'), [goToPage])
+  const readsAsText = isTextBook(book)
+
   const step = mode === 'spread' ? 2 : 1
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -469,7 +479,8 @@ export default function ReaderView() {
       // A modified key belongs to the browser or a screen reader: Cmd/Ctrl+F
       // is find (and used to favorite the book too), Alt+Left is back.
       if (e.ctrlKey || e.metaKey || e.altKey) return
-      if (mode !== 'pdf') {
+      // TextBookViewer turns its own pages, and has nothing to zoom.
+      if (mode !== 'pdf' && !readsAsText) {
         if (e.key === 'ArrowLeft') {
           e.preventDefault()
           goToPage(currentPage - step, undefined, 'x')
@@ -489,7 +500,7 @@ export default function ReaderView() {
       }
       // Zoom shortcuts. Deliberately non-letter keys — the reader already binds
       // bare f/t/b/s. The native PDF viewer has its own zoom, so skip them there.
-      if (mode !== 'pdf') {
+      if (mode !== 'pdf' && !readsAsText) {
         if (e.key === '+' || e.key === '=') {
           e.preventDefault()
           zoomIn()
@@ -508,7 +519,7 @@ export default function ReaderView() {
         toggleFavorite('book', bookId).catch(() => setAnnouncement(t('common.error')))
         setAnnouncement(t(wasFavorite ? 'a11y.favoriteOff' : 'a11y.favoriteOn'))
       }
-      if (e.key === 't') togglePanel('toc')
+      if (e.key === 't' && isDocumentBook(book)) togglePanel('toc')
       if (e.key === 'b') togglePanel('bookmarks')
       if (e.key === 's') togglePanel('search')
       if (e.key === 'e' && canExport) {
@@ -516,7 +527,15 @@ export default function ReaderView() {
         else openExportRef.current()
       }
       if (e.key === '?') setShowShortcuts((v) => !v)
-      if (e.key === 'Escape') setShowShortcuts(false)
+      // The shortcut list lies over a panel, so it goes first. A dialog over the
+      // page, or a list box being closed, has its own use for the key.
+      if (e.key === 'Escape' && !e.defaultPrevented) {
+        if (showShortcuts) setShowShortcuts(false)
+        else if (panel && !pendingBookmark && el?.tagName !== 'SELECT') {
+          if (panel === 'search') setActiveSearchQuery(null)
+          setPanel(null)
+        }
+      }
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
@@ -534,6 +553,10 @@ export default function ReaderView() {
     resetZoom,
     panel,
     canExport,
+    book,
+    readsAsText,
+    showShortcuts,
+    pendingBookmark,
   ])
 
   // Page images are pre-rendered WebP, so scaling them up in CSS softens the
@@ -544,7 +567,7 @@ export default function ReaderView() {
   const renderWidth = renderWidthFor(baseWidth, zoom)
 
   // Past what that whole-page image can show, sharp tiles of the visible area
-  // go over it (issue #574). Pages without geometry (non-PDFs) keep the image.
+  // go over it (issue #574). Pages without geometry (comics) keep the image.
   const renderTiles = (
     p: number,
     wd: Schema<'PageWordsResponse'> | null | undefined,
@@ -622,7 +645,15 @@ export default function ReaderView() {
   // Text documents have no rendered pages — they read as formatted text
   // instead of page images (issue #200).
   if (isTextBook(book)) {
-    return <TextBookViewer book={book} bookId={bookId} backPath={backPathRef.current} />
+    return (
+      <TextBookViewer
+        book={book}
+        bookId={bookId}
+        backPath={backPathRef.current}
+        page={currentPage}
+        onPageChange={goToTextPage}
+      />
+    )
   }
 
   // Archives have no page reader — offer a download instead of a broken viewer.
@@ -908,7 +939,7 @@ export default function ReaderView() {
             currentPage={currentPage}
             isSpread={mode === 'spread'}
             spreadOffset={spreadOffset}
-            tocPath={book.mime_type === 'application/pdf' ? `/books/${bookId}/toc` : undefined}
+            tocPath={isDocumentBook(book) ? `/books/${bookId}/toc` : undefined}
             pageUrl={pageUrl}
             sourcePath={book.relative_path}
             onShowPage={(page: number) => {

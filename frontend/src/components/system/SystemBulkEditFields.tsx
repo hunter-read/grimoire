@@ -1,12 +1,11 @@
-import { useState, useEffect } from 'react'
 import type { CSSProperties } from 'react'
 import AccessLevelPicker from '../metadata/AccessLevelPicker'
 import { useTranslation } from 'react-i18next'
 import { LuX, LuPlus } from 'react-icons/lu'
-import api from '../../api'
 import type { Schema } from '../../api'
 import type { CoverPickerBook } from './coverPickerUtils'
 import CoverPicker from './CoverPicker'
+import useCoverBooks from './useCoverBooks'
 import GenrePicker from '../metadata/GenrePicker'
 import LinkListEditor from '../metadata/LinkListEditor'
 import LookupCombobox from '../metadata/LookupCombobox'
@@ -67,29 +66,7 @@ export default function SystemBulkEditFields({
   const parentSystemOptions = parentSystems.map((p) => p.name)
   const licenseOptions = licenses.map((l) => l.name)
   const diceGroups = diceMaterials.length ? groupsFromManaged(diceMaterials) : undefined
-  const [books, setBooks] = useState<CoverPickerBook[] | null>(system.books || null)
-
-  // The systems list endpoint omits per-system books, so fetch them the first
-  // time we land on a system that doesn't already have them.
-  useEffect(() => {
-    let cancelled = false
-    if (system.books) {
-      setBooks(system.books)
-      return
-    }
-    setBooks(null)
-    api
-      .get(`/systems/${system.id}`)
-      .then((full) => {
-        if (!cancelled) setBooks((full as Schema<'SystemDetail'>).books || [])
-      })
-      .catch(() => {
-        if (!cancelled) setBooks([])
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [system.id, system.books])
+  const books = useCoverBooks(system)
 
   const tags = draft.tags || []
   const publishers = draft.publishers || []

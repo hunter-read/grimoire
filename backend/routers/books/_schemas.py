@@ -154,6 +154,9 @@ class BookUpdate(BaseModel):
         return v
 
 
+# Fields a null empties, rather than leaving them alone (see bulk_service.update_payload).
+BOOK_CLEARABLE = frozenset({"year", "month", "day"})
+
 # Batch form of BookUpdate: {"items": [{"id": ..., ...BookUpdate fields}]}.
 BookBulkUpdate = bulk_update_model(BookUpdate, "Book")
 

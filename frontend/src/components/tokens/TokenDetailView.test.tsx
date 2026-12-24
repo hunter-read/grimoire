@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { Mock } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import TokenDetailView from './TokenDetailView'
 import realApi from '../../api'
@@ -44,8 +44,9 @@ vi.mock('react-router-dom', () => ({
   ),
 }))
 
+let role = 'gm'
 vi.mock('../../context/AuthContext', () => ({
-  useAuth: () => ({ user: { role: 'gm' } }),
+  useAuth: () => ({ user: { role } }),
 }))
 
 const toggleFavorite = vi.fn()
@@ -60,9 +61,15 @@ vi.mock('../maps/InlineTagEditor', () => ({
   ),
 }))
 vi.mock('../TagSection', () => ({
-  default: ({ label, onEdit }: { label: string; onEdit: () => void }) => (
-    <button onClick={onEdit}>{`edit-${label}`}</button>
-  ),
+  default: ({
+    label,
+    canEdit,
+    onEdit,
+  }: {
+    label: string
+    canEdit?: boolean
+    onEdit: () => void
+  }) => (canEdit ? <button onClick={onEdit}>{`edit-${label}`}</button> : <span>{label}</span>),
 }))
 
 // The raw transport's generic signatures do not take mock fixtures, so the
@@ -103,6 +110,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   currentTokenId = 't2'
   locationState = null
+  role = 'gm'
 })
 
 describe('TokenDetailView', () => {
@@ -242,6 +250,25 @@ describe('TokenDetailView', () => {
     await userEvent.click(screen.getByText('edit-Folder Tags'))
     await userEvent.click(screen.getByTestId('save-tags'))
     expect(api.patch).toHaveBeenCalledWith('/token-folders', { path: 'Goblins', tags: ['new'] })
+  })
+
+  it.each(['Token Tags', 'Folder Tags'])('keeps the %s editor open after a save', async (name) => {
+    mockApi('t2')
+    let saved: (v: object) => void = () => {}
+    api.patch.mockReturnValue(new Promise((r) => (saved = r)))
+    render(<TokenDetailView />)
+    await userEvent.click(await screen.findByText(`edit-${name}`))
+    await userEvent.click(screen.getByTestId('save-tags'))
+    await act(async () => saved({}))
+    expect(screen.getByTestId('save-tags')).toBeInTheDocument()
+  })
+
+  it('offers a player no tag editors', async () => {
+    role = 'player'
+    mockApi('t2')
+    render(<TokenDetailView />)
+    expect(await screen.findByText('Token Tags')).toBeInTheDocument()
+    expect(screen.getByText('Folder Tags')).toBeInTheDocument()
   })
 
   it('toggles the explicit flag for editors', async () => {

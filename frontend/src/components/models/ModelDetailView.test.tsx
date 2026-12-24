@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import {
   MemoryRouter,
@@ -190,6 +190,31 @@ describe('ModelDetailView', () => {
     await screen.findByTestId('viewer')
     await userEvent.click(screen.getAllByText('Edit')[0])
     expect(await screen.findByTestId('tag-editor')).toBeInTheDocument()
+  })
+
+  it('keeps each tag editor open after a save', async () => {
+    renderAt(aModel())
+    await screen.findByTestId('viewer')
+    for (const [index, url, body] of [
+      [0, '/model-folders', { path: 'Goblins', tags: ['orc'] }],
+      [-1, '/models/m1', { tags: ['orc'] }],
+    ] as const) {
+      let saved: (v: object) => void = () => {}
+      vi.mocked(api.patch).mockReturnValueOnce(new Promise((r) => (saved = r)) as never)
+      await userEvent.click(screen.getAllByText('Edit').at(index)!)
+      const editors = screen.getAllByText('save-tags')
+      await userEvent.click(editors.at(index)!)
+      expect(api.patch).toHaveBeenLastCalledWith(url, body)
+      await act(async () => saved({}))
+      expect(screen.getAllByText('save-tags')).toHaveLength(editors.length)
+    }
+  })
+
+  it('offers a player no tag editors', async () => {
+    role = 'player'
+    renderAt(aModel())
+    await screen.findByTestId('viewer')
+    expect(screen.queryByText('Edit')).not.toBeInTheDocument()
   })
 
   it('toggles the explicit flag', async () => {

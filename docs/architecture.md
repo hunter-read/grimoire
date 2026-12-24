@@ -332,8 +332,8 @@ Two things fall out of storing the hash:
   sets a refresh token in an `HttpOnly` cookie, good for `REFRESH_TOKEN_EXPIRE_DAYS` (30 by
   default). It is single-use and rotates on every refresh; only its hash is stored (see
   [`sessions.py`](../backend/sessions.py) and [Security](security.md)).
-- **Roles**: `admin` (full access incl. user management), `gm` (edit metadata, rescan,
-  manage content), `player` (read-only), plus `guest` - a campaign-scoped, code-only
+- **Roles**: `admin` (full access incl. user management), `gm` (edit metadata, re-scan
+  a single book, manage content), `player` (read-only), plus `guest` - a campaign-scoped, code-only
   account with no library access.
 - `get_current_user` accepts the token from the `Authorization: Bearer` header, or on
   `GET`/`HEAD` from the HttpOnly `grimoire_session` cookie, so browser-embedded images and

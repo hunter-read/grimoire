@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode, type RefObject } from 'react'
+import { useEffect, useRef, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import useAnchoredMenu from '../../hooks/useAnchoredMenu'
 import useDialogFocus from '../../hooks/useDialogFocus'
@@ -38,8 +38,14 @@ export default function AnchoredPopover({
   // back to the button that opened it.
   useDialogFocus(panelRef, { onClose })
 
+  // The last press React saw inside the popover. A dialog the popover opens is
+  // portalled elsewhere in the document, but its events still pass through here,
+  // so a press in it is not taken for one outside.
+  const pressInside = useRef<MouseEvent | null>(null)
+
   useEffect(() => {
     const onDoc = (e: MouseEvent) => {
+      if (e === pressInside.current) return
       const target = e.target as Node
       if (anchorRef?.current?.contains(target) || panelRef.current?.contains(target)) return
       onClose?.()
@@ -58,6 +64,9 @@ export default function AnchoredPopover({
       ref={panelRef}
       role="dialog"
       aria-label={label}
+      onMouseDownCapture={(e) => {
+        pressInside.current = e.nativeEvent
+      }}
       style={{
         ...style,
         zIndex: 2000,

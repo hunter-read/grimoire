@@ -228,15 +228,31 @@ def _rekey_folder_tags(db: Session, old_internal: str, new_display: str) -> None
             folder.tags = rebuilt
 
 
+def _folder_tag_keys(db: Session) -> set[str]:
+    """The internal key of every tag on some folder."""
+    models = [BookFolder, *(folder_model for folder_model, _model, _type in _FOLDER_SOURCES)]
+    return {
+        normalize_internal(tag)
+        for model in models
+        for (tags,) in db.query(model.tags)
+        for tag in tags or []
+    }
+
+
 def prune_orphan_tags(db: Session) -> int:
-    """Delete tags with no remaining resource links. Returns the count removed."""
+    """Delete tags nothing carries any more. Returns the count removed.
+
+    A tag on a folder has no resource link, only its key in the folder's JSON, but
+    its row still holds how the tag is written.
+    """
     orphans = (
-        db.query(Tag.id)
+        db.query(Tag.id, Tag.internal)
         .outerjoin(ResourceTag, ResourceTag.tag_id == Tag.id)
         .filter(ResourceTag.id.is_(None))
         .all()
     )
-    ids = [row[0] for row in orphans]
+    on_folders = _folder_tag_keys(db) if orphans else set()
+    ids = [tag_id for tag_id, internal in orphans if internal not in on_folders]
     if ids:
         db.query(Tag).filter(Tag.id.in_(ids)).delete(synchronize_session=False)
     return len(ids)

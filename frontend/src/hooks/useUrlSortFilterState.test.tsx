@@ -49,6 +49,20 @@ describe('useUrlSortFilterState', () => {
     )
   })
 
+  it('writes out a start that is not the plain one, for whoever opens the address', async () => {
+    const start = { sort: 'name', order: 'desc', filters: {} }
+    const useStart = () => {
+      const [state] = useUrlSortFilterState('test:start', NO_PRESET, start, INITIAL)
+      return { state, location: useLocation() }
+    }
+    const { result } = renderHook(useStart, { wrapper: wrapper('/library') })
+    expect(result.current.state).toEqual(start)
+    await waitFor(() => expect(result.current.location.search).toBe('?order=desc'))
+
+    const other = renderHook(useStart, { wrapper: wrapper('/library?q=orc') })
+    expect(other.result.current.state).toEqual({ ...INITIAL, filters: { search: 'orc' } })
+  })
+
   it('applies the address when Back or a link changes it', async () => {
     const { result } = renderHook(() => useHarness(), { wrapper: wrapper('/maps') })
     act(() => result.current.navigate('/maps?q=goblin'))

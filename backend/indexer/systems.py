@@ -38,6 +38,7 @@ from .system_slugs import (
     slug_pair,
 )
 from ._db import DatabaseBusyError, _db_call, end_read
+from ..config import begin_write
 from ..models import GameSystem
 from ..models.game_types import GAME_TYPE_TTRPG
 
@@ -79,6 +80,8 @@ def _resolve_system_folder(
     """
     raw_name = system_dir.name
     is_nsfw = bool(re.search(r"\(nsfw\)", raw_name, re.IGNORECASE)) or has_nsfw_marker(system_dir)
+    # An explicit container marks all it holds.
+    is_nsfw = is_nsfw or (parent is not None and parent.is_nsfw)
     # Must happen before slug/name/special-collection derivation.
     name, suffix_kind = folder_system_name(raw_name)
     container_kind = suffix_kind or detect_container_kind(system_dir, name)
@@ -192,15 +195,22 @@ def _register_system(
     here used to roll back - or abort - the registration of every other folder
     in the library along with it (issue #547). That includes a locked database:
     ``_db_call`` rolls back only the savepoint, which closes it, so the steps
-    inside let :class:`DatabaseBusyError` leave it rather than carry on. A
-    stale read view (``DatabaseBusyError.stale_snapshot``) is tried once more in
-    a fresh transaction. The keyword arguments are :func:`_register_system_row`'s.
+    inside let :class:`DatabaseBusyError` leave it rather than carry on.
+
+    A busy database is tried once more, holding the write lock from the start.
+    The first try reads before it writes, and SQLite does not let such a
+    transaction wait for another writer: it is refused at once, whether that
+    writer is still at work or has just committed
+    (``DatabaseBusyError.stale_snapshot``). Taking the lock first does wait.
+    The keyword arguments are :func:`_register_system_row`'s.
     """
     error: Exception | None = None
     for attempt in (1, 2):
         try:
+            if attempt == 2:
+                begin_write(ctx.session, immediate=True)
             with ctx.session.begin_nested():
-                return _register_system_row(
+                system = _register_system_row(
                     ctx,
                     folder,
                     display_name=display_name,
@@ -212,11 +222,15 @@ def _register_system(
                     game_type=game_type,
                     siblings=siblings,
                 )
+            if attempt == 2:
+                # Let other writers in again before the next folder.
+                _db_call(ctx.session.commit, f"commit system '{folder.name}'", ctx.session)
+            return system
         except DatabaseBusyError as e:
-            if attempt == 1 and e.stale_snapshot:
-                # Another connection committed while this savepoint had only
-                # read (a request, or a startup task such as the session
-                # purge). The savepoint is gone and nothing of its own was
+            if attempt == 1:
+                # Another connection was writing (a request, or a startup task
+                # such as the session purge) while this savepoint had only
+                # read. The savepoint is gone and nothing of its own was
                 # written; ending the transaction gives the retry a current
                 # view. A commit rather than a rollback: on SQLite each earlier
                 # registration's savepoint was the outermost transaction and is
@@ -228,6 +242,8 @@ def _register_system(
         except Exception as e:
             error = e
         break
+    if attempt == 2:
+        end_read(ctx.session)
     logger.error(
         "Could not register the system folder '%s', skipping it: %s",
         safe_name(str(folder.path)),

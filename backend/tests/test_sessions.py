@@ -9,6 +9,7 @@ from backend.auth import ALGORITHM, SECRET_KEY, create_token
 from backend.config import SessionLocal
 from backend.models import AuthSession, User
 from backend.sessions import (
+    REFRESH_GRACE,
     REFRESH_COOKIE_NAME,
     create_session,
     get_active_session,
@@ -19,6 +20,14 @@ from backend.sessions import (
     revoke_user_sessions,
     rotate_session,
 )
+
+
+def _spend_grace(db) -> None:
+    """Date every session's last exchange past the time its old token is still taken."""
+    db.query(AuthSession).update(
+        {AuthSession.last_used_at: utcnow_naive() - REFRESH_GRACE - datetime.timedelta(seconds=1)}
+    )
+    db.commit()
 
 
 @pytest.fixture
@@ -173,9 +182,10 @@ class TestRefreshEndpoint:
 
 
 class TestRefreshTokenReuse:
-    def test_reusing_a_rotated_token_fails(self, client, session_user):
+    def test_reusing_a_rotated_token_fails(self, client, session_user, db):
         stolen = _login(client).cookies[REFRESH_COOKIE_NAME]
         client.post("/api/auth/refresh")  # rotates; `stolen` is now spent
+        _spend_grace(db)
 
         client.cookies.clear()
         resp = _refresh_with(client, stolen)
@@ -186,6 +196,7 @@ class TestRefreshTokenReuse:
         stolen = _login(client).cookies[REFRESH_COOKIE_NAME]
         client.post("/api/auth/refresh")
         live = client.cookies[REFRESH_COOKIE_NAME]
+        _spend_grace(db)
 
         client.cookies.clear()
         _refresh_with(client, stolen)
@@ -193,6 +204,32 @@ class TestRefreshTokenReuse:
         client.cookies.clear()
         resp = _refresh_with(client, live)
         assert resp.status_code == 401
+
+    def test_the_token_just_replaced_is_still_taken_once(self, client, session_user):
+        """A page reloaded mid-exchange never received the token that replaced it."""
+        old = _login(client).cookies[REFRESH_COOKIE_NAME]
+        client.post("/api/auth/refresh")
+        lost = client.cookies[REFRESH_COOKIE_NAME]
+
+        client.cookies.clear()
+        resp = _refresh_with(client, old)
+        assert resp.status_code == 200
+        live = resp.cookies[REFRESH_COOKIE_NAME]
+        assert live not in (old, lost)
+
+        # Spent now, and the session carries on with the token it handed out.
+        client.cookies.clear()
+        assert _refresh_with(client, old).status_code == 401
+        client.cookies.clear()
+        assert _refresh_with(client, live).status_code == 200
+
+    def test_a_signed_out_session_takes_no_token_at_all(self, client, session_user):
+        old = _login(client).cookies[REFRESH_COOKIE_NAME]
+        client.post("/api/auth/refresh")
+        client.post("/api/auth/logout")
+
+        client.cookies.clear()
+        assert _refresh_with(client, old).status_code == 401
 
 
 class TestLogout:

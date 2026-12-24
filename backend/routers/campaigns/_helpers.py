@@ -131,6 +131,12 @@ def assert_not_locked(campaign: Campaign, db) -> None:
     assert_not_archived(campaign)
 
 
+def is_locked(db, campaign: Campaign) -> bool:
+    """Whether the campaign is read-only for everyone: `assert_not_locked` as a
+    question, for saying what to offer."""
+    return bool(campaign.is_archived) or not user_has_campaign_access(db, campaign.owner_id)
+
+
 def assert_can_manage(campaign: Campaign, user: CurrentUser, db):
     """A campaign's GMs manage it: its owner and its other GMs, each only while
     their own campaign access is enabled. A disabled owner locks the campaign

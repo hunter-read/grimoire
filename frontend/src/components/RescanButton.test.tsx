@@ -9,10 +9,14 @@ vi.mock('../api', () => ({
   },
 }))
 
+let role = 'admin'
+vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ user: { role } }) }))
+
 import api from '../api'
 
 beforeEach(() => {
   vi.resetAllMocks()
+  role = 'admin'
   vi.mocked(api.get).mockResolvedValue({ running: false, phase: null })
   vi.mocked(api.post).mockResolvedValue({})
 })
@@ -31,6 +35,20 @@ describe('RescanButton', () => {
         metadata_mode: 'new',
       })
     })
+  })
+
+  it.each(['gm', 'player'])('is not offered to a %s, who may not scan', (other) => {
+    role = other
+    render(<RescanButton scope="books/D&D 5e" />)
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('says so when the scan cannot be started', async () => {
+    vi.mocked(api.post).mockRejectedValue(new Error('A scan is already running'))
+    render(<RescanButton scope="books/D&D 5e" />)
+    fireEvent.click(screen.getByRole('button', { name: /rescan/i }))
+    fireEvent.click(await screen.findByText('Start rescan'))
+    expect(await screen.findByRole('alert')).toHaveTextContent('A scan is already running')
   })
 
   it('posts the selected metadata mode', async () => {

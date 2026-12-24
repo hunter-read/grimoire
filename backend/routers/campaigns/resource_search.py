@@ -220,6 +220,7 @@ def search_resources_global(
                 "resource_id": b.id,
                 "name": b.title,
                 "subtitle": folder,
+                "category": b.category,
                 "has_thumbnail": b.has_thumbnail,
             }
             # SQL already narrowed to matches; this only ranks folder hits above

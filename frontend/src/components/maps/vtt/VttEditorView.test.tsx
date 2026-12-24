@@ -16,6 +16,11 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (k: string, o?: object) => (o ? `${k}:${JSON.stringify(o)}` : k) }),
 }))
 
+let role = 'gm'
+vi.mock('../../../context/AuthContext', () => ({
+  useAuth: () => ({ user: { id: 'u1', role } }),
+}))
+
 const meta = {
   map_id: 'm1',
   filename: 'keep.png',
@@ -40,6 +45,7 @@ const renderEditor = () =>
 
 beforeEach(() => {
   vi.clearAllMocks()
+  role = 'gm'
   vi.mocked(api.get).mockResolvedValue(meta)
   mockPut.mockResolvedValue({ status: 'ok' })
   Element.prototype.getBoundingClientRect = vi.fn(
@@ -136,6 +142,13 @@ describe('VttEditorView', () => {
     })
     renderEditor()
     expect(await screen.findByTestId('vtt-canvas')).toBeInTheDocument()
+  })
+
+  it('offers a player no Save, which the server would refuse', async () => {
+    role = 'player'
+    renderEditor()
+    expect(await screen.findByText('maps.vtt.export')).toBeInTheDocument()
+    expect(screen.queryByText('common.save')).not.toBeInTheDocument()
   })
 
   it('loads existing walls onto the canvas', async () => {

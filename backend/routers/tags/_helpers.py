@@ -4,6 +4,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from ...models import Audio, Book, GameSystem, GenericMap, Model3D, Token, User
+from ...services.books.explicit import is_explicit_book
 from ...services.systems import resolve_cover_book_ids
 from ...services.media import book_folders
 
@@ -48,7 +49,7 @@ def enrich_tagged_items(
         rid, rtype = r["resource_id"], r["resource_type"]
         if rtype == "book" and rid in books:
             b = books[rid]
-            if b.is_explicit and not see_explicit:
+            if not see_explicit and is_explicit_book(b):
                 continue
             items.append(
                 {

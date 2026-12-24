@@ -15,7 +15,9 @@ bounded window is the deliberate trade for keeping access-token checks stateless
 
 Refresh tokens are single-use and rotate on every exchange. Replaying a token
 that was already exchanged is taken as evidence the token leaked, and revokes
-the whole session rather than merely refusing the call.
+the whole session rather than merely refusing the call. The one exception is the
+token just replaced, for ``REFRESH_GRACE``: a page reloaded mid-exchange never
+receives the new one, and its next request can only bring the old.
 
 Only a SHA-256 of each refresh token is stored, so a leaked database backup
 yields no usable sessions.
@@ -49,6 +51,9 @@ logger = logging.getLogger("grimoire.sessions")
 # possible.
 REFRESH_COOKIE_NAME = "grimoire_refresh"
 REFRESH_COOKIE_PATH = "/api/auth"
+
+# How long the token a session just replaced is still taken, once, in its place.
+REFRESH_GRACE = datetime.timedelta(seconds=10)
 
 # Longest User-Agent we keep for the session list. The header is entirely
 # attacker-controlled, so it is truncated rather than stored unbounded.
@@ -103,7 +108,9 @@ def get_active_session(db: Session, token: str) -> Optional[AuthSession]:
 
     Returns None when the token is unknown, already rotated away, revoked, or
     expired. Reuse of a previously-rotated token is not merely refused: it
-    revokes the session, on the assumption the token leaked.
+    revokes the session, on the assumption the token leaked - unless it was
+    replaced within ``REFRESH_GRACE``, when the browser most likely never got
+    the token that replaced it.
     """
     token_hash = hash_refresh_token(token)
     session = db.query(AuthSession).filter_by(refresh_token_hash=token_hash).first()
@@ -112,20 +119,33 @@ def get_active_session(db: Session, token: str) -> Optional[AuthSession]:
         # Not a current token — but it may be one we already rotated away, which
         # means the same token was exchanged twice. Treat that as theft.
         replayed = db.query(AuthSession).filter_by(previous_token_hash=token_hash).first()
-        if replayed is not None and replayed.revoked_at is None:
+        if replayed is not None and _just_replaced(replayed):
+            session = replayed
+        elif replayed is not None and replayed.revoked_at is None:
             logger.warning(
                 "Refresh token reuse detected for session %s (user %s) - revoking the session",
                 replayed.id,
                 replayed.user_id,
             )
             revoke_session(db, replayed)
-        return None
+        if session is None:
+            return None
 
     if session.revoked_at is not None:
         return None
     if session.expires_at is not None and session.expires_at <= utcnow_naive():
         return None
     return session
+
+
+def _just_replaced(session: AuthSession) -> bool:
+    """Whether the session's previous token was replaced within ``REFRESH_GRACE``."""
+    replaced_at = session.last_used_at
+    return (
+        session.revoked_at is None
+        and replaced_at is not None
+        and utcnow_naive() - replaced_at <= REFRESH_GRACE
+    )
 
 
 def rotate_session(db: Session, session: AuthSession) -> str:

@@ -753,6 +753,29 @@ class TestUiSettings:
             assert key in body
         assert body["hide_audio"] is True
 
+    def test_the_settings_page_shows_the_upload_rules_in_force(self, client, admin_headers):
+        rules = {
+            "campaign_uploads_disabled": True,
+            "campaign_upload_max_file_mb": 7,
+            "campaign_upload_max_total_mb": 70,
+        }
+        try:
+            saved = client.patch("/api/settings", json=rules, headers=admin_headers).json()
+            shown = client.get("/api/settings", headers=admin_headers).json()
+            ui = client.get("/api/settings/ui", headers=admin_headers).json()
+            for body in (saved, shown, ui):
+                assert {key: body[key] for key in rules} == rules
+        finally:
+            client.patch(
+                "/api/settings",
+                json={
+                    "campaign_uploads_disabled": False,
+                    "campaign_upload_max_file_mb": 0,
+                    "campaign_upload_max_total_mb": 0,
+                },
+                headers=admin_headers,
+            )
+
     def test_library_and_armory_can_each_be_hidden(self, client, admin_headers):
         body = client.get("/api/settings/ui", headers=admin_headers).json()
         assert (body["hide_library"], body["hide_armory"]) == (False, False)

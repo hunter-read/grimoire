@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 from ..models import Book, GameSystem, ResourceTag, Tag
 from ..models.dialect import is_postgres
 from . import access_control, book_links, tag_service, variants
+from .books.explicit import not_explicit_clause
 from .search_query import BOOK_FIELDS, ParsedQuery, year_bounds
 from .systems import visible_systems_by_id
 from .sql_like import contains, icontains, ilike, iequals, starts_with
@@ -233,7 +234,7 @@ def search_book_metadata(
 
     query = access_control.visible_books(db, query, user)
     if hide_explicit:
-        query = query.filter(Book.is_explicit.isnot(True))
+        query = query.filter(not_explicit_clause())
     # Ranked in SQL before the LIMIT: when more books match than the limit
     # allows, the ones kept must be the best matches, not whichever rows the
     # database happened to return first - an exact title could otherwise be

@@ -8,6 +8,7 @@ from ...auth import require_admin, get_current_user, CurrentUser
 from ...services import sidebar_stats
 from ...services.library_fs import library_writable
 from ...services.app_settings import (
+    campaign_uploads_to_typed,
     get_raw,
     to_typed,
     guest_access_effective,
@@ -104,9 +105,7 @@ def get_ui_settings(_: CurrentUser = Depends(get_current_user), db: Session = De
         **sidebar_stats.legacy_flags(sidebar_stats.default_layout(raw)),
         # The default layout; a user's own, if any, is on /auth/me.
         "sidebar_stats": sidebar_stats.default_layout(raw),
-        "campaign_uploads_disabled": raw["campaign_uploads_disabled"] == "true",
-        "campaign_upload_max_file_mb": int(raw.get("campaign_upload_max_file_mb") or 0),
-        "campaign_upload_max_total_mb": int(raw.get("campaign_upload_max_total_mb") or 0),
+        **campaign_uploads_to_typed(raw),
         "guest_access_enabled": guest_access_effective(raw),
         # Whether API keys exist on this instance at all (API_KEYS_ENABLED);
         # the UI hides every API key menu when they don't.

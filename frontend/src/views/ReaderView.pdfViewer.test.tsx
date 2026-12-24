@@ -235,3 +235,32 @@ describe('ReaderView — unsaved annotations', () => {
     expect(mockNavigate).toHaveBeenCalled()
   })
 })
+
+describe('ReaderView - books that are not PDFs', () => {
+  const EPUB = { ...PDF_BOOK, filename: 'moth.epub', mime_type: 'application/epub+zip' }
+  const COMIC = { ...PDF_BOOK, filename: 'moth.cbz', mime_type: 'application/vnd.comicbook+zip' }
+
+  it.each([
+    ['an EPUB', EPUB],
+    ['a comic', COMIC],
+  ])('offers no PDF mode for %s, and opens it in page view', async (_label, book) => {
+    const user = userEvent.setup()
+    const { container } = openBook(book, 'pdf')
+    await screen.findByRole('heading', { name: 'Core Rules' })
+    expect(container.querySelector('iframe')).toBeNull()
+    expect(await modesOnOffer(user)).toEqual(['Page', 'Spread'])
+  })
+
+  it.each([
+    ['an EPUB', EPUB, 1],
+    ['a comic', COMIC, 0],
+  ])('asks for contents and word positions only where there are any: %s', async (_l, book, n) => {
+    openBook(book)
+    await screen.findByRole('heading', { name: 'Core Rules' })
+    expect(screen.queryAllByRole('button', { name: 'Contents' })).toHaveLength(n)
+    const words = mockGet.mock.calls.filter(([url]) => String(url).includes('/words'))
+    expect(words).toHaveLength(n)
+    await userEvent.keyboard('t')
+    expect(screen.queryAllByTestId('reader-sidebar')).toHaveLength(n)
+  })
+})

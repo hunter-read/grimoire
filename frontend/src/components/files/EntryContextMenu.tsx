@@ -93,6 +93,7 @@ export default function EntryContextMenu({
       x={context.x}
       y={context.y}
       onClick={(e: MouseEvent) => e.stopPropagation()}
+      onClose={onClose}
     >
       {/* Only indexed *files* can be previewed — a system folder has a
           record but nothing to show. */}

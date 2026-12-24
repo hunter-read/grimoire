@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import MapDetailView from './MapDetailView'
 import api from '../../api'
@@ -42,6 +42,11 @@ vi.mock('react-router-dom', () => ({
       {children}
     </a>
   ),
+}))
+
+let role = 'gm'
+vi.mock('../../context/AuthContext', () => ({
+  useAuth: () => ({ user: { id: 'u1', role } }),
 }))
 
 const toggleFavorite = vi.fn()
@@ -99,8 +104,21 @@ vi.mock('./InlineTagEditor', () => ({
   ),
 }))
 vi.mock('../TagSection', () => ({
-  default: ({ label, onEdit }: { label: string; onEdit: () => void }) => (
-    <button onClick={onEdit}>{`edit-${label}`}</button>
+  default: ({
+    label,
+    tags,
+    canEdit,
+    onEdit,
+  }: {
+    label: string
+    tags: string[]
+    canEdit?: boolean
+    onEdit: () => void
+  }) => (
+    <div>
+      {tags.join()}
+      {canEdit && <button onClick={onEdit}>{`edit-${label}`}</button>}
+    </div>
   ),
 }))
 vi.mock('./MapPdfViewer', () => ({
@@ -168,6 +186,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   currentMapId = 'm2'
   locationState = null
+  role = 'gm'
 })
 
 describe('MapDetailView', () => {
@@ -302,6 +321,44 @@ describe('MapDetailView', () => {
     await userEvent.click(screen.getByText('edit-Folder Tags'))
     await userEvent.click(screen.getByTestId('save-tags'))
     expect(api.patch).toHaveBeenCalledWith('/map-folders', { path: 'Dungeons', tags: ['new'] })
+  })
+
+  it('keeps the tag editor open after a save, for the next tag', async () => {
+    mockApi('m2')
+    let saved: (v: object) => void = () => {}
+    vi.mocked(api.patch).mockReturnValue(new Promise((r) => (saved = r)) as never)
+    render(<MapDetailView />)
+    await userEvent.click(await screen.findByText('edit-Map Tags'))
+    await userEvent.click(screen.getByTestId('save-tags'))
+    await act(async () => saved({}))
+    expect(screen.getByTestId('save-tags')).toBeInTheDocument()
+  })
+
+  it('offers a player nothing the server would refuse', async () => {
+    role = 'player'
+    mockApi('m2', { media_kind: 'image' })
+    render(<MapDetailView />)
+    expect(await screen.findByText('dungeon')).toBeInTheDocument()
+    expect(screen.queryByText('edit-Map Tags')).not.toBeInTheDocument()
+    expect(screen.queryByText('edit-Folder Tags')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('open-grid-editor')).not.toBeInTheDocument()
+    expect(screen.queryByText('Edit VTT')).not.toBeInTheDocument()
+  })
+
+  it('leaves the arrow keys to the pages of a PDF with several', async () => {
+    mockApi('m2', { is_pdf: true, page_count: 3 })
+    render(<MapDetailView />)
+    await screen.findByText('2 of 3')
+    await userEvent.keyboard('{ArrowRight}')
+    expect(navigate).not.toHaveBeenCalled()
+  })
+
+  it('goes to the next map from a PDF of one page', async () => {
+    mockApi('m2', { is_pdf: true, page_count: 1 })
+    render(<MapDetailView />)
+    await screen.findByText('2 of 3')
+    await userEvent.keyboard('{ArrowRight}')
+    expect(navigate).toHaveBeenCalledWith('/maps/m3')
   })
 
   it('keeps the tag editor open and shows the error when saving tags fails', async () => {

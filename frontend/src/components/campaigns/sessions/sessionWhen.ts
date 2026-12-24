@@ -1,15 +1,11 @@
 import type { Schema } from '../../../api'
+import { localDate } from '../../../utils/localDate'
 import { formatScheduleTime } from '../_scheduleShared'
 
 export type GameSession = Schema<'GameSessionOut'>
 type When = Pick<GameSession, 'session_date' | 'time_local' | 'starts_at'>
 
 const pad = (n: number) => String(n).padStart(2, '0')
-
-/** A date as YYYY-MM-DD on this device's calendar. */
-export function localDate(d: Date): string {
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-}
 
 /**
  * When a session starts, where the reader is. Players of an open table are

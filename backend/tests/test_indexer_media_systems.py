@@ -239,11 +239,12 @@ class TestSystemRegistrationResilience:
         real = systems_mod._db_call
         flushed = []
 
-        def second_flush_is_locked(fn, label, session):
+        def second_system_is_locked(fn, label, session):
             if not label.startswith("flush system '"):
                 return real(fn, label, session)
             flushed.append(label.split("'")[1])
-            if len(flushed) != 2:
+            # Its flush, and the one more try it gets.
+            if flushed[-1] == flushed[0]:
                 return real(fn, label, session)
 
             def blocked():
@@ -251,10 +252,11 @@ class TestSystemRegistrationResilience:
 
             return real(blocked, label, session)
 
-        with patch.object(systems_mod, "_db_call", second_flush_is_locked):
+        with patch.object(systems_mod, "_db_call", second_system_is_locked):
             stats = _scan(lib, tmp)
 
-        assert sorted(flushed) == names
+        assert sorted(set(flushed)) == names
+        assert len(flushed) == 3
         assert stats["errors"] >= 1
         db = SessionLocal()
         try:

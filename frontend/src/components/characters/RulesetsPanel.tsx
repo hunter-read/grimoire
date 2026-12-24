@@ -92,8 +92,10 @@ export default function RulesetsPanel() {
   const [editing, setEditing] = useState<Editing | null>(null)
   const [addingType, setAddingType] = useState('')
 
+  // Only the first load shows a spinner in place of the panel. A reload after an
+  // install or an edit leaves it up: what is open in it, such as the pack
+  // catalogue, would otherwise close.
   const load = useCallback(async () => {
-    setLoading(true)
     try {
       const [list, schemaList, campaignList] = await Promise.all([
         rulesetsApi.list(),
@@ -591,6 +593,7 @@ export default function RulesetsPanel() {
                 </button>
                 <a
                   href={`/api/rulesets/${ruleset.id}/export`}
+                  download
                   aria-label={t('a11y.characters.exportNamed', { name: ruleset.name })}
                   title={t('rulesets.export')}
                   style={{ ...iconBtn, color: 'var(--text-muted)' }}

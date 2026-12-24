@@ -17,6 +17,11 @@ from ._helpers import (
     count_genre_usage,
     count_license_usage,
     count_parent_system_usage,
+    detach_dice_material,
+    detach_family,
+    detach_genre,
+    detach_license,
+    detach_parent_system,
     serialize_dice_material,
     serialize_family,
     serialize_genre,
@@ -88,6 +93,8 @@ def delete_genre(
                 "name": genre.name,
             },
         )
+    if usage:
+        detach_genre(db, genre.name)
     # Children are removed by the cascade on the self-referential relationship.
     db.delete(genre)
     db.commit()
@@ -142,6 +149,8 @@ def delete_system_family(
                 "name": family.name,
             },
         )
+    if usage:
+        detach_family(db, family.name)
     db.delete(family)
     db.commit()
     return {"status": "ok", "removed_usage": usage}
@@ -195,6 +204,8 @@ def delete_parent_system(
                 "name": parent.name,
             },
         )
+    if usage:
+        detach_parent_system(db, parent.name)
     db.delete(parent)
     db.commit()
     return {"status": "ok", "removed_usage": usage}
@@ -246,6 +257,8 @@ def delete_license(
                 "name": lic.name,
             },
         )
+    if usage:
+        detach_license(db, lic.name)
     db.delete(lic)
     db.commit()
     return {"status": "ok", "removed_usage": usage}
@@ -304,6 +317,8 @@ def delete_dice_material(
                 "name": material.name,
             },
         )
+    if usage:
+        detach_dice_material(db, material.name)
     db.delete(material)
     db.commit()
     return {"status": "ok", "removed_usage": usage}

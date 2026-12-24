@@ -22,7 +22,7 @@ from ...config import get_db
 from ...models import User, WikiPage, WikiPageRevision
 from ...models.base import utc_iso
 from ...services.campaigns.wiki_history import GMS_ALONE, PAST_AUTHORS, page_revisions
-from ._helpers import campaign_secrets, get_campaign_or_404, is_gm, user_has_campaign_access
+from ._helpers import campaign_secrets, get_campaign_or_404, is_gm, is_locked
 from ._schemas import WikiPageUpdate
 from ._wiki_helpers import acts_as_author, can_edit_page, can_view_page
 from .wiki import apply_page_update
@@ -103,8 +103,7 @@ def list_history(
         # save itself; this only says whether to offer it.
         "can_restore": (
             can_edit_page(page, c, current_user, db)
-            and not c.is_archived
-            and user_has_campaign_access(db, c.owner_id)
+            and not is_locked(db, c)
         ),
         "revisions": [
             {

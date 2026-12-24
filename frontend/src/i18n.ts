@@ -61,6 +61,11 @@ function detectLanguage(): string {
   return 'en-US'
 }
 
+// What a screen reader picks its voice by, and the browser its hyphenation.
+i18n.on('languageChanged', (language) => {
+  if (typeof document !== 'undefined') document.documentElement.lang = language
+})
+
 /** Settles once the starting language is ready, loaded or failed. */
 export const languageReady = i18n
   .use(lazyLocales)

@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from ...auth import CurrentUser, get_current_user, require_gm_or_admin
 from ...config import get_db
 from ...services import book_links
+from ...services.books.explicit import is_explicit_book
 from ...services.media.access import allow_explicit
 from ...services.systems import get_visible_system
 from .._book_link_schemas import BookSystemLinkCreate, BookSystemLinkUpdate
@@ -24,7 +25,7 @@ def list_book_systems(
 ):
     """The other systems the book appears in, as far as the caller can see."""
     book = get_visible_book(db, book_id, current_user)
-    if book.is_explicit and not allow_explicit(db, current_user.id):
+    if is_explicit_book(book) and not allow_explicit(db, current_user.id):
         # 404 like `GET /books/{id}`: a distinct answer would confirm it exists.
         raise HTTPException(404, "Book not found")
     return book_links.linked_systems(db, book, current_user)

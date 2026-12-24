@@ -488,7 +488,16 @@ export default function useCharacterData(characterId: string, clearQueues: () =>
           : charactersApi.update(characterId, { name })
       )
       // Not on another character's sheet, if the player has moved on.
-      if (updated && !opening.closed) setCharacter(updated)
+      if (updated && !opening.closed) {
+        setCharacter(updated)
+        // The sheet's own name field is the same value, kept in step by the server.
+        const nameField = document?.name_field as string | undefined
+        if (nameField) {
+          const patch = { [nameField]: updated.name }
+          dataRef.current = { ...dataRef.current, ...patch }
+          setData((prev) => ({ ...prev, ...patch }))
+        }
+      }
     } catch (e) {
       if (!opening.closed) setError((e as Error).message)
     }

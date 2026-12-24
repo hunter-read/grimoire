@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LuCircleCheck } from 'react-icons/lu'
 import { settings as settingsApi } from '../../api'
-import type { BodyOf, Schema } from '../../api'
+import type { BodyOf } from '../../api'
 import Spinner from '../Spinner'
 import { failureMessage } from './useInstantSettings'
 
@@ -15,9 +15,6 @@ interface UploadValues {
   campaign_upload_max_file_mb: number | string
   campaign_upload_max_total_mb: number | string
 }
-
-// GET /settings is typed by SettingsResponse, which does not list these fields.
-type UploadSettings = Partial<Pick<Schema<'UISettingsResponse'>, UploadKey>>
 
 export default function CampaignUploadsSection() {
   const { t } = useTranslation()
@@ -35,8 +32,7 @@ export default function CampaignUploadsSection() {
     }
     settingsApi
       .get()
-      .then((res) => {
-        const d = res as UploadSettings
+      .then((d) => {
         show({
           campaign_uploads_disabled: !!d.campaign_uploads_disabled,
           campaign_upload_max_file_mb: d.campaign_upload_max_file_mb ?? 0,

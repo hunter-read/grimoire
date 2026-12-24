@@ -3,7 +3,7 @@ from typing import Any, Callable, Literal, Optional
 
 from fastapi import Depends, HTTPException, Query
 from fastapi.responses import JSONResponse
-from sqlalchemy import func
+from sqlalchemy import case, func
 from sqlalchemy.orm import Query as OrmQuery, Session
 
 from ...auth import CurrentUser, get_current_user, require_gm_or_admin
@@ -14,6 +14,7 @@ from ...services import access_control, book_links, bulk_service, tag_service, v
 from ...sql_paths import path_under
 from .._bulk_schemas import BulkAddTags
 from ...services.books.access import enforce_campaign_visibility, pop_access_level
+from ...services.books.explicit import not_explicit_clause
 from ...services.factions import factions_for_books
 from ...services.reader_paths import ReaderPaths
 from ...services.systems import (
@@ -25,7 +26,13 @@ from ...services.systems import (
     visible_cover_id,
 )
 from ._cards import CARD_COLUMNS, serialize_system_card
-from ._schemas import BookFolderUpdate, GameSystemBulkUpdate, GameSystemUpdate, SystemReadRequest
+from ._schemas import (
+    SYSTEM_CLEARABLE,
+    BookFolderUpdate,
+    GameSystemBulkUpdate,
+    GameSystemUpdate,
+    SystemReadRequest,
+)
 from ._serializers import _category_depth, serialize_book, serialize_system_summary
 from ._totals import descendants, direct_child_counts, link_counts, subtree_totals
 
@@ -108,7 +115,7 @@ def list_systems(
         first_cover_key(),
     ).filter(variants.parent_filter(Book))
     if not can_see_explicit:
-        agg_q = agg_q.filter(Book.is_explicit != True)  # noqa: E712
+        agg_q = agg_q.filter(not_explicit_clause())
     # Counts must reflect what this user can open (issue #258): a card reading
     # "12 books" over a shelf showing 9 is itself a disclosure that three exist.
     agg_q = access_control.visible_books(db, agg_q, user)
@@ -260,7 +267,7 @@ def _count_base(db: Session, user: Any, can_see_explicit: bool) -> OrmQuery[Any]
     """Every book ``user`` would see counted on a shelf: main versions they may open."""
     q = db.query(Book).filter(variants.parent_filter(Book))
     if not can_see_explicit:
-        q = q.filter(Book.is_explicit != True)  # noqa: E712
+        q = q.filter(not_explicit_clause())
     return access_control.visible_books(db, q, user)
 
 
@@ -324,7 +331,7 @@ def get_system(
     # The system's own books and those linked onto its shelf (issue #446).
     book_q = variants.parents_only(db.query(Book).filter(book_links.on_shelf(system.id)), Book)
     if not can_see_explicit:
-        book_q = book_q.filter(Book.is_explicit != True)
+        book_q = book_q.filter(not_explicit_clause())
     book_q = access_control.visible_books(db, book_q, user)
 
     # Container folders hold systems rather than (only) books — return those
@@ -336,8 +343,10 @@ def get_system(
     if not include_books:
         # Summary only: counts and the cover from SQL rather than from loading
         # every row, which is the point of asking for no books.
-        count, pages = book_q.with_entities(
-            func.count(Book.id), func.coalesce(func.sum(Book.page_count), 0)
+        count, pages, missing = book_q.with_entities(
+            func.count(Book.id),
+            func.coalesce(func.sum(Book.page_count), 0),
+            func.count(case((Book.is_missing.is_(True), 1))),
         ).one()
         cover_book_id = visible_cover_id(db, system.cover_book_id, user)
         if not cover_book_id and not system.container_kind:
@@ -362,6 +371,7 @@ def get_system(
         summary["books"] = []
         summary["children"] = children
         summary["scope_path"] = _scope_path(db, system, paths)
+        summary["missing_book_count"] = int(missing or 0)
         return summary
 
     books = book_q.all()
@@ -429,6 +439,7 @@ def get_system(
     ]
     summary["children"] = children
     summary["scope_path"] = _scope_path(db, system, paths)
+    summary["missing_book_count"] = sum(1 for b in books if b.is_missing)
     return summary
 
 
@@ -492,7 +503,7 @@ def _serialize_children(
         variants.parent_filter(Book),
     )
     if not can_see_explicit:
-        agg_q = agg_q.filter(Book.is_explicit != True)  # noqa: E712
+        agg_q = agg_q.filter(not_explicit_clause())
     agg_q = access_control.visible_books(db, agg_q, user)
     agg = {
         gsid: (count, pages)
@@ -675,7 +686,7 @@ def update_system(
     system = get_visible_system(db, system_id, current_user)
     # model_dump serializes nested Pydantic models (publishers, urls,
     # character_builder_urls) to plain dicts, which SQLAlchemy stores as JSON.
-    payload = data.model_dump(exclude_none=True)
+    payload = bulk_service.update_payload(data, clearable=SYSTEM_CLEARABLE)
     # Removed before apply_updates' blind setattr so the admin-only rule is
     # actually enforced. A system has no "inherit" state — it is the fallback.
     has_access, access_level = pop_access_level(payload, current_user, allow_inherit=False)
@@ -762,7 +773,9 @@ def bulk_update_systems(
         db,
         "system",
         items,
-        payload_for=lambda item: item.model_dump(exclude_none=True, exclude={"id"}),
+        payload_for=lambda item: bulk_service.update_payload(
+            item, clearable=SYSTEM_CLEARABLE, exclude={"id"}
+        ),
         validate=_validate,
         # Edits reach only the systems the editor can see; the rest read as unknown ids.
         scope=lambda q: access_control.visible_systems(db, q, access_user),

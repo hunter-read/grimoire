@@ -25,7 +25,7 @@ import SystemSortFilterBar from '../components/library/SystemSortFilterBar'
 import type { SortFilterState } from '../components/library/FilterModal'
 import SearchInput from '../components/library/SearchInput'
 import PinnedStrip from '../components/pins/PinnedStrip'
-import { DEFAULT_SORT_FILTER } from '../hooks/useSortFilterState'
+import { DEFAULT_SORT_FILTER, librarySortFilter } from '../hooks/useSortFilterState'
 import { queryTags } from '../components/library/tagQuery'
 import BulkActionBar from '../components/BulkActionBar'
 import SystemBulkEdit from '../components/library/SystemBulkEdit'
@@ -65,12 +65,14 @@ export default function LibraryView({ gameType = 'ttrpg' }: LibraryViewProps) {
   const { bulk, allTags } = library
   // The Armory keeps presets and a default of its own (see savedFilterScope).
   const systemFilters = useSavedFilters(savedFilterScope('systems', gameType))
+  const [startingSort] = useState(librarySortFilter)
   // Session-persisted, so coming back from a system keeps the user's filters
   // instead of re-applying their saved default over them - and mirrored in the
   // address, so a filtered library can be bookmarked or shared.
   const [sortFilter, setSortFilter] = useUrlSortFilterState<SortFilterState>(
     isArmory ? 'grimoire:armory:sortFilter' : 'grimoire:systems:sortFilter',
     systemFilters,
+    startingSort,
     DEFAULT_SORT_FILTER
   )
   const searchRef = useRef<HTMLInputElement>(null)
@@ -132,7 +134,7 @@ export default function LibraryView({ gameType = 'ttrpg' }: LibraryViewProps) {
       >
         {/* The page's own heading. Each section below carries an h2 and none of
             them reads as the page title, so this one is for screen readers. */}
-        <h1 className="sr-only">{t('nav.library')}</h1>
+        <h1 className="sr-only">{t(isArmory ? 'nav.armory' : 'nav.library')}</h1>
 
         <PinnedStrip
           label={t('pins.systemsLabel')}

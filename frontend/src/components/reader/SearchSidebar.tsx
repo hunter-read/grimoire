@@ -70,6 +70,11 @@ export default function SearchSidebar({ bookId, onGoToPage, onClose }: Props) {
           type="text"
           value={query}
           onChange={handleInput}
+          onKeyDown={(e) => {
+            // The reader leaves keys typed into a field alone, and this one has
+            // the focus from the start.
+            if (e.key === 'Escape') onClose()
+          }}
           aria-label={t('searchSidebar.ariaLabel')}
           placeholder={t('searchSidebar.placeholder')}
           style={{
