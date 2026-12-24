@@ -72,9 +72,9 @@ Nothing has to be set up for this. Grimoire reads the links out of what the
 entries already say - see [Writing a pack for it](#writing-a-pack-for-it) for
 which fields count - so every installed pack has them, and so does a ruleset's
 house version. Fields that only hold other entries' ids are left off the page,
-since they are for linking rather than reading. Entries link across the packs a system has: a
-subclass from a supplement appears on the SRD's class, as long as both packs are
-for the same sheet.
+since they are for linking rather than reading. Entries link across the packs a
+system has: a subclass from a supplement appears on the SRD's class, as long as
+both packs are for the same sheet.
 
 ### Credits
 
