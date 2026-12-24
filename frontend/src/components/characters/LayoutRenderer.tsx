@@ -18,6 +18,8 @@ import type { PromptRequest } from './sheetPrompts'
 import { disabledBtn, ghostBtn } from './characterStyles'
 import { SheetFormulaContext } from './sheetFormulaContext'
 import OrderedBlocks from './OrderedBlocks'
+import PrintTabs from './print/PrintTabs'
+import { usePrintMode } from './print/printMode'
 import { withUniqueKeys } from './sheetOrder'
 import type { OrderBlock } from './sheetOrder'
 import TextMarkdown from '../TextMarkdown'
@@ -100,6 +102,8 @@ interface RenderContext {
   rowScope?: RowScope
   // Opens one of the sheet's prompts, when the page showing the sheet can.
   openPrompt?: (request: PromptRequest) => void
+  // Drawn for paper: every page, nothing to press, and blanks for no value.
+  print?: boolean
 }
 
 interface Props {
@@ -284,6 +288,7 @@ export default function LayoutRenderer({
     [sheetContext, data, computed]
   )
   const openPrompt = useContext(PromptLauncher) || undefined
+  const print = usePrintMode()
 
   if (!Array.isArray(ast)) return null
 
@@ -304,6 +309,7 @@ export default function LayoutRenderer({
             entries,
             schemaId,
             openPrompt,
+            print,
           })
         )}
       </div>
@@ -335,6 +341,11 @@ function renderNode(node: LayoutNode, ctx: RenderContext): ReactNode {
   }
 
   const props = toProps(tag, node.attrs, ctx.key)
+  if (ctx.print) {
+    // Nothing on paper unfolds or scrolls into view.
+    if (tag === 'details') props.open = true
+    if (tag === 'img') props.loading = 'eager'
+  }
   if (VOID_TAGS.has(tag)) return createElement(tag, props)
   return createElement(tag, props, renderChildren(node.children, ctx))
 }
@@ -352,6 +363,7 @@ function renderDirective(node: LayoutNode, ctx: RenderContext): ReactNode {
     key,
     entries,
     schemaId,
+    print,
   } = ctx
   const attrs: Record<string, string> = node.attrs || {}
   const fields: Record<string, FieldDefinition> = schemaDocument?.fields || {}
@@ -459,7 +471,7 @@ function renderDirective(node: LayoutNode, ctx: RenderContext): ReactNode {
       // row's own attack bonus inside a <g-repeat>, which no computed value
       // can name. A display only; one that cannot be worked out shows a dash.
       if (attrs.formula !== undefined) {
-        return <span key={key}>{formatValue(evaluate(attrs.formula, context, null))}</span>
+        return <span key={key}>{formatValue(evaluate(attrs.formula, context, null), print)}</span>
       }
       const value = context?.[name]
       // `markdown` draws text as Markdown - a description kept in a list row -
@@ -505,7 +517,7 @@ function renderDirective(node: LayoutNode, ctx: RenderContext): ReactNode {
           />
         )
       }
-      return <span key={key}>{formatValue(value)}</span>
+      return <span key={key}>{formatValue(value, print)}</span>
     }
 
     case 'g-if':
@@ -524,6 +536,7 @@ function renderDirective(node: LayoutNode, ctx: RenderContext): ReactNode {
             titleFrom(child.attrs?.title_from, context) || child.attrs?.title || String(index + 1),
           content: renderChildren(child.children, { ...ctx, key: `${key}-p${index}` }),
         }))
+      if (print) return <PrintTabs key={key} tabs={tabs} />
       return <LayoutTabs key={key} tabs={tabs} scope={key} />
     }
 
@@ -561,7 +574,9 @@ function renderDirective(node: LayoutNode, ctx: RenderContext): ReactNode {
           // was the browser's default blue among gold ones.
           style={{ width: 14, height: 14, margin: 0, accentColor: 'var(--gold)' }}
           checked={checked}
-          disabled={!editable}
+          // Greyed out would print as a faint box.
+          disabled={!editable && !print}
+          readOnly={print}
           onChange={editable ? toggle : undefined}
           aria-label={attrs.label || attrs.value}
         />
@@ -638,6 +653,7 @@ function renderDirective(node: LayoutNode, ctx: RenderContext): ReactNode {
     }
 
     case 'g-action': {
+      if (print) return null
       // A button for one of the sheet's `actions`: a rest, a level gained.
       // Pressing it works out every step against the sheet as it stands and
       // writes the result through the same path as an edit by hand, so a
@@ -946,9 +962,10 @@ function optionValues(field: FieldDefinition) {
   )
 }
 
-function formatValue(value: unknown) {
-  if (value === null || value === undefined || value === '') return '—'
+function formatValue(value: unknown, print = false) {
+  if (value === null || value === undefined || value === '' || value === false) {
+    return print ? '' : '—'
+  }
   if (value === true) return '✓'
-  if (value === false) return '—'
   return String(value)
 }

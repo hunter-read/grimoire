@@ -4200,6 +4200,25 @@
     "entryCount_other": "{{count}} voci",
     "setPortrait": "Imposta ritratto",
     "export": "Esporta personaggio",
+    "print": "Stampa o salva come PDF",
+    "printTitle": "Stampa la scheda del personaggio",
+    "printNow": "Stampa o salva come PDF",
+    "printHint": "La finestra che si apre stampa la scheda. Per avere un PDF, scegli lì «Salva come PDF» come stampante.",
+    "printOrientation": "Orientamento",
+    "printOrientations": {
+      "portrait": "Verticale",
+      "landscape": "Orizzontale"
+    },
+    "printPaper": "Carta",
+    "printScale": "Dimensione",
+    "printScales": {
+      "fit": "Adatta alla pagina",
+      "small": "Piccola",
+      "medium": "Media",
+      "large": "Grande"
+    },
+    "printEntries": "Aggiungi le descrizioni complete",
+    "printEntriesHint": "Aggiunge dopo la scheda il testo completo di incantesimi, privilegi e altre scelte del personaggio.",
     "importCharacter": "Importa un personaggio",
     "importHelp": "Importa un personaggio esportato da Grimoire, o creato in un altro strumento tramite un importatore.",
     "importing": "Importazione…",

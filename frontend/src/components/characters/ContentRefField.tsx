@@ -7,7 +7,9 @@ import type { ContentRefValue } from './ContentBrowser'
 import FieldRenderer from './FieldRenderer'
 import type { FieldDefinition } from './FieldRenderer'
 import type { ContentFieldDefinition, ContentTypeDefinition } from './ContentEntryDetail'
-import { iconBtn, fieldLabel, ghostBtn } from './characterStyles'
+import { iconBtn, fieldInput, fieldLabel, ghostBtn } from './characterStyles'
+import PrintControl from './print/PrintControl'
+import { usePrintMode } from './print/printMode'
 
 export interface ContentRefFieldProps {
   name: string
@@ -49,6 +51,7 @@ export default function ContentRefField({
   hideLabel = false,
 }: ContentRefFieldProps) {
   const { t } = useTranslation()
+  const print = usePrintMode()
   const [browsing, setBrowsing] = useState(false)
   const [editingInline, setEditingInline] = useState(false)
 
@@ -86,6 +89,17 @@ export default function ContentRefField({
   const setInline = (key: string, cellValue: unknown) => {
     if (!inline) return
     onChange?.({ ...ref, [key]: cellValue }, { entry: null })
+  }
+
+  if (print) {
+    return (
+      <div className="gc-field">
+        {hideLabel ? null : <div style={fieldLabel}>{definition.label || name}</div>}
+        <PrintControl control="input" type="text" style={fieldInput}>
+          {inline ? ref!.name : display}
+        </PrintControl>
+      </div>
+    )
   }
 
   return (

@@ -4200,6 +4200,25 @@
     "entryCount_other": "{{count}} entradas",
     "setPortrait": "Establecer retrato",
     "export": "Exportar personaje",
+    "print": "Imprimir o guardar como PDF",
+    "printTitle": "Imprimir la hoja de personaje",
+    "printNow": "Imprimir o guardar como PDF",
+    "printHint": "El cuadro que se abre imprime la hoja. Para conservar un PDF, elige ahí «Guardar como PDF» como impresora.",
+    "printOrientation": "Orientación",
+    "printOrientations": {
+      "portrait": "Vertical",
+      "landscape": "Horizontal"
+    },
+    "printPaper": "Papel",
+    "printScale": "Tamaño",
+    "printScales": {
+      "fit": "Ajustar a la página",
+      "small": "Pequeño",
+      "medium": "Mediano",
+      "large": "Grande"
+    },
+    "printEntries": "Añadir las descripciones completas",
+    "printEntriesHint": "Añade después de la hoja el texto completo de los conjuros, rasgos y demás elecciones del personaje.",
     "importCharacter": "Importar un personaje",
     "importHelp": "Trae un personaje exportado desde Grimoire, o uno creado en otra herramienta mediante un importador.",
     "importing": "Importando…",

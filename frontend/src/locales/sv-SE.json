@@ -4200,6 +4200,25 @@
     "entryCount_other": "{{count}} poster",
     "setPortrait": "Ange ett porträtt",
     "export": "Exportera rollperson",
+    "print": "Skriv ut eller spara som PDF",
+    "printTitle": "Skriv ut rollformuläret",
+    "printNow": "Skriv ut eller spara som PDF",
+    "printHint": "Dialogrutan som öppnas skriver ut formuläret. Välj ”Spara som PDF” som skrivare där för att få en PDF.",
+    "printOrientation": "Orientering",
+    "printOrientations": {
+      "portrait": "Stående",
+      "landscape": "Liggande"
+    },
+    "printPaper": "Papper",
+    "printScale": "Storlek",
+    "printScales": {
+      "fit": "Anpassa till sidan",
+      "small": "Liten",
+      "medium": "Mellan",
+      "large": "Stor"
+    },
+    "printEntries": "Lägg till fullständiga beskrivningar",
+    "printEntriesHint": "Lägger till hela texten för rollpersonens besvärjelser, förmågor och andra val efter formuläret.",
     "importCharacter": "Importera en rollperson",
     "importHelp": "Hämta in en rollperson som exporterats från Grimoire, eller som skapats i ett annat verktyg, via en importör.",
     "importing": "Importerar…",

@@ -48,7 +48,7 @@ export default function useDialogFocus(
       }
       if (event.key !== 'Tab') return
       const focusable = [...node.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
-        (el) => !el.closest('[aria-hidden="true"]')
+        (el) => !el.closest('[aria-hidden="true"], [inert]')
       )
       if (!focusable.length) return
       const first = focusable[0]

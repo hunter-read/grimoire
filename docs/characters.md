@@ -481,6 +481,36 @@ correctly without sharing that content with anyone else. Put the character in a
 campaign and the party still sees it whole: a sheet always reads its entries the
 way its owner does.
 
+## Printing a sheet
+
+The printer button in the sheet's header shows the sheet as it will look on
+paper. Anyone who can open the character has it, so a GM can print a player's
+sheet; like the sheet itself, it needs the character's sheet installed for you.
+**Print or save as PDF** opens your browser's print dialog; to keep a PDF, choose
+*Save as PDF* there as the printer.
+
+- **Orientation** is portrait or landscape, and **Paper** is A4, A5, Letter or
+  Legal.
+- **Size** starts at **Fit to page**, which picks the size that uses the fewest
+  pages while staying readable. **Small**, **Medium** and **Large** set it
+  yourself.
+- **Add full descriptions** puts the text of the character's spells, features
+  and other picks after the sheet. It appears when there is something to add.
+
+Every page of the sheet is printed in order, each starting on new paper, with
+the character's name and the page number in the margin where the browser supports
+it. Buttons and menus are left out. An empty field becomes a blank to write on,
+and an empty list a few blank rows, so a new character prints as an empty form.
+What the sheet is hiding, such as a spell list for a class that casts none, stays
+out of the print too.
+
+Your choices are remembered in the browser you made them in.
+
+Chrome and Edge fill the pages best. Firefox moves a row of boxes to the next
+page rather than splitting it, which can leave part of a page empty; try another
+size if it does. If your browser prints the page's address on the sheet, turn off
+headers and footers in its print dialog.
+
 ## Importing from other tools
 
 **Characters → Import a character** also reads characters built elsewhere -
@@ -574,6 +604,34 @@ to the [community repository](https://github.com/grimoire-codex/community-add-on
 
 Content for one table rather than everyone is better as a
 [ruleset](#rulesets), which needs no pull request.
+
+### How your sheet prints
+
+Any sheet [prints](#printing-a-sheet) without extra work: it keeps its own
+layout and styles, and is scaled to the paper. To adjust it, put rules in the
+sheet's stylesheet:
+
+```css
+@media print {
+  .portrait-panel { display: none; }
+  .spellbook { break-before: page; }
+  .attack-card { break-inside: avoid; }
+}
+```
+
+- **Page breaks** are set with `break-before`, `break-after`, `break-inside`,
+  `orphans` and `widows`. Each `<g-tab>` already starts a new page, and small
+  boxes and list rows are already kept whole.
+- **Width conditions** such as `@media (max-width: 700px)` compare against the
+  width the sheet is laid out at before it is scaled, not the paper's.
+- **`@media (orientation: landscape)`** follows the orientation the reader
+  picked.
+- **`@media screen`** rules do not apply on paper.
+- **A `<g-repeat>`** prints a block for each row there is, so it prints nothing
+  for an empty list. Use a list field where players should get blank rows.
+- **`mobile_layout_html` is never used**: a print always has the desktop layout.
+- **Rules for `input`, `select` and `textarea`** also style the text that
+  replaces those controls on paper.
 
 ## Pointing at a different catalogue (admin)
 

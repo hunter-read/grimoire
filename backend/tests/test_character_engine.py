@@ -277,6 +277,17 @@ class TestStyles:
     def test_allows_custom_properties(self):
         assert "--ink: #333" in svc.scope_styles(".a { --ink: #333 }", "gc-x")
 
+    def test_allows_page_breaks_in_a_print_rule(self):
+        out = svc.scope_styles(
+            "@media print { .a { break-before: page; break-after: avoid; "
+            "break-inside: avoid; orphans: 2; widows: 2 } }",
+            "gc-x",
+        )
+        assert out.startswith("@media print")
+        for rule in ("break-before: page", "break-after: avoid", "break-inside: avoid",
+                     "orphans: 2", "widows: 2"):
+            assert rule in out
+
     def test_strips_comments(self):
         assert svc.scope_styles("/* note */ .a { color: red }", "gc-x") == (
             ".gc-x .a { color: red }"

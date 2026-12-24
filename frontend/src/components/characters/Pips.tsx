@@ -1,3 +1,5 @@
+import { usePrintMode } from './print/printMode'
+
 /**
  * A count drawn as boxes, ticked off as it is used - `<g-pips>` in a layout.
  *
@@ -17,9 +19,10 @@ export interface PipsProps {
 }
 
 export default function Pips({ count, used, label, disabled, onChange }: PipsProps) {
+  const print = usePrintMode()
   const total = Math.max(0, Math.min(Number(count) || 0, 30))
   const ticked = Math.max(0, Math.min(Number(used) || 0, total))
-  if (!total) return <span className="gc-pips gc-pips-empty">—</span>
+  if (!total) return <span className="gc-pips gc-pips-empty">{print ? '' : '—'}</span>
 
   return (
     <span className="gc-pips" style={{ display: 'inline-flex', flexWrap: 'wrap', gap: 4 }}>
@@ -28,7 +31,9 @@ export default function Pips({ count, used, label, disabled, onChange }: PipsPro
           key={index}
           type="checkbox"
           checked={index < ticked}
-          disabled={disabled}
+          // Greyed out would print as faint boxes.
+          disabled={disabled && !print}
+          readOnly={print}
           aria-label={`${label} ${index + 1}`}
           onChange={() => onChange?.(index < ticked ? index : index + 1)}
           style={{ width: 14, height: 14, margin: 0, accentColor: 'var(--gold)' }}

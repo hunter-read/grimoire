@@ -1,0 +1,248 @@
+/* The print view of a character sheet (SheetPrintView.tsx): the preview on the
+   screen, and what goes on paper. */
+
+.sheet-print {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-deep);
+  color: var(--text);
+}
+.sheet-print-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 20px;
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--border);
+}
+.sheet-print-desk {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px;
+}
+
+/* Paper is white with dark ink whatever the app's theme, so every token a sheet
+   may draw with is set again here. A sheet's own fixed colours are its own. */
+.sheet-print-paper {
+  color-scheme: light;
+  --bg-deep: #ffffff;
+  --bg-panel: #ffffff;
+  --bg-card: #ffffff;
+  --bg-card-hover: #ffffff;
+  --bg-input: #ffffff;
+  --border: #aaa49a;
+  --border-light: #bdb8ae;
+  --border-control: #77726a;
+  --gold: #54410f;
+  --gold-dim: #54410f;
+  --gold-bright: #54410f;
+  --amber: #6b430f;
+  --on-accent: #ffffff;
+  --text: #111111;
+  --text-dim: #2c2a27;
+  --text-muted: #55514b;
+  --red: #8c2317;
+  --green: #22552a;
+  --blue: #17455f;
+  --danger: #8c2317;
+  --danger-fill: #8c2317;
+  --on-danger: #ffffff;
+  --warning: #6e3b04;
+  --success: #22552a;
+  --tag-bg: #f3f0ea;
+  --tag-border: #aaa49a;
+  --mark-bg: #eee6cc;
+  --invite-bg: #ffffff;
+  --invite-border: #aaa49a;
+  --shadow: transparent;
+
+  margin: 0 auto;
+  background: #ffffff;
+  color: var(--text);
+  box-shadow: 0 2px 16px rgba(0, 0, 0, 0.4);
+  /* A sheet's shaded bars carry light text, which without them would be white
+     on white. */
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+/* The sheet itself. Its width and zoom are worked out in printFit.ts, and its
+   stylesheet's breakpoints are asked of this box (printStylesheet.ts). */
+.sheet-print-fit {
+  container: gc-print / inline-size;
+}
+[data-print-keep],
+.sheet-print-fit tr,
+.sheet-print-fit li,
+.sheet-print-fit img {
+  break-inside: avoid;
+}
+/* Not one that ends its box: a sheet that captions a box underneath would have
+   every box tied to the next, and the whole column pushed to a new page. */
+.sheet-print-paper :is(h1, h2, h3, h4):not(:last-child),
+/* A list's own label. */
+.sheet-print-fit :is(.gc-list, .gc-content-list) > :first-child:not(:last-child) {
+  break-after: avoid;
+}
+.gc-print-page + .gc-print-page {
+  break-before: page;
+}
+.gc-print-title {
+  margin: 0 0 10px;
+  padding-bottom: 4px;
+  border-bottom: 2px solid var(--text);
+  font-size: 18px;
+}
+/* On the screen a preview has no page breaks to set the pages apart. */
+@media screen {
+  .gc-print-page + .gc-print-page {
+    margin-top: 48px;
+  }
+}
+
+/* Everything is unfolded, so there is nothing for the marker to say. */
+.sheet-print-fit summary {
+  list-style: none;
+}
+.sheet-print-fit summary::-webkit-details-marker {
+  display: none;
+}
+
+/* What stands in for a control: its text, in the control's own box. The type
+   selectors are as weak as the `input` ones a sheet overrides. */
+gc-input,
+gc-select,
+gc-textarea {
+  display: block;
+  /* Centres the line in a box a sheet has made taller than it. */
+  align-content: center;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+gc-textarea {
+  align-content: start;
+}
+/* Holds an empty box open, one line high, to write in. */
+gc-input:empty::before,
+gc-select:empty::before,
+gc-textarea:empty::before {
+  content: '\200b';
+}
+/* Browsers draw their own checkboxes in their own colours, and some print
+   nothing for them, so a box is drawn here: open, or filled when ticked. */
+.sheet-print-paper input[type='checkbox'] {
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-block;
+  flex-shrink: 0;
+  /* Not stretched by a sheet's padding or line height for its text boxes, which
+     a browser's own checkbox ignores too. */
+  min-width: 0 !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  /* Nor blanked by a border or background for those, for the same reason. */
+  border: 1px solid #333333 !important;
+  border-radius: 2px;
+  background: #ffffff !important;
+  vertical-align: middle;
+}
+.sheet-print-paper input[type='checkbox']:checked {
+  background: #1c1c1c !important;
+  box-shadow: inset 0 0 0 2px #ffffff !important;
+}
+
+/* A sheet without a layout of its own: whose it is. */
+.sheet-print-heading {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+.sheet-print-heading .gc-portrait {
+  width: 96px;
+  aspect-ratio: 1;
+}
+.sheet-print-heading p {
+  color: var(--text-muted);
+}
+
+/* The full text of what the character picked, after the sheet. */
+.sheet-print-entries {
+  break-before: page;
+  columns: 2;
+  column-gap: 8mm;
+  font-size: 9.5pt;
+  line-height: 1.35;
+}
+.sheet-print-entries h2 {
+  margin: 0 0 6px;
+  border-bottom: 1px solid var(--text);
+  font-size: 13pt;
+}
+.sheet-print-entries h3 {
+  font-size: 10.5pt;
+}
+.sheet-print-entries section + section {
+  margin-top: 14px;
+}
+.sheet-print-entries article {
+  margin-bottom: 10px;
+}
+.sheet-print-facts {
+  color: var(--text-muted);
+  font-size: 8.5pt;
+}
+.sheet-print-facts span:not(:last-child)::after {
+  content: ' · ';
+}
+@media screen {
+  .sheet-print-entries {
+    margin-top: 48px;
+  }
+}
+
+@media (max-width: 640px) {
+  .sheet-print-bar {
+    padding: 12px;
+  }
+}
+
+@media print {
+  html.sheet-printing,
+  html.sheet-printing body {
+    height: auto;
+    max-width: none;
+    overflow: visible;
+    background: #ffffff;
+  }
+  html.sheet-printing body > :not(.sheet-print) {
+    display: none !important;
+  }
+  /* Out of the fixed, scrolling box it is previewed in, which would print as
+     one screenful. */
+  .sheet-print,
+  .sheet-print-desk {
+    position: static;
+    display: block;
+    padding: 0;
+    overflow: visible;
+    background: none;
+  }
+  .sheet-print-bar {
+    display: none;
+  }
+  /* The paper is the real one now, with the margins from its `@page` rule. */
+  .sheet-print-paper {
+    width: auto !important;
+    min-height: 0 !important;
+    margin: 0;
+    padding: 0 !important;
+    box-shadow: none;
+    zoom: 1 !important;
+  }
+}

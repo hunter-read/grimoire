@@ -4200,6 +4200,25 @@
     "entryCount_other": "{{count}} Einträge",
     "setPortrait": "Porträt festlegen",
     "export": "Charakter exportieren",
+    "print": "Drucken oder als PDF speichern",
+    "printTitle": "Charakterbogen drucken",
+    "printNow": "Drucken oder als PDF speichern",
+    "printHint": "Der Dialog, der sich öffnet, druckt den Bogen. Für ein PDF wähle dort „Als PDF speichern“ als Drucker.",
+    "printOrientation": "Ausrichtung",
+    "printOrientations": {
+      "portrait": "Hochformat",
+      "landscape": "Querformat"
+    },
+    "printPaper": "Papier",
+    "printScale": "Größe",
+    "printScales": {
+      "fit": "An Seite anpassen",
+      "small": "Klein",
+      "medium": "Mittel",
+      "large": "Groß"
+    },
+    "printEntries": "Vollständige Beschreibungen anhängen",
+    "printEntriesHint": "Hängt den vollen Text der Zauber, Merkmale und anderen Auswahlen des Charakters an den Bogen an.",
     "importCharacter": "Charakter importieren",
     "importHelp": "Importiere einen aus Grimoire exportierten Charakter oder einen, der in einem anderen Tool erstellt wurde, über einen Importer.",
     "importing": "Wird importiert…",
