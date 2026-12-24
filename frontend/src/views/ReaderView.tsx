@@ -118,6 +118,7 @@ export default function ReaderView() {
   const [joinSpread, setJoinSpread] = useState(initialJoinSpread)
   const [pageInput, setPageInput] = useState(String(initialPage))
   const [panel, setPanel] = useState<Panel | null>(null)
+  const [editingDetails, setEditingDetails] = useState(false)
   const [activeSearchQuery, setActiveSearchQuery] = useState<string | null>(null)
   const [activeHighlight, setActiveHighlight] = useState<string | null>(null)
   const [bookmarkRefreshKey, setBookmarkRefreshKey] = useState(0)
@@ -528,10 +529,11 @@ export default function ReaderView() {
       }
       if (e.key === '?') setShowShortcuts((v) => !v)
       // The shortcut list lies over a panel, so it goes first. A dialog over the
-      // page, or a list box being closed, has its own use for the key.
+      // page, or a list box being closed, has its own use for the key, and a form
+      // half filled in is only left by its own buttons.
       if (e.key === 'Escape' && !e.defaultPrevented) {
         if (showShortcuts) setShowShortcuts(false)
-        else if (panel && !pendingBookmark && el?.tagName !== 'SELECT') {
+        else if (panel && !pendingBookmark && !editingDetails && el?.tagName !== 'SELECT') {
           if (panel === 'search') setActiveSearchQuery(null)
           setPanel(null)
         }
@@ -557,6 +559,7 @@ export default function ReaderView() {
     readsAsText,
     showShortcuts,
     pendingBookmark,
+    editingDetails,
   ])
 
   // Page images are pre-rendered WebP, so scaling them up in CSS softens the
@@ -953,6 +956,7 @@ export default function ReaderView() {
           <DetailsSidebar
             book={book}
             onSave={(updated: Book) => setBook(updated)}
+            onEditingChange={setEditingDetails}
             onClose={() => setPanel(null)}
           />
         )}

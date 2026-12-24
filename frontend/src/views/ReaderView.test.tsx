@@ -38,6 +38,16 @@ vi.mock('../context/FavoritesContext', () => ({
   }),
 }))
 
+const mockAuth = vi.hoisted(() => ({ value: null as { user: { role: string } } | null }))
+vi.mock('../context/AuthContext', () => ({ useAuth: () => mockAuth.value }))
+
+// The form itself is tested on its own; here it only has to be open.
+vi.mock('../components/reader/DetailsSidebarEditor', () => ({
+  default: ({ onCancel }: { onCancel: () => void }) => (
+    <button onClick={onCancel}>cancel-editor</button>
+  ),
+}))
+
 vi.mock('../components/campaigns/AddToCampaignButton', () => ({
   default: () => null,
 }))
@@ -922,6 +932,21 @@ describe('ReaderView - Escape', () => {
     expect(screen.queryByTestId('reader-sidebar')).not.toBeInTheDocument()
   })
 
+  it('leaves the details open while they are being edited', async () => {
+    mockAuth.value = { user: { role: 'gm' } }
+    renderReader()
+    await screen.findByText('Test Book')
+    await waitForReaderIdle()
+    await userEvent.click(screen.getByRole('button', { name: 'More actions' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'View details' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Edit metadata' }))
+    await userEvent.keyboard('{Escape}')
+    await userEvent.click(screen.getByText('cancel-editor'))
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByTestId('reader-sidebar')).not.toBeInTheDocument()
+    mockAuth.value = null
+  })
+
   it('closes the shortcut list first, and then the panel under it', async () => {
     renderReader()
     await screen.findByText('Test Book')
@@ -951,6 +976,14 @@ describe('ReaderView - text documents', () => {
   })
   afterEach(() => {
     mockSearchParams.value = new URLSearchParams()
+  })
+
+  it('opens on its last page when the address names one past the end', async () => {
+    mockSearchParams.value = new URLSearchParams('page=99')
+    renderReader()
+    expect(await screen.findByText('5 / 5')).toBeInTheDocument()
+    expect(api.get).toHaveBeenCalledWith('/books/book-1/page/5/text')
+    expect(api.get).not.toHaveBeenCalledWith('/books/book-1/page/99/text')
   })
 
   it('opens on the page the address names and turns one page at a time', async () => {
