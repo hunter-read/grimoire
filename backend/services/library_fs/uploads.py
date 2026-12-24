@@ -230,7 +230,12 @@ def _upload_dir(destination: str, relative_dir: str, *, create: bool) -> Path:
     # Re-validated against the library root rather than trusted: this comes
     # from the browser, and a folder upload is the one place a client sends
     # a whole path.
-    dest_dir = safe_join(f"{to_relative(dest_dir)}/{relative_dir}")
+    chosen = dest_dir
+    dest_dir = safe_join(f"{to_relative(chosen)}/{relative_dir}")
+    # Inside the library is not enough: a dropped folder's path only leads down,
+    # so the file stays under the folder that was chosen for it.
+    if not dest_dir.is_relative_to(chosen):
+        raise LibraryFSError("That folder is outside the destination", code="forbidden")
     # Before anything is created: the folder upload's own path may pass through
     # a link further down (``Core/`` linked in from elsewhere).
     assert_not_linked(dest_dir)

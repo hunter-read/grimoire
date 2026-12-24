@@ -4304,7 +4304,8 @@ container marker and reclassify a shelf. Single files are capped at 8 GB
 
 `relative_dir` carries the sub-path from a folder upload (the browser's
 `webkitRelativePath` minus the file name) so a dropped folder keeps its
-structure; it is validated against the library root like any other path.
+structure. It is validated like any other path, and one that leads out of
+`destination` is refused with `403`.
 
 **Replacing an indexed file (`on_conflict=replace`).** Overwrites the file of a
 book, map, token, audio file or 3D model that is already indexed and keeps its
