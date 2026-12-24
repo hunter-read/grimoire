@@ -38,6 +38,11 @@ vi.mock('./views/McpConsentView', () => ({
     <div>{`consent:${String(requestId)}`}</div>
   ),
 }))
+vi.mock('./views/AppSignInView', () => ({
+  default: ({ requestId }: { requestId: string | null }) => (
+    <div>{`app-sign-in:${String(requestId)}`}</div>
+  ),
+}))
 vi.mock('./components/LoadingScreen', () => ({ default: () => <div>loading</div> }))
 let shellMounts = 0
 vi.mock('./components/AppShell', async () => {
@@ -112,6 +117,17 @@ describe('App', () => {
     render(<App />)
     expect(screen.getByText('login')).toBeInTheDocument()
   })
+
+  it.each(['authenticated', 'unauthenticated', 'loading'])(
+    'asks about an app sign-in while %s',
+    (now) => {
+      status = now
+      pathname = '/oauth/app'
+      search = '?request=abc123'
+      render(<App />)
+      expect(screen.getByText('app-sign-in:abc123')).toBeInTheDocument()
+    }
+  )
 
   it('does not treat a deeper path as a share page', () => {
     pathname = '/share/abc/extra'

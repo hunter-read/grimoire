@@ -413,6 +413,12 @@ Notes:
   cookie exactly as it does for a returning user (`AuthContext`). An older build put the JWT
   in the fragment (`#oidc_token=...`); the login page now only strips such a fragment, since
   accepting one let a link sign a visitor in to another account.
+- **Apps** - a sign-in the desktop or mobile app started ends differently
+  ([`app_confirm.py`](../backend/routers/oidc/app_confirm.py),
+  [`app_sign_in.py`](../backend/routers/oidc/app_sign_in.py)). The callback opens no session:
+  it sends the browser to the web app's `/oauth/app` page, which asks whether to sign the app
+  in. A yes sends the browser to the app with a one-time code, traded at `/app-token` with the
+  app's own PKCE verifier.
 - **Errors** redirect to `/login?oidc_error=...`, URL-encoded. An IdP error is shown as a
   fixed message per OAuth error code; its `error_description` is logged, not shown.
 

@@ -4618,6 +4618,17 @@
     "open": "Ouvrir",
     "sharedFrom": "Partagé depuis Grimoire"
   },
+  "appSignIn": {
+    "title": "Connecter l'application Grimoire en tant que {{name}} ?",
+    "access": "L'application pourra faire tout ce que votre compte permet.",
+    "warning": "Continuez seulement si vous venez de choisir de vous connecter depuis l'application Grimoire sur cet appareil. Sinon, choisissez Annuler.",
+    "allow": "Se connecter",
+    "answeredTitle": "Vous pouvez revenir à l'application",
+    "answeredBody": "Vous pourrez fermer cette page une fois l'application ouverte.",
+    "openApp": "Ouvrir l'application",
+    "cancelledTitle": "Connexion annulée",
+    "cancelledBody": "L'application n'a pas été connectée. Vous pouvez fermer cette page."
+  },
   "mcpConsent": {
     "title": "{{app}} souhaite utiliser votre bibliothèque Grimoire",
     "signedInAs": "Connecté en tant que {{name}}",

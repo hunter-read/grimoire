@@ -15,7 +15,7 @@ image cache degrades to disk in ``config/valkey.py``.
 import json
 import logging
 import time
-from typing import Optional, Protocol
+from typing import Any, Optional, Protocol
 
 from ...config import valkey_client
 
@@ -41,6 +41,8 @@ class StateStore(Protocol):
     """Single-use store for the per-flow OAuth state payload."""
 
     def put(self, state: str, payload: dict, ttl: int = _STATE_TTL) -> None: ...
+
+    def get(self, state: str) -> Optional[dict]: ...
 
     def pop(self, state: str) -> Optional[dict]: ...
 
@@ -72,6 +74,11 @@ class MemoryStateStore:
         # Insertion order is age order, so the first keys are the oldest.
         while len(self._d) > _STATE_MAX:
             self._d.pop(next(iter(self._d)))
+
+    def get(self, state: str) -> Optional[dict]:
+        """The payload, left in place."""
+        self._gc()
+        return self._d.get(state)
 
     def pop(self, state: str) -> Optional[dict]:
         self._gc()
@@ -127,16 +134,24 @@ class ValkeyStateStore:
             f"{_STATE_PREFIX}{state}", json.dumps(payload), ex=ttl
         )
 
+    def get(self, state: str) -> Optional[dict]:
+        """The payload, left in place."""
+        return self._decode(self._client.get(f"{_STATE_PREFIX}{state}"))  # type: ignore[attr-defined]
+
     def pop(self, state: str) -> Optional[dict]:
         key = f"{_STATE_PREFIX}{state}"
         try:
             raw = self._client.getdel(key)  # type: ignore[attr-defined]
         except Exception:
-            # GETDEL needs Valkey/Redis 6.2+. Fall back to GET + DELETE, which
-            # is not atomic but is equivalent for a flow the user drives once.
+            # GETDEL needs Valkey/Redis 6.2+. Fall back to GET + DELETE: of two
+            # pops at once, only the one whose DELETE removed it gets it.
             raw = self._client.get(key)  # type: ignore[attr-defined]
-            if raw is not None:
-                self._client.delete(key)  # type: ignore[attr-defined]
+            if raw is not None and not self._client.delete(key):  # type: ignore[attr-defined]
+                raw = None
+        return self._decode(raw)
+
+    @staticmethod
+    def _decode(raw: Any) -> Optional[dict]:
         if raw is None:
             return None
         try:
@@ -220,6 +235,9 @@ class _LazyStateStore:
 
     def put(self, state: str, payload: dict, ttl: int = _STATE_TTL) -> None:
         self._backend().put(state, payload, ttl)
+
+    def get(self, state: str) -> Optional[dict]:
+        return self._backend().get(state)
 
     def pop(self, state: str) -> Optional[dict]:
         return self._backend().pop(state)

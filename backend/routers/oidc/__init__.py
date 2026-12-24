@@ -10,7 +10,13 @@ from ._helpers import (
     _role_from_groups,
 )
 from .._login import LoginResponse
-from ._schemas import DiscoverResponse, LinksResponse
+from ._schemas import (
+    AppSignInAnswerOut,
+    AppSignInRequestOut,
+    DiscoverResponse,
+    LinksResponse,
+)
+from .app_confirm import answer_app_sign_in, app_sign_in_request
 from .app_sign_in import oidc_app_token
 from .button_icon import serve_oidc_button_icon
 from .core import discover, forget_links, keep_links, oidc_callback, oidc_login
@@ -69,9 +75,9 @@ public_router.add_api_route(
         "Redirects the user-agent to the IdP authorization endpoint. A Grimoire app "
         "adds `redirect_uri` (`grimoire://oauth`, or `http://127.0.0.1:<port>/oauth` "
         "for one listening on its own computer), `code_challenge`, "
-        "`code_challenge_method=S256` and its own `state`; the callback then sends "
-        "the browser there with a one-time `code` for `/app-token` instead of "
-        "setting cookies."
+        "`code_challenge_method=S256` and its own `state`; the callback then asks "
+        "whether to sign the app in, and on a yes the browser goes there with a "
+        "one-time `code` for `/app-token` instead of cookies being set."
     ),
 )
 public_router.add_api_route(
@@ -83,7 +89,33 @@ public_router.add_api_route(
         "Receives the authorization code from the IdP, exchanges it for "
         "tokens, validates the ID token, resolves or creates the local user, "
         "and redirects to the frontend with the session cookies set - or, for an "
-        "app's sign-in, to the app with a one-time `code` or an `error`."
+        "app's sign-in, to the page that asks whether to sign the app in, or to the "
+        "app with an `error`."
+    ),
+)
+public_router.add_api_route(
+    "/app-sign-in/{request_id}",
+    app_sign_in_request,
+    methods=["GET"],
+    summary="Who an app is about to be signed in as",
+    response_model=AppSignInRequestOut,
+    description=(
+        "Public, for the page at `/oauth/app` the callback sends an app's sign-in "
+        "to. Answers only in the browser that signed in, by a cookie the callback "
+        "set, and for 5 minutes; 404 otherwise, once answered, or while signing "
+        "apps in is turned off."
+    ),
+)
+public_router.add_api_route(
+    "/app-sign-in/{request_id}",
+    answer_app_sign_in,
+    methods=["POST"],
+    summary="Allow or refuse an app's sign-in",
+    response_model=AppSignInAnswerOut,
+    description=(
+        "Public, under the same conditions as the GET. Spends the request and "
+        "returns the app's address to send the browser to: with a one-time `code` "
+        "when `allow` is true, with an `error` when it is false."
     ),
 )
 public_router.add_api_route(

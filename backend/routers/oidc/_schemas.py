@@ -32,6 +32,23 @@ class LinksResponse(BaseModel):
     links: int
 
 
+class AppSignInRequestOut(BaseModel):
+    """Who an app is about to be signed in as."""
+
+    username: str
+    display_name: Optional[str] = None
+
+
+class AppSignInAnswer(BaseModel):
+    allow: bool
+
+
+class AppSignInAnswerOut(BaseModel):
+    """Where the page sends the browser next: back to the app."""
+
+    redirect_to: str
+
+
 class AppTokenRequest(BaseModel):
     """The one-time code an app was sent back with, and the PKCE verifier
     behind the challenge it gave `/login`."""

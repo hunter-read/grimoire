@@ -942,6 +942,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/openid/app-sign-in/{request_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who an app is about to be signed in as
+         * @description Public, for the page at `/oauth/app` the callback sends an app's sign-in to. Answers only in the browser that signed in, by a cookie the callback set, and for 5 minutes; 404 otherwise, once answered, or while signing apps in is turned off.
+         */
+        get: operations["app_sign_in_request_api_auth_openid_app_sign_in__request_id__get"];
+        put?: never;
+        /**
+         * Allow or refuse an app's sign-in
+         * @description Public, under the same conditions as the GET. Spends the request and returns the app's address to send the browser to: with a one-time `code` when `allow` is true, with an `error` when it is false.
+         */
+        post: operations["answer_app_sign_in_api_auth_openid_app_sign_in__request_id__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/openid/app-token": {
         parameters: {
             query?: never;
@@ -991,7 +1015,7 @@ export interface paths {
         };
         /**
          * OIDC callback
-         * @description Receives the authorization code from the IdP, exchanges it for tokens, validates the ID token, resolves or creates the local user, and redirects to the frontend with the session cookies set - or, for an app's sign-in, to the app with a one-time `code` or an `error`.
+         * @description Receives the authorization code from the IdP, exchanges it for tokens, validates the ID token, resolves or creates the local user, and redirects to the frontend with the session cookies set - or, for an app's sign-in, to the page that asks whether to sign the app in, or to the app with an `error`.
          */
         get: operations["oidc_callback_api_auth_openid_callback_get"];
         put?: never;
@@ -1071,7 +1095,7 @@ export interface paths {
         };
         /**
          * Start an OIDC login
-         * @description Redirects the user-agent to the IdP authorization endpoint. A Grimoire app adds `redirect_uri` (`grimoire://oauth`, or `http://127.0.0.1:<port>/oauth` for one listening on its own computer), `code_challenge`, `code_challenge_method=S256` and its own `state`; the callback then sends the browser there with a one-time `code` for `/app-token` instead of setting cookies.
+         * @description Redirects the user-agent to the IdP authorization endpoint. A Grimoire app adds `redirect_uri` (`grimoire://oauth`, or `http://127.0.0.1:<port>/oauth` for one listening on its own computer), `code_challenge`, `code_challenge_method=S256` and its own `state`; the callback then asks whether to sign the app in, and on a yes the browser goes there with a one-time `code` for `/app-token` instead of cookies being set.
          */
         get: operations["oidc_login_api_auth_openid_login_get"];
         put?: never;
@@ -9301,6 +9325,29 @@ export interface components {
             api_key: components["schemas"]["ApiKeyOut"];
             /** Key */
             key: string;
+        };
+        /** AppSignInAnswer */
+        AppSignInAnswer: {
+            /** Allow */
+            allow: boolean;
+        };
+        /**
+         * AppSignInAnswerOut
+         * @description Where the page sends the browser next: back to the app.
+         */
+        AppSignInAnswerOut: {
+            /** Redirect To */
+            redirect_to: string;
+        };
+        /**
+         * AppSignInRequestOut
+         * @description Who an app is about to be signed in as.
+         */
+        AppSignInRequestOut: {
+            /** Display Name */
+            display_name?: string | null;
+            /** Username */
+            username: string;
         };
         /**
          * AppTokenRequest
@@ -24677,6 +24724,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuthMeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    app_sign_in_request_api_auth_openid_app_sign_in__request_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppSignInRequestOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    answer_app_sign_in_api_auth_openid_app_sign_in__request_id__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppSignInAnswer"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppSignInAnswerOut"];
                 };
             };
             /** @description Validation Error */

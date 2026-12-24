@@ -32,7 +32,7 @@ class FakeValkey:
         return self.data.pop(key, None)
 
     def delete(self, key):
-        self.data.pop(key, None)
+        return int(self.data.pop(key, None) is not None)
 
 
 class BrokenValkey:

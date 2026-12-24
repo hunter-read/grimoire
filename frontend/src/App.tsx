@@ -9,6 +9,7 @@ import LoginView from './views/LoginView'
 import LoadingScreen from './components/LoadingScreen'
 import AppShell from './components/AppShell'
 import ShareView from './views/ShareView'
+import AppSignInView from './views/AppSignInView'
 import McpConsentView from './views/McpConsentView'
 import { tryDecodeURIComponent } from './utils/safeDecode'
 
@@ -23,6 +24,12 @@ export default function App() {
   // A token that won't decode (a mangled `%` escape) names no link, so it gets
   // the same not-found page as an unknown one.
   if (share) return <ShareView token={tryDecodeURIComponent(share[1])} />
+
+  // So is the page that asks before the desktop or mobile app is signed in: the
+  // sign-in it finishes is the app's, whoever this browser is signed in as.
+  if (/^\/oauth\/app\/?$/.test(pathname)) {
+    return <AppSignInView requestId={new URLSearchParams(search).get('request')} />
+  }
 
   if (status === 'loading') return <LoadingScreen />
   if (status === 'uninitialized') return <SetupView onSetup={login} />

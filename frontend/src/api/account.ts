@@ -70,6 +70,18 @@ export const mcpSignIns = {
     client.post('/oauth/requests/{request_id}/deny', { path: { request_id: requestId } }),
 }
 
+// The page that asks before the desktop or mobile app is signed in through the
+// identity provider. Public: a cookie from that sign-in is what may answer.
+export const appSignIns = {
+  get: (requestId: string) =>
+    client.get('/auth/openid/app-sign-in/{request_id}', { path: { request_id: requestId } }),
+  answer: (requestId: string, allow: boolean) =>
+    client.post('/auth/openid/app-sign-in/{request_id}', {
+      path: { request_id: requestId },
+      body: { allow },
+    }),
+}
+
 // Share links (issue #541): public, revocable URLs for one library item.
 export const shareLinks = {
   list: (params: QueryOf<'/share-links', 'get'> = {}) =>
