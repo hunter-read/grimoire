@@ -821,7 +821,11 @@ def _pack_index(db: Session, comp: Compendium) -> list[CatalogRow]:
 def _all_fields(
     db: Session, comp: Compendium, content_type: str, ruleset_rows: Sequence[CatalogRow]
 ) -> dict[str, Any]:
-    """A type's fields under every schema that declares it, else its entries' keys."""
+    """A type's fields under every schema that declares it, else its entries' keys.
+
+    Every entry's keys, not the sample an inferred definition is made from: a
+    field only some entries carry can still be the one that links them.
+    """
     fields: dict[str, Any] = {}
     for schema_id in comp.schema_ids:
         for key, value in ((definition_for(comp, schema_id, content_type) or {})
@@ -829,10 +833,15 @@ def _all_fields(
             fields.setdefault(key, value)
     if fields:
         return fields
-    sample = _sample_rows(db, comp, content_type) or [
-        item for item in ruleset_rows if item.content_type == content_type
-    ]
-    return _inferred_definition(content_type, sample)["fields"]
+    keys = [key for item in ruleset_rows if item.content_type == content_type for key in item.data]
+    if comp.packs:
+        keys += json_fields.distinct_keys(
+            db,
+            ContentEntry.data,
+            ContentEntry.pack_id.in_(comp.pack_rows),
+            ContentEntry.content_type == content_type,
+        )
+    return {key: {} for key in keys}
 
 
 def search(

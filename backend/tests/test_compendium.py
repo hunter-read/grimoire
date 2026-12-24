@@ -747,6 +747,23 @@ class TestRelatedEntries:
         groups = self._related(client, admin_headers, linked, "subclass/tides", origin=origin)
         assert [entry["entry_id"] for entry in groups[0]["entries"]] == ["druid"]
 
+    def test_a_field_few_entries_of_an_undeclared_type_carry_still_links(
+        self, client, admin_headers, pack_root, system
+    ):
+        # Past the entries sampled to infer how the type is shown, and with a
+        # value long enough for that to call it prose.
+        spells = [{"_id": f"s{n:03}", "name": f"Spell {n}"} for n in range(60)]
+        spells[57]["classes"] = "Druid, " + ", ".join(f"Order {n}" for n in range(30))
+        _sync(
+            pack_root, "sparse", meta={"content_types": None},
+            content={"class": LINKED["class"], "incantation": spells},
+        )
+        assert _link(client, admin_headers, system.id, pack_ids=["sparse"]).status_code == 200
+        [group] = self._related(client, admin_headers, system, "class/druid")
+        assert [entry["entry_id"] for entry in group["entries"]] == ["s057"]
+        [group] = self._related(client, admin_headers, system, "incantation/s057")
+        assert [entry["entry_id"] for entry in group["entries"]] == ["druid"]
+
     def test_an_unknown_entry_or_system_is_not_found(self, client, admin_headers, linked):
         for path in (f"{linked.id}/compendium/class/nobody", "missing/compendium/class/druid"):
             response = client.get(f"/api/systems/{path}/related", headers=admin_headers)

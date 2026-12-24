@@ -73,7 +73,7 @@ export default function CompendiumRelatedGroup({
                   textDecoration: 'none',
                 }}
               >
-                {entry.name}
+                {entry.name || entry.entry_id}
                 {meta.length ? (
                   <span style={{ display: 'block', fontSize: 12, color: 'var(--text-muted)' }}>
                     {meta.join(' · ')}

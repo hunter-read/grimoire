@@ -21,7 +21,8 @@ import json
 import re
 from typing import Any, Callable, Sequence
 
-from sqlalchemy import JSON, case, func, select
+from sqlalchemy import JSON, case, func, literal_column, select, true
+from sqlalchemy.orm import Session
 from sqlalchemy.sql.elements import ColumnElement
 
 from ..models.dialect import is_postgres
@@ -56,6 +57,32 @@ def select_keys(
     if is_postgres(bind):
         return [_postgres_object(column, names)], _object_decoder(names)
     return [_sqlite_array(column, names)], _array_decoder(names)
+
+
+def distinct_keys(db: Session, column: Any, *where: ColumnElement[bool]) -> list[str]:
+    """Every top-level key the documents in ``column`` use, sorted, values unread.
+
+    ``where`` narrows the rows. A document that is not an object has no keys.
+    """
+    if is_postgres(db):
+        # json_each refuses an array or a scalar, so it is never given one.
+        documents: Any = case(
+            (func.json_typeof(column) == "object", column),
+            else_=literal_column("'{}'::json"),
+        )
+    else:
+        documents = column
+    each = func.json_each(documents).table_valued("key", "value").alias("json_field")
+    rows = (
+        db.query(each.c.key)
+        .select_from(column.class_)
+        .join(each, true())
+        .filter(*where)
+        .distinct()
+        .all()
+    )
+    # SQLite walks an array too, numbering its items.
+    return sorted(key for (key,) in rows if isinstance(key, str))
 
 
 def _sqlite_array(column: Any, names: list[str]) -> ColumnElement[Any]:

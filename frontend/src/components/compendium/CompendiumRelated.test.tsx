@@ -66,6 +66,14 @@ describe('CompendiumRelated', () => {
     expect(within(section).getByText('from House rules')).toBeInTheDocument()
   })
 
+  it('names an entry that has no name by its id', async () => {
+    mockRelated.mockResolvedValue({
+      groups: [group('class', 'Class', [linked('class', '', { entry_id: 'nameless' })])],
+    })
+    render(tree())
+    expect(await screen.findByRole('link', { name: 'nameless' })).toBeInTheDocument()
+  })
+
   it('shows a long list a dozen at a time until asked for all of it', async () => {
     const spells = Array.from({ length: 30 }, (_, n) => linked('spell', `Spell ${n}`))
     mockRelated.mockResolvedValue({ groups: [group('spell', 'Spell', spells)] })
