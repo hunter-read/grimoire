@@ -68,6 +68,12 @@ its own page. A class shows its subclasses, features and spells; a subclass or a
 feature shows its class; a race shows its traits. A link reads both ways, so
 whichever end names the other, both pages show it.
 
+The names in the entry itself are links too: click the class on a subclass, or a
+feature in its list of features, to open that entry. In a description this is
+done for a line that starts with the kind of entry it lists, such as
+`Features: Arcane Armor (3rd), Extra Attack (5th)`. A name that could mean two
+entries is left as text.
+
 Nothing has to be set up for this. Grimoire reads the links out of what the
 entries already say - see [Writing a pack for it](#writing-a-pack-for-it) for
 which fields count - so every installed pack has them, and so does a ruleset's

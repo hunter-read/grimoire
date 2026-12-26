@@ -213,7 +213,7 @@ export default function SystemCompendium({
                         gap: 8,
                         padding: '6px 10px',
                         borderRadius: 6,
-                        fontSize: 14,
+                        fontSize: 15,
                         textDecoration: 'none',
                         color: active ? 'var(--text)' : 'var(--text-dim)',
                         background: active ? 'var(--bg-card)' : 'transparent',
@@ -221,7 +221,7 @@ export default function SystemCompendium({
                       }}
                     >
                       <span>{type.label_plural || type.label || type.name}</span>
-                      <span style={{ color: 'var(--text-muted)', fontSize: 12 }}>
+                      <span style={{ color: 'var(--text-muted)', fontSize: 13 }}>
                         {type.entry_count}
                       </span>
                     </Link>

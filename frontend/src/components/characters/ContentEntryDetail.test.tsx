@@ -21,4 +21,28 @@ describe('ContentEntryDetail', () => {
     expect(cell('Attacks').style.whiteSpace).toBe('')
     expect(screen.getAllByRole('listitem')).toHaveLength(2)
   })
+
+  it('gives a long value the row when the entry is read, not in a picker', () => {
+    const show = (hideEmpty: boolean) => (
+      <ContentEntryDetail
+        hideEmpty={hideEmpty}
+        entry={{
+          data: { short: 'Druid', long: 'Rage, Reckless Attack, Danger Sense, Fast Movement' },
+        }}
+        typeDefinition={{
+          fields: {
+            short: { type: 'text', label: 'Short' },
+            long: { type: 'text', label: 'Long' },
+          },
+        }}
+      />
+    )
+    const column = (label: string) =>
+      screen.getByText(label).closest<HTMLElement>('.gc-field')!.parentElement!.style.gridColumn
+    const { rerender } = render(show(true))
+    expect(column('Long')).toBe('1 / -1')
+    expect(column('Short')).toBe('')
+    rerender(show(false))
+    expect(column('Long')).toBe('')
+  })
 })

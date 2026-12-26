@@ -728,11 +728,13 @@ def related_entries(
     content_type: str,
     entry_id: str,
     origin: Optional[str] = None,
-) -> Optional[list[dict]]:
+) -> Optional[dict]:
     """The entries one entry refers to and those that refer to it, by content type.
 
     ``None`` when there is no such entry; ``origin`` picks between two that share
-    an id, as in :func:`find_entry`.
+    an id, as in :func:`find_entry`. ``fields`` gives the entry's own fields that
+    name other entries and the types each may name, so a page can make a link of
+    the name where it is read; one holding ids is not for reading (`id_fields`).
 
     The smallest group comes first, so a class opens with its subclasses rather
     than burying them under a hundred spells; of two the same size, the one it
@@ -768,7 +770,14 @@ def related_entries(
     for item in linked.values():
         groups.setdefault(item.content_type, []).append(item)
     by_size = sorted(groups.items(), key=lambda group: len(group[1]))
-    return [_related_group(db, comp, name, items) for name, items in by_size]
+    return {
+        "groups": [_related_group(db, comp, name, items) for name, items in by_size],
+        "fields": {
+            ref.key: list(ref.targets)
+            for ref in refs.get(row.content_type, [])
+            if not ref.by_id and (row.data or {}).get(ref.key)
+        },
+    }
 
 
 def _related_group(

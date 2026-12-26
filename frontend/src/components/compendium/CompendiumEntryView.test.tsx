@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom'
 import CompendiumEntryView from './CompendiumEntryView'
 import { SPELL_TYPE, entry } from '../../test/compendiumFixtures'
 
@@ -87,6 +88,121 @@ describe('CompendiumEntryView', () => {
       'href',
       '/library/system/s1/compendium/class/wizard?origin=demo-srd'
     )
+  })
+
+  describe('names in the entry itself', () => {
+    const linked = (type: string, id: string, name: string) => ({
+      entry_id: id,
+      name,
+      content_type: type,
+      origin: 'tcoe',
+    })
+    const armorer = {
+      ...entry({
+        entry_id: 'armorer',
+        name: 'Armorer',
+        content_type: 'subclass',
+        data: {
+          name: 'Armorer',
+          class: 'Artificer',
+          tier: 'Artificer',
+          features: 'Arcane Armor, Armor Model',
+          description:
+            'An Artificer in armor.\n\nFeatures: Arcane Armor (3rd), Extra Attack (5th).',
+        },
+      }),
+      type_definition: {
+        name: 'subclass',
+        fields: {
+          name: { type: 'text' },
+          class: { type: 'text', label: 'Class' },
+          tier: { type: 'text', label: 'Tier' },
+          features: { type: 'text', label: 'Features' },
+          description: { type: 'textarea', label: 'Description' },
+        },
+      },
+    }
+    const related = {
+      groups: [
+        {
+          content_type: 'class',
+          label: 'Class',
+          label_plural: 'Classes',
+          entries: [linked('class', 'artificer', 'Artificer')],
+        },
+        {
+          content_type: 'feature',
+          label: 'Feature',
+          label_plural: 'Features',
+          entries: [
+            linked('feature', 'arcane-armor', 'Arcane Armor'),
+            linked('feature', 'armor-model', 'Armor Model'),
+            linked('feature', 'armorer-extra-attack', 'Extra Attack'),
+          ],
+        },
+      ],
+      fields: { class: ['class'], features: ['feature'] },
+    }
+    const field = (label: string) =>
+      within(screen.getByText(label, { selector: 'label' }).closest<HTMLElement>('.gc-field')!)
+
+    it('open the entries they name', async () => {
+      mockEntry.mockResolvedValue(armorer)
+      mockRelated.mockResolvedValue(related)
+      renderIt()
+      await screen.findByRole('region', { name: 'Related' })
+      expect(field('Class').getByRole('link', { name: 'Artificer' })).toHaveAttribute(
+        'href',
+        '/library/system/s1/compendium/class/artificer?origin=tcoe'
+      )
+      expect(field('Features').getAllByRole('link')).toHaveLength(2)
+      // Only the line that lists features, not the sentence naming the class.
+      expect(
+        field('Description')
+          .getAllByRole('link')
+          .map((link) => link.textContent)
+      ).toEqual(['Arcane Armor', 'Extra Attack'])
+      expect(
+        field('Description').getByText(/An Artificer in armor\.\s+Features: .*\(3rd\), .*\(5th\)\./)
+      ).toBeInTheDocument()
+      // The same word in a field that names no entry is only a word.
+      expect(field('Tier').queryByRole('link')).toBeNull()
+    })
+
+    it('go to that entry when clicked', async () => {
+      mockEntry.mockImplementation((_system, type, id) =>
+        Promise.resolve(
+          id === 'armorer' ? armorer : { ...armorer, entry_id: id, name: 'Artificer!', data: {} }
+        )
+      )
+      mockRelated.mockImplementation((_system, _type, id) =>
+        Promise.resolve(id === 'armorer' ? related : { groups: [], fields: {} })
+      )
+      const Page = () => {
+        const { type = '', id = '' } = useParams()
+        return <CompendiumEntryView systemId="s1" contentType={type} entryId={id} />
+      }
+      render(
+        <MemoryRouter initialEntries={['/library/system/s1/compendium/subclass/armorer']}>
+          <Routes>
+            <Route path="/library/system/s1/compendium/:type/:id" element={<Page />} />
+          </Routes>
+        </MemoryRouter>
+      )
+      await screen.findByRole('region', { name: 'Related' })
+      await userEvent.click(field('Class').getByRole('link', { name: 'Artificer' }))
+      expect(await screen.findByRole('heading', { name: 'Artificer!' })).toBeInTheDocument()
+      // The last entry's links do not linger on this one.
+      await waitFor(() => expect(screen.queryByRole('region', { name: 'Related' })).toBeNull())
+    })
+
+    it('stay text when the links could not be read', async () => {
+      mockEntry.mockResolvedValue(armorer)
+      mockRelated.mockRejectedValue(new Error('no'))
+      renderIt()
+      expect(await screen.findByText('Arcane Armor, Armor Model')).toBeInTheDocument()
+      expect(screen.getAllByRole('link')).toHaveLength(1)
+    })
   })
 
   it('says why an entry could not load', async () => {

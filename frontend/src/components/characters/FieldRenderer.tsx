@@ -58,6 +58,8 @@ interface Props {
   derivedValue?: unknown
   /** `<g-field stepper>`: "" for −/+ around a number, "reset" for a reset too. */
   stepper?: string
+  /** Read-only: draws the value's plain text, to make links of parts of it. */
+  renderText?: (text: string) => ReactNode
 }
 
 /**
@@ -104,6 +106,7 @@ export default function FieldRenderer({
   // `default_from` cells worked out, shown in the cells the player left empty.
   derivedValue,
   stepper,
+  renderText,
 }: Props) {
   const { t } = useTranslation()
   const print = usePrintMode()
@@ -199,7 +202,9 @@ export default function FieldRenderer({
           style={{
             padding: '6px 8px',
             border: '1px solid transparent',
-            fontSize: 14,
+            // A page made for reading sets these; a sheet's boxes stay small.
+            fontSize: 'var(--gc-read-size, 14px)',
+            lineHeight: 'var(--gc-read-leading, inherit)',
             color: 'var(--text)',
             minHeight: 20,
           }}
@@ -213,7 +218,7 @@ export default function FieldRenderer({
               onOverride={onOverride}
             />
           ) : (
-            formatDisplay(type, value, definition, print)
+            formatDisplay(type, value, definition, print, renderText)
           )}
         </div>
       </div>
@@ -496,7 +501,8 @@ function formatDisplay(
   value: unknown,
   definition: FieldDefinition,
   // On paper nothing there is a blank to write in, not a dash.
-  print = false
+  print = false,
+  renderText: (text: string) => ReactNode = (text) => text
 ) {
   const nothing = print ? '' : '—'
   if (type === 'checkbox') return value ? '✓' : nothing
@@ -508,5 +514,5 @@ function formatDisplay(
   if (isMarkdownField(definition)) {
     return <TextMarkdown className="gc-markdown" text={String(value)} />
   }
-  return String(value)
+  return renderText(String(value))
 }

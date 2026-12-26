@@ -1,0 +1,18 @@
+/* An entry is read at length, so it is set like a book in the reader: the same
+   size and leading, on lines short enough to follow. The sizes reach the shared
+   field renderer as variables, as character sheets draw the same fields small. */
+.compendium-entry {
+  --gc-read-size: 16px;
+  --gc-read-leading: 1.7;
+  --gc-read-measure: 760px;
+  --gc-read-heading: 17px;
+  --gc-label-size: 13px;
+  line-height: 1.5;
+}
+
+/* The app's typeface draws old-style figures, whose 3s and 5s hang below the
+   line and whose 0 and 1 pass for an "o" and an "I". */
+.compendium-entry,
+.compendium-list {
+  font-variant-numeric: lining-nums;
+}

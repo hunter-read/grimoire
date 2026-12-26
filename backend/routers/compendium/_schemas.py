@@ -140,6 +140,9 @@ class CompendiumRelatedResponse(BaseModel):
     """What an entry is linked to, read out of the entries' own fields."""
 
     groups: list[CompendiumRelatedGroup] = Field(default_factory=list)
+    # The entry's fields that name other entries, and the types each may name, in
+    # the order they are tried. What a name means is the entry of `groups` with it.
+    fields: dict[str, list[str]] = Field(default_factory=dict)
 
 
 class CompendiumSearchResult(CompendiumEntry):
