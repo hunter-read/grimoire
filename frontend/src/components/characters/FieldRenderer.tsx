@@ -204,7 +204,6 @@ export default function FieldRenderer({
             border: '1px solid transparent',
             // A page made for reading sets these; a sheet's boxes stay small.
             fontSize: 'var(--gc-read-size, 14px)',
-            lineHeight: 'var(--gc-read-leading, inherit)',
             color: 'var(--text)',
             minHeight: 20,
           }}

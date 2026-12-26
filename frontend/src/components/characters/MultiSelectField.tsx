@@ -56,7 +56,6 @@ export default function MultiSelectField({
           style={{
             padding: '6px 8px',
             fontSize: 'var(--gc-read-size, 14px)',
-            lineHeight: 'var(--gc-read-leading, inherit)',
             color: 'var(--text)',
           }}
         >

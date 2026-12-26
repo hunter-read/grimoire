@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom'
 import CompendiumEntryView from './CompendiumEntryView'
@@ -172,11 +172,12 @@ describe('CompendiumEntryView', () => {
     it('go to that entry when clicked', async () => {
       mockEntry.mockImplementation((_system, type, id) =>
         Promise.resolve(
-          id === 'armorer' ? armorer : { ...armorer, entry_id: id, name: 'Artificer!', data: {} }
+          id === 'armorer' ? armorer : { ...armorer, entry_id: id, name: 'Artificer!' }
         )
       )
+      let answer: (value: unknown) => void = () => {}
       mockRelated.mockImplementation((_system, _type, id) =>
-        Promise.resolve(id === 'armorer' ? related : { groups: [], fields: {} })
+        id === 'armorer' ? Promise.resolve(related) : new Promise((resolve) => (answer = resolve))
       )
       const Page = () => {
         const { type = '', id = '' } = useParams()
@@ -192,8 +193,11 @@ describe('CompendiumEntryView', () => {
       await screen.findByRole('region', { name: 'Related' })
       await userEvent.click(field('Class').getByRole('link', { name: 'Artificer' }))
       expect(await screen.findByRole('heading', { name: 'Artificer!' })).toBeInTheDocument()
-      // The last entry's links do not linger on this one.
-      await waitFor(() => expect(screen.queryByRole('region', { name: 'Related' })).toBeNull())
+      // The last entry's links do not linger while this one's are found.
+      expect(screen.queryByRole('region', { name: 'Related' })).toBeNull()
+      expect(field('Features').queryByRole('link')).toBeNull()
+      await act(async () => answer(related))
+      expect(field('Features').getAllByRole('link')).toHaveLength(2)
     })
 
     it('stay text when the links could not be read', async () => {

@@ -27,10 +27,15 @@ describe('ContentEntryDetail', () => {
       <ContentEntryDetail
         hideEmpty={hideEmpty}
         entry={{
-          data: { short: 'Druid', long: 'Rage, Reckless Attack, Danger Sense, Fast Movement' },
+          data: {
+            rows: [{ a: 1 }, { a: 2 }, { a: 3 }],
+            short: 'Druid',
+            long: 'Rage, Reckless Attack, Danger Sense, Fast Movement',
+          },
         }}
         typeDefinition={{
           fields: {
+            rows: { type: 'text', label: 'Rows' },
             short: { type: 'text', label: 'Short' },
             long: { type: 'text', label: 'Long' },
           },
@@ -42,6 +47,7 @@ describe('ContentEntryDetail', () => {
     const { rerender } = render(show(true))
     expect(column('Long')).toBe('1 / -1')
     expect(column('Short')).toBe('')
+    expect(column('Rows')).toBe('')
     rerender(show(false))
     expect(column('Long')).toBe('')
   })

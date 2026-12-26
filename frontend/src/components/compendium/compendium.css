@@ -10,6 +10,10 @@
   line-height: 1.5;
 }
 
+.compendium-entry .gc-field-readonly > div {
+  line-height: var(--gc-read-leading);
+}
+
 /* The app's typeface draws old-style figures, whose 3s and 5s hang below the
    line and whose 0 and 1 pass for an "o" and an "I". */
 .compendium-entry,

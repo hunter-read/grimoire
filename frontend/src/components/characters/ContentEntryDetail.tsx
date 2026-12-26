@@ -44,6 +44,9 @@ const isEmpty = (value: unknown) =>
 
 // Past this a value wraps in its cell, with the rest of the row empty beside it.
 const LONG_VALUE = 40
+// Text or a list of texts: a row of objects or a stored id is not what is shown.
+const isLong = (value: unknown) =>
+  [value].flat().every((item) => typeof item === 'string') && String(value).length > LONG_VALUE
 
 /**
  * One entry, rendered read-only through the same FieldRenderer the sheet uses.
@@ -91,7 +94,7 @@ export default function ContentEntryDetail({
                     maxWidth: 'var(--gc-read-measure, none)',
                     whiteSpace: isMarkdownField(definition) ? undefined : 'pre-wrap',
                   }
-                : hideEmpty && String(entry.data?.[name]).length > LONG_VALUE
+                : hideEmpty && isLong(entry.data?.[name])
                   ? { gridColumn: '1 / -1' }
                   : undefined
             }

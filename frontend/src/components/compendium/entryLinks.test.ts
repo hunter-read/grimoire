@@ -86,7 +86,7 @@ describe('linkField', () => {
 
 describe('linkProse', () => {
   it('links only a line that says what it lists', () => {
-    const value = 'Rage, Druid.\n\nFeatures: Rage (1st), Tides (3rd).\nRange: Rage\nClass: Druid.'
+    const value = 'Rage, Druid.\n\nFeatures: Rage (1st), Tides (3rd).\r\nRange: Rage\nClass: Druid.'
     const parts = linkProse(value, GROUPS)
     expect(links(parts)).toEqual([
       ['Rage', 'feature-Rage'],

@@ -93,7 +93,7 @@ export function linkField(text: string, groups: Group[], types: string[]): TextP
 /** Prose: only a line that says what it lists, such as "Features: Rage (1st)". */
 export function linkProse(text: string, groups: Group[]): TextPart[] {
   const parts: TextPart[] = []
-  text.split(/(\n)/).forEach((line) => {
+  text.split(/(\r?\n)/).forEach((line) => {
     const [, lead, label, rest] = LABELLED_LINE.exec(line) || []
     const listed = label
       ? groups.filter((group) =>
