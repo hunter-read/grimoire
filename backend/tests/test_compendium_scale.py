@@ -313,7 +313,7 @@ class TestAtScale:
             db.commit()
             comp = _comp(db, shelf)
             with _counted(db) as seen:
-                [group] = compendium.related_entries(db, comp, "class", "druid")
+                [group] = compendium.related_entries(db, comp, "class", "druid")["groups"]
         finally:
             db.close()
         assert [entry["entry_id"] for entry in group["entries"]] == ["goodberry"]
