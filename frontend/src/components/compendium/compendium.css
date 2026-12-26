@@ -10,7 +10,7 @@
   line-height: 1.5;
 }
 
-.compendium-entry .gc-field-readonly > div {
+.compendium-entry .gc-field-readonly > div:last-child {
   line-height: var(--gc-read-leading);
 }
 
