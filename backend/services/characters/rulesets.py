@@ -25,7 +25,7 @@ from sqlalchemy.orm import Session
 
 from ...models import Campaign, CampaignMember, Ruleset, RulesetEntry
 from ...text import slugs
-from ..campaigns.access import is_gm
+from ..campaigns.access import acting_gm_ids, gm_ids
 from .schema import SchemaError, coerce_value
 
 logger = logging.getLogger("grimoire.characters.rulesets")
@@ -97,9 +97,9 @@ def can_edit(db: Session, ruleset: Ruleset, user_id: str, *, is_admin: bool) -> 
     """Whether this user may change a ruleset.
 
     A personal ruleset is its owner's alone - an admin cannot even read one. A
-    server ruleset is the admin's; a campaign's belongs to whoever runs the
-    campaign. Being *in* a game lets you read its content, never rewrite it —
-    otherwise any player could edit the table's rules.
+    server ruleset is the admin's; a campaign's belongs to its GMs, while their
+    own campaign access is on. Being *in* a game lets you read its content,
+    never rewrite it - otherwise any player could edit the table's rules.
     """
     if ruleset.owner_id is not None:
         return ruleset.owner_id == user_id
@@ -108,7 +108,7 @@ def can_edit(db: Session, ruleset: Ruleset, user_id: str, *, is_admin: bool) -> 
     if is_admin:
         return True
     campaign = db.query(Campaign).filter_by(id=ruleset.campaign_id).first()
-    return bool(campaign and is_gm(db, campaign, user_id))
+    return bool(campaign and user_id in acting_gm_ids(db, gm_ids(db, campaign)))
 
 
 def assert_can_create(
@@ -129,7 +129,7 @@ def assert_can_create(
     campaign = db.query(Campaign).filter_by(id=campaign_id).first()
     if not campaign:
         raise RulesetError("That campaign does not exist")
-    if is_admin or is_gm(db, campaign, user_id):
+    if is_admin or user_id in acting_gm_ids(db, gm_ids(db, campaign)):
         return
     raise RulesetError("Only the campaign's GM can add a ruleset to it")
 

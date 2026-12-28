@@ -13,8 +13,6 @@ lean on live in ``_wiki_helpers.py``; they are re-exported here so importers of
 ``.wiki`` are unaffected by that split.
 """
 
-import datetime
-
 from fastapi import Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
@@ -29,9 +27,9 @@ from ._helpers import (
     can_view,
     extract_snippet,
     get_campaign_or_404,
-    is_gm,
     is_locked,
     require_known_users,
+    runs_now,
     save_body,
 )
 from ._schemas import WikiPageCreate, WikiPageUpdate, WikiReorder
@@ -56,6 +54,7 @@ from ._wiki_helpers import (
     can_edit_page,
     can_view_page,
     check_page_title,
+    check_session_date,
     hidden_page_ids,
     is_page_hidden,
     links_to,
@@ -68,7 +67,6 @@ from .wiki_trash import trash_page
 from ...text.wikilinks import extract_headings, slugify
 from ...services.campaigns.wiki_history import (
     page_audience,
-    purge_expired_trash,
     record_revision,
 )
 from ...text.wiki_bodies import escape_player_pipes
@@ -135,7 +133,7 @@ def list_pages(
             and can_delete_page(
                 p,
                 current_user,
-                runs_it=access.runs_it,
+                acts_as_gm=access.acts_as_gm,
                 visible=True,
                 has_children=p.id in parents,
             ),
@@ -143,7 +141,7 @@ def list_pages(
             "is_mine": p.created_by_id == current_user.id,
             # Reclassifying is an edit, so it needs write access as well.
             "can_classify": writable
-            and acts_as_author(p, current_user, runs_it=access.runs_it)
+            and acts_as_author(p, current_user, runs_it=access.acts_as_gm)
             and access.can_edit(p),
         }
         for p in visible
@@ -233,7 +231,8 @@ def get_page(
     secrets = campaign_secrets(db, c)
     runs_it = secrets.is_gm(current_user.id)
     is_author = page.created_by_id == current_user.id
-    classifies = acts_as_author(page, current_user, runs_it=runs_it)
+    acts_as_gm = runs_now(db, c, current_user)
+    classifies = acts_as_author(page, current_user, runs_it=acts_as_gm)
     writable = not is_locked(db, c)
     can_edit = writable and can_edit_page(page, c, current_user, db)
     author = (
@@ -298,7 +297,7 @@ def get_page(
         and can_delete_page(
             page,
             current_user,
-            runs_it=runs_it,
+            acts_as_gm=acts_as_gm,
             visible=True,
             has_children=_has_children(db, page),
         ),
@@ -368,11 +367,7 @@ def create_page(
 
     title = check_page_title(data.title)
     slug = _ensure_unique_slug(db, campaign_id, slugify(title))
-    if data.session_date:
-        try:
-            datetime.date.fromisoformat(data.session_date)
-        except ValueError:
-            raise HTTPException(400, "session_date must be YYYY-MM-DD")
+    session_date = check_session_date(data.session_date)
 
     parent_id = _resolve_parent(
         db, campaign_id, data.parent_id, campaign=c, user=current_user
@@ -390,7 +385,7 @@ def create_page(
         body=body,
         visibility=visibility,
         page_type=data.page_type if data.page_type in _PAGE_TYPES else "note",
-        session_date=data.session_date,
+        session_date=session_date,
         created_by_id=current_user.id,
         parent_id=parent_id,
         icon=(data.icon or None),
@@ -462,7 +457,7 @@ def apply_page_update(
     # Separate from authorship: ||secrets|| are the GMs' regardless of who wrote
     # the page they sit in.
     secrets = campaign_secrets(db, c)
-    is_author = acts_as_author(page, current_user, runs_it=secrets.is_gm(current_user.id))
+    is_author = acts_as_author(page, current_user, runs_it=runs_now(db, c, current_user))
 
     # Text others can read is published by saving it, never while it is being
     # typed: half a sentence, or a secret not yet wrapped in ||pipes||. The
@@ -519,8 +514,10 @@ def apply_page_update(
         _claim_authorless(page, current_user)
         note_sharing_changes(db, page)
         page.visibility = data.visibility
-    if data.session_date is not None:
-        page.session_date = data.session_date or None
+    # Checked only on a change, as the title is: a page an older version stored
+    # something else on can still be saved.
+    if data.session_date is not None and data.session_date != page.session_date:
+        page.session_date = check_session_date(data.session_date)
     if data.page_type is not None and data.page_type in _PAGE_TYPES:
         page.page_type = data.page_type
     apply_map_choice(db, c, page, current_user, data.map_id, data.map_file_id)
@@ -619,14 +616,14 @@ def delete_page(
     # publicly editable (issue #232), and a GM's only for a page
     # whose author is gone or an empty one (see can_delete_page). Anyone else
     # who wants it gone from their view hides it instead.
-    runs_it = is_gm(db, c, current_user.id)
+    acts_as_gm = runs_now(db, c, current_user)
     visible = page_visible(
-        page, current_user.id, _single_page_shares(db, page, current_user.id), runs_it=runs_it
+        page, current_user.id, _single_page_shares(db, page, current_user.id), runs_it=acts_as_gm
     )
     if not can_delete_page(
         page,
         current_user,
-        runs_it=runs_it,
+        acts_as_gm=acts_as_gm,
         visible=visible,
         has_children=_has_children(db, page),
     ):
@@ -654,7 +651,6 @@ def delete_page(
     # that none hidden with this page shows up once it is gone; the trash notes
     # which, to put them back on a restore. Their map pages' link rows to this
     # page go with the rest just below.
-    purge_expired_trash(db, campaign_id)
     trash_page(db, c, page, current_user)
     # Drop link rows referencing this page from either side.
     db.query(WikiPageLink).filter(

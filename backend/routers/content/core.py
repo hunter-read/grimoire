@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from ...auth import CurrentUser, get_current_user, require_admin
 from ...config import get_db
-from ...models import ContentEntry, ContentPack, Ruleset, RulesetEntry
+from ...models import ContentEntry, Ruleset, RulesetEntry
 from ...services.characters import packs as pack_service
 from ...services.characters import rulesets as rs
 from ...services.characters.user_schemas import catalog_document
@@ -81,13 +81,8 @@ def list_packs(
     db: Session = Depends(get_db),
 ):
     """Every installed content pack, with its licence and credit."""
-    # Installed means on disk: a pack whose directory was removed by hand is
-    # dropped here rather than listed until the next restart.
-    pack_service.prune_removed_packs(db)
-    query = db.query(ContentPack)
-    if schema_id:
-        query = query.filter_by(schema_id=schema_id)
-    packs = query.order_by(ContentPack.name).all()
+    # Installed means on disk, not merely listed in the database.
+    packs = pack_service.installed_packs(db, schema_id)
     return {
         "packs": [
             {

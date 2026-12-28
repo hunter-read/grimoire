@@ -4,7 +4,7 @@ Deleting a page moves it here whole - its text, where it sat in the tree, who
 it was shared with, a map page's pins, and what became of the pins on other
 maps that linked to it - and restoring puts it back under its own id, so links
 pinned to it and its history find it again. It stays ``TRASH_DAYS`` days, then
-is purged (``services/campaigns/wiki_history.py``).
+is purged by a daily job (``services/campaigns/wiki_history.py``).
 
 The trash follows the wiki's rules: a trashed page is listed to whoever could
 read it, and restored or deleted for good by whoever could delete it - its
@@ -23,10 +23,17 @@ from ...config import get_db
 from ...models import User, WikiMapFog, WikiPage, WikiPageShare, WikiTrashedPage
 from ...models.base import utc_iso
 from ...models.wiki_maps import WikiMapPin
-from ...services.campaigns.wiki_history import purge, purge_expired_trash, trash_expires_at
+from ...services.campaigns.wiki_history import purge, trash_expired, trash_expires_at
 from ...services.sql_like import icontains
 from ...text.wikilinks import slugify
-from ._helpers import assert_not_archived, assert_not_locked, can_view, get_campaign_or_404, is_gm
+from ._helpers import (
+    assert_not_archived,
+    assert_not_locked,
+    can_view,
+    get_campaign_or_404,
+    is_gm,
+    runs_now,
+)
 from ._wiki_fog import fog_columns
 from ._wiki_helpers import (
     _ensure_unique_slug,
@@ -142,16 +149,24 @@ def _shares_for(row: WikiTrashedPage, user_id: str) -> dict[str, bool]:
 
 
 class _TrashAccess:
-    """What ``user`` may do with one trashed page."""
+    """What ``user`` may do with one trashed page.
 
-    def __init__(self, row: WikiTrashedPage, user: CurrentUser, *, runs_it: bool) -> None:
+    A GM reads what the GMs' pages hold (`runs_it`), and only one who may act as
+    a GM (`acts_as_gm`) does anything with it.
+    """
+
+    def __init__(
+        self, row: WikiTrashedPage, user: CurrentUser, *, runs_it: bool, acts_as_gm: bool
+    ) -> None:
         page = _as_page(row)
-        self.visible = page_visible(page, user.id, _shares_for(row, user.id), runs_it=runs_it)
+        shares = _shares_for(row, user.id)
+        self.visible = page_visible(page, user.id, shares, runs_it=runs_it)
+        reaches = page_visible(page, user.id, shares, runs_it=acts_as_gm)
         # A trashed page's subpages were lifted out of it when it was deleted.
         self.can_purge = can_delete_page(
-            page, user, runs_it=runs_it, visible=self.visible, has_children=False
+            page, user, acts_as_gm=acts_as_gm, visible=reaches, has_children=False
         )
-        self.can_restore = self.visible and (self.can_purge or row.deleted_by_id == user.id)
+        self.can_restore = reaches and (self.can_purge or row.deleted_by_id == user.id)
 
 
 def _names(db: Session, user_ids: set) -> dict[str, str]:
@@ -173,11 +188,18 @@ def list_trash(
     c = get_campaign_or_404(db, campaign_id)
     if not can_view(c, current_user, db):
         raise HTTPException(403, "Not a member of this campaign")
-    purge_expired_trash(db, campaign_id)
-    db.commit()
-    rows = db.query(WikiTrashedPage).filter_by(campaign_id=campaign_id).all()
+    # One past its time is gone, though the job that deletes it may still be to run.
+    rows = [
+        row
+        for row in db.query(WikiTrashedPage).filter_by(campaign_id=campaign_id)
+        if not trash_expired(row)
+    ]
     runs_it = is_gm(db, c, current_user.id)
-    listed = [(row, _TrashAccess(row, current_user, runs_it=runs_it)) for row in rows]
+    acts_as_gm = runs_it and runs_now(db, c, current_user)
+    listed = [
+        (row, _TrashAccess(row, current_user, runs_it=runs_it, acts_as_gm=acts_as_gm))
+        for row in rows
+    ]
     listed = [(row, access) for row, access in listed if access.visible]
     names = _names(db, {row.deleted_by_id for row, _ in listed} | {row.created_by_id for row, _ in listed})
     listed.sort(key=lambda item: utc_iso(item[0].deleted_at) or "", reverse=True)
@@ -205,9 +227,11 @@ def _trashed_or_404(db: Session, campaign, row_id: str, user: CurrentUser):
     if not can_view(campaign, user, db):
         raise HTTPException(403, "Not a member of this campaign")
     row = db.query(WikiTrashedPage).filter_by(id=row_id, campaign_id=campaign.id).first()
-    if row is None:
+    if row is None or trash_expired(row):
         raise HTTPException(404, "Page not found in the trash")
-    access = _TrashAccess(row, user, runs_it=is_gm(db, campaign, user.id))
+    access = _TrashAccess(
+        row, user, runs_it=is_gm(db, campaign, user.id), acts_as_gm=runs_now(db, campaign, user)
+    )
     if not access.visible:
         raise HTTPException(404, "Page not found in the trash")
     return row, access

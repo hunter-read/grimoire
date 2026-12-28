@@ -3045,6 +3045,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/campaigns/{campaign_id}/open": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record that you opened a campaign
+         * @description Sets the campaign's `last_accessed_at`, which the campaigns list is sorted by. Works on an archived or locked campaign too.
+         */
+        post: operations["open_campaign_api_campaigns__campaign_id__open_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/campaigns/{campaign_id}/owner/token": {
         parameters: {
             query?: never;
@@ -4347,8 +4367,10 @@ export interface paths {
          * Update a character
          * @description Update a character's name and/or field values.
          *
-         *     ``data`` is a partial patch: only the fields it names are touched, so two
-         *     tabs editing different parts of a sheet do not clobber each other.
+         *     ``data`` is a partial patch: only the fields it names are touched. Saves of
+         *     one character run one at a time, each merging into what the last one left,
+         *     so two people editing different parts of a sheet at the same moment both
+         *     keep their changes. Where they edit the same field, the later save wins.
          *
          *     A GM the player let in edits the sheet - its name, values and portrait
          *     framing - but where the character is played, its status and who may edit
@@ -29693,6 +29715,40 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["MemberInviteOut"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    open_campaign_api_campaigns__campaign_id__open_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description An API key, for external integrations (instead of a session). */
+                "X-API-Key"?: string | null;
+            };
+            path: {
+                campaign_id: string;
+            };
+            cookie?: {
+                grimoire_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

@@ -12,6 +12,7 @@ from .core import (
     list_campaigns,
     create_campaign,
     get_campaign,
+    open_campaign,
     update_campaign,
     delete_campaign,
     convert_campaign_to_group,
@@ -116,6 +117,17 @@ def register(router: APIRouter) -> None:
         methods=["POST"],
         summary="Convert a personal campaign into a GM-run group campaign",
         response_model=CampaignOut,
+    )
+    router.add_api_route(
+        "/{campaign_id}/open",
+        open_campaign,
+        methods=["POST"],
+        summary="Record that you opened a campaign",
+        description=(
+            "Sets the campaign's `last_accessed_at`, which the campaigns list is "
+            "sorted by. Works on an archived or locked campaign too."
+        ),
+        status_code=204,
     )
     router.add_api_route(
         "/{campaign_id}/archive",

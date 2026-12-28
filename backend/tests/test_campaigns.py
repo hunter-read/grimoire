@@ -3,6 +3,7 @@ import io
 import os
 import uuid
 import pytest
+from backend.tests._tables import make_person
 from backend.tests.conftest import (
     make_campaign,
     make_game_system,
@@ -78,17 +79,27 @@ class TestListCampaigns:
         assert "next_session" in c  # None when no schedule
 
     def test_opening_campaign_updates_last_accessed(self, client, gm_headers, gm_campaign):
-        before = next(
-            c for c in client.get("/api/campaigns", headers=gm_headers).json()
-            if c["id"] == gm_campaign["id"]
-        )["last_accessed_at"]
-        # Opening the campaign detail records access.
-        client.get(f"/api/campaigns/{gm_campaign['id']}", headers=gm_headers)
-        after = next(
-            c for c in client.get("/api/campaigns", headers=gm_headers).json()
-            if c["id"] == gm_campaign["id"]
-        )["last_accessed_at"]
-        assert after >= before
+        def times():
+            [row] = [
+                c for c in client.get("/api/campaigns", headers=gm_headers).json()
+                if c["id"] == gm_campaign["id"]
+            ]
+            return row["last_accessed_at"], row["updated_at"]
+
+        url = f"/api/campaigns/{gm_campaign['id']}"
+        before, updated = times()
+        # Reading it is not opening it: that is said apart, and is not a change.
+        client.get(url, headers=gm_headers)
+        assert times() == (before, updated)
+        assert client.post(f"{url}/open", headers=gm_headers).status_code == 204
+        assert times()[0] > before
+        assert times()[1] == updated
+
+    def test_opening_a_campaign_you_are_not_in(self, client, admin_headers, gm_campaign):
+        stranger = make_person(client, admin_headers)
+        url = f"/api/campaigns/{gm_campaign['id']}/open"
+        assert client.post(url, headers=stranger.headers).status_code == 403
+        assert client.post("/api/campaigns/nope/open", headers=stranger.headers).status_code == 404
 
 
 class TestCreateCampaign:

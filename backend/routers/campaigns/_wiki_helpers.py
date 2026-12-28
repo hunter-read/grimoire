@@ -12,7 +12,8 @@ from typing import Optional
 from fastapi import HTTPException
 from ...auth import CurrentUser
 from ...models import WikiPage, WikiPageHidden, WikiPageLink, WikiPageShare
-from ._helpers import campaign_secrets, can_view, is_gm, strip_gm_secrets
+from ...services.campaigns.schedule import parse_iso_date
+from ._helpers import campaign_secrets, can_view, is_gm, runs_now, strip_gm_secrets
 from ...text.gm_secrets import is_for_all_gms, secret_spans
 from ...text.wikilinks import (
     MAX_TITLE_LENGTH,
@@ -38,6 +39,18 @@ def check_page_title(title: Optional[str]) -> str:
     if len(title) > MAX_TITLE_LENGTH:
         raise HTTPException(422, f"A page title can be at most {MAX_TITLE_LENGTH} characters")
     return title
+
+
+def check_session_date(value: Optional[str]) -> Optional[str]:
+    """A submitted session date, None for none, or a 400 if it isn't a date.
+
+    Every way a page gets one comes through here: created, updated or imported.
+    """
+    if not value:
+        return None
+    if parse_iso_date(value) is None:
+        raise HTTPException(400, "session_date must be YYYY-MM-DD")
+    return value
 
 
 def parse_page_link_titles(body: str) -> list:
@@ -105,13 +118,14 @@ def page_visible(
 
 
 def page_editable(
-    page: WikiPage, user_id: str, shares: dict[str, bool], *, runs_it: bool = False
+    page: WikiPage, user_id: str, shares: dict[str, bool], *, acts_as_gm: bool = False
 ) -> bool:
     """Who may edit a page, for a user already known to have campaign access.
 
     The author always can. A ``group`` page is editable by every campaign viewer,
     which is what makes a shared party knowledge base work (issue #233), and a
-    ``gms`` page by every GM (`runs_it`), who prepare the game together. A
+    ``gms`` page by every GM who may act as one (`acts_as_gm`, from `runs_now`),
+    as they prepare the game together. A
     ``members`` page is editable by the users the author granted *write* to —
     write implies read, so a write share is also a view share. Campaign ownership
     alone grants nothing here: the GM cannot edit a player's page unless the
@@ -124,7 +138,7 @@ def page_editable(
     if page.visibility == "members":
         return shares.get(page.id, False)
     if page.visibility == "gms":
-        return runs_it
+        return acts_as_gm
     return False
 
 
@@ -144,7 +158,10 @@ class PageAccess:
         self.user_id = user.id
         self.allowed = campaign_checked or can_view(campaign, user, db)
         self.shares = page_shares(db, campaign.id, user.id) if self.allowed else {}
+        # What they read as a GM, and whether they may change it: a GM whose own
+        # campaign access is off does only the first.
         self.runs_it = self.allowed and is_gm(db, campaign, user.id)
+        self.acts_as_gm = self.runs_it and runs_now(db, campaign, user)
 
     def can_view(self, page: WikiPage) -> bool:
         return self.allowed and page_visible(
@@ -153,7 +170,7 @@ class PageAccess:
 
     def can_edit(self, page: WikiPage) -> bool:
         return self.allowed and page_editable(
-            page, self.user_id, self.shares, runs_it=self.runs_it
+            page, self.user_id, self.shares, acts_as_gm=self.acts_as_gm
         )
 
 
@@ -163,11 +180,6 @@ def _single_page_shares(db, page: WikiPage, user_id: str) -> dict[str, bool]:
         return {}
     share = _share_for(db, page, user_id)
     return {page.id: bool(share.can_write)} if share is not None else {}
-
-
-def _runs_for_page(db, page: WikiPage, campaign, user_id: str) -> bool:
-    """Whether the user is one of the GMs, asked only when the page's visibility needs it."""
-    return page.visibility == "gms" and is_gm(db, campaign, user_id)
 
 
 def can_view_page(page: WikiPage, campaign, user: CurrentUser, db) -> bool:
@@ -182,7 +194,8 @@ def can_view_page(page: WikiPage, campaign, user: CurrentUser, db) -> bool:
         page,
         user.id,
         _single_page_shares(db, page, user.id),
-        runs_it=_runs_for_page(db, page, campaign, user.id),
+        # Asked only when the page's visibility needs it, here and below.
+        runs_it=page.visibility == "gms" and is_gm(db, campaign, user.id),
     )
 
 
@@ -194,7 +207,7 @@ def can_edit_page(page: WikiPage, campaign, user: CurrentUser, db) -> bool:
         page,
         user.id,
         _single_page_shares(db, page, user.id),
-        runs_it=_runs_for_page(db, page, campaign, user.id),
+        acts_as_gm=page.visibility == "gms" and runs_now(db, campaign, user),
     )
 
 
@@ -204,7 +217,8 @@ def acts_as_author(page: WikiPage, user: CurrentUser, *, runs_it: bool) -> bool:
     The author does. Once the author's account is gone - a guest removed from
     the campaign, a deleted user - the page's ``created_by_id`` is cleared, and
     the campaign's GMs (`runs_it`) stand in for them, so the page is never left
-    with nobody able to delete it or change who sees it.
+    with nobody able to delete it or change who sees it. To let them change it,
+    pass `runs_now`; `is_gm` is enough for what an author may read.
     """
     if page.created_by_id is None:
         return runs_it
@@ -226,7 +240,7 @@ def is_stub_page(page: WikiPage, *, has_children: bool) -> bool:
 
 
 def can_delete_page(
-    page: WikiPage, user: CurrentUser, *, runs_it: bool, visible: bool, has_children: bool
+    page: WikiPage, user: CurrentUser, *, acts_as_gm: bool, visible: bool, has_children: bool
 ) -> bool:
     """Whether `user`, already known to have campaign access, may delete a page.
 
@@ -235,7 +249,8 @@ def can_delete_page(
     not be able to delete a player's page, or another GM's, either. Anyone who merely wants it out
     of their way can hide it instead.
 
-    Two cases go to the campaign's GMs (`runs_it`), on a page they can see (`visible`): a
+    Two cases go to the campaign's GMs (`acts_as_gm`, from `runs_now`), on a page
+    they can see (`visible`): a
     page whose author is gone (see `acts_as_author`), and a stub
     (`is_stub_page`), which holds nothing to lose - so the pages someone's
     `[[links]]` created can be cleared away. An author-less page no GM
@@ -243,7 +258,7 @@ def can_delete_page(
     """
     if page.created_by_id == user.id:
         return True
-    if not runs_it or not visible:
+    if not acts_as_gm or not visible:
         return False
     return page.created_by_id is None or is_stub_page(page, has_children=has_children)
 

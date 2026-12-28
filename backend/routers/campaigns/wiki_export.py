@@ -2,6 +2,7 @@
 or a Grimoire JSON bundle. See ``wiki_io`` for the formats and the import side.
 """
 
+import datetime
 import io
 import json
 import re
@@ -53,8 +54,8 @@ def _frontmatter(
         lines.append(f"icon_color: {page.icon_color}")
     if page.page_type and page.page_type != "note":
         lines.append(f"page_type: {page.page_type}")
-    if page.session_date:
-        lines.append(f"session_date: {page.session_date}")
+    if session_date := _exported_date(page):
+        lines.append(f"session_date: {session_date}")
     if page.page_type == MAP_PAGE_TYPE:
         if page.map_id and show_map:
             lines.append(f"map: {page.map_id}")
@@ -66,6 +67,16 @@ def _frontmatter(
             lines.append(f"fog: {pins_frontmatter(fog)}")
     lines.append("---")
     return "\n".join(lines)
+
+
+def _exported_date(page: WikiPage) -> Optional[str]:
+    """The page's session date, if it is one: an older version stored whatever it
+    was sent, which could add lines to the front matter and couldn't be imported.
+    One it took in another form, such as ``20260101``, is written out in full."""
+    try:
+        return datetime.date.fromisoformat(page.session_date or "").isoformat()
+    except ValueError:
+        return None
 
 
 def _yaml_scalar(value: str) -> str:
@@ -223,7 +234,7 @@ def export_wiki(
                     "body": body_of(p),
                     "visibility": p.visibility,
                     "page_type": p.page_type,
-                    "session_date": p.session_date,
+                    "session_date": _exported_date(p),
                     "icon": p.icon,
                     "icon_color": p.icon_color,
                     "parent": parent_slug[p.id],

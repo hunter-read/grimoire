@@ -31,6 +31,8 @@ EXPECTED_OPEN = {
     ("PATCH", f"{PREFIX}/members/{{user_id}}"): frozenset({ACCESS_DISABLED}),
     # A member may always leave (the owner removing someone else is refused).
     ("DELETE", f"{PREFIX}/members/{{user_id}}"): BOTH,
+    # When it was last opened, which orders the list: opening it still works.
+    ("POST", f"{PREFIX}/open"): BOTH,
     # Hiding a page is per-user decluttering and writes nothing to the campaign.
     ("POST", f"{PREFIX}/wiki/{{page_id}}/hide"): BOTH,
     ("DELETE", f"{PREFIX}/wiki/{{page_id}}/hide"): BOTH,

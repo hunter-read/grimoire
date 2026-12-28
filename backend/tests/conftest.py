@@ -53,7 +53,9 @@ from backend.models import (  # noqa: E402
 from backend import indexer, password_hash, pdf_worker  # noqa: E402
 from backend.indexer._subprocess import PdfExtractionCrashError  # noqa: E402
 from backend.services import tag_service  # noqa: E402
-from backend.tests import _slices, community_addons  # noqa: E402
+from backend.tests import _read_only_requests, _slices, community_addons  # noqa: E402
+
+_read_only_requests.install(app)
 
 
 # bcrypt's cheapest cost. At the real one every account a test creates and every
@@ -330,6 +332,17 @@ def _unthrottled_scan_status():
     _context.STATUS_INTERVAL = 0.0
     yield
     _context.STATUS_INTERVAL = saved
+
+
+@pytest.fixture(autouse=True)
+def _reading_writes_nothing():
+    """Fail the test in which a GET, or a POST marked ``READ_ONLY``, wrote to the
+    database (see ``_read_only_requests.py`` for the few that may)."""
+    _read_only_requests.take()
+    yield
+    found = _read_only_requests.take()
+    if found:
+        pytest.fail("A request that should only read wrote to the database:\n" + "\n".join(found))
 
 
 # The variables that pick the suite's database, as conftest set them.

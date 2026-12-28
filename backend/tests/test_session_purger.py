@@ -102,6 +102,27 @@ class TestPurgeOnce:
         assert db.query(AuthSession).filter_by(id=session_id).first() is None
 
 
+    def test_one_purge_failing_leaves_the_others_to_run(self, db, purge_user, monkeypatch, caplog):
+        """And the daily thread is still there tomorrow."""
+        ran = []
+
+        def broken(db, **_):
+            raise RuntimeError("no such table")
+
+        monkeypatch.setattr("backend.sessions.purge_expired_sessions", broken)
+        monkeypatch.setattr(
+            "backend.services.campaigns.wiki_history.purge_expired_trash",
+            lambda db: ran.append("trash"),
+        )
+        monkeypatch.setattr(
+            "backend.services.characters.packs.prune_removed_packs",
+            lambda db: ran.append("packs"),
+        )
+        session_purger._purge_once()
+        assert ran == ["trash", "packs"]
+        assert "auth sessions failed: no such table" in caplog.text
+
+
 # These fork a child to stand in for a second worker. pytest's process already
 # has threads, so Python 3.12 warns about forking it; the child only takes a
 # lock and exits, so the warning doesn't apply.

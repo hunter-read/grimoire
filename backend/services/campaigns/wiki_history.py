@@ -203,13 +203,21 @@ def purge(db: Session, rows: list[WikiTrashedPage]) -> None:
         db.delete(row)
 
 
-def purge_expired_trash(db: Session, campaign_id: str) -> None:
-    """Purge a campaign's trashed pages older than ``TRASH_DAYS``. Does not commit.
+def trash_expired(row: WikiTrashedPage) -> bool:
+    """Whether a trashed page is past its time, purged yet or not."""
+    return trash_expires_at(row) < utcnow_naive()
 
-    Run whenever the campaign's trash is read or added to, rather than on a
-    schedule: nothing but the trash itself shows what is in it, so an expired
-    page left in a campaign nobody opens costs only its row.
+
+def purge_expired_trash(db: Session) -> int:
+    """Purge every campaign's trashed pages older than ``TRASH_DAYS``, and commit.
+
+    Run daily (``session_purger``), so reading the trash writes nothing; until
+    it has run, an expired page is left out of the trash by ``trash_expired``.
+    Returns how many went.
     """
     cutoff = utcnow_naive() - datetime.timedelta(days=TRASH_DAYS)
-    rows = db.query(WikiTrashedPage).filter_by(campaign_id=campaign_id).all()
-    purge(db, [row for row in rows if (_stored(row.deleted_at) or cutoff) < cutoff])
+    rows = db.query(WikiTrashedPage).filter(WikiTrashedPage.deleted_at < cutoff).all()
+    if rows:
+        purge(db, rows)
+        db.commit()
+    return len(rows)

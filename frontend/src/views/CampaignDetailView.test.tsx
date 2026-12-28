@@ -13,6 +13,7 @@ vi.mock('../api', () => ({
   default: { get: vi.fn() },
   campaigns: {
     get: vi.fn(),
+    open: vi.fn(() => Promise.resolve()),
     getSchedule: vi.fn(),
     getAvailability: vi.fn(),
     delete: vi.fn(),
@@ -501,6 +502,13 @@ describe('CampaignDetailView permissions', () => {
     // Self-disabled owner loses the edit action.
     expectNoMenuItem(/^Edit$/i)
   })
+})
+
+it('records that the campaign was opened', async () => {
+  mockLoad()
+  renderView()
+  await screen.findByText('Lost Mines')
+  expect(campaigns.open).toHaveBeenCalledWith('c1')
 })
 
 describe('CampaignDetailView member handlers', () => {

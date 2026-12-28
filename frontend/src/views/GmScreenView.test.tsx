@@ -9,7 +9,12 @@ vi.mock('react-router-dom', async (importOriginal) => {
 })
 
 vi.mock('../api', () => ({
-  campaigns: { get: vi.fn(), wikiTitles: vi.fn(), getWikiPage: vi.fn() },
+  campaigns: {
+    get: vi.fn(),
+    open: vi.fn(() => Promise.resolve()),
+    wikiTitles: vi.fn(),
+    getWikiPage: vi.fn(),
+  },
   characters: { update: vi.fn(), portraitUrl: () => '' },
   gmScreen: {
     get: vi.fn(),

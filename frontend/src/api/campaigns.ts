@@ -72,6 +72,8 @@ export const campaigns = {
     }),
   invites: () => client.get('/campaigns/invites'),
   get: (id: Id) => client.get('/campaigns/{campaign_id}', { path: campaign(id) }),
+  // Moves it up the list, which is sorted by when each was last opened.
+  open: (id: Id) => client.post('/campaigns/{campaign_id}/open', { path: campaign(id) }),
   create: (data: BodyOf<'/campaigns', 'post'>) => client.post('/campaigns', { body: data }),
   update: (id: Id, data: BodyOf<'/campaigns/{campaign_id}', 'patch'>) =>
     client.patch('/campaigns/{campaign_id}', { path: campaign(id), body: data }),
