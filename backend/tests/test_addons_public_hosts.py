@@ -154,7 +154,9 @@ class TestResolve:
         assert hosts.first_non_public(found) is None
         assert hosts.first_non_public(hosts.resolve("mixed.example.com", 443)) == "192.168.1.20"
         mapped = hosts.resolve("mapped.example.com", 443)
-        assert hosts.first_non_public(mapped) == "::ffff:127.0.0.1"
+        # Which spelling an address like this gets depends on the Python version.
+        refused = ipaddress.ip_address(hosts.first_non_public(mapped))
+        assert refused == ipaddress.ip_address("::ffff:127.0.0.1")
         assert [str(a) for a in hosts.resolve("zoned.example.com", 443)] == ["fe80::1"]
 
     def test_a_name_that_does_not_resolve_raises(self, dns):
