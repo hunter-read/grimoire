@@ -1,13 +1,9 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { describe, it, expect } from 'vitest'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
+import type { Schema } from '../../api'
 import CompendiumRelated from './CompendiumRelated'
-
-const mockRelated = vi.fn()
-vi.mock('../../api', () => ({
-  compendium: { related: (...a: unknown[]) => mockRelated(...a) },
-}))
 
 const linked = (contentType: string, name: string, overrides: Record<string, unknown> = {}) => ({
   entry_id: name.toLowerCase().replaceAll(' ', '-'),
@@ -20,27 +16,27 @@ const linked = (contentType: string, name: string, overrides: Record<string, unk
   ...overrides,
 })
 
-const group = (contentType: string, label: string, entries: unknown[]) => ({
+const group = (
+  contentType: string,
+  label: string,
+  entries: Schema<'CompendiumRelatedEntry'>[]
+) => ({
   content_type: contentType,
   label,
   label_plural: `${label}s`,
   entries,
 })
 
-const tree = (entryId = 'druid') => (
+const tree = (groups: Schema<'CompendiumRelatedGroup'>[]) => (
   <MemoryRouter>
-    <CompendiumRelated systemId="s1" contentType="class" entryId={entryId} origin="srd" />
+    <CompendiumRelated systemId="s1" groups={groups} />
   </MemoryRouter>
 )
 
-beforeEach(() => {
-  mockRelated.mockReset()
-})
-
 describe('CompendiumRelated', () => {
-  it('lists linked entries by kind, each opening its own page', async () => {
-    mockRelated.mockResolvedValue({
-      groups: [
+  it('lists linked entries by kind, each opening its own page', () => {
+    render(
+      tree([
         group('feature', 'Feature', [
           linked('feature', 'Druidic', { display: 'Druid 1' }),
           linked('feature', 'Wild Shape'),
@@ -48,11 +44,9 @@ describe('CompendiumRelated', () => {
         group('background', 'Background', [
           linked('background', 'Hermit', { ruleset: true, ruleset_name: 'House rules' }),
         ]),
-      ],
-    })
-    render(tree())
-    const section = await screen.findByRole('region', { name: 'Related' })
-    expect(mockRelated).toHaveBeenCalledWith('s1', 'class', 'druid', 'srd')
+      ])
+    )
+    const section = screen.getByRole('region', { name: 'Related' })
     expect(within(section).getByRole('heading', { name: /Features/ })).toHaveTextContent(
       'Features2'
     )
@@ -66,35 +60,24 @@ describe('CompendiumRelated', () => {
     expect(within(section).getByText('from House rules')).toBeInTheDocument()
   })
 
-  it('names an entry that has no name by its id', async () => {
-    mockRelated.mockResolvedValue({
-      groups: [group('class', 'Class', [linked('class', '', { entry_id: 'nameless' })])],
-    })
-    render(tree())
-    expect(await screen.findByRole('link', { name: 'nameless' })).toBeInTheDocument()
+  it('names an entry that has no name by its id', () => {
+    render(tree([group('class', 'Class', [linked('class', '', { entry_id: 'nameless' })])]))
+    expect(screen.getByRole('link', { name: 'nameless' })).toBeInTheDocument()
   })
 
   it('shows a long list a dozen at a time until asked for all of it', async () => {
     const spells = Array.from({ length: 30 }, (_, n) => linked('spell', `Spell ${n}`))
-    mockRelated.mockResolvedValue({ groups: [group('spell', 'Spell', spells)] })
     const user = userEvent.setup()
-    render(tree())
-    expect(await screen.findAllByRole('link')).toHaveLength(12)
+    render(tree([group('spell', 'Spell', spells)]))
+    expect(screen.getAllByRole('link')).toHaveLength(12)
     await user.click(screen.getByRole('button', { name: 'Show all 30 Spells' }))
     expect(screen.getAllByRole('link')).toHaveLength(30)
     await user.click(screen.getByRole('button', { name: 'Show fewer Spells' }))
     expect(screen.getAllByRole('link')).toHaveLength(12)
   })
 
-  it('shows nothing when there are no links, or they could not be read', async () => {
-    mockRelated.mockResolvedValueOnce({
-      groups: [group('spell', 'Spell', [linked('spell', 'Hum')])],
-    })
-    const { rerender, container } = render(tree())
-    expect(await screen.findByRole('link', { name: 'Hum' })).toBeInTheDocument()
-    mockRelated.mockRejectedValueOnce(new Error('no'))
-    rerender(tree('bard'))
-    await waitFor(() => expect(container).toBeEmptyDOMElement())
-    expect(mockRelated).toHaveBeenLastCalledWith('s1', 'class', 'bard', 'srd')
+  it('shows nothing when there are no links', () => {
+    const { container } = render(tree([]))
+    expect(container).toBeEmptyDOMElement()
   })
 })

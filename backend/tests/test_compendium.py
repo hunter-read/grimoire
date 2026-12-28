@@ -698,6 +698,20 @@ class TestRelatedEntries:
             assert [entry["entry_id"] for group in groups for entry in group["entries"]] == ["druid"]
         assert self._related(client, admin_headers, linked, "class/bard") == []
 
+    def test_the_fields_that_name_other_entries_are_said_with_what_they_name(
+        self, client, admin_headers, linked
+    ):
+        def fields(path):
+            response = client.get(
+                f"/api/systems/{linked.id}/compendium/{path}/related", headers=admin_headers
+            )
+            return response.json()["fields"]
+
+        assert fields("subclass/moon") == {"class": ["class"]}
+        # Neither the ids a class holds nor a plain value such as a level.
+        assert fields("class/druid") == {}
+        assert fields("feature/druidic") == {"class": ["class"]}
+
     def test_an_entry_says_which_of_its_fields_only_hold_ids(
         self, client, admin_headers, pack_root, system
     ):

@@ -32,10 +32,18 @@ const COMPONENTS: Components = {
   ),
   th: ({ children }) => <th style={{ ...cell, fontWeight: 600 }}>{children}</th>,
   td: ({ children }) => <td style={cell}>{children}</td>,
-  h1: ({ children }) => <h3 style={{ fontSize: 14, margin: '8px 0 4px' }}>{children}</h3>,
-  h2: ({ children }) => <h3 style={{ fontSize: 14, margin: '8px 0 4px' }}>{children}</h3>,
-  h3: ({ children }) => <h4 style={{ fontSize: 13, margin: '8px 0 4px' }}>{children}</h4>,
-  h4: ({ children }) => <h4 style={{ fontSize: 13, margin: '8px 0 4px' }}>{children}</h4>,
+  h1: ({ children }) => (
+    <h3 style={{ fontSize: 'var(--gc-read-heading, 14px)', margin: '8px 0 4px' }}>{children}</h3>
+  ),
+  h2: ({ children }) => (
+    <h3 style={{ fontSize: 'var(--gc-read-heading, 14px)', margin: '8px 0 4px' }}>{children}</h3>
+  ),
+  h3: ({ children }) => (
+    <h4 style={{ fontSize: 'var(--gc-read-heading, 13px)', margin: '8px 0 4px' }}>{children}</h4>
+  ),
+  h4: ({ children }) => (
+    <h4 style={{ fontSize: 'var(--gc-read-heading, 13px)', margin: '8px 0 4px' }}>{children}</h4>
+  ),
   p: ({ children }) => <p style={{ margin: '0 0 6px' }}>{children}</p>,
   ul: ({ children }) => <ul style={{ margin: '0 0 6px', paddingLeft: 18 }}>{children}</ul>,
   ol: ({ children }) => <ol style={{ margin: '0 0 6px', paddingLeft: 18 }}>{children}</ol>,
@@ -47,7 +55,10 @@ const COMPONENTS: Components = {
  */
 export default function TextMarkdown({ text, className }: { text: string; className?: string }) {
   return (
-    <div className={className} style={{ fontSize: 13, lineHeight: 1.45 }}>
+    <div
+      className={className}
+      style={{ fontSize: 'var(--gc-read-size, 13px)', lineHeight: 'var(--gc-read-leading, 1.45)' }}
+    >
       <ReactMarkdown remarkPlugins={[remarkGfm]} components={COMPONENTS}>
         {text}
       </ReactMarkdown>

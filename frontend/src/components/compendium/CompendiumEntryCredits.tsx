@@ -29,7 +29,7 @@ export default function CompendiumEntryCredits({ credits }: CompendiumEntryCredi
     >
       {credits.map((credit, index) => (
         <div key={index}>
-          <div style={{ display: 'flex', flexWrap: 'wrap', columnGap: 10, fontSize: 13 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', columnGap: 10, fontSize: 14 }}>
             <span style={{ color: 'var(--text-dim)', fontWeight: 600 }}>
               {t('compendium.creditFrom', { name: credit.name })}
             </span>
@@ -40,7 +40,7 @@ export default function CompendiumEntryCredits({ credits }: CompendiumEntryCredi
               style={{
                 margin: '4px 0 0',
                 maxWidth: '78ch',
-                fontSize: 12,
+                fontSize: 14,
                 whiteSpace: 'pre-line',
                 overflowWrap: 'anywhere',
               }}
