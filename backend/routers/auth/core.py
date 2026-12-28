@@ -2,6 +2,7 @@
 from typing import Optional
 
 from fastapi import Cookie, Depends, HTTPException, Request, Response
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from ... import login_devices, passwords
@@ -23,7 +24,7 @@ from ...auth import (
     set_refresh_cookie,
     verify_password,
 )
-from ...config import get_db
+from ...config import begin_write, get_db
 from ...log_context import set_log_user
 from ...models import AuthSession, LeagueMember, User
 from ...usernames import find_by_username, fold_username
@@ -58,6 +59,10 @@ from .._login import issue_login
 from ._schemas import GuestLoginRequest, LoginRequest, SetupRequest
 
 
+# pg_advisory_xact_lock key ("grimsetp" in ASCII).
+_PG_SETUP_LOCK = 0x6772696D73657470
+
+
 def auth_status(db: Session = Depends(get_db)):
     return {
         "initialized": db.query(User).count() > 0,
@@ -75,18 +80,18 @@ def auth_setup(
 ):
     if db.query(User).count() > 0:
         raise HTTPException(400, "Server is already initialized")
-    user = User(
-        username=data.username,
-        hashed_password=hash_password(data.password),
-        role="admin",
-    )
-    db.add(user)
-    db.flush()
-    # Counted again inside the same transaction: two setup requests racing
-    # past the first check would otherwise both create an admin.
-    if db.query(User).count() > 1:
+    # Hashed first, as it takes a moment.
+    hashed = hash_password(data.password)
+    # Counted and inserted under one lock.
+    if db.get_bind().dialect.name == "postgresql":
+        db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": _PG_SETUP_LOCK})
+    else:
+        begin_write(db, immediate=True)
+    if db.query(User).count() > 0:
         db.rollback()
         raise HTTPException(400, "Server is already initialized")
+    user = User(username=data.username, hashed_password=hashed, role="admin")
+    db.add(user)
     db.commit()
     db.refresh(user)
     return issue_login(db, user, response, request)

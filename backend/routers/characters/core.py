@@ -29,6 +29,7 @@ from ...services.catalogue_sources import shows_sources
 from ...services.characters import catalogue
 from ...services.characters import images as char_images
 from ...services.characters import importing
+from ...services.characters.access import locked
 from ...services.characters.user_schemas import schema_row, server_schema_row
 from ...services.characters.sheet_values import (
     resolved_entries as _resolved_entries,
@@ -248,7 +249,7 @@ def _store_schema(
             CharacterSchema.schema_id == schema_id, CharacterSchema.user_id.isnot(None)
         )
         characters = characters.filter(Character.user_id.notin_(own))
-    for character in characters.all():
+    for character in locked(characters).all():
         char_images.prune_images(character, validated)
     db.commit()
 
@@ -369,7 +370,7 @@ def _serialize_character(
         # Whether the viewer may edit it: their own, or one whose player let
         # the campaign's GM in and the viewer is that GM.
         "editable": owned
-        or helpers.gm_may_edit(row, campaign.gm_ids if campaign else (), viewer_id or ""),
+        or helpers.gm_may_edit(row, campaign, viewer_id or ""),
         "created_at": row.created_at.isoformat() if row.created_at else None,
         "updated_at": row.updated_at.isoformat() if row.updated_at else None,
     }
@@ -513,14 +514,25 @@ def update_character(
 ):
     """Update a character's name and/or field values.
 
-    ``data`` is a partial patch: only the fields it names are touched, so two
-    tabs editing different parts of a sheet do not clobber each other.
+    ``data`` is a partial patch: only the fields it names are touched. Saves of
+    one character run one at a time, each merging into what the last one left,
+    so two people editing different parts of a sheet at the same moment both
+    keep their changes. Where they edit the same field, the later save wins.
 
     A GM the player let in edits the sheet - its name, values and portrait
     framing - but where the character is played, its status and who may edit
     it stay the player's.
     """
     row = helpers.editable_character_or_404(db, character_id, current_user.id)
+    # Values are checked against the owner's copy of the sheet, not the GM's:
+    # the character is built on theirs. Reading a sheet's document takes a
+    # moment, so it is done before other saves are held off.
+    schema = _schema_for(db, row.user_id, row.schema_ref)
+    document = _validated_document(schema) if schema else {"fields": {}}
+    name_field = _name_field(document)
+    submitted = _coerce_all(document, data.data or {})
+
+    row = helpers.editable_character_or_404(db, character_id, current_user.id, for_update=True)
     owner = row.user_id == current_user.id
     if not owner and (
         data.campaign_id is not None or data.status is not None or data.gm_can_edit is not None
@@ -529,11 +541,6 @@ def update_character(
             status_code=403, detail="Only the character's player can change that"
         )
 
-    # Values are checked against the owner's copy of the sheet, not the GM's:
-    # the character is built on theirs.
-    schema = _schema_for(db, row.user_id, row.schema_ref)
-    document = _validated_document(schema) if schema else {"fields": {}}
-    name_field = _name_field(document)
     if data.name is not None:
         row.name = data.name.strip()[:200]
 
@@ -572,14 +579,14 @@ def update_character(
         for name in data.unset:
             if name not in pictures:
                 merged.pop(name, None)
-        merged.update(_coerce_all(document, data.data or {}))
+        merged.update(submitted)
 
     # The character's name and its sheet's name field are one value: editing
     # either updates the other, so the list and the sheet never disagree.
     if name_field:
-        submitted = data.data or {}
-        if name_field in submitted and isinstance(submitted[name_field], str):
-            row.name = submitted[name_field].strip()[:200]
+        sent = (data.data or {}).get(name_field)
+        if isinstance(sent, str):
+            row.name = sent.strip()[:200]
         elif data.name is not None:
             if merged is None:
                 merged = dict(row.data if isinstance(row.data, dict) else {})
