@@ -13,6 +13,7 @@ import tarfile
 import tempfile
 import zipfile
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 from PIL import Image
@@ -629,6 +630,31 @@ class TestFormatScan:
         assert book is not None
         assert book.page_count == 5
         assert book.has_thumbnail is True
+
+    @pytest.mark.parametrize("ext", ["png", "cbz"])
+    def test_a_lost_cover_is_made_again(self, ext):
+        """An image's cover is the last step of its scan, a comic's is not."""
+        name = f"lost_{os.path.basename(self.tmp)}.{ext}"
+        path = self.system_dir / "Core" / name
+        if ext == "png":
+            path.write_bytes(_png_bytes())
+        else:
+            with zipfile.ZipFile(path, "w") as z:
+                z.writestr("p01.png", _png_bytes())
+        for _ in range(2):
+            self._scan()
+            book = self._get_book(name)
+            assert (book.has_thumbnail, book.scan_failed, book.page_count) == (True, False, 1)
+            [cover] = Path(self.tmp, "thumbnails", "books").glob("*.webp")
+            cover.unlink()
+
+        # One that can't be made again is not claimed to be there.
+        with patch("backend.indexer.generate_thumbnail", return_value=False):
+            self._scan()
+        assert self._get_book(name).has_thumbnail is False
+        # Failing isn't dying: the next scan tries again.
+        self._scan()
+        assert self._get_book(name).has_thumbnail is True
 
     def test_text_page_count_matches_indexed_pages(self):
         """A search hit must never point past the end of the book."""

@@ -759,7 +759,9 @@ def _scan_books_in_system(
 
             thumb_path = ctx.thumb_path("books", book.title, filepath)
             if needs_thumbnail:
-                _do_book_thumbnail(ctx, book, filepath, filename, thumb_path)
+                _do_book_thumbnail(
+                    ctx, book, filepath, filename, thumb_path, last_step=not needs_page_count
+                )
             if needs_page_count:
                 _do_book_page_count(ctx, book, filepath, filename)
     if recurse and only_filename is None:
