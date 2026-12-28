@@ -1,5 +1,11 @@
 import { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react'
-import { useParams, useNavigate, useSearchParams, useLocation } from 'react-router-dom'
+import {
+  useParams,
+  useNavigate,
+  useSearchParams,
+  useLocation,
+  useNavigationType,
+} from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { LuArrowLeft, LuDownload } from 'react-icons/lu'
 import api, { bookPageUrl, mediaUrl } from '../api'
@@ -60,6 +66,8 @@ const READER_MODE_LIST: readonly ReaderMode[] = ['page', 'spread', 'pdf']
 const READER_MODES: readonly unknown[] = READER_MODE_LIST
 const isReaderMode = (value: unknown): value is ReaderMode => READER_MODES.includes(value)
 
+const pageInAddress = (params: URLSearchParams) => parseInt(params.get('page') ?? '') || 1
+
 export default function ReaderView() {
   const { t } = useTranslation()
   // A book left open at the table shouldn't lock the screen (issue #1092).
@@ -67,6 +75,7 @@ export default function ReaderView() {
   const { bookId = '' } = useParams()
   const navigate = useNavigate()
   const location = useLocation()
+  const navigationType = useNavigationType()
   const [searchParams, setSearchParams] = useSearchParams()
   // Capture the referring path on mount so the back button always exits the reader in one click,
   // regardless of how many jump-navigation history entries were pushed (ToC, bookmarks, search).
@@ -85,7 +94,8 @@ export default function ReaderView() {
     if (!confirmLeavePdf()) return
     pdfDirtyRef.current = false
     if (backPathRef.current) void navigate(backPathRef.current, { state: { restoreView: true } })
-    else void navigate(-1)
+    // Past the pages jumped to as well, each of which is an entry of its own.
+    else void navigate(-1 - (location.state?.readerJumps ?? 0))
   }
 
   const _prefs = getBookPrefs(bookId)
@@ -154,7 +164,6 @@ export default function ReaderView() {
   const contentRef = useRef<HTMLDivElement>(null)
   // Set below once zoom state exists; goToPage calls it to carry zoom over.
   const turnPanRef = useRef<((direction: number) => void) | null>(null)
-  const isMountedSyncRef = useRef(false)
   // When true, the next setSearchParams call will push a new history entry
   // rather than replacing the current one. Set before any jump navigation
   // (ToC, bookmarks) so the back button returns to the page before the jump.
@@ -427,18 +436,57 @@ export default function ReaderView() {
     pruneCache(preloadCacheRef, PRELOAD_CACHE_MAX)
   }, [currentPage, mode, book, bookId, totalPages, contentToken])
 
+  // For the contents, bookmarks and search hits: the browser's Back button
+  // returns to the page left. A jump to the page on screen is no entry of its own.
+  const jumpToPage = useCallback(
+    (page: number, currentMode?: ReaderMode) => {
+      const from = currentPageRef.current
+      goToPage(page, currentMode)
+      pushNextRef.current = currentPageRef.current !== from
+    },
+    [goToPage]
+  )
+
+  // The browser's Back and Forward go to the page of the entry they land on. The
+  // view mode stays as it is, and the address follows it below.
+  const handledEntryRef = useRef(location.key)
+  // The state of an entry just written, until the router renders it: a page
+  // turned right after a jump would otherwise lose the jump from the count.
+  const writtenStateRef = useRef<{ readerJumps?: number } | null>(null)
   useEffect(() => {
-    if (!isMountedSyncRef.current) {
-      isMountedSyncRef.current = true
+    if (handledEntryRef.current === location.key) return
+    handledEntryRef.current = location.key
+    writtenStateRef.current = null
+    if (navigationType !== 'POP') return
+    const page = pageInAddress(searchParams)
+    if (totalPages > 0) {
+      goToPage(page, isTextBook(book) ? 'page' : undefined)
       return
     }
-    const params: Record<string, string> = {}
-    if (currentPage > 1) params.page = String(currentPage)
-    if (mode !== 'page') params.view = mode
+    // Still loading: the book clamps the page once its length is known.
+    currentPageRef.current = page
+    setCurrentPage(page)
+    setPageInput(String(page))
+  }, [location.key]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The address says which page is open from the start, as a book resumed where
+  // it was left opens without one, and Back would not know where to return.
+  useEffect(() => {
+    // The ref, as the effect above may just have moved on from `currentPage`.
+    const page = currentPageRef.current
     const push = pushNextRef.current
     pushNextRef.current = false
-    setSearchParams(params, { replace: !push })
-  }, [currentPage, mode]) // eslint-disable-line react-hooks/exhaustive-deps
+    const shown = pageInAddress(searchParams) === page
+    if (shown && (searchParams.get('view') ?? 'page') === mode) return
+    const params: Record<string, string> = {}
+    if (page > 1) params.page = String(page)
+    if (mode !== 'page') params.view = mode
+    const current = writtenStateRef.current ?? location.state
+    const jumps = (current?.readerJumps ?? 0) + (push ? 1 : 0)
+    const state = jumps ? { ...current, readerJumps: jumps } : current
+    writtenStateRef.current = state
+    setSearchParams(params, { replace: !push, ...(state && { state }) })
+  }, [currentPage, mode, location.key]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (mode === 'spread') goToPage(currentPage, 'spread')
@@ -470,13 +518,7 @@ export default function ReaderView() {
 
   // A text document always turns one page at a time, whatever the view mode.
   const goToTextPage = useCallback((page: number) => goToPage(page, 'page'), [goToPage])
-  const jumpToTextPage = useCallback(
-    (page: number) => {
-      pushNextRef.current = true
-      goToTextPage(page)
-    },
-    [goToTextPage]
-  )
+  const jumpToTextPage = useCallback((page: number) => jumpToPage(page, 'page'), [jumpToPage])
   const readsAsText = isTextBook(book)
 
   const step = mode === 'spread' ? 2 : 1
@@ -659,7 +701,7 @@ export default function ReaderView() {
       <TextBookViewer
         book={book}
         bookId={bookId}
-        backPath={backPathRef.current}
+        onBack={goBack}
         page={currentPage}
         onPageChange={goToTextPage}
         onJumpToPage={jumpToTextPage}
@@ -857,7 +899,10 @@ export default function ReaderView() {
               />
             </Suspense>
           ) : pdfInFrame ? (
+            // A new frame for each page: pointing this one at another page adds a
+            // step of its own to the browser's history.
             <iframe
+              key={currentPage}
               src={mediaUrl(`/books/${bookId}/file`) + `#page=${currentPage}`}
               style={{ width: '100%', height: '100%', border: 'none' }}
               title={book.title}
@@ -909,8 +954,7 @@ export default function ReaderView() {
             bookId={bookId}
             currentPage={currentPage}
             onGoToPage={(page: number) => {
-              pushNextRef.current = true
-              goToPage(page)
+              jumpToPage(page)
             }}
             onClose={() => setPanel(null)}
           />
@@ -920,8 +964,7 @@ export default function ReaderView() {
             bookId={bookId}
             onGoToPage={(page: number, q?: string) => {
               setActiveSearchQuery(q || null)
-              pushNextRef.current = true
-              goToPage(page)
+              jumpToPage(page)
             }}
             onClose={() => {
               setActiveSearchQuery(null)
@@ -936,8 +979,7 @@ export default function ReaderView() {
             refreshKey={bookmarkRefreshKey}
             onGoToPage={(page: number, text?: string | null) => {
               setActiveHighlight(text || null)
-              pushNextRef.current = true
-              goToPage(page)
+              jumpToPage(page)
             }}
             onClose={() => setPanel(null)}
           />
@@ -954,8 +996,7 @@ export default function ReaderView() {
             pageUrl={pageUrl}
             sourcePath={book.relative_path}
             onShowPage={(page: number) => {
-              pushNextRef.current = true
-              goToPage(page)
+              jumpToPage(page)
             }}
             onClose={() => setPanel(null)}
           />

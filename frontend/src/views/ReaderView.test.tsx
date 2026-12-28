@@ -57,8 +57,16 @@ const mockIsMobile = { value: false }
 vi.mock('../hooks/useIsMobile', () => ({ default: () => mockIsMobile.value }))
 
 // Capture setSearchParams and navigate calls so we can assert behaviour.
-const mockSetSearchParams = vi.fn()
+// The address changes when it is set, as the real one does.
+const mockSetSearchParams = vi.fn<
+  (params: Record<string, string>, options?: { replace?: boolean; state?: unknown }) => void
+>((params) => {
+  mockSearchParams.value = new URLSearchParams(params)
+})
 const mockNavigate = vi.fn()
+beforeEach(() => {
+  mockSearchParams.value = new URLSearchParams()
+})
 // The URL's query, as useSearchParams reports it; a test may open at ?page=N.
 const mockSearchParams = { value: new URLSearchParams() }
 vi.mock('react-router-dom', async (importOriginal) => {
