@@ -1,10 +1,15 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import MarkdownBookPage from './MarkdownBookPage'
+import type { TocNode } from './TocEntry'
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k }) }))
 
-const show = (text: string, page = 1) => render(<MarkdownBookPage text={text} page={page} />)
+const onSelectHeading = vi.fn()
+
+const show = (text: string, page = 1, toc: TocNode[] = []) =>
+  render(<MarkdownBookPage text={text} page={page} toc={toc} onSelectHeading={onSelectHeading} />)
 
 describe('MarkdownBookPage', () => {
   it('draws headings one level below the book title', () => {
@@ -58,6 +63,29 @@ describe('MarkdownBookPage', () => {
   it('keeps the lines of a stat block apart', () => {
     const { container } = show('**Fireball**\nLevel: 3\nRange: 150 ft')
     expect(container.querySelectorAll('p br')).toHaveLength(2)
+  })
+
+  it('breaks lines at <br> and reads loose bold, in a table too', () => {
+    const { container } = show('| **Omens ** |\n| --- |\n| one<br />two |')
+    expect(screen.getByText('Omens').tagName).toBe('STRONG')
+    expect(container.querySelectorAll('td br')).toHaveLength(1)
+    expect(container).not.toHaveTextContent('<br')
+  })
+
+  it('fills a [TOC] line with the headings of the book', async () => {
+    const child: TocNode = { title: 'Omens', page: 4, level: 2, position: 0, children: [] }
+    const toc: TocNode[] = [{ title: 'Doom', page: 3, level: 1, position: 0, children: [child] }]
+    show('[TOC]', 1, toc)
+    const contents = screen.getByRole('navigation', { name: 'toc.sidebarTitle' })
+    expect(contents).toHaveTextContent('DoomOmens')
+    await userEvent.click(screen.getByRole('button', { name: 'Omens' }))
+    expect(onSelectHeading).toHaveBeenCalledWith(child)
+  })
+
+  it('leaves no trace of a [TOC] line in a book without headings', () => {
+    const { container } = show('[toc]\n\nBody with [TOC] in it')
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
+    expect(container.textContent?.trim()).toBe('Body with [TOC] in it')
   })
 
   it('draws footnotes without dead links or a visible heading', () => {

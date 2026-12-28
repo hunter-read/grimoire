@@ -34,6 +34,8 @@ const HEADING_STYLE: CSSProperties = {
   letterSpacing: '0.02em',
   lineHeight: 1.3,
   margin: '1.2em 0 0.5em',
+  // Room above a heading the contents scrolled to.
+  scrollMarginTop: 16,
 }
 
 // The book's title is the page's h1, so a file's own headings are announced one

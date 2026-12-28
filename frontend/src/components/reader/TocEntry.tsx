@@ -8,7 +8,8 @@ export type TocNode = Schema<'TocEntry'>
 interface Props {
   node: TocNode
   currentPage: number
-  onGoToPage: (page: number) => void
+  /** Given the entry too, as a Markdown book goes to the heading on the page. */
+  onGoToPage: (page: number, node: TocNode) => void
   depth?: number
   startCollapsed?: boolean
 }
@@ -73,7 +74,7 @@ export default function TocEntry({
           <span style={{ width: 16, flexShrink: 0 }} />
         )}
         <button
-          onClick={() => onGoToPage(node.page)}
+          onClick={() => onGoToPage(node.page, node)}
           aria-current={isActive ? 'location' : undefined}
           style={{
             flex: 1,

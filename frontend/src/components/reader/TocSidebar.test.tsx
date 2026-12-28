@@ -70,9 +70,15 @@ describe('TocSidebar', () => {
     vi.mocked(api.get).mockResolvedValue({ toc: shortToc })
     renderToc({ onGoToPage, onClose })
     await userEvent.click(await screen.findByText('Chapter 2'))
-    expect(onGoToPage).toHaveBeenCalledWith(10)
+    expect(onGoToPage).toHaveBeenCalledWith(10, expect.objectContaining({ title: 'Chapter 2' }))
     await userEvent.click(screen.getByRole('button', { name: 'Close table of contents' }))
     expect(onClose).toHaveBeenCalled()
+  })
+
+  it('shows the entries it is given without fetching them', () => {
+    renderToc({ entries: shortToc })
+    expect(screen.getByText('Chapter 1')).toBeInTheDocument()
+    expect(api.get).not.toHaveBeenCalled()
   })
 
   it('says so when the book has no TOC, including when loading fails', async () => {

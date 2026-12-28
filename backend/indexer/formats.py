@@ -95,6 +95,7 @@ COMIC_EXTS = frozenset(ext for ext, spec in _FORMATS.items() if spec.family == "
 # MIME types by family, for the router-side checks that only have a Book row.
 FITZ_MIMES = frozenset(spec.mime for spec in _FORMATS.values() if spec.family == "fitz")
 TEXT_MIMES = frozenset(spec.mime for spec in _FORMATS.values() if spec.family == "text")
+MARKDOWN_MIME = _FORMATS[".md"].mime
 COMIC_MIMES = frozenset(spec.mime for spec in _FORMATS.values() if spec.family == "comic")
 
 # Every MIME whose text lands in the FTS index.

@@ -224,7 +224,7 @@ router.add_api_route(
     response_model=BookCoverResponse,
 )
 router.add_api_route(
-    "/{book_id}/toc", get_book_toc, methods=["GET"], summary="PDF table of contents",
+    "/{book_id}/toc", get_book_toc, methods=["GET"], summary="Table of contents",
     response_model=TocResponse,
 )
 router.add_api_route(

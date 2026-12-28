@@ -253,6 +253,9 @@ def _index_text_document(book: Book, session: Session) -> bool:
         _commit(session, f"commit empty text doc '{book.filepath}'")
         return True
 
+    # A book handed back to be paged again (migration 0099) keeps its old pages
+    # until the new ones replace them here.
+    session.execute(text("DELETE FROM book_pages WHERE book_id = :bid"), {"bid": book.id})
     for page_data in pages:
         session.execute(
             text(

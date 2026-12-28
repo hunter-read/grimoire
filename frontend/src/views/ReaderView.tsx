@@ -470,6 +470,13 @@ export default function ReaderView() {
 
   // A text document always turns one page at a time, whatever the view mode.
   const goToTextPage = useCallback((page: number) => goToPage(page, 'page'), [goToPage])
+  const jumpToTextPage = useCallback(
+    (page: number) => {
+      pushNextRef.current = true
+      goToTextPage(page)
+    },
+    [goToTextPage]
+  )
   const readsAsText = isTextBook(book)
 
   const step = mode === 'spread' ? 2 : 1
@@ -655,6 +662,7 @@ export default function ReaderView() {
         backPath={backPathRef.current}
         page={currentPage}
         onPageChange={goToTextPage}
+        onJumpToPage={jumpToTextPage}
       />
     )
   }
