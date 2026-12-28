@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import type { Schema } from '../../api'
 import { compendiumEntryPath } from './compendiumPaths'
+import './compendium.css'
 
 type Result = Schema<'CompendiumSearchResult'> | Schema<'CompendiumEntry'>
 
@@ -30,7 +31,11 @@ export default function CompendiumResultList({
 }: CompendiumResultListProps) {
   const { t } = useTranslation()
   return (
-    <ul role="list" style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: 6 }}>
+    <ul
+      className="compendium-list"
+      role="list"
+      style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: 6 }}
+    >
       {results.map((entry) => {
         const systems = 'systems' in entry ? entry.systems || [] : []
         const target = systemId || systems[0]?.id
@@ -63,7 +68,7 @@ export default function CompendiumResultList({
             >
               <span style={{ fontWeight: 600 }}>{entry.name}</span>
               {meta.length ? (
-                <span style={{ display: 'block', fontSize: 12, color: 'var(--text-muted)' }}>
+                <span style={{ display: 'block', fontSize: 14, color: 'var(--text-muted)' }}>
                   {meta.join(' · ')}
                 </span>
               ) : null}

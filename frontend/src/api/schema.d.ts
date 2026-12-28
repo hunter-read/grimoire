@@ -13109,6 +13109,10 @@ export interface components {
          * @description What an entry is linked to, read out of the entries' own fields.
          */
         CompendiumRelatedResponse: {
+            /** Fields */
+            fields?: {
+                [key: string]: string[];
+            };
             /** Groups */
             groups?: components["schemas"]["CompendiumRelatedGroup"][];
         };

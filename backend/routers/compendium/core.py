@@ -181,10 +181,10 @@ def get_related_entries(
     """The entries this one refers to and those that refer to it, by content type."""
     system = svc.readable_system(db, system_id, current_user)
     comp = svc.load(db, system, current_user.id)
-    groups = svc.related_entries(db, comp, content_type, entry_id, origin)
-    if groups is None:
+    related = svc.related_entries(db, comp, content_type, entry_id, origin)
+    if related is None:
         raise HTTPException(status_code=404, detail="Entry not found")
-    return {"groups": groups}
+    return related
 
 
 def search_system_compendium(

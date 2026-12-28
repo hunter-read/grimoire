@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import FieldRenderer from './FieldRenderer'
 import type { FieldDefinition } from './FieldRenderer'
 import { isMarkdownField } from './markdownField'
@@ -31,6 +32,8 @@ export interface ContentEntryDetailProps {
   hideEmpty?: boolean
   // Fields to leave out whatever they hold.
   omit?: string[]
+  // Draws a field's plain text, in place of the text itself.
+  renderText?: (name: string, definition: FieldDefinition, text: string) => ReactNode
 }
 
 const isEmpty = (value: unknown) =>
@@ -38,6 +41,12 @@ const isEmpty = (value: unknown) =>
   value === null ||
   value === '' ||
   (Array.isArray(value) && value.length === 0)
+
+// Past this a value wraps in its cell, with the rest of the row empty beside it.
+const LONG_VALUE = 40
+// Text or a list of texts: a row of objects or a stored id is not what is shown.
+const isLong = (value: unknown) =>
+  [value].flat().every((item) => typeof item === 'string') && String(value).length > LONG_VALUE
 
 /**
  * One entry, rendered read-only through the same FieldRenderer the sheet uses.
@@ -51,6 +60,7 @@ export default function ContentEntryDetail({
   typeDefinition,
   hideEmpty = false,
   omit = [],
+  renderText,
 }: ContentEntryDetailProps) {
   const fields = typeDefinition.fields || {}
   const identity = typeDefinition.identity_field || 'name'
@@ -81,9 +91,12 @@ export default function ContentEntryDetail({
               definition.type === 'textarea'
                 ? {
                     gridColumn: '1 / -1',
+                    maxWidth: 'var(--gc-read-measure, none)',
                     whiteSpace: isMarkdownField(definition) ? undefined : 'pre-wrap',
                   }
-                : undefined
+                : hideEmpty && isLong(entry.data?.[name])
+                  ? { gridColumn: '1 / -1' }
+                  : undefined
             }
           >
             <FieldRenderer
@@ -91,6 +104,7 @@ export default function ContentEntryDetail({
               definition={definition}
               value={entry.data?.[name]}
               readOnly
+              renderText={renderText && ((text) => renderText(name, definition, text))}
             />
           </div>
         ))}

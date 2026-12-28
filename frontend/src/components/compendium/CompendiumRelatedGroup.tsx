@@ -26,10 +26,10 @@ export default function CompendiumRelatedGroup({
 
   return (
     <div style={{ marginBottom: 18 }}>
-      <h3 style={{ margin: '0 0 8px', fontSize: 15 }}>
+      <h3 style={{ margin: '0 0 8px', fontSize: 16 }}>
         {label}
         {entries.length > 1 ? (
-          <span style={{ marginLeft: 8, fontSize: 12, color: 'var(--text-muted)' }}>
+          <span style={{ marginLeft: 8, fontSize: 14, color: 'var(--text-muted)' }}>
             {entries.length}
           </span>
         ) : null}
@@ -68,14 +68,14 @@ export default function CompendiumRelatedGroup({
                   borderRadius: 8,
                   background: 'var(--bg-card)',
                   color: 'var(--text)',
-                  fontSize: 14,
+                  fontSize: 16,
                   overflowWrap: 'anywhere',
                   textDecoration: 'none',
                 }}
               >
                 {entry.name || entry.entry_id}
                 {meta.length ? (
-                  <span style={{ display: 'block', fontSize: 12, color: 'var(--text-muted)' }}>
+                  <span style={{ display: 'block', fontSize: 14, color: 'var(--text-muted)' }}>
                     {meta.join(' · ')}
                   </span>
                 ) : null}

@@ -104,7 +104,7 @@ export default function CompendiumBrowse({
           {label}
         </h2>
         {result ? (
-          <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>
+          <span style={{ fontSize: 14, color: 'var(--text-muted)' }}>
             {t('compendium.entryCount', { count: result.total })}
           </span>
         ) : null}
@@ -203,7 +203,7 @@ export default function CompendiumBrowse({
           >
             {t('compendium.previous')}
           </button>
-          <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+          <span style={{ fontSize: 14, color: 'var(--text-muted)' }}>
             {t('compendium.pageOf', { page: state.page, pages })}
           </span>
           <button

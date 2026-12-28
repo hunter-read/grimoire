@@ -52,7 +52,13 @@ export default function MultiSelectField({
     return (
       <div className="gc-field gc-field-readonly">
         {hideLabel ? null : <div style={fieldLabel}>{definition.label || name}</div>}
-        <div style={{ padding: '6px 8px', fontSize: 14, color: 'var(--text)' }}>
+        <div
+          style={{
+            padding: '6px 8px',
+            fontSize: 'var(--gc-read-size, 14px)',
+            color: 'var(--text)',
+          }}
+        >
           {labels.length ? labels.join(', ') : print ? '' : '—'}
         </div>
       </div>

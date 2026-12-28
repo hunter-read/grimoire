@@ -77,7 +77,7 @@ export const fieldInput: CSSProperties = {
 
 export const fieldLabel: CSSProperties = {
   display: 'block',
-  fontSize: 11,
+  fontSize: 'var(--gc-label-size, 11px)',
   textTransform: 'uppercase',
   letterSpacing: '0.04em',
   color: 'var(--text-muted)',

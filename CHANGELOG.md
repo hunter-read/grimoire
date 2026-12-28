@@ -23,7 +23,7 @@ Release candidates are omitted; their contents are rolled into the stable releas
 - Share links for character portraits and campaign tokens, which always show the current picture
 - An app connected over MCP can read your theme and its colors, to match how your Grimoire looks
 - The desktop and mobile apps can sign in with single sign-on (OpenID Connect), once you say yes in the browser and with nothing to change at the provider. Set `OIDC_APP_SIGN_IN=false` to turn it off
-- **Compendium entries link to each other**: a class lists its subclasses, features and spells, and each of them links back. It works with the content packs you already have
+- **Compendium entries link to each other**: a class lists its subclasses, features and spells, and each of them links back. Names in an entry open the entry they name, and it works with the content packs you already have
 - Markdown (`.md`) books are shown formatted in the reader, with headings, lists and tables
 
 ### Changed
@@ -31,6 +31,7 @@ Release candidates are omitted; their contents are rolled into the stable releas
 - A `||secret||` in a note is read only by the GM who wrote it, and each GM has a GM screen of their own
 - **The GM screen is out of beta** and follows play live: players' hit points, pinned notes and changes made on your other devices appear within a moment
 - Scan progress, duplicate scans and the log view are sent to open pages instead of being asked for every few seconds. Other apps can still poll the same endpoints
+- Compendium pages are easier to read, with larger text, roomier lines and shorter line lengths
 - Each Compendium entry now ends with the full credit of its own pack or ruleset, and other Compendium pages just list the packs and their licenses
 - Character sheets with many formulas recalculate faster, as each formula is read once rather than on every update
 - Lists and the app itself load faster without a reverse proxy, as Grimoire now compresses them itself. Set `COMPRESS_RESPONSES=false` to leave that to your proxy
