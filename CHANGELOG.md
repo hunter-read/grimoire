@@ -58,6 +58,7 @@ Release candidates are omitted; their contents are rolled into the stable releas
 
 ### Fixed
 
+- The browser's Back and Forward buttons follow the reader: after a jump from the contents, a bookmark or a search hit, Back returns to the page you left
 - Text and Markdown books saved on Windows are split into pages again by the next scan, instead of staying one long unformatted page
 - In select mode, focus no longer jumps to the add-tags box whenever the page updates, such as when a dialog opens or a card is selected
 - Bulk editing systems from the Library or Armory no longer cuts their descriptions down to the few hundred characters the grid shows

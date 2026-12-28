@@ -11,11 +11,7 @@ import type { Schema } from '../../api'
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k }) }))
 
-const navigate = vi.fn()
-vi.mock('react-router-dom', async () => {
-  const actual = await vi.importActual('react-router-dom')
-  return { ...actual, useNavigate: () => navigate }
-})
+const onBack = vi.fn()
 
 vi.mock('../../api', () => ({
   default: { get: vi.fn() },
@@ -35,13 +31,17 @@ const onJump = vi.fn()
 function Reader({
   startPage = 1,
   ...props
-}: Omit<ComponentProps<typeof TextBookViewer>, 'page' | 'onPageChange' | 'onJumpToPage'> & {
+}: Omit<
+  ComponentProps<typeof TextBookViewer>,
+  'page' | 'onPageChange' | 'onJumpToPage' | 'onBack'
+> & {
   startPage?: number
 }) {
   const [page, setPage] = useState(startPage)
   return (
     <TextBookViewer
       {...props}
+      onBack={onBack}
       page={page}
       onPageChange={setPage}
       onJumpToPage={(p) => {
@@ -59,7 +59,6 @@ function setup({
 }: {
   favorite?: boolean
   book?: Record<string, unknown>
-  backPath?: string
   startPage?: number
 } = {}) {
   vi.mocked(useFavorites).mockReturnValue({
@@ -175,16 +174,10 @@ describe('TextBookViewer', () => {
     await waitFor(() => expect(screen.getByText('reader.textUnavailable')).toBeInTheDocument())
   })
 
-  it('navigates back to the provided path', async () => {
-    setup({ backPath: '/system/x' })
-    await userEvent.click(screen.getByLabelText('reader.back'))
-    expect(navigate).toHaveBeenCalledWith('/system/x')
-  })
-
-  it('falls back to history when no back path is given', async () => {
+  it('leaves the reader with its back button', async () => {
     setup()
     await userEvent.click(screen.getByLabelText('reader.back'))
-    expect(navigate).toHaveBeenCalledWith(-1)
+    expect(onBack).toHaveBeenCalledTimes(1)
   })
 
   it('toggles favourite state', async () => {

@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import usePageTitle from '../../hooks/usePageTitle'
 import useAsyncAction from '../../hooks/useAsyncAction'
@@ -50,7 +49,7 @@ const btnStyle = {
 interface TextBookViewerProps {
   book: Schema<'BookDetail'>
   bookId: string
-  backPath?: string | null
+  onBack: () => void
   /** The page on show; the reader keeps it, with the address and the last page read. */
   page: number
   onPageChange: (page: number) => void
@@ -61,14 +60,13 @@ interface TextBookViewerProps {
 export default function TextBookViewer({
   book,
   bookId,
-  backPath,
+  onBack,
   page,
   onPageChange,
   onJumpToPage,
 }: TextBookViewerProps) {
   const { t } = useTranslation()
   usePageTitle(book.title)
-  const navigate = useNavigate()
   const { isFavorite, toggleFavorite } = useFavorites()
   const { run: runFavorite, error: favoriteError } = useAsyncAction()
   const totalPages = book?.page_count || 1
@@ -177,7 +175,7 @@ export default function TextBookViewer({
         }}
       >
         <button
-          onClick={() => void (backPath ? navigate(backPath) : navigate(-1))}
+          onClick={onBack}
           aria-label={t('reader.back')}
           style={{
             background: 'none',
