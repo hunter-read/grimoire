@@ -5,6 +5,23 @@ it is reachable from the internet.
 
 ---
 
+## Set up before you expose it
+
+**Never put a brand-new instance with no accounts on the public internet.** A new Grimoire
+has nobody to sign in as, so the setup page is open to anyone who can reach it, and whoever
+completes it becomes the admin. That is how the first account has to be made; it is only
+safe while you are the only one who can get there.
+
+Do one of these first, and only then forward a port, publish a hostname or start a tunnel:
+
+- Start Grimoire on your own machine or network, open it, and create the admin account.
+- Or drop a `users.json` with an admin in it into the data directory before the first start.
+  See [Pre-seeding users](users-and-permissions.md#pre-seeding-users).
+
+The same goes for an instance started again on an empty `DATA_PATH` or a new database, such
+as after moving hosts or a volume that didn't mount: it is a new instance until it has an
+account. Once one exists, the setup page no longer creates any.
+
 ## Non-root container
 
 The image does not run Grimoire as root. It starts as root only to hand `DATA_PATH` to an

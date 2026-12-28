@@ -49,7 +49,7 @@ backend on port 9481.
 | [`backend/session_creator.py`](../backend/session_creator.py) | Campaign session scheduling - apply recurrence on startup and auto-create upcoming sessions. |
 | [`backend/sessions.py`](../backend/sessions.py) | Login-session lifecycle behind refresh tokens: issue, rotate, revoke. Access tokens stay stateless; this is what makes a session revocable. |
 | [`backend/schedule_owner.py`](../backend/schedule_owner.py) | Picks the one worker that runs the scheduled rescans and backups (`scheduler.py`, `backup_scheduler.py`), by a file lock held for the life of the process, and keeps them in line with their settings. |
-| [`backend/session_purger.py`](../backend/session_purger.py) | Daily background thread deleting long-dead `auth_sessions` rows. Claims a file lock so only one worker runs it. |
+| [`backend/session_purger.py`](../backend/session_purger.py) | Daily background thread deleting what has expired: long-dead `auth_sessions` rows, wiki pages past their 30 days in the trash, and the rows of content packs whose folder is gone. Claims a file lock so only one worker runs it. |
 | [`backend/seed_users.py`](../backend/seed_users.py) | First-run / env-driven user pre-seeding. |
 
 #### Router package shape

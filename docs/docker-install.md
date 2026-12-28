@@ -265,6 +265,8 @@ http://localhost:9481
 
 The first time you visit, you will be prompted to create an admin account. Pick a username and password - this is your login for the app.
 
+> **Do this before Grimoire can be reached from the internet.** Until the first account exists, whoever opens the page can create the admin. See [Set up before you expose it](security.md#set-up-before-you-expose-it).
+
 Grimoire will start indexing your library in the background. For large collections this can take several minutes. You can already browse the app while it works.
 
 ---

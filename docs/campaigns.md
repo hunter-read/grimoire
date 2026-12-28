@@ -67,6 +67,7 @@ Campaign members can set a **character name** per campaign (editable by both the
 Each user has a **campaign access** toggle (admins manage it per user in **Settings → People**; enabled by default). Disabling it does **not** delete any existing campaigns - it only:
 
 - Prevents the user from creating campaigns, being added to new ones, and editing/linking resources.
+- Stops them acting as a GM where they are one: they still read what the GMs do, but can't change the GMs' notes, hidden map pins, the campaign's rulesets or a player's sheet they were let into.
 - Keeps their read access to campaigns they already own or belong to; in member lists they are flagged as **Access disabled**.
 - Locks any campaign they **own** to read-only for everyone until the owner's access is restored. Players keep view access but can't edit the wiki, session notes, availability, or their character details; they can still decline an invitation, leave the campaign, or hide wiki pages from their own view.
 
