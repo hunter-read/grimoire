@@ -28,7 +28,7 @@ from ...auth import CurrentUser
 from ...models import CampaignFile, CampaignResource, CampaignResourceShare, GenericMap, WikiPage
 from ...models.wiki_maps import WikiMapPin
 from ...text.wikilinks import clean_title, slugify
-from ._helpers import can_see_resource, is_gm
+from ._helpers import can_see_resource, is_gm, runs_now
 from ...services.campaigns.access import gm_ids
 from ._wiki_helpers import PageAccess, _ensure_unique_slug, can_edit_page, can_view_page
 from ._file_access import can_read_campaign_file
@@ -114,7 +114,7 @@ def apply_map_choice(
         new is not None and new != (old or "")
         for new, old in ((map_id, page.map_id), (map_file_id, page.map_file_id))
     )
-    if changes and fog_over(db, page) is not None and not is_gm(db, campaign, user.id):
+    if changes and fog_over(db, page) is not None and not runs_now(db, campaign, user):
         raise HTTPException(403, "Only a GM can change a map that is partly hidden")
     if map_id:
         if map_id != page.map_id:
@@ -213,6 +213,16 @@ def _targets(db: Session, pins: list[WikiMapPin]) -> dict[str, WikiPage]:
     return {p.id: p for p in db.query(WikiPage).filter(WikiPage.id.in_(ids)).all()}
 
 
+def _for_gms(pin: WikiMapPin, fog: Optional[Fog]) -> bool:
+    """Whether only the GMs see ``pin``: it is GM-only, or under the map's fog."""
+    return pin.visibility == "gm" or (fog is not None and fog.hides(pin.x, pin.y))
+
+
+def pin_editable(pin: WikiMapPin, access: PageAccess, fog: Optional[Fog]) -> bool:
+    """Whether ``access``'s user, who sees ``pin`` and may edit its page, may edit it."""
+    return access.acts_as_gm or not _for_gms(pin, fog)
+
+
 def pin_visible(
     pin: WikiMapPin,
     target: Optional[WikiPage],
@@ -221,9 +231,8 @@ def pin_visible(
 ) -> bool:
     """Whether ``access``'s user may see ``pin``. The caller has checked the map page,
     and passes the ``fog_over`` it."""
-    if not access.runs_it:
-        if pin.visibility == "gm" or (fog is not None and fog.hides(pin.x, pin.y)):
-            return False
+    if not access.runs_it and _for_gms(pin, fog):
+        return False
     if pin.target_page_id:
         # Unreadable and nonexistent read the same, so a pin never confirms
         # that a page someone cannot see exists.
@@ -251,8 +260,9 @@ def pin_out(pin: WikiMapPin, target: Optional[WikiPage], can_edit: bool) -> dict
 
 def visible_pins(
     db: Session, campaign: Any, page: WikiPage, user: CurrentUser
-) -> list[tuple[WikiMapPin, Optional[WikiPage]]]:
-    """The page's pins ``user`` may see, each with its target page (or None)."""
+) -> list[tuple[WikiMapPin, Optional[WikiPage], bool]]:
+    """The page's pins ``user`` may see, each with its target page (or None) and
+    whether they could edit it on a page they can edit (``pin_editable``)."""
     pins = list(page.map_pins)
     if not pins:
         return []
@@ -264,7 +274,7 @@ def visible_pins(
     for pin in pins:
         target = targets.get(pin.target_page_id or "")
         if pin_visible(pin, target, access, fog):
-            out.append((pin, target))
+            out.append((pin, target, pin_editable(pin, access, fog)))
     return out
 
 
@@ -273,7 +283,10 @@ def pins_for(db: Session, campaign: Any, page: WikiPage, user: CurrentUser) -> l
     if page.page_type != MAP_PAGE_TYPE:
         return []
     can_edit = can_edit_page(page, campaign, user, db)
-    return [pin_out(pin, target, can_edit) for pin, target in visible_pins(db, campaign, page, user)]
+    return [
+        pin_out(pin, target, can_edit and editable)
+        for pin, target, editable in visible_pins(db, campaign, page, user)
+    ]
 
 
 def pin_link_target_ids(db: Session, page: WikiPage) -> set[str]:

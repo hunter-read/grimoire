@@ -1,8 +1,12 @@
-"""Background thread that deletes long-dead auth sessions.
+"""Background thread that deletes what has expired: auth sessions, and wiki trash.
 
 Every login writes an ``auth_sessions`` row, and revoking or expiring one only
 marks it — nothing removes it. Without this the table grows for the life of the
 install. Runs once at startup, then daily.
+
+The same pass purges notes that have been in a campaign's trash for their 30
+days, and forgets content packs whose folder was deleted by hand. Both used to
+happen when somebody looked at the list, so that reading it wrote to the database.
 
 Only one worker purges. The work is idempotent, so a double run would be
 harmless, but there is no reason for every worker to issue the same DELETE, and
@@ -57,15 +61,25 @@ def _release_lock() -> None:
     _lock = None
 
 
-def _purge_once() -> int:
+def _purge_once() -> None:
     from .config import SessionLocal
+    from .services.campaigns.wiki_history import purge_expired_trash
+    from .services.characters.packs import prune_removed_packs
     from .sessions import purge_expired_sessions
 
-    db = SessionLocal()
-    try:
-        return purge_expired_sessions(db, retain_days=RETAIN_DAYS)
-    finally:
-        db.close()
+    for what, purge in (
+        ("auth sessions", lambda db: purge_expired_sessions(db, retain_days=RETAIN_DAYS)),
+        ("wiki trash", purge_expired_trash),
+        ("content packs", prune_removed_packs),
+    ):
+        # A session each, so one failing keeps none of the others from running.
+        db = SessionLocal()
+        try:
+            purge(db)
+        except Exception as e:
+            logger.error(f"Daily purge of {what} failed: {e}")
+        finally:
+            db.close()
 
 
 def _run() -> None:

@@ -11,6 +11,7 @@ import os
 
 import pytest
 
+from backend import session_purger
 from backend.config import SessionLocal
 from backend.services.characters import pack_catalogue as pc
 from backend.services.characters import packs as ps
@@ -351,15 +352,20 @@ class TestInstalledMeansOnDisk:
         body = client.get("/api/rulesets/packs/browse", headers=admin_headers).json()
         assert body["packs"][0]["installed"] is False
 
-    def test_the_catalogue_offers_it_again_after_a_reload_finds_it_gone(
+    def test_its_rows_go_with_the_daily_pass_not_with_a_look_at_the_list(
         self, client, admin_headers, served, session
     ):
-        """And the stale rows are gone, not merely hidden."""
         import shutil
 
         client.post("/api/rulesets/packs/install/test-srd", headers=admin_headers)
         shutil.rmtree(os.path.join(served, "test-srd"))
         client.get("/api/rulesets/packs/browse", headers=admin_headers)
+        for listed in ("/api/content/packs", "/api/rulesets/installable"):
+            body = client.get(listed, headers=admin_headers).json()
+            assert "test-srd" not in {pack["pack_id"] for pack in body["packs"]}, listed
+        assert session.query(ps.ContentPack).filter_by(pack_id="test-srd").count() == 1
+        session_purger._purge_once()
+        session.expire_all()
         assert session.query(ps.ContentPack).filter_by(pack_id="test-srd").count() == 0
 
     def test_it_can_then_be_installed_again(self, client, admin_headers, served):

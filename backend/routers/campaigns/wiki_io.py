@@ -58,6 +58,7 @@ from ._wiki_map_io import apply_imported_map
 from ._wiki_helpers import LinkResolver, SlugAllocator
 from .wiki import (
     _page_summary,
+    check_session_date,
     rebuild_links,
     slugify,
 )
@@ -233,6 +234,10 @@ def import_wiki(
                 f"Page {rec['title']!r} is too long to import "
                 f"(limit {WIKI_BODY_MAX_LENGTH:,} characters)",
             )
+        try:
+            rec["session_date"] = check_session_date(rec["session_date"])
+        except HTTPException as exc:
+            raise HTTPException(400, f"Page {rec['title']!r}: {exc.detail}") from None
 
     if not records:
         raise HTTPException(400, "No pages found to import")

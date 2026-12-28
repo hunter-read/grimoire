@@ -4,7 +4,8 @@ Anyone who can edit a map page can add, move, edit and delete its pins - the
 same rule as its text. Two things are narrower:
 
 * Only a GM makes a pin GM-only, or makes a GM-only pin visible again. Every
-  GM of the campaign sees and edits those.
+  GM of the campaign sees those and the ones under the map's fog, and edits
+  them while their own campaign access is on.
 * A pin can only be edited by someone who can see it. Anyone else gets a 404,
   so a GM-only pin, one linking a page they can't read, or one the map's fog
   hides stays invisible rather than turning up as "forbidden". Nor can they put
@@ -26,10 +27,14 @@ from ._wiki_helpers import PageAccess, _rebuild_link_rows, can_edit_page, can_vi
 from ._wiki_maps import (
     MAP_PAGE_TYPE,
     PIN_VISIBILITIES,
+    pin_editable,
     pin_out,
     pin_visible,
     resolve_pin_target,
 )
+
+
+_ACCESS_OFF = "Your campaign access has been disabled"
 
 
 def _editable_map_page(db: Session, campaign_id: str, page_id: str, user: CurrentUser):
@@ -54,8 +59,11 @@ def _check_visibility(db: Session, c, user: CurrentUser, value: str) -> str:
 
 def _check_revealed(db: Session, c, page: WikiPage, user: CurrentUser, x: float, y: float) -> None:
     fog = fog_over(db, page)
-    if fog is not None and fog.hides(x, y) and not is_gm(db, c, user.id):
-        raise HTTPException(400, "That part of the map hasn't been revealed yet")
+    if fog is None or not fog.hides(x, y) or runs_now(db, c, user):
+        return
+    if is_gm(db, c, user.id):
+        raise HTTPException(403, _ACCESS_OFF)
+    raise HTTPException(400, "That part of the map hasn't been revealed yet")
 
 
 def _target(db: Session, target_page_id):
@@ -96,14 +104,15 @@ def create_pin(
 
 
 def _pin_or_404(db: Session, c, page: WikiPage, pin_id: str, user: CurrentUser) -> WikiMapPin:
+    """The pin, for ``user`` to change: 404 for one they can't see, and 403 for one
+    only a GM sees when they are a GM whose own access is off."""
     pin = db.query(WikiMapPin).filter_by(id=pin_id, page_id=page.id).first()
-    if pin is None or not pin_visible(
-        pin,
-        _target(db, pin.target_page_id),
-        PageAccess(db, c, user, campaign_checked=True),
-        fog_over(db, page),
-    ):
+    access = PageAccess(db, c, user, campaign_checked=True)
+    fog = fog_over(db, page)
+    if pin is None or not pin_visible(pin, _target(db, pin.target_page_id), access, fog):
         raise HTTPException(404, "Pin not found")
+    if not pin_editable(pin, access, fog):
+        raise HTTPException(403, _ACCESS_OFF)
     return pin
 
 

@@ -235,7 +235,7 @@ docker compose up -d
 open http://localhost:9481
 ```
 
-On first launch you'll be prompted to create an admin account, or you can pre-seed users automatically (see [Pre-seeding users](docs/users-and-permissions.md#pre-seeding-users)).
+On first launch you'll be prompted to create an admin account, or you can pre-seed users automatically (see [Pre-seeding users](docs/users-and-permissions.md#pre-seeding-users)). Do one or the other **before** the server can be reached from the internet: see [Set up before you expose it](docs/security.md#set-up-before-you-expose-it).
 
 ### 3. Pull from DockerHub (or GHCR)
 

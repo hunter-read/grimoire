@@ -45,7 +45,7 @@ from ...services.campaigns.user_data import (
     release_guest_membership,
 )
 from ...services.campaigns.upload_files import campaign_upload_paths, remove_after_commit
-from ._writable import ARCHIVED, writable_while
+from ._writable import ACCESS_DISABLED, ARCHIVED, writable_while
 from ._schemas import (
     CampaignArchive,
     CampaignConvert,
@@ -232,6 +232,30 @@ def create_campaign(
     return serialize_campaign(campaign, [], db, current_user)
 
 
+# Says only when the campaign was last looked at, so a locked one takes it too.
+@writable_while(ARCHIVED, ACCESS_DISABLED)
+def open_campaign(
+    campaign_id: str,
+    current_user: CurrentUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Record that a member opened the campaign, for "recently accessed" sorting.
+
+    Apart from ``get_campaign`` so that reading a campaign writes nothing,
+    whoever or whatever reads it.
+    """
+    c = get_campaign_or_404(db, campaign_id)
+    if not can_view(c, current_user, db):
+        raise HTTPException(403, "Not a member of this campaign")
+    # updated_at keeps its value: it would otherwise move with any update, and
+    # the banner's address with it, so the image would be fetched again.
+    db.query(Campaign).filter_by(id=c.id).update(
+        {"last_accessed_at": utcnow_naive(), "updated_at": Campaign.updated_at},
+        synchronize_session=False,
+    )
+    db.commit()
+
+
 def get_campaign(
     campaign_id: str,
     current_user: CurrentUser = Depends(get_current_user),
@@ -240,14 +264,6 @@ def get_campaign(
     c = get_campaign_or_404(db, campaign_id)
     if not can_view(c, current_user, db):
         raise HTTPException(403, "Not a member of this campaign")
-
-    # Record that this campaign was opened, for "recently accessed" sorting.
-    # Use a targeted UPDATE so the ORM onupdate doesn't also bump updated_at
-    # (which would needlessly bust the banner image cache on every open).
-    db.query(Campaign).filter_by(id=c.id).update(
-        {"last_accessed_at": utcnow_naive()}
-    )
-    db.commit()
 
     members = members_for(c, current_user, db)
     result = serialize_campaign(c, members, db, current_user)

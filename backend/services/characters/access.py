@@ -6,7 +6,7 @@ be able to read a character for a link to its portrait to work.
 from typing import Any
 
 from sqlalchemy import or_
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Query, Session
 
 from ...models import Character
 from .rulesets import campaign_ids_for
@@ -25,6 +25,19 @@ def readable_filter(db: Session, user_id: str) -> Any:
     if campaigns:
         arms.append(Character.campaign_id.in_(campaigns))
     return or_(*arms)
+
+
+def locked(query: "Query[Character]") -> "Query[Character]":
+    """``query``'s characters, held against every other save until the commit.
+
+    A sheet's ``data`` is one JSON value, saved by merging into what is stored,
+    so two saves that both read before either wrote would lose one's fields.
+    Written before it is read, which is what makes the second wait its turn on
+    SQLite; the row lock is PostgreSQL's way to the same end. The write changes
+    nothing: ``updated_at`` is given its own value so that it doesn't move.
+    """
+    query.update({Character.updated_at: Character.updated_at}, synchronize_session=False)
+    return query.with_for_update().populate_existing()
 
 
 def can_read_character(db: Session, user_id: str, character_id: str) -> bool:

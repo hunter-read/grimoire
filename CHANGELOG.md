@@ -52,6 +52,9 @@ Release candidates are omitted; their contents are rolled into the stable releas
 - Note titles are at most 255 characters. Longer ones you already have keep working until you rename them
 - File and folder names can't contain line breaks, and a name you type can't gain invisible characters
 - Someone who has explicit content turned off can no longer link an explicit map, token, track or model to a campaign
+- An API key needs Read and write access to test a saved connector key, as the result is saved
+- A note's session date has to be a date, when saving or importing one
+- Apps built on the API now have to say when a campaign is opened, for sorting by last opened: reading one no longer counts
 
 ### Fixed
 
@@ -97,6 +100,9 @@ Release candidates are omitted; their contents are rolled into the stable releas
 - Escape closes the file manager's right-click menu
 - A system whose books are all missing can be deleted from its edit form
 - The file manager no longer offers to move, rename, upload or delete files where the library is read-only, and saving an export no longer starts on a read-only folder
+- Two people changing different parts of a character sheet at the same moment both keep their changes
+- A GM whose campaign access is turned off can no longer change players' sheets, GMs' notes, hidden map pins or the campaign's rulesets
+- A book whose cover file is lost gets it back on the next scan, including books that are a single image
 - Books titled from a filename such as `Codex - Orks.pdf` no longer have extra spaces in the middle, including those already in the library
 
 ## [1.12.1] - 2026-12-17

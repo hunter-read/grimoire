@@ -14,6 +14,7 @@ import {
 } from 'react-icons/lu'
 import api, { campaigns } from '../api'
 import type { ResponseOf } from '../api'
+import { useRecordCampaignOpened } from '../hooks/useRecordCampaignOpened'
 import { useAuth } from '../context/AuthContext'
 import { useUISettings } from '../context/UISettingsContext'
 import PageLoader from '../components/PageLoader'
@@ -149,6 +150,7 @@ export default function CampaignDetailView() {
   // than in place of it: the campaign itself is still there.
   const { run: runAction, error: actionError } = useAsyncAction()
   usePageTitle(campaign?.name ?? null)
+  useRecordCampaignOpened(campaignId)
 
   const load = () => {
     campaigns

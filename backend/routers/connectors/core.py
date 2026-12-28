@@ -112,7 +112,8 @@ def test_connection(
     current_user: CurrentUser = Depends(require_not_guest),
     db: Session = Depends(get_db),
 ):
-    """Try one of the caller's saved keys again."""
+    """Try one of the caller's saved keys again, and keep what it answered: whose
+    the key is and when it last worked."""
     try:
         manifest = connections.load_usable(db, connector_id)
         endpoint = connections.endpoint_for(db, current_user.id, manifest, connection_id)

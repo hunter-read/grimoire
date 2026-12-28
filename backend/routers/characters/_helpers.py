@@ -17,10 +17,10 @@ from ...models import (
     User,
 )
 from ...services import characters as svc
-from ...services.campaigns.access import gm_ids, gm_ids_by_campaign, is_gm
+from ...services.campaigns.access import acting_gm_ids, gm_ids, gm_ids_by_campaign
 from ...services.characters import images as char_images
 from ...services.characters import rulesets as rs
-from ...services.characters.access import readable_filter as readable_filter
+from ...services.characters.access import locked, readable_filter as readable_filter
 
 #: The file format a character exports as.
 EXPORT_SCHEMA = "grimoire://character/v1"
@@ -49,30 +49,39 @@ def readable_character_or_404(db: Session, character_id: str, user_id: str) -> C
     return row
 
 
-def gm_may_edit(character: Character, campaign_gm_ids: Iterable[str], user_id: str) -> bool:
+def gm_may_edit(character: Character, campaign: Optional["CampaignLabel"], user_id: str) -> bool:
     """Whether ``user_id`` edits this sheet as a GM of its campaign.
 
     Only when the player has switched ``gm_can_edit`` on, and only for the
-    campaign's GMs - the other players at the table still just read it. The
-    owner of their own personal campaign is the player, who edits anyway.
+    campaign's GMs whose own campaign access is on - the other players at the
+    table still just read it. The owner of their own personal campaign is the
+    player, who edits anyway.
     """
-    return bool(
-        character.gm_can_edit and character.campaign_id and user_id in campaign_gm_ids
-    )
+    return bool(character.gm_can_edit and campaign and user_id in campaign.acting_gm_ids)
 
 
-def editable_character_or_404(db: Session, character_id: str, user_id: str) -> Character:
+def editable_character_or_404(
+    db: Session, character_id: str, user_id: str, *, for_update: bool = False
+) -> Character:
     """The character, if this user may edit it: its owner, or a GM let in.
 
     Anyone else gets the same 404 as a character that does not exist, which is
-    what a party member trying to write has always got.
+    what a party member trying to write has always got. A GM let in whose own
+    campaign access is off can see it is there, so they are told why (403).
+
+    ``for_update`` holds off every other save of the character until this one
+    commits, and reads it as the last one left it. Ask for it before merging
+    into ``data``, once anything slow is done: SQLite has one writer at a time.
     """
-    row = db.query(Character).filter_by(id=character_id).first()
+    query = db.query(Character).filter_by(id=character_id)
+    row = (locked(query) if for_update else query).first()
     if row and row.user_id != user_id:
-        campaign = (
-            db.query(Campaign).filter_by(id=row.campaign_id).first() if row.campaign_id else None
-        )
-        if not campaign or not gm_may_edit(row, gm_ids(db, campaign), user_id):
+        campaign = campaign_labels(db, [row.campaign_id]).get(row.campaign_id or "")
+        if not gm_may_edit(row, campaign, user_id):
+            if campaign and row.gm_can_edit and user_id in campaign.gm_ids:
+                raise HTTPException(
+                    status_code=403, detail="Your campaign access has been disabled"
+                )
             row = None
     if not row:
         raise HTTPException(status_code=404, detail="Character not found")
@@ -108,7 +117,7 @@ def transfer_candidates(db: Session, character: Character, viewer_id: str) -> li
     if character.user_id != viewer_id or not character.campaign_id:
         return []
     campaign = db.query(Campaign).filter_by(id=character.campaign_id).first()
-    if not campaign or not is_gm(db, campaign, viewer_id):
+    if not campaign or viewer_id not in acting_gm_ids(db, gm_ids(db, campaign)):
         return []
     rows = (
         db.query(User.id, User.display_name, User.username)
@@ -135,6 +144,8 @@ class CampaignLabel(NamedTuple):
 
     name: str
     gm_ids: frozenset[str]
+    #: The GMs who may act as one now; see ``acting_gm_ids``.
+    acting_gm_ids: frozenset[str]
 
 
 def campaign_labels(db: Session, campaign_ids: Iterable[Any]) -> dict[str, CampaignLabel]:
@@ -148,7 +159,8 @@ def campaign_labels(db: Session, campaign_ids: Iterable[Any]) -> dict[str, Campa
         return {}
     campaigns = db.query(Campaign).filter(Campaign.id.in_(wanted)).all()
     gms = gm_ids_by_campaign(db, campaigns)
-    return {c.id: CampaignLabel(c.name, gms[c.id]) for c in campaigns}
+    acting = acting_gm_ids(db, frozenset().union(*gms.values()))
+    return {c.id: CampaignLabel(c.name, gms[c.id], gms[c.id] & acting) for c in campaigns}
 
 
 def owner_names(db: Session, user_ids: Iterable[Any]) -> dict[str, str]:

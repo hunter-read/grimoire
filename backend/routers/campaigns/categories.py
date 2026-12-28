@@ -23,7 +23,6 @@ from ._schemas import (
     ResourceGroupOrder,
 )
 from .wiki_trash import trash_page
-from ...services.campaigns.wiki_history import purge_expired_trash
 
 _KINDS = ("note", "resource")
 _TYPE_GROUP_KEYS = ("type:book", "type:map", "type:token", "type:audio", "type:file")
@@ -220,7 +219,6 @@ def delete_category(
                     | (WikiPageLink.target_page_id.in_(page_ids))
                 ).delete(synchronize_session=False)
             # To the trash, as a page deleted on its own goes.
-            purge_expired_trash(db, campaign_id)
             for p in pages:
                 trash_page(db, c, p, current_user)
                 db.delete(p)

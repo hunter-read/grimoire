@@ -82,7 +82,6 @@ router.add_api_route(
     summary="Test a saved key",
     description="Tries one of your saved keys against the service again.",
     response_model=ConnectorInfo,
-    openapi_extra=api_keys.READ_ONLY,
 )
 router.add_api_route(
     "/{connector_id}/targets/{target}",

@@ -53,7 +53,7 @@ def export_pins(
     if page.page_type != MAP_PAGE_TYPE:
         return []
     out = []
-    for pin, _target in visible_pins(db, campaign, page, user):
+    for pin, _target, _editable in visible_pins(db, campaign, page, user):
         if pin.target_page_id and pin.target_page_id not in slug_of:
             continue
         out.append(

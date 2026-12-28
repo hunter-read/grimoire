@@ -21,7 +21,7 @@ from sqlalchemy.exc import IntegrityError
 from backend import indexer  # package namespace, for patch-sensitive calls
 from . import comics, text_documents
 from ..services.filename_rules.folders import read_filename
-from ._context import _ScanContext, _title_from_filename
+from ._context import _ScanContext, _title_from_filename, path_hash
 from ._db import DatabaseBusyError, _db_call
 from .categories import agnostic_category, guess_category
 from .factions import link_folder_factions, place_wargame_book
@@ -170,6 +170,11 @@ SKIP_COLUMNS = (
 )
 
 
+def _has_cover(ctx: _ScanContext, book: Any, filepath: str) -> bool:
+    """Whether the book's generated cover was made and its file is still there."""
+    return bool(book.has_thumbnail) and path_hash(filepath) in ctx.thumbnail_hashes("books")
+
+
 def _registered_and_complete(
     ctx: _ScanContext, row: Any, system: GameSystem, filepath: str, ext: str, arc_ext: str
 ) -> bool:
@@ -190,7 +195,7 @@ def _registered_and_complete(
         return True
     thumbnailable = ext in IMAGE_EXTS or can_thumbnail(ext) or arc_ext in _COMIC_ARCHIVE_EXTS
     countable = has_page_count(ext) or arc_ext in _COMIC_ARCHIVE_EXTS
-    if thumbnailable and not row.has_thumbnail:
+    if thumbnailable and not _has_cover(ctx, row, filepath):
         return False
     if countable and row.page_count == 0 and not row.index_error:
         return False
@@ -295,7 +300,10 @@ def _register_book(
         # picks both up on the next rescan (issues #180/#200/#373).
         thumbnailable = ext in IMAGE_EXTS or can_thumbnail(ext) or arc_ext in _COMIC_ARCHIVE_EXTS
         countable = has_page_count(ext) or arc_ext in _COMIC_ARCHIVE_EXTS
-        needs_thumbnail = thumbnailable and not existing.has_thumbnail
+        needs_thumbnail = thumbnailable and not _has_cover(ctx, existing, filepath)
+        if needs_thumbnail:
+            # A cover whose file has gone: said so until it is made again.
+            existing.has_thumbnail = False
         needs_page_count = countable and existing.page_count == 0 and not existing.index_error
         if ext in IMAGE_EXTS and existing.page_count == 0:
             existing.page_count = 1
@@ -400,8 +408,16 @@ def _register_book(
 
 
 def _do_book_thumbnail(
-    ctx: _ScanContext, book: Book, filepath: str, filename: str, thumb_path: str
+    ctx: _ScanContext,
+    book: Book,
+    filepath: str,
+    filename: str,
+    thumb_path: str,
+    *,
+    last_step: bool = False,
 ) -> None:
+    """Make the book's cover. ``last_step`` when no page count is to follow it,
+    as for an image: the book's scan then ends here."""
     session = ctx.session
     # Set scan_failed before the potentially-hanging operation.
     # If the worker is killed mid-hang this flag persists, preventing
@@ -416,6 +432,12 @@ def _do_book_thumbnail(
     logger.debug(f"Generating thumbnail: {filepath}")
     if indexer.generate_thumbnail(filepath, thumb_path, should_stop=ctx.should_stop):
         book.has_thumbnail = True
+        ctx.note_thumbnail("books", filepath)
+    if last_step:
+        # It came back, whether or not with a cover, so nothing died. Left set,
+        # the flag would have every later scan skip the book, and a cover lost
+        # since, or not made this time, would never be tried again.
+        book.scan_failed = False
     if ctx.stop_requested():
         # Cancelled — clear the flag so the file is resumed next scan.
         book.scan_failed = False

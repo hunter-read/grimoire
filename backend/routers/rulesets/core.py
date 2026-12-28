@@ -18,7 +18,7 @@ from ...addons.constants import external_installs_enabled
 from ...auth import CurrentUser, get_current_user
 from ...config import get_db
 from ...http_headers import content_disposition
-from ...models import Campaign, ContentEntry, ContentPack, Ruleset, RulesetEntry
+from ...models import Campaign, ContentEntry, Ruleset, RulesetEntry
 from ...services import characters as svc
 from ...services.catalogue_sources import shows_sources
 from ...services.characters import pack_catalogue, packs as pack_service
@@ -496,11 +496,7 @@ def list_installable_packs(
     """
     # Only packs actually on disk; importing one that is gone would copy
     # entries from rows that no longer describe anything installed.
-    pack_service.prune_removed_packs(db)
-    query = db.query(ContentPack)
-    if schema_id:
-        query = query.filter(ContentPack.schema_id == schema_id)
-    packs = query.order_by(ContentPack.name).all()
+    packs = pack_service.installed_packs(db, schema_id)
     return {
         "packs": [
             {
@@ -531,10 +527,7 @@ def browse_packs(
     """
     # A pack deleted from disk by hand is not installed, whatever its rows say;
     # without this the catalogue hid the Install button for a pack that was gone.
-    pack_service.prune_removed_packs(db)
-    installed = {
-        row.pack_id: row.version or "" for row in db.query(ContentPack.pack_id, ContentPack.version)
-    }
+    installed = {pack.pack_id: pack.version or "" for pack in pack_service.installed_packs(db)}
     try:
         listing = pack_catalogue.fetch_pack_catalogue(
             db, installed=installed, show_sources=shows_sources(current_user)
@@ -635,7 +628,9 @@ def import_into_ruleset(
     document = catalog_document(db, current_user.id, ruleset.schema_id)
 
     if data.pack_id:
-        pack = db.query(ContentPack).filter_by(pack_id=data.pack_id).first()
+        pack = next(
+            (p for p in pack_service.installed_packs(db) if p.pack_id == data.pack_id), None
+        )
         if not pack:
             raise HTTPException(status_code=404, detail="That content pack is not installed")
         if pack.schema_id != ruleset.schema_id:

@@ -43,6 +43,7 @@ def upload_image(
     character = editable_character_or_404(db, character_id, current_user.id)
     _require_image_field(db, character, field)
     data, extension = read_image(file, "An image")
+    character = editable_character_or_404(db, character_id, current_user.id, for_update=True)
     filename = images.store_field_image(character, field, data, extension)
     db.commit()
     return {"field": field, "value": filename}
@@ -87,6 +88,7 @@ def delete_image(
     )
     if not left_behind:
         _require_image_field(db, character, field)
+    character = editable_character_or_404(db, character_id, current_user.id, for_update=True)
     images.remove_field_image(character, field)
     db.commit()
     return {"deleted": True, "id": character_id}

@@ -147,6 +147,8 @@ TTRPG_GUEST_REACHABLE = {
     # Writes are owner-only, and a guest never owns a campaign; reading it
     # follows `can_view`, like a member's token.
     "/api/campaigns/{campaign_id}/owner/token": "DELETE GET POST",
+    # Any member: notes that the campaign was opened, and nothing else.
+    "/api/campaigns/{campaign_id}/open": "POST",
     # Replacing a filed token is the GM's (`assert_can_manage`), never a guest's.
     "/api/campaigns/{campaign_id}/files/{file_id}/token": "PUT",
     # A recipe is read only by whoever may change its token: a guest reaches

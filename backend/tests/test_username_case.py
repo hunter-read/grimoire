@@ -1,12 +1,19 @@
 """Usernames are unique regardless of case, matching how sign-in compares them."""
+import threading
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
+from fastapi import HTTPException
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import IntegrityError
 
 from backend.config import SessionLocal
 from backend.models import User
+from backend.models.db import init_db
+from backend.routers.auth import core as auth_core
+from backend.routers.auth._schemas import SetupRequest
+from backend.tests._postgres import ON_POSTGRES, scratch_database
 from backend.usernames import ensure_unique_index, find_by_username, username_taken
 
 ISS = "https://idp.example.com"  # the OIDC claims' issuer
@@ -88,8 +95,7 @@ def test_duplicates_are_logged_not_fatal(tmp_path, caplog):
 
 
 def test_setup_recount_refuses_a_second_admin(client, monkeypatch):
-    """Two setups racing past the first count: the recount after the insert
-    catches the second. Simulated by letting the first count see no users."""
+    """The count before the insert decides, whatever the first one saw."""
     from sqlalchemy.orm import Query
 
     real_count = Query.count
@@ -101,7 +107,7 @@ def test_setup_recount_refuses_a_second_admin(client, monkeypatch):
 
     monkeypatch.setattr(Query, "count", first_count_says_empty)
     resp = client.post(
-        "/api/auth/setup", json={"username": _name(), "password": "race-test-passphrase"}
+        "/api/auth/setup", json={"username": _name(), "password": "setup-test-passphrase"}
     )
     assert resp.status_code == 400
     monkeypatch.setattr(Query, "count", real_count)
@@ -110,6 +116,37 @@ def test_setup_recount_refuses_a_second_admin(client, monkeypatch):
         assert db.query(User).filter_by(role="admin").count() >= 1
     finally:
         db.close()
+
+
+def test_setup_recount_on_an_empty_database(monkeypatch, tmp_path):
+    """The same count on a database of its own, of either kind."""
+    new = scratch_database("setup") if ON_POSTGRES else str(tmp_path / "setup.db")
+    engine, Session = init_db(new)
+    counted = threading.Barrier(2, timeout=10)
+
+    def hash_once_counted(password):
+        counted.wait()
+        return "hashed"
+
+    monkeypatch.setattr(auth_core, "hash_password", hash_once_counted)
+    monkeypatch.setattr(auth_core, "issue_login", lambda db, user, *_: user.username)
+
+    def set_up(username):
+        data = SetupRequest(username=username, password="setup-test-passphrase")
+        with Session() as db:
+            try:
+                return auth_core.auth_setup(None, data, None, db)
+            except HTTPException as exc:
+                return exc.status_code
+
+    try:
+        with ThreadPoolExecutor(2) as pool:
+            answers = list(pool.map(set_up, ("first", "second")))
+        with Session() as db:
+            [admin] = [user.username for user in db.query(User)]
+        assert sorted(map(str, answers)) == ["400", admin]
+    finally:
+        engine.dispose()
 
 
 # ---------------------------------------------------------------------------

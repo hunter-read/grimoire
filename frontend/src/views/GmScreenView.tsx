@@ -26,6 +26,7 @@ import { STARTER_BOARD } from '../components/gmScreen/kinds'
 import { PANEL_KINDS, type PanelKind } from '../components/gmScreen/types'
 import useGmScreen from '../components/gmScreen/useGmScreen'
 import usePageTitle from '../hooks/usePageTitle'
+import { useRecordCampaignOpened } from '../hooks/useRecordCampaignOpened'
 
 type Dialog = 'copy' | 'presets' | null
 type Scope = 'scene' | 'session' | 'rest'
@@ -53,6 +54,7 @@ export default function GmScreenView() {
   const { panels, replace } = screen
 
   usePageTitle(campaign ? t('gmScreen.pageTitle', { name: campaign.name }) : null)
+  useRecordCampaignOpened(campaignId)
 
   useEffect(() => {
     campaigns

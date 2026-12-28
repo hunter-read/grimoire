@@ -613,6 +613,7 @@ describe('api', () => {
         campaigns.list(),
         campaigns.invites(),
         campaigns.get('c1'),
+        campaigns.open('c1'),
         campaigns.create({ name: 'x' }),
         campaigns.update('c1', { name: 'y' }),
         campaigns.delete('c1'),

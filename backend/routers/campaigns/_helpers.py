@@ -13,7 +13,9 @@ from ...services.campaigns.access import (
     gm_ids_by_campaign,
     is_gm as is_gm,
     is_member,
+    user_has_campaign_access as user_has_campaign_access,
 )
+from ...services.campaigns import access as campaign_access
 from ...services.campaigns.game_sessions import next_date, upcoming_for
 from ...services.campaigns.labels import known_labels
 from ...services.campaigns.schedule import compute_next_sessions
@@ -50,14 +52,6 @@ _UNPLACED = (
 
 def is_gm_or_admin(user: CurrentUser) -> bool:
     return user.role in ("admin", "gm")
-
-
-def user_has_campaign_access(db, user_id: str) -> bool:
-    """Whether a user may create/join/manage campaigns. NULL/missing → enabled."""
-    u = db.query(User).filter_by(id=user_id).first()
-    if u is None:
-        return False
-    return u.campaign_access is None or bool(u.campaign_access)
 
 
 def require_known_users(db, user_ids) -> set[str]:
@@ -153,12 +147,9 @@ def assert_can_manage(campaign: Campaign, user: CurrentUser, db):
 
 
 def runs_now(db, campaign: Campaign, user: CurrentUser) -> bool:
-    """Whether ``user`` is a GM of the campaign who may act as one: another GM
-    whose own campaign access is off still reads what the GMs do, and no more.
-    The owner's being off locks the campaign, which is checked apart from this."""
-    if campaign.owner_id == user.id:
-        return True
-    return is_gm(db, campaign, user.id) and user_has_campaign_access(db, user.id)
+    """Whether ``user`` may act as a GM of the campaign: what every write a GM
+    makes as one asks. See ``services.campaigns.access.runs_now``."""
+    return campaign_access.runs_now(db, campaign, user.id)
 
 
 def assert_is_owner(campaign: Campaign, user: CurrentUser) -> None:

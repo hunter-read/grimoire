@@ -338,7 +338,7 @@ class TestPurging:
         finally:
             db.close()
 
-    def test_the_trash_empties_itself(self, client, gm_headers, cid):
+    def test_a_page_past_its_time_is_gone_before_it_is_purged(self, client, gm_headers, cid):
         old = _create(client, gm_headers, cid, body="Old")
         new = _create(client, gm_headers, cid, body="New")
         _delete(client, gm_headers, cid, old["id"])
@@ -351,6 +351,20 @@ class TestPurging:
         finally:
             db.close()
         assert [i["id"] for i in _trash(client, gm_headers, cid)] == [new["id"]]
+        assert _restore(client, gm_headers, cid, old["id"]).status_code == 404
+        assert _purge(client, gm_headers, cid, old["id"]).status_code == 404
+        db = SessionLocal()
+        try:
+            # Reading it purged nothing; the daily pass does, and only that one.
+            assert db.get(WikiTrashedPage, old["id"]) is not None
+            assert db.query(WikiPageRevision).filter_by(page_id=old["id"]).count() == 1
+            assert wiki_history.purge_expired_trash(db) >= 1
+            assert db.get(WikiTrashedPage, old["id"]) is None
+            assert db.query(WikiPageRevision).filter_by(page_id=old["id"]).count() == 0
+            assert db.get(WikiTrashedPage, new["id"]) is not None
+            assert wiki_history.purge_expired_trash(db) == 0
+        finally:
+            db.close()
 
 
 class TestAccountDeletion:

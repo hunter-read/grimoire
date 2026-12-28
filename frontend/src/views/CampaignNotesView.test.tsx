@@ -9,7 +9,9 @@ vi.mock('react-router-dom', async (importOriginal) => {
   return { ...actual, useNavigate: () => mockNavigate, useParams: () => ({ campaignId: 'c1' }) }
 })
 
-vi.mock('../api', () => ({ campaigns: { get: vi.fn() } }))
+vi.mock('../api', () => ({
+  campaigns: { get: vi.fn(), open: vi.fn().mockResolvedValue(undefined) },
+}))
 
 let mockUser = { id: 'owner1', role: 'admin', campaign_access: true }
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ user: mockUser }) }))

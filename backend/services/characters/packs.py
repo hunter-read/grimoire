@@ -45,6 +45,7 @@ __all__ = [
     "load_all_packs",
     "discover_packs",
     "reindex_entry_search",
+    "installed_packs",
     "prune_removed_packs",
     "uninstall_pack",
     "schema_documents_for_packs",
@@ -383,20 +384,34 @@ def _forget(db: Session, pack: ContentPack) -> None:
     db.delete(pack)
 
 
+def _directories_present() -> set[str]:
+    return {os.path.basename(directory) for directory in discover_packs()}
+
+
+def _on_disk(pack: ContentPack, present: set[str]) -> bool:
+    return not pack.directory or pack.directory in present
+
+
+def installed_packs(db: Session, schema_id: Optional[str] = None) -> list[ContentPack]:
+    """The packs that are really installed, by name: a row whose directory was
+    deleted by hand is left out. Writes nothing."""
+    query = db.query(ContentPack)
+    if schema_id:
+        query = query.filter_by(schema_id=schema_id)
+    present = _directories_present()
+    return [pack for pack in query.order_by(ContentPack.name) if _on_disk(pack, present)]
+
+
 def prune_removed_packs(db: Session) -> list[str]:
     """Drop the rows of every pack whose directory is gone from disk.
 
     The directory is the source of truth, so a pack deleted by hand is not
-    installed, whatever the rows still say. Cheap - a directory listing - so it
-    runs before anything reports what is installed, not only at startup. Returns
-    the ids forgotten.
+    installed, whatever the rows still say. Run at startup, daily
+    (``session_purger``) and whenever the packs are loaded; until then
+    :func:`installed_packs` leaves such a pack out. Returns the ids forgotten.
     """
-    present = {os.path.basename(directory) for directory in discover_packs()}
-    removed = [
-        pack
-        for pack in db.query(ContentPack).all()
-        if pack.directory and pack.directory not in present
-    ]
+    present = _directories_present()
+    removed = [pack for pack in db.query(ContentPack).all() if not _on_disk(pack, present)]
     for pack in removed:
         _forget(db, pack)
         logger.info("Content pack %s was removed from disk", pack.pack_id)

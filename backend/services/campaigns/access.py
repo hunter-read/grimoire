@@ -3,8 +3,15 @@
 A campaign has one owner and any number of other GMs: accepted members whose
 role is ``gm``. All of them *run* it - its notes, resources, schedule, players
 and GM screens. Only the owner archives, deletes or hands on the campaign, and
-says who else is a GM. "GM" throughout the app means any of them, so ask
-:func:`is_gm` rather than comparing ``owner_id``.
+says who else is a GM. "GM" throughout the app means any of them, so never
+compare ``owner_id``. Ask one of two questions instead:
+
+* :func:`is_gm` - may they *read* what the GMs do?
+* :func:`runs_now` - may they *change* it? A GM whose own campaign access has
+  been turned off may not, though they still read.
+
+``test_gm_writes.py`` lists the routers' uses of the first, so that a new write
+can't be let through by it.
 
 The rest are the membership checks that gate library and media content: a
 guest, or anyone else limited to what a campaign or league shares with them,
@@ -15,7 +22,7 @@ from typing import Iterable
 
 from sqlalchemy.orm import Session
 
-from ...models import Campaign, CampaignMember
+from ...models import Campaign, CampaignMember, User
 from ...text.gm_secrets import CampaignSecrets
 
 ROLE_PLAYER = "player"
@@ -42,8 +49,39 @@ def gm_ids(db: Session, campaign: Campaign) -> frozenset[str]:
     return gm_ids_by_campaign(db, [campaign])[campaign.id]
 
 
+def user_has_campaign_access(db: Session, user_id: str) -> bool:
+    """Whether a user may create/join/manage campaigns. NULL → enabled."""
+    row = db.query(User.campaign_access).filter_by(id=user_id).first()
+    return row is not None and row[0] is not False
+
+
+def acting_gm_ids(db: Session, gm_ids: Iterable[str]) -> frozenset[str]:
+    """Those of ``gm_ids`` who may act as GMs now: whose own access is on.
+
+    For what is edited outside the campaign's own routes, a player's sheet, where
+    nothing else refuses an owner whose access is off. One query.
+    """
+    wanted = set(gm_ids)
+    if not wanted:
+        return frozenset()
+    rows = db.query(User.id, User.campaign_access).filter(User.id.in_(wanted))
+    return frozenset(user_id for user_id, access in rows if access is not False)
+
+
+def runs_now(db: Session, campaign: Campaign, user_id: str) -> bool:
+    """Whether ``user_id`` is a GM of the campaign who may act as one: another GM
+    whose own campaign access is off still reads what the GMs do, and no more.
+    The owner's being off locks the campaign, which is checked apart from this."""
+    if campaign.owner_id == user_id:
+        return True
+    return is_gm(db, campaign, user_id) and user_has_campaign_access(db, user_id)
+
+
 def is_gm(db: Session, campaign: Campaign, user_id: str) -> bool:
-    """Whether ``user_id`` runs the campaign."""
+    """Whether ``user_id`` is one of the campaign's GMs, and so reads what they do.
+
+    Not whether they may change any of it: that is :func:`runs_now`.
+    """
     if campaign.owner_id == user_id:
         return True
     return (

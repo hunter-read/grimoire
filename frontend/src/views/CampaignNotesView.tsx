@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { LuChevronLeft } from 'react-icons/lu'
 import { campaigns, type Schema } from '../api'
+import { useRecordCampaignOpened } from '../hooks/useRecordCampaignOpened'
 import { useAuth } from '../context/AuthContext'
 import usePageTitle from '../hooks/usePageTitle'
 import PageLoader from '../components/PageLoader'
@@ -20,6 +21,7 @@ export default function CampaignNotesView() {
   const [viewingNote, setViewingNote] = useState(false)
 
   usePageTitle(campaign ? t('a11y.campaignNotes.pageTitle', { name: campaign.name }) : null)
+  useRecordCampaignOpened(campaignId)
 
   useEffect(() => {
     campaigns

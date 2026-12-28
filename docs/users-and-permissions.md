@@ -130,6 +130,8 @@ restarts.
 
 ## Pre-seeding users
 
+Use this when a new instance will be reachable from the internet as soon as it starts: the accounts exist before anyone can open the page. See [Set up before you expose it](security.md#set-up-before-you-expose-it).
+
 Drop a `users.json` file into your data directory before first start and Grimoire will create those accounts automatically. Afterwards the file is replaced by `users.json.imported`, a record of what was imported, and is never processed again. Each created account is recorded by its `username`, `role`, `denyExplicit` and the hash its password was stored as; each skipped entry only as `{"skipped": "<why>"}`, with its `username` when that is text. Nothing else from the file is copied over, so no plaintext password is left on disk.
 
 ### Format
