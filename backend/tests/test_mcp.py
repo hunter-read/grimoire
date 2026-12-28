@@ -165,20 +165,20 @@ class TestProtocolErrors:
         assert "result" not in resp.json() and resp.json()["error"]["code"] < 0
 
     @pytest.mark.parametrize("request_id", [True, None])
-    def test_a_message_without_a_usable_id_gets_no_answer(
-        self, mcp_client, search_key, request_id
-    ):
-        """Without an id there is nothing to answer to: it is taken as a notification."""
-        resp = mcp_client.post(
-            "/mcp",
-            json={"jsonrpc": "2.0", "id": request_id, "method": "ping"},
-            headers={"X-API-Key": search_key},
-        )
+    def test_a_request_without_a_usable_id_is_a_400(self, mcp_client, search_key, request_id):
+        resp = _rpc(mcp_client, search_key, "ping", request_id=request_id)
+        assert resp.status_code == 400
+        assert "result" not in resp.json() and resp.json()["error"]["code"] < 0
+
+    def test_a_notification_with_a_null_id_is_accepted(self, mcp_client, search_key):
+        """Some clients write a notification's absent id as null."""
+        resp = _rpc(mcp_client, search_key, "notifications/initialized", request_id=None)
         assert resp.status_code == 202
 
     def test_params_must_be_an_object(self, mcp_client, search_key):
-        error = _rpc(mcp_client, search_key, "tools/list", params=[1]).json()["error"]
-        assert error["code"] == errors.INVALID_PARAMS
+        resp = _rpc(mcp_client, search_key, "tools/list", params=[1])
+        assert resp.status_code == 400
+        assert "result" not in resp.json() and resp.json()["error"]["code"] < 0
 
     def test_tools_call_needs_a_name(self, mcp_client, search_key):
         error = _rpc(mcp_client, search_key, "tools/call", {"arguments": {}}).json()["error"]
