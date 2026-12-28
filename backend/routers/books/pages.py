@@ -14,6 +14,7 @@ from ...config import _PAGE_CACHE_HEADERS, PAGE_CACHE_DIR, get_db, release_conne
 from ...file_cache import etag_matches
 from ...indexer import comics, text_documents
 from ...indexer.formats import (
+    MARKDOWN_MIME,
     TEXT_MIMES,
     can_index,
     is_comic_path,
@@ -26,6 +27,7 @@ from ...render import pool as render_pool
 from ...render.ops import MIN_RENDER_WIDTH
 from ...services.books.access import assert_book_access
 from ...services.books.documents import cached_book_info
+from ...text.markdown_toc import markdown_toc
 from ._render_cache import serve_cached_render
 from .._render_errors import render_errors
 from .._page_num import PageNum
@@ -57,6 +59,17 @@ def _authorize_book(db: Session, book_id: str, user) -> None:
     release_connection(db)
 
 
+def _indexed_pages(db: Session, book_id: str) -> list[tuple[int, str]]:
+    """A book's ``(page number, text)`` pages from the search index, in order."""
+    rows = db.execute(
+        sql_text(
+            "SELECT page_number, content FROM book_pages WHERE book_id = :bid ORDER BY page_number"
+        ),
+        {"bid": book_id},
+    )
+    return [(number, content or "") for number, content in rows]
+
+
 def get_book_toc(
     book_id: str,
     current_user: CurrentUser = Depends(get_current_user),
@@ -64,15 +77,25 @@ def get_book_toc(
 ):
     book = db.query(Book).filter_by(id=book_id).first()
     # EPUB carries a real TOC (its spine/nav document) and PyMuPDF exposes it
-    # through the same API as a PDF outline (issue #373).
-    if not book or not is_fitz_mime(book.mime_type):
+    # through the same API as a PDF outline (issue #373). A Markdown file has its
+    # headings.
+    if not book or not (is_fitz_mime(book.mime_type) or book.mime_type == MARKDOWN_MIME):
         raise HTTPException(404)
     assert_book_access(db, book, current_user)
     filepath = book.filepath
+    is_markdown = book.mime_type == MARKDOWN_MIME
+    # The indexed pages first, as get_page_text serves them, so that an entry
+    # points at the page the reader shows.
+    pages = _indexed_pages(db, book_id) if is_markdown else []
     release_connection(db)
+    if pages:
+        return {"toc": markdown_toc(pages)}
     if not os.path.exists(filepath):
         _mark_missing(db, book_id)
         raise HTTPException(404, "File not found on disk")
+    if is_markdown:
+        read = text_documents.extract_text_pages(filepath)
+        return {"toc": markdown_toc([(p["page"], p["content"]) for p in read])}
     # Not `get_toc` directly: MuPDF drops the whole outline over one bookmark
     # it can't resolve, which left books with a perfectly usable TOC showing none
     # (see render/outline.py). Read in a render worker, like the pages.

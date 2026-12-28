@@ -1840,7 +1840,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** PDF table of contents */
+        /** Table of contents */
         get: operations["get_book_toc_api_books__book_id__toc_get"];
         put?: never;
         post?: never;
@@ -20712,7 +20712,7 @@ export interface components {
         };
         /**
          * TocEntry
-         * @description One PDF outline node; `children` nests the levels below it.
+         * @description One outline node or Markdown heading; `children` nests the levels below it.
          */
         TocEntry: {
             /** Children */
@@ -20721,6 +20721,8 @@ export interface components {
             level: number;
             /** Page */
             page: number;
+            /** Position */
+            position?: number | null;
             /** Title */
             title: string;
         };

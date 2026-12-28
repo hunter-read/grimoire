@@ -1,10 +1,22 @@
-import { memo } from 'react'
+import { memo, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import ReactMarkdown from 'react-markdown'
+import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { splitFrontmatter } from '../../utils/frontmatter'
 import remarkLineBreaks from '../../utils/remarkLineBreaks'
+import remarkLooseBold from '../../utils/remarkLooseBold'
+import remarkTocMarker from '../../utils/remarkTocMarker'
 import { CODE_BLOCK_STYLE, MARKDOWN_BOOK_COMPONENTS } from './markdownBookComponents'
+import MarkdownContents from './MarkdownContents'
+import type { TocNode } from './TocEntry'
+
+interface MarkdownBookPageProps {
+  text: string
+  page: number
+  /** The book's headings, for a `[TOC]` line in the file. */
+  toc: TocNode[]
+  onSelectHeading: (node: TocNode) => void
+}
 
 /**
  * One page of a `.md` book, drawn as Markdown. Raw HTML in the file is never
@@ -13,8 +25,15 @@ import { CODE_BLOCK_STYLE, MARKDOWN_BOOK_COMPONENTS } from './markdownBookCompon
  * Memoized because the reader re-renders on every text selection, and a long
  * page is slow to parse.
  */
-function MarkdownBookPage({ text, page }: { text: string; page: number }) {
+function MarkdownBookPage({ text, page, toc, onSelectHeading }: MarkdownBookPageProps) {
   const { t } = useTranslation()
+  const components = useMemo<Components>(
+    () => ({
+      ...MARKDOWN_BOOK_COMPONENTS,
+      nav: () => <MarkdownContents toc={toc} onSelect={onSelectHeading} />,
+    }),
+    [toc, onSelectHeading]
+  )
   // Only a file's very start can hold frontmatter; elsewhere `---` is a rule.
   const { frontmatter, body } =
     page === 1 ? splitFrontmatter(text) : { frontmatter: null, body: text }
@@ -35,10 +54,10 @@ function MarkdownBookPage({ text, page }: { text: string; page: number }) {
     >
       {frontmatter && <pre style={CODE_BLOCK_STYLE}>{frontmatter}</pre>}
       <ReactMarkdown
-        remarkPlugins={[remarkGfm, remarkLineBreaks]}
+        remarkPlugins={[remarkGfm, remarkTocMarker, remarkLooseBold, remarkLineBreaks]}
         // The heading over the footnotes, read by screen readers only.
         remarkRehypeOptions={{ footnoteLabel: t('campaignDetail.tabs.notes') }}
-        components={MARKDOWN_BOOK_COMPONENTS}
+        components={components}
       >
         {body}
       </ReactMarkdown>

@@ -24,7 +24,7 @@ Release candidates are omitted; their contents are rolled into the stable releas
 - An app connected over MCP can read your theme and its colors, to match how your Grimoire looks
 - The desktop and mobile apps can sign in with single sign-on (OpenID Connect), once you say yes in the browser and with nothing to change at the provider. Set `OIDC_APP_SIGN_IN=false` to turn it off
 - **Compendium entries link to each other**: a class lists its subclasses, features and spells, and each of them links back. Names in an entry open the entry they name, and it works with the content packs you already have
-- Markdown (`.md`) books are shown formatted in the reader, with headings, lists and tables
+- Markdown (`.md`) books are shown formatted in the reader, with headings, lists and tables, and a table of contents made from the headings
 
 ### Changed
 
@@ -58,6 +58,7 @@ Release candidates are omitted; their contents are rolled into the stable releas
 
 ### Fixed
 
+- Text and Markdown books saved on Windows are split into pages again by the next scan, instead of staying one long unformatted page
 - In select mode, focus no longer jumps to the add-tags box whenever the page updates, such as when a dialog opens or a card is selected
 - Bulk editing systems from the Library or Armory no longer cuts their descriptions down to the few hundred characters the grid shows
 - Bulk editing or tagging more than 1,000 items at once no longer fails; the selection is saved in batches

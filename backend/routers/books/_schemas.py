@@ -432,11 +432,13 @@ class ReindexResponse(BaseModel):
 
 
 class TocEntry(BaseModel):
-    """One PDF outline node; `children` nests the levels below it."""
+    """One outline node or Markdown heading; `children` nests the levels below it."""
 
     title: str
     page: int
     level: int
+    # Markdown only: which of its page's headings this is, counted from 0.
+    position: Optional[int] = None
     children: list["TocEntry"]
 
 

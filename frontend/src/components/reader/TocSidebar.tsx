@@ -11,8 +11,10 @@ import { shouldAutoCollapse } from '../../utils/autoCollapse'
 
 interface Props {
   bookId: string
+  /** The entries, where the reader has them already; otherwise they are fetched. */
+  entries?: TocNode[]
   currentPage: number
-  onGoToPage: (page: number) => void
+  onGoToPage: (page: number, node: TocNode) => void
   onClose: () => void
 }
 
@@ -20,12 +22,13 @@ function countEntries(nodes: TocNode[]): number {
   return nodes.reduce((n: number, node) => n + 1 + countEntries(node.children || []), 0)
 }
 
-export default function TocSidebar({ bookId, currentPage, onGoToPage, onClose }: Props) {
+export default function TocSidebar({ bookId, entries, currentPage, onGoToPage, onClose }: Props) {
   const { t } = useTranslation()
-  const [toc, setToc] = useState<TocNode[] | null>(null)
-  const [loading, setLoading] = useState(true)
+  const [toc, setToc] = useState<TocNode[] | null>(entries ?? null)
+  const [loading, setLoading] = useState(!entries)
 
   useEffect(() => {
+    if (entries) return
     api
       .get(`/books/${bookId}/toc`)
       .then((r) => {
@@ -36,7 +39,7 @@ export default function TocSidebar({ bookId, currentPage, onGoToPage, onClose }:
         setToc([])
         setLoading(false)
       })
-  }, [bookId])
+  }, [bookId, entries])
 
   // A long TOC starts with every entry collapsed, leaving the top-level
   // chapters as the overview.

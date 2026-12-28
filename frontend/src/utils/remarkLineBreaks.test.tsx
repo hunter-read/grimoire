@@ -23,6 +23,17 @@ describe('remarkLineBreaks', () => {
     expect(show('one  \ntwo').querySelectorAll('br')).toHaveLength(1)
   })
 
+  it.each([
+    ['one<br>two', 1],
+    ['one<br/><BR />two', 2],
+    ['one<br>\ntwo', 1],
+    ['one\n\n<br><br>\n\ntwo', 2],
+  ])('reads <br> as a line break: %j', (text, breaks) => {
+    const container = show(text)
+    expect(container.querySelectorAll('br')).toHaveLength(breaks)
+    expect(container).not.toHaveTextContent(/<br/i)
+  })
+
   it('leaves code and single lines alone', () => {
     const container = show('one line\n\n```\na\nb\n```')
     expect(container.querySelector('br')).toBeNull()
