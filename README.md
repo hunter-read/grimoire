@@ -16,9 +16,6 @@
 
 </div>
 
-> [!TIP]
-> **Looking for a group to play with?** I also built [findtabletop.games](https://findtabletop.games), a free way to find tabletop RPG groups and players. Grimoire handles your library; findtabletop.games helps you find the table.
-
 A self-hosted web app for your tabletop library - role-playing games and wargames. Point it
 at a folder of PDFs, maps, tokens, audio, and 3D models, and Grimoire turns it into a
 searchable library you can read from any device - every page of every book indexed,
