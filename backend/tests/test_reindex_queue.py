@@ -6,6 +6,7 @@ claim on the very same book holds a replace back. What matters here: every
 queued book is indexed exactly once, including books queued while the drain
 runs; a claimed book is never read; and nothing is left claimed or running.
 """
+import threading
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -25,11 +26,13 @@ class FakeValkey:
     def __init__(self) -> None:
         self.kv: dict = {}
         self.sets: dict = {}
+        self.ttl: dict = {}
 
     def set(self, key, value, nx=False, ex=None):
         if nx and key in self.kv:
             return None
         self.kv[key] = value
+        self.ttl[key] = ex
         return True
 
     def get(self, key):
@@ -46,7 +49,7 @@ class FakeValkey:
         self.sets.setdefault(key, set()).add(value)
 
     def expire(self, key, seconds):
-        pass
+        self.ttl[key] = seconds
 
     def spop(self, key):
         members = self.sets.get(key)
@@ -80,6 +83,8 @@ def _clean_state():
         reindex_queue._queue.clear()
         reindex_queue._refresh.clear()
         claims._claims.clear()
+        for book_id in list(claims._leases):
+            claims.release_book(book_id)
 
     reset()
     yield
@@ -134,6 +139,106 @@ class TestClaims:
             assert claims.claim_book("b1") is False
             claims.release_book("b1")
             assert claims.claim_book("b1") is True
+
+
+class TestClaimLease:
+    """A claim in Valkey outlives only briefly the process that held it (issue #1190)."""
+
+    KEY = claims._CLAIM_PREFIX + "b1"
+
+    def test_a_claim_expires_soon_and_is_renewed(self):
+        fake = FakeValkey()
+        with patch.object(config, "_valkey", fake):
+            claims.claim_book("b1")
+            assert fake.ttl[self.KEY] == claims.CLAIM_TTL_SECONDS
+            assert claims._RENEW_INTERVAL_SECONDS * 3 <= claims.CLAIM_TTL_SECONDS
+            fake.ttl[self.KEY] = 1
+            claims._leases["b1"].renew()
+            assert fake.ttl[self.KEY] == claims.CLAIM_TTL_SECONDS
+
+    def test_renewed_in_the_background_until_released(self):
+        fake = FakeValkey()
+        renewed = threading.Event()
+        fake.expire = lambda key, seconds: renewed.set()  # type: ignore[method-assign]
+        with patch.object(config, "_valkey", fake), patch.object(
+            claims, "_RENEW_INTERVAL_SECONDS", 0.01
+        ):
+            claims.claim_book("b1")
+            assert renewed.wait(5)
+            lease = claims._leases["b1"]
+            claims.release_book("b1")
+        assert lease._done.is_set()
+        assert fake.kv == {}
+
+    def test_a_failed_renewal_is_tried_again(self):
+        fake = FakeValkey()
+        tries = []
+        again = threading.Event()
+
+        def expire(key, seconds):
+            tries.append(key)
+            if len(tries) == 1:
+                raise RedisConnectionError("blip")
+            again.set()
+
+        fake.expire = expire  # type: ignore[method-assign]
+        with patch.object(config, "_valkey", fake), patch.object(
+            claims, "_RENEW_INTERVAL_SECONDS", 0.01
+        ):
+            claims.claim_book("b1")
+            assert again.wait(5)
+            claims.release_book("b1")
+
+    def test_a_claim_valkey_lost_is_taken_again(self):
+        fake = FakeValkey()
+        with patch.object(config, "_valkey", fake):
+            claims.claim_book("b1")
+            fake.kv.clear()
+            claims._leases["b1"].renew()
+            assert claims.is_claimed("b1") is True
+
+    def test_a_released_claim_is_never_put_back(self):
+        fake = FakeValkey()
+        with patch.object(config, "_valkey", fake):
+            claims.claim_book("b1")
+            lease = claims._leases["b1"]
+            claims.release_book("b1")
+            lease.renew()
+            assert claims.is_claimed("b1") is False
+
+    def test_a_claim_taken_over_is_left_to_its_new_holder(self):
+        fake = FakeValkey()
+        with patch.object(config, "_valkey", fake):
+            claims.claim_book("b1")
+            fake.set(self.KEY, b"another-process", ex=5)
+            lease = claims._leases["b1"]
+            lease.renew()
+            assert lease._done.is_set()
+            assert fake.ttl[self.KEY] == 5
+            claims.release_book("b1")
+            assert fake.kv == {self.KEY: b"another-process"}
+
+    def test_a_claim_from_an_older_version_is_ignored(self):
+        fake = FakeValkey()
+        fake.set("grimoire:book_claim:b1", b"1", ex=86400)
+        with patch.object(config, "_valkey", fake):
+            assert claims.claim_book("b1") is True
+
+    def test_a_failed_release_leaves_the_claim_to_expire(self):
+        fake = FakeValkey()
+        with patch.object(config, "_valkey", fake):
+            claims.claim_book("b1")
+            lease = claims._leases["b1"]
+            with patch.object(fake, "get", side_effect=RedisConnectionError("down")):
+                claims.release_book("b1")
+        assert lease._done.is_set()
+        assert claims._leases == {}
+
+    def test_is_claimed_falls_back_in_process(self):
+        with patch.object(config, "_valkey", _broken_valkey()):
+            assert claims.is_claimed("b1") is False
+            claims.claim_book("b1")
+            assert claims.is_claimed("b1") is True
 
 
 class TestQueue:
@@ -317,6 +422,14 @@ class TestDrain:
         assert reindex_queue.queued_count() == 1
         assert runner.get_status()["running"] is False
 
+    def test_a_skipped_book_is_named_in_the_log(self, system, caplog):
+        book = _book(system)
+        claims.claim_book(book.id)
+        with caplog.at_level("INFO", logger="grimoire"):
+            reindex_queue._index_queued_book(book.id)
+            reindex_queue._index_queued_book(book.id)
+        assert caplog.text.count(f"Not re-reading '{book.filename}'") == 2
+
     def test_skips_a_book_a_replace_has_claimed(self, system):
         """The replace is mid-write; it queues the book again when it is done."""
         book = _book(system)
@@ -393,6 +506,122 @@ class TestOcrRespectsClaims:
             assert runner._ocr_one_book(book.id) == "done"
         assert held == [False]
         assert claims.claim_book(book.id) is True
+
+
+class TestOcrWaitsForClaims:
+    """A restart mid-OCR leaves the book claimed; the run has to outlast that (issue #1190)."""
+
+    @pytest.fixture(autouse=True)
+    def _only_our_books(self):
+        db = SessionLocal()
+        try:
+            db.query(Book).filter_by(ocr_pending=True).update({"ocr_pending": False})
+            db.commit()
+        finally:
+            db.close()
+        with patch.object(runner, "CLAIM_POLL_SECONDS", 0.01):
+            yield
+
+    @staticmethod
+    def _read(read: list):
+        def ocr(book, db, should_stop=None):
+            read.append(book.id)
+            book.ocr_pending = False
+            db.commit()
+            return "done"
+
+        return patch.object(runner, "ocr_book", side_effect=ocr)
+
+    @pytest.mark.parametrize("concurrency", [1, 2])
+    def test_a_book_left_claimed_by_a_dead_process_is_read(self, system, caplog, concurrency):
+        left, other = _book(system, ocr_pending=True), _book(system, ocr_pending=True)
+        fake = FakeValkey()
+        key = claims._CLAIM_PREFIX + left.id
+        fake.set(key, b"dead-process", ex=claims.CLAIM_TTL_SECONDS)
+        read: list = []
+
+        def expires(seconds):
+            assert read == [other.id]  # everything else was read first
+            fake.delete(key)
+
+        with patch.object(config, "_valkey", fake), self._read(read), patch.object(
+            runner.time, "sleep", side_effect=expires
+        ), patch.object(config, "OCR_CONCURRENCY", concurrency), caplog.at_level(
+            "INFO", logger="grimoire"
+        ):
+            assert runner.run_ocr_queue() == 2
+            status = runner.get_status()
+        assert read == [other.id, left.id]
+        assert (status["ocr_done"], status["total_ocr"]) == (2, 2)
+        assert f"Not reading '{left.filename}' yet" in caplog.text
+        assert "2 of 2" in caplog.text
+
+    def test_a_book_still_claimed_after_the_wait_is_named_and_left(self, system, caplog):
+        book = _book(system, ocr_pending=True)
+        claims.claim_book(book.id)
+        read: list = []
+        with self._read(read), patch.object(runner, "CLAIM_WAIT_SECONDS", 0.05), caplog.at_level(
+            "INFO", logger="grimoire"
+        ):
+            assert runner.run_ocr_queue() == 0
+        assert read == []
+        assert _row(book.id).ocr_pending is True
+        assert f"left for later: '{book.filename}'" in caplog.text
+
+    def test_a_stop_ends_the_wait(self, system):
+        book = _book(system, ocr_pending=True)
+        claims.claim_book(book.id)
+        with patch.object(
+            runner.time, "sleep", side_effect=lambda s: runner.request_stop()
+        ) as sleep:
+            assert runner.run_ocr_queue() == 0
+        assert sleep.call_count == 1
+        assert _row(book.id).ocr_pending is True
+
+    def test_a_replaced_book_that_left_the_queue_is_not_read(self, system):
+        book = _book(system, ocr_pending=True)
+        claims.claim_book(book.id)
+        read: list = []
+
+        def replaced(seconds):
+            db = SessionLocal()
+            db.get(Book, book.id).ocr_pending = False
+            db.commit()
+            db.close()
+            claims.release_book(book.id)
+
+        with self._read(read), patch.object(runner.time, "sleep", side_effect=replaced):
+            assert runner.run_ocr_queue() == 0
+        assert read == []
+
+    def test_a_book_queued_during_the_wait_is_counted(self, system):
+        left = _book(system, ocr_pending=True)
+        claims.claim_book(left.id)
+        read: list = []
+
+        def expires(seconds):
+            read.append(_book(system, ocr_pending=True).id)
+            claims.release_book(left.id)
+
+        with self._read(read), patch.object(runner.time, "sleep", side_effect=expires):
+            assert runner.run_ocr_queue() == 2
+        status = runner.get_status()
+        assert (status["ocr_done"], status["total_ocr"]) == (2, 2)
+
+    def test_a_book_claimed_again_each_time_does_not_loop(self, system):
+        book = _book(system, ocr_pending=True)
+        claims.claim_book(book.id)
+        with patch.object(runner, "is_claimed", return_value=False), patch.object(
+            runner, "CLAIM_WAIT_SECONDS", 0
+        ), patch.object(runner, "claim_book", wraps=claims.claim_book) as claim:
+            assert runner.run_ocr_queue() == 0
+        assert claim.call_count == 2
+
+    def test_a_label_for_a_deleted_book_is_its_id(self):
+        assert runner.book_label("no-such-book") == "no-such-book"
+
+    def test_the_wait_outlasts_a_dead_claim(self):
+        assert runner.CLAIM_WAIT_SECONDS > claims.CLAIM_TTL_SECONDS
 
 
 class TestSingleBookRescan:

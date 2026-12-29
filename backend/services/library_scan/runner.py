@@ -1,5 +1,6 @@
 """Library rescans, the deferred OCR and model-thumbnail queues, and the scan status they share."""
 import os
+import time
 from contextlib import contextmanager
 from typing import Any, Iterator
 
@@ -15,7 +16,7 @@ from ...indexer.formats import INDEXABLE_MIMES
 from ..books.documents import invalidate_book_cache
 from ..library_fs.set_aside import sweep_pending_deletes
 from ..jobs import Job
-from .claims import claim_book, release_book
+from .claims import CLAIM_TTL_SECONDS, claim_book, is_claimed, release_book
 
 DEFAULT_STATUS: dict = {
     "running": False,
@@ -84,6 +85,13 @@ _start_heartbeat = SCAN_JOB.start_heartbeat
 force_clear = SCAN_JOB.force_clear
 
 
+# How long an OCR run waits for books something else has claimed, and how often it
+# looks. Just longer than a claim lasts, so one left by a process that died
+# always lapses in time: a startup scan gets here seconds after the restart.
+CLAIM_WAIT_SECONDS = CLAIM_TTL_SECONDS + 10
+CLAIM_POLL_SECONDS = 1.0
+
+
 def scan_claimed() -> bool:
     """Whether some worker holds ``.scan.lock``, i.e. is running a library scan.
 
@@ -104,6 +112,30 @@ def scan_busy() -> bool:
     return scan_in_progress() or scan_claimed()
 
 
+def book_label(book_id: str) -> str:
+    """A book's filename for a log line, or its id once it is gone."""
+    db = SessionLocal()
+    try:
+        book = db.get(Book, book_id)
+        return book.filename if book else book_id
+    finally:
+        db.close()
+
+
+def _wait_for_claims(book_ids: list[str], deadline: float) -> list[str]:
+    """Wait until any of these books is unclaimed, and return those that are.
+
+    Empty when a stop is requested, or ``deadline`` (monotonic) passes with all
+    of them still claimed.
+    """
+    while not is_stop_requested():
+        free = [b for b in book_ids if not is_claimed(b)]
+        if free or time.monotonic() >= deadline:
+            return free
+        time.sleep(CLAIM_POLL_SECONDS)
+    return []
+
+
 def _ocr_one_book(book_id: str) -> str:
     """Drain a single queued book on its own DB session (thread-pool unit).
 
@@ -117,11 +149,16 @@ def _ocr_one_book(book_id: str) -> str:
     case. ``ocr_book`` already handles the failures it anticipates; this is the
     backstop for the ones it doesn't.
 
-    Returns "busy" without reading the book while a replace upload is writing
-    its file (issue #657) - the replace resets the book and queues it to be
-    indexed again, which re-queues it for OCR if it still needs it.
+    Returns "busy" without reading the book while something else has claimed it:
+    a replace upload writing its file (issue #657), or a process that died
+    reading it, whose claim has yet to expire (issue #1190). ``run_ocr_queue``
+    comes back to it.
     """
     if not claim_book(book_id):
+        logger.info(
+            f"Not reading '{book_label(book_id)}' yet: it is being replaced, or Grimoire "
+            f"stopped while reading it and its claim has not expired."
+        )
         return "busy"
     db = SessionLocal()
     try:
@@ -174,6 +211,9 @@ def run_ocr_queue() -> int:
     off. Returns immediately when the queue is empty, or when OCR is disabled
     (OCR_CONCURRENCY=0) so already-queued books stay pending untouched until a
     user re-enables it.
+
+    Books something else has claimed are left until the rest are done, then
+    waited for, up to ``CLAIM_WAIT_SECONDS`` in all (issue #1190).
     """
     concurrency = config.OCR_CONCURRENCY
     if concurrency == 0:
@@ -210,6 +250,20 @@ def run_ocr_queue() -> int:
     )
     completed = 0
     attempted: set[str] = set()
+    busy: set[str] = set()
+    retried: set[str] = set()
+    wait_until: float | None = None
+
+    def _count(book_id: str, result: str) -> None:
+        nonlocal completed
+        if result == "busy":
+            busy.add(book_id)
+            return
+        busy.discard(book_id)
+        if result == "done":
+            completed += 1
+        set_status({"ocr_done": get_status()["ocr_done"] + 1})
+
     try:
         # Re-check the queue between passes. A book queued while this drain is
         # running is invisible to the snapshot it started from, and
@@ -222,6 +276,38 @@ def run_ocr_queue() -> int:
         # next run - is not retried here in a loop.
         while True:
             batch = [b for b in pending_ids if b not in attempted]
+            if not batch and busy:
+                if wait_until is None:
+                    wait_until = time.monotonic() + CLAIM_WAIT_SECONDS
+                    set_status({"ocr_current": None})
+                    logger.info(f"Waiting for {len(busy)} scanned book(s) in use elsewhere.")
+                elif busy & retried:
+                    # Looked free, then was claimed again: don't spin on it.
+                    time.sleep(CLAIM_POLL_SECONDS)
+                free = _wait_for_claims(sorted(busy), wait_until)
+                if time.monotonic() >= wait_until:
+                    # Reading the others can outlast the wait, so a book that has
+                    # come free since still gets one try, but only one.
+                    free = [b for b in free if b not in retried]
+                retried.update(free)
+                if not free:
+                    if is_stop_requested():
+                        logger.info("Stopping - leaving the rest for next time.")
+                    else:
+                        names = ", ".join(f"'{book_label(b)}'" for b in sorted(busy))
+                        logger.warning(f"Still in use elsewhere, left for later: {names}")
+                    break
+                pending_ids = _pending()
+                for book_id in free:
+                    if book_id in pending_ids:
+                        busy.discard(book_id)
+                        attempted.discard(book_id)
+                    else:
+                        # The replace that had it took it off the queue.
+                        _count(book_id, "replaced")
+                # With any queued during the wait.
+                set_status({"total_ocr": len(attempted.union(pending_ids))})
+                continue
             if not batch:
                 break
             attempted.update(batch)
@@ -233,9 +319,7 @@ def run_ocr_queue() -> int:
                         logger.info("Stopping - leaving the rest for next time.")
                         stopped = True
                         break
-                    if _ocr_one_book(book_id) == "done":
-                        completed += 1
-                    set_status({"ocr_done": get_status()["ocr_done"] + 1})
+                    _count(book_id, _ocr_one_book(book_id))
                 if stopped:
                     break
             else:
@@ -243,15 +327,13 @@ def run_ocr_queue() -> int:
 
                 stopped = False
                 with ThreadPoolExecutor(max_workers=concurrency) as pool:
-                    for result in pool.map(_ocr_unless_stopped, batch):
+                    for book_id, result in zip(batch, pool.map(_ocr_unless_stopped, batch)):
                         if result == "not started":
                             if not stopped:
                                 logger.info("Stopping - leaving the rest for next time.")
                                 stopped = True
                             continue
-                        if result == "done":
-                            completed += 1
-                        set_status({"ocr_done": get_status()["ocr_done"] + 1})
+                        _count(book_id, result)
                 if stopped:
                     break
             pending_ids = _pending()

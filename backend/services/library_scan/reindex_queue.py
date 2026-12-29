@@ -174,6 +174,13 @@ def _index_queued_book(book_id: str) -> None:
     if not claim_book(book_id):
         # A replace is writing this book's file right now, and queues it again
         # once the new file has been read - which also covers a rescan's re-read.
+        # Or a process died holding it. That claim expires within a couple of
+        # minutes (see ``claims``) and the next scan indexes the book if it has no
+        # text yet, but a rescan of a book that has some must be asked for again.
+        logger.info(
+            f"Not re-reading '{runner.book_label(book_id)}': it is being replaced, or "
+            f"Grimoire stopped while reading it and its claim has not expired."
+        )
         return
     try:
         db = SessionLocal()

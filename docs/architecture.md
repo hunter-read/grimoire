@@ -558,6 +558,12 @@ about OCR timeouts on large scanned books).
    the book at `ocr_pages_done` rather than re-OCRing it - a multi-hour book makes
    durable progress and never hits a whole-book wall. `OCR_CONCURRENCY` (default 1)
    drains several books in parallel via a thread pool, each on its own session.
+   A book being read is claimed
+   ([`services/library_scan/claims.py`](../backend/services/library_scan/claims.py)),
+   so a replace upload can't swap its file meanwhile. In Valkey a claim lasts two
+   minutes and is renewed every 30 seconds, so one left by a process that died
+   lapses by itself. The drain leaves claimed books until last and waits just over
+   two minutes for them, which is how a restart picks up the books it was reading.
    The queue lives in the DB (source of truth, survives restarts); live progress
    (`total_ocr`/`ocr_done`/`ocr_current`, phase `ocr`) mirrors into the scan-status
    dict/Valkey for the admin UI.
