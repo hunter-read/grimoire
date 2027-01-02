@@ -69,7 +69,7 @@ RUN grep -v '^pymupdf==' requirements.txt > requirements-rest.txt \
 # Unlike the tools stage below, this one builds on plain Debian rather than the
 # runtime's python:3.12-slim base. Those three libraries are all the binary
 # needs, and a glibc no newer than the runtime's is enough for it to run there.
-FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS ffmpeg-builder
+FROM debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c AS ffmpeg-builder
 
 # Bumping the version means bumping the checksum with it. Take it from a tarball
 # whose signature checks out against the FFmpeg release key
