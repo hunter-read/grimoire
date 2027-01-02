@@ -340,6 +340,22 @@ def test_listing_carries_the_token_id_for_an_indexed_frame(
     assert by_name["orc ring"]["token_id"] == token_id
 
 
+@pytest.mark.skipif(os.sep == "\\", reason="a backslash separates folders there")
+def test_a_backslash_can_be_part_of_a_name(client, admin_headers, frame_library, indexed_token):
+    rel = "tokens/Fantasy Frames/gold\\thin.png"
+    _write(os.path.join(frame_library, rel), _PNG)
+    token_id = indexed_token(rel, "gold\\thin.png")
+    [frame] = [f for f in _listing(client, admin_headers) if "thin" in f["name"]]
+    assert (frame["group"], frame["token_id"]) == ("Fantasy Frames", token_id)
+    served = client.get(f"/api/token-frames/{frame['id']}/file", headers=admin_headers)
+    assert (served.status_code, served.content) == (200, _PNG)
+    # It is no way out of the library either.
+    for climb in ("tokens\\..\\..\\x.png", "..\\x.png", "../x.png"):
+        frame_id = _helpers.encode_frame_id(climb)
+        url = f"/api/token-frames/{frame_id}/file"
+        assert client.get(url, headers=admin_headers).status_code == 404
+
+
 def test_token_ids_do_not_leak_across_frames(
     client, admin_headers, frame_library, indexed_token
 ):

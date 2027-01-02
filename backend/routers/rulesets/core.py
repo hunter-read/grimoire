@@ -25,6 +25,7 @@ from ...services.catalogue_sources import shows_sources
 from ...services.characters import pack_catalogue, packs as pack_service
 from ...services.characters import rulesets as rs
 from ...services.characters.user_schemas import catalog_document, user_schema_document
+from .._link_urls import http_url_or_blank
 from ._schemas import (
     EntryCreate,
     EntryUpdate,
@@ -662,7 +663,7 @@ def import_into_ruleset(
         # the SRD still displays the SRD's attribution.
         if pack.attribution and not ruleset.attribution:
             ruleset.license = pack.license or ruleset.license
-            ruleset.license_url = pack.license_url or ruleset.license_url
+            ruleset.license_url = http_url_or_blank(pack.license_url) or ruleset.license_url
             ruleset.attribution = pack.attribution
             ruleset.source_pack_id = pack.pack_id
     else:
@@ -688,7 +689,7 @@ def import_into_ruleset(
         grouped = entries
         if isinstance(payload, dict) and payload.get("attribution") and not ruleset.attribution:
             ruleset.license = str(payload.get("license") or "")[:200]
-            ruleset.license_url = str(payload.get("license_url") or "")
+            ruleset.license_url = http_url_or_blank(str(payload.get("license_url") or ""))
             ruleset.attribution = str(payload.get("attribution") or "")
 
     try:

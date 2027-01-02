@@ -83,6 +83,48 @@ def _add_entry(client, headers, ruleset_id, name="Hellfire Bolt", level=2):
     )
 
 
+class TestLicenseLink:
+    """The licence's address is shown as a link, so only a web address is kept."""
+
+    def test_any_other_address_is_refused(self, client, gm_headers, schemas, gm_campaign):
+        for url in ("javascript:alert(1)", "data:text/html,x", "not a link"):
+            resp = _create(client, gm_headers, campaign_id=gm_campaign, license_url=url)
+            assert resp.status_code == 422, url
+        made = _create(
+            client, gm_headers, campaign_id=gm_campaign, license_url=" https://example.com/l "
+        ).json()
+        assert made["license_url"] == "https://example.com/l"
+        url = f"/api/rulesets/{made['id']}"
+        resp = client.put(url, json={"license_url": "javascript:alert(1)"}, headers=gm_headers)
+        assert resp.status_code == 422
+        resp = client.put(url, json={"license_url": ""}, headers=gm_headers)
+        assert (resp.status_code, resp.json()["license_url"]) == (200, "")
+
+    def test_one_in_an_imported_document_is_left_out(
+        self, client, gm_headers, schemas, gm_campaign
+    ):
+        made = _create(client, gm_headers, campaign_id=gm_campaign).json()
+        document = {
+            "license": "Mine", "license_url": "javascript:alert(1)", "attribution": "Me",
+            "entries": {"spell": [{"_id": "a", "name": "A"}]},
+        }
+        resp = client.post(
+            f"/api/rulesets/{made['id']}/import", json={"document": document}, headers=gm_headers
+        )
+        assert resp.status_code == 200, resp.text
+        db = SessionLocal()
+        try:
+            stored = db.get(Ruleset, made["id"])
+            assert (stored.license, stored.license_url) == ("Mine", "")
+            # Kept before this was checked.
+            stored.license_url = "javascript:alert(1)"
+            db.commit()
+        finally:
+            db.close()
+        shown = client.get(f"/api/rulesets/{made['id']}", headers=gm_headers).json()
+        assert (shown["license"], shown["license_url"]) == ("Mine", "")
+
+
 class TestOwnership:
     def test_a_gm_can_add_a_ruleset_to_their_campaign(
         self, client, gm_headers, schemas, gm_campaign

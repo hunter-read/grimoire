@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field, StringConstraints
 from ...services.characters.documents import MAX_DOCUMENT_BYTES
 from ...services.characters.layout_html import MAX_HTML_BYTES
 from ...services.characters.styles import MAX_STYLE_BYTES
+from .._link_urls import HttpUrlOrBlank
 
 
 class SchemaSummary(BaseModel):
@@ -88,7 +89,7 @@ class CatalogueSheet(BaseModel):
     author_url: str = ""
     homepage: str = ""
     license: str = ""
-    license_url: str = ""
+    license_url: HttpUrlOrBlank = ""
     # Rendered verbatim: several open licences mandate exact wording.
     attribution: str = ""
     custom_layout: bool = False

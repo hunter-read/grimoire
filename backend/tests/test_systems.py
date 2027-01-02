@@ -1,6 +1,8 @@
 """Tests for game system endpoints."""
 import uuid
 import pytest
+from backend.config import SessionLocal
+from backend.models import GameSystem
 from backend.tests.conftest import make_book, make_game_system
 
 
@@ -561,3 +563,44 @@ class TestCategoryDepthField:
         )
         resp = client.get(f"/api/systems/{child.id}", headers=admin_headers)
         assert resp.json()["category_depth"] == 4
+
+
+class TestCoverBook:
+    """A system's cover can be any book the editor can see."""
+
+    def test_it_has_to_be_one(self, client, admin_headers, gm_headers):
+        system = make_game_system()
+        book = make_book(system.id)
+        hidden = make_book(system.id, access_level="admin")
+        url = f"/api/systems/{system.id}"
+
+        def choose(book_id, headers=gm_headers):
+            return client.patch(url, json={"cover_book_id": book_id}, headers=headers).status_code
+
+        assert choose("x" * 5000) == 400
+        assert choose(hidden.id) == 400
+        assert choose(hidden.id, admin_headers) == 200
+        # What it has already may be sent back, by somebody who can't see it too.
+        assert choose(hidden.id) == 200
+        assert choose(book.id) == 200
+        assert choose(None) == 200
+
+    def test_in_bulk_only_that_system_is_left_alone(self, client, gm_headers):
+        one, other = make_game_system(), make_game_system()
+        book = make_book(one.id)
+        resp = client.post(
+            "/api/systems/bulk",
+            json={"items": [
+                {"id": one.id, "cover_book_id": book.id},
+                {"id": other.id, "name": f"{other.name} II", "cover_book_id": "gone"},
+            ]},
+            headers=gm_headers,
+        ).json()
+        assert resp["updated"] == [one.id]
+        assert resp["errors"] == [{"id": other.id, "detail": "Cover book not found"}]
+        db = SessionLocal()
+        try:
+            left = db.get(GameSystem, other.id)
+            assert (left.name, bool(left.name_is_custom)) == (other.name, False)
+        finally:
+            db.close()

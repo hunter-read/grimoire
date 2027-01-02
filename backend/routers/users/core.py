@@ -354,7 +354,7 @@ def convert_guest(
 def merge_guests(
     user_id: str,
     data: GuestMerge,
-    _: CurrentUser = Depends(require_admin),
+    current_user: CurrentUser = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
     """Fold one or more guest accounts into the account at ``user_id``.
@@ -370,6 +370,8 @@ def merge_guests(
     must be guests — merging away a permanent account would silently destroy a
     login someone is still using.
     """
+    # Like converting a guest, this settles who signs in as whom.
+    api_keys.assert_session(current_user)
     target = db.query(User).filter_by(id=user_id).first()
     if not target:
         raise HTTPException(404, "User not found")

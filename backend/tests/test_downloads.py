@@ -1285,6 +1285,39 @@ class TestTagArchive:
         )
         assert resp.status_code == 404
 
+    def test_a_tag_on_nothing_they_can_see_reads_as_one_nobody_uses(
+        self, client, player_headers
+    ):
+        from backend.config import SessionLocal
+        from backend.models import BookFolder
+
+        uid = uuid.uuid4().hex[:8]
+        hidden = make_book(make_game_system().id, access_level="admin", tags=[f"Hidden{uid}"])
+        system = make_game_system(access_level="admin")
+        db = SessionLocal()
+        try:
+            folder = f"{system.id}/core/Secret"
+            db.add(BookFolder(path=folder, tags=[f"hidden{uid}"]))
+            db.commit()
+        finally:
+            db.close()
+        assert hidden.id
+        answers = set()
+        for tag in (f"hidden{uid}", f"unused{uid}"):
+            for scope in (
+                {"type": "tag"},
+                {"type": "tag_type", "resource_type": "book"},
+                {"type": "tag_folder", "resource_type": "book", "folder": folder},
+            ):
+                resp = client.get(
+                    "/api/downloads/archive",
+                    headers=player_headers,
+                    params={"tag": tag, **scope},
+                )
+                answers.add((resp.status_code, resp.text))
+        assert len(answers) == 1, answers
+        assert answers.pop()[0] == 404
+
     def test_missing_tag_returns_400(self, client, admin_headers):
         resp = client.get(
             "/api/downloads/archive", headers=admin_headers, params={"type": "tag"}

@@ -36,7 +36,7 @@ from ..indexer.constants import FRAMES_MARKER as _FRAMES_MARKER
 from ..models import Token
 from ..security import INERT_DOCUMENT_HEADERS
 from .library_fs.constants import LibraryFSError
-from .library_fs.paths import library_root, safe_join, to_relative
+from .library_fs.paths import library_root, safe_join
 
 # Formats the editor can draw onto a canvas. SVG is admitted because an
 # ``<img>``-loaded SVG renders in the browser's secure static mode — no script
@@ -146,7 +146,7 @@ def resolve_frame_path(frame_id: str) -> Path:
     """
     relative = decode_frame_id(frame_id)
     try:
-        path = safe_join(relative, must_exist=True)
+        path = safe_join(relative, must_exist=True, as_listed=True)
     except LibraryFSError:
         raise HTTPException(404, "Frame not found") from None
     if not is_frame_location(path):
@@ -169,11 +169,11 @@ def _frame_row(path: Path, root: Path) -> dict[str, str]:
     picker section headers without needing a second endpoint.
     """
     try:
-        group = str(path.parent.relative_to(root)).replace("\\", "/")
+        group = path.parent.relative_to(root).as_posix()
     except ValueError:
         group = ""
     return {
-        "id": encode_frame_id(to_relative(path)),
+        "id": encode_frame_id(path.relative_to(library_root()).as_posix()),
         "name": _frame_name(path.stem),
         "group": "" if group == "." else group,
         "format": path.suffix.lower().lstrip("."),
@@ -286,10 +286,8 @@ def attach_token_ids(db: Session, frames: list[dict[str, str]]) -> list[dict[str
         Token.variant_kind,
         Token.variant_label,
     ).filter(Token.relative_path.in_(paths))
-    # Windows-indexed libraries store backslashes; frame ids are always
-    # forward-slashed, so normalise before matching rather than missing the join.
     indexed = {
-        str(rel).replace("\\", "/"): (tid, parent, kind, label)
+        rel: (tid, parent, kind, label)
         for tid, rel, parent, kind, label in rows
     }
     out: list[dict[str, Any]] = []

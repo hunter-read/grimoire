@@ -12,6 +12,7 @@ from typing import Mapping, Optional
 
 from fastapi.responses import FileResponse
 
+from ..http_headers import content_disposition
 from ..security import inert_svg_headers
 
 # Types mimetypes doesn't know everywhere (it reads the host's mime.types).
@@ -60,4 +61,6 @@ def serve_user_file(
     }
     if not any(key.lower() == "cache-control" for key in merged):
         merged["Cache-Control"] = "private"
-    return FileResponse(path, media_type=media, filename=filename, headers=merged)
+    if filename is not None:
+        merged["Content-Disposition"] = content_disposition(filename)
+    return FileResponse(path, media_type=media, headers=merged)

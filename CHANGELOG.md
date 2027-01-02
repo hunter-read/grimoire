@@ -55,6 +55,9 @@ Release candidates are omitted; their contents are rolled into the stable releas
 - Someone who has explicit content turned off can no longer link an explicit map, token, track or model to a campaign
 - An API key needs Read and write access to test a saved connector key, as the result is saved
 - A note's session date has to be a date, when saving or importing one
+- When an app's sign-in comes back in a different browser, the login page there says what to do, rather than the app
+- A shared campaign token is always sent as a new PNG, at most 1024 pixels on its longer side
+- An API key needs Read on the shared item's area to revoke or delete its link, and merging guests needs a signed-in session
 - Apps built on the API now have to say when a campaign is opened, for sorting by last opened: reading one no longer counts
 
 ### Fixed
@@ -105,6 +108,8 @@ Release candidates are omitted; their contents are rolled into the stable releas
 - Updating several add-ons at once says which ones failed
 - The changelog in the About window shows bold text and settings as such, instead of raw `**` marks
 - Escape closes the file manager's right-click menu
+- Token frames with a backslash in their file name open in the token editor
+- Downloads with accented names get a plain-letter name in apps that can't read the accented one
 - A system whose books are all missing can be deleted from its edit form
 - The file manager no longer offers to move, rename, upload or delete files where the library is read-only, and saving an export no longer starts on a read-only folder
 - Two people changing different parts of a character sheet at the same moment both keep their changes

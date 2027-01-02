@@ -489,13 +489,32 @@ class TestAppCallbackErrors:
         cb = client.get(CALLBACK, params={"state": "bogus", "code": "c"}, follow_redirects=False)
         assert cb.headers["location"].startswith("/login?oidc_error=")
 
-    def test_other_browser_goes_back_to_the_app(self, client, idp):
+    def test_only_a_sign_ins_own_state_is_taken(self, client, idp):
+        """What an app's sign-in leaves waiting is kept beside it, under another key."""
+        _new_sub(idp)
+        cb, _ = _callback(client, idp)
+        request_id = _asked(cb)
+        state = f"app-confirm:{request_id}"
+        waiting = _stored(state)
+        client.cookies.set("grimoire_oidc_flow", waiting["browser"])
+        try:
+            again = client.get(
+                CALLBACK, params={"state": state, "code": "c"}, follow_redirects=False
+            )
+        finally:
+            client.cookies.delete("grimoire_oidc_flow")
+        assert again.headers["location"].startswith("/login?oidc_error=")
+        # Still there to be answered.
+        assert _stored(state) == waiting
+
+    def test_other_browser_is_told_on_the_login_page(self, client, idp):
+        """It never asked to be sent to the address the app gave."""
         start = _start(client)
         grant = idp.authorize(start.headers["location"])
         client.cookies.clear()
         cb = client.get(CALLBACK, params=grant, follow_redirects=False)
-        assert cb.headers["location"].startswith(f"{APP_URI}?")
-        error = _query(cb.headers["location"])["error"]
+        assert cb.headers["location"].startswith("/login?")
+        error = _query(cb.headers["location"])["oidc_error"]
         base = oidc_redirect_uri().removesuffix("/api/auth/openid/callback")
         assert error == f"to sign in this way, connect the app to {base}"
 

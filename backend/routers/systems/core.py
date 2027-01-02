@@ -692,6 +692,10 @@ def update_system(
     has_access, access_level = pop_access_level(payload, current_user, allow_inherit=False)
     links = {system.id: system.codex_id} if "codex_id" in payload else {}
     try:
+        _check_cover_book(db, system, payload, current_user)
+    except bulk_service.BulkItemError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    try:
         _apply_rename(db, system, payload)
     except bulk_service.BulkItemError as exc:
         # ``name`` is unique, so report a clash as a conflict rather than letting
@@ -744,6 +748,22 @@ def _apply_rename(db: Session, system: GameSystem, payload: dict) -> None:
     system.name_is_custom = True
 
 
+def _check_cover_book(db: Session, system: GameSystem, payload: dict, user: Any) -> None:
+    """Refuse a new ``cover_book_id`` that names no book ``user`` can see.
+
+    The one it has already is left alone: its book may have gone since, and an
+    edit form sends back what it was given.
+    """
+    book_id = payload.get("cover_book_id")
+    if not book_id or book_id == system.cover_book_id:
+        return
+    found = access_control.visible_books(
+        db, db.query(Book.id).filter(Book.id == book_id), access_control.load_user(db, user)
+    )
+    if found.first() is None:
+        raise bulk_service.BulkItemError("Cover book not found")
+
+
 def bulk_update_systems(
     data: GameSystemBulkUpdate,  # type: ignore[valid-type]
     current_user: CurrentUser = Depends(require_gm_or_admin),
@@ -761,6 +781,9 @@ def bulk_update_systems(
             has_access, level = pop_access_level(payload, current_user, allow_inherit=False)
         except HTTPException as exc:
             raise bulk_service.BulkItemError(str(exc.detail)) from exc
+        # Before the rename, which changes the system: an item refused after that
+        # would be saved half done with the rest of the batch.
+        _check_cover_book(db_, system, payload, access_user)
         _apply_rename(db_, system, payload)
         if has_access:
             system.access_level = level

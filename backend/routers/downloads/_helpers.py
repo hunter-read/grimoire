@@ -239,6 +239,8 @@ def _archive_response(
     fmt: str,
 ) -> StreamingResponse:
     if not files:
+        # The same answer for a tag nobody uses and for one only on items this
+        # user can't see.
         raise HTTPException(404, "No files found for the requested scope")
     if fmt not in _FORMATS:
         raise HTTPException(400, f"Unsupported format: {fmt!r}. Choose from: {', '.join(_FORMATS)}")
@@ -589,9 +591,6 @@ def _files_for_tag(db, internal: str, see_explicit: bool, user=None) -> tuple[li
     """Everything carrying a tag, across every type — the browser's top level."""
     key = tag_service.normalize_internal(internal)
     refs = _tag_refs(db, key)
-    if not refs:
-        raise HTTPException(404, "Tag not found")
-
     by_type = _tag_items_by_type(db, refs, see_explicit, user)
     files = []
     for rtype, rows in by_type.items():
@@ -618,9 +617,6 @@ def _files_for_tag_type(
         )
     key = tag_service.normalize_internal(internal)
     refs = _tag_refs(db, key, resource_type)
-    if not refs:
-        raise HTTPException(404, "Tag not found")
-
     by_type = _tag_items_by_type(db, refs, see_explicit, user)
     # A single-type archive is already that type, so it needs no type folder.
     files = _flat_files(by_type.get(resource_type, []))
@@ -642,9 +638,6 @@ def _files_for_tag_folder(
         for g in tag_service.folders_for_tag(db, key, resource_type=resource_type)
         if g["path"] == folder
     ]
-    if not groups:
-        raise HTTPException(404, "Tagged folder not found")
-
     refs = [item for g in groups for item in g["items"]]
     by_type = _tag_items_by_type(db, refs, see_explicit, user)
     files = _flat_files(by_type.get(resource_type, []))

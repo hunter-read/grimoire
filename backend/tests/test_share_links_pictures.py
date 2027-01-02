@@ -238,9 +238,9 @@ class TestCampaignTokens:
         assert link["resource_name"] == "Ireena Kolyana"
         assert link["file_url"].endswith("/ireena-kolyana-token.png")
         r = _fetch(client, link)
-        assert r.content == _image((64, 64))
+        assert _served(client, link).size == (64, 64)
         assert r.headers["access-control-allow-origin"] == "*"
-        assert _fetch(client, link, "/meta").json()["file_size"] == len(r.content)
+        assert _fetch(client, link, "/meta").json()["file_size"] is None
 
     def test_a_token_without_a_character_name_does_not_name_the_player(
         self, client, gm_headers, player_headers, group
@@ -277,6 +277,46 @@ class TestCampaignTokens:
         assert link["file_url"].endswith("-token.png")
         assert _served(client, link).size == (pictures.TOKEN_SIZE, pictures.TOKEN_SIZE // 2)
         assert b"taken at home" not in _fetch(client, link).content
+
+    def test_a_png_is_made_afresh_too(self, client, gm_headers, group):
+        """As is whatever was sent as one: the type is the sender's word."""
+        from PIL import PngImagePlugin
+
+        campaign_id, member_id = group
+        notes = PngImagePlugin.PngInfo()
+        notes.add_text("Comment", "taken at home")
+        exif = Image.Exif()
+        exif[0x010E] = "taken at home"
+        link = None
+        for data in (
+            _image((64, 64), pnginfo=notes),
+            _image((64, 64), (RED,), "JPEG", exif=exif),
+        ):
+            assert b"taken at home" in data
+            _set_token(client, gm_headers, f"{campaign_id}/members/{member_id}", data)
+            link = link or create(client, gm_headers, "member_token", member_id).json()
+            shared = _fetch(client, link).content
+            assert shared.startswith(b"\x89PNG\r\n\x1a\n")
+            assert b"taken at home" not in shared
+
+    def test_a_16_bit_grey_keeps_its_shade(self, client, gm_headers, group):
+        campaign_id, member_id = group
+        out = io.BytesIO()
+        Image.new("I;16", (32, 32), 40000).save(out, format="PNG")
+        _set_token(client, gm_headers, f"{campaign_id}/members/{member_id}", out.getvalue())
+        link = create(client, gm_headers, "member_token", member_id).json()
+        shade = _served(client, link).convert("RGB").getpixel((16, 16))
+        assert shade == (156, 156, 156)
+
+    def test_a_token_that_is_no_picture_cannot_be_shared(self, client, gm_headers, group):
+        campaign_id, member_id = group
+        _set_token(client, gm_headers, f"{campaign_id}/members/{member_id}")
+        db = SessionLocal()
+        path = pictures.load(db, "member_token", member_id).filepath
+        db.close()
+        with open(path, "wb") as handle:
+            handle.write(b"not a picture")
+        assert create(client, gm_headers, "member_token", member_id).status_code == 400
 
     def test_the_creator_leaving_the_campaign_stops_the_link(
         self, client, player_headers, group

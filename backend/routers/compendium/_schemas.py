@@ -3,6 +3,8 @@ from typing import Any, Optional
 
 from pydantic import BaseModel, Field
 
+from .._link_urls import HttpUrlOrBlank
+
 
 class CompendiumPack(BaseModel):
     """A content pack linked to the system, with the credit it is shown under."""
@@ -13,7 +15,7 @@ class CompendiumPack(BaseModel):
     version: str = ""
     description: str = ""
     license: str = ""
-    license_url: str = ""
+    license_url: HttpUrlOrBlank = ""
     # Rendered verbatim on each of the pack's entries (`CompendiumCredit`).
     # Several open licences mandate exact wording.
     attribution: str = ""
@@ -101,7 +103,7 @@ class CompendiumCredit(BaseModel):
 
     name: str
     license: str = ""
-    license_url: str = ""
+    license_url: HttpUrlOrBlank = ""
     # Rendered verbatim: several open licences mandate exact wording.
     attribution: str = ""
 

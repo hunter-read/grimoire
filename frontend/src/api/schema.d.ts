@@ -11530,7 +11530,7 @@ export interface components {
         };
         /**
          * CampaignMemberOut
-         * @description One row of ``_helpers.build_members`` / ``core._members``.
+         * @description One row of ``_helpers.build_members``.
          *
          *     Three shapes share this model: the GM owner row, a player row, and the
          *     lighter row ``list_campaigns`` builds. Only the keys common to all of them

@@ -24,6 +24,16 @@ def test_control_characters_dropped():
     assert header == 'attachment; filename="evilSet-Cookie: x=1.ics"'
 
 
+def test_a_served_files_name_goes_through_it(tmp_path):
+    from backend.routers._user_files import serve_user_file
+
+    path = tmp_path / "x.pdf"
+    path.write_bytes(b"%PDF")
+    served = serve_user_file(str(path), filename="Mörk Borg.pdf")
+    assert served.headers["content-disposition"] == content_disposition("Mörk Borg.pdf")
+    assert "content-disposition" not in serve_user_file(str(path)).headers
+
+
 def test_backslash_replaced_in_fallback():
     assert 'filename="a_b.txt"' in content_disposition("a\\b.txt")
 
