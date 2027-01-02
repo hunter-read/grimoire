@@ -19,6 +19,12 @@ supports formats such as BMP and TIFF that uploads do not.
 import io
 from typing import TYPE_CHECKING, Optional
 
+# The most pixels a picture given as a cover may have. Pillow's own ceiling is
+# far higher (~179 MP), and a highly compressible PNG that size is a small file
+# that decodes to hundreds of megabytes. 40 MP is a 7300 x 5500 scan, more than
+# any cover needs.
+COVER_MAX_SOURCE_PIXELS = 40_000_000
+
 if TYPE_CHECKING:  # Pillow is imported lazily, as every caller here does.
     from PIL import Image
 

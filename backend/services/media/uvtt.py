@@ -14,6 +14,7 @@ from typing import Any, Optional
 
 from PIL import Image as PILImage  # type: ignore[import-untyped]
 
+from ...indexer.thumbnails import check_decode_size
 from .vtt_authoring import export_features
 
 # The ``format`` value every real exporter writes.
@@ -130,9 +131,15 @@ def encode_map_image(filepath: str, quality: int = WEBP_QUALITY) -> str:
     it at high quality and fail to encode at all. Dropping quality shrinks the
     partition, so a map that cannot be encoded at 85 still exports rather than
     erroring.
+
+    Raises ``ValueError`` for an image too large to decode.
     """
     img: PILImage.Image  # convert()/resize() return a plain Image
     with PILImage.open(filepath) as img:
+        try:
+            check_decode_size(img)
+        except PILImage.DecompressionBombError:
+            raise ValueError("Map image is too large to export") from None
         if img.mode == "P":
             img = img.convert("RGBA" if "transparency" in img.info else "RGB")
         elif img.mode not in ("RGB", "RGBA"):

@@ -32,7 +32,7 @@ from sqlalchemy.orm import Session
 from ...config import BOOK_COVER_DIR, THUMB_DIR, logger
 from ...indexer import slugify
 from ...models import Book
-from ..upload_images import UPLOAD_IMAGE_FORMATS, open_upload_image
+from ..upload_images import COVER_MAX_SOURCE_PIXELS, UPLOAD_IMAGE_FORMATS, open_upload_image
 
 # Large enough to be a good cover on a catalogue page - it matches the width the
 # Grimoire Codex DB cover push renders a first page at - and small enough that a
@@ -40,11 +40,6 @@ from ..upload_images import UPLOAD_IMAGE_FORMATS, open_upload_image
 COVER_MAX_WIDTH = 900
 COVER_MAX_HEIGHT = COVER_MAX_WIDTH * 2
 _WEBP_QUALITY = 85
-# The most pixels an image given as a cover may have. Pillow's own ceiling is
-# far higher (~179 MP), and a highly compressible PNG that size is a small file
-# that decodes to hundreds of megabytes. 40 MP is a 7300 x 5500 scan, more
-# than any cover needs before it is shrunk to 900 wide.
-COVER_MAX_SOURCE_PIXELS = 40_000_000
 # Modes Pillow can shrink before conversion with a proper resampling filter.
 # Palette and bilevel images resize nearest-neighbour, so those convert first.
 _SHRINK_FIRST_MODES = ("L", "LA", "RGB", "RGBA")

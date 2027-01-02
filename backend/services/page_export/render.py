@@ -9,16 +9,17 @@ clip), so cutting twenty tokens off one page costs twenty small renders rather
 than twenty full ones.
 """
 import io
+import math
 from dataclasses import dataclass
 
 import pymupdf
-from PIL import Image, ImageDraw  # type: ignore[import-untyped]
+from PIL import Image  # type: ignore[import-untyped]
 
 from .spec import MAX_OUTPUT_PIXELS, MAX_TOTAL_PIXELS, ExportError, Region
 
-# The ellipse mask is drawn this many times larger and scaled down, which is
-# what gives a circular token a smooth edge instead of a stair-stepped one.
-_MASK_SUPERSAMPLE = 4
+# How many lines the edge of an ellipse is measured along in each row of pixels,
+# which is what gives a circular token a smooth edge instead of a stepped one.
+_EDGE_LINES = 4
 
 
 @dataclass(frozen=True)
@@ -144,14 +145,39 @@ def render_region(doc: pymupdf.Document, region: Region, dpi: int) -> Image.Imag
 
 def _mask_ellipse(image: Image.Image) -> Image.Image:
     """Make everything outside the inscribed ellipse transparent."""
-    w, h = image.size
-    big = Image.new("L", (w * _MASK_SUPERSAMPLE, h * _MASK_SUPERSAMPLE), 0)
-    ImageDraw.Draw(big).ellipse(
-        (0, 0, w * _MASK_SUPERSAMPLE - 1, h * _MASK_SUPERSAMPLE - 1), fill=255
-    )
     out = image.convert("RGBA")
-    out.putalpha(big.resize((w, h), Image.Resampling.LANCZOS))
+    out.putalpha(_ellipse_mask(*image.size))
     return out
+
+
+def _ellipse_mask(w: int, h: int) -> Image.Image:
+    """How much of each pixel the ellipse inscribed in ``w`` x ``h`` covers.
+
+    Worked out at the size it is used: drawing it larger and scaling it down, the
+    usual way to a smooth edge, takes sixteen times the memory of the picture.
+    Only the few pixels of a row that the edge crosses are measured.
+    """
+    mask = bytearray(w * h)
+    radius = w / 2
+    for y in range((h + 1) // 2):
+        halves = []
+        for line in range(_EDGE_LINES):
+            t = 1 - 2 * (y + (line + 0.5) / _EDGE_LINES) / h
+            halves.append(radius * math.sqrt(max(0.0, 1 - t * t)))
+        # The edge runs between these two columns, and mirrored on the right.
+        outer = max(0, math.floor(radius - max(halves)))
+        inner = min((w + 1) // 2, math.ceil(radius - min(halves)))
+        row = bytearray(w)
+        for x in range(outer, inner):
+            covered = sum(
+                max(0.0, min(x + 1, radius + half) - max(x, radius - half)) for half in halves
+            )
+            row[x] = row[w - 1 - x] = round(255 * covered / _EDGE_LINES)
+        if inner < w - inner:
+            row[inner : w - inner] = b"\xff" * (w - 2 * inner)
+        mask[y * w : (y + 1) * w] = row
+        mask[(h - 1 - y) * w : (h - y) * w] = row
+    return Image.frombytes("L", (w, h), bytes(mask))
 
 
 def encode(image: Image.Image, fmt: str) -> bytes:

@@ -17,6 +17,7 @@ What is different is **where it lives**:
 
 The access rules live here and nowhere else, so there is one place to audit.
 """
+import json
 import logging
 from typing import Any, Optional
 
@@ -37,6 +38,7 @@ __all__ = [
     "can_edit",
     "assert_can_create",
     "validate_entry",
+    "check_entry_size",
     "export_ruleset",
     "import_entries",
     "unique_entry_id",
@@ -54,6 +56,10 @@ PACK_SCHEMA = "grimoire://ruleset/v1"
 CONFLICT_MODES = ("skip", "overwrite", "rename")
 
 MAX_IMPORT_ENTRIES = 20000
+
+#: One entry's fields together, as the JSON they are stored as. The longest in
+#: the published packs are under 30 KB.
+MAX_ENTRY_BYTES = 256 * 1024
 
 #: As wide as ``ruleset_entries.entry_id``.
 MAX_ENTRY_ID_LENGTH = 200
@@ -134,6 +140,15 @@ def assert_can_create(
     raise RulesetError("Only the campaign's GM can add a ruleset to it")
 
 
+def check_entry_size(data: dict) -> dict:
+    """``data``, refused when it is far larger than an entry is."""
+    if len(json.dumps(data, ensure_ascii=False, default=str).encode("utf-8", "replace")) > (
+        MAX_ENTRY_BYTES
+    ):
+        raise RulesetError(f"An entry can hold at most {MAX_ENTRY_BYTES // 1024} KB")
+    return data
+
+
 def validate_entry(document: Optional[dict], content_type: str, data: Any) -> dict:
     """Validate and coerce one entry against its content type.
 
@@ -168,7 +183,7 @@ def validate_entry(document: Optional[dict], content_type: str, data: Any) -> di
         label = declared.get(identity, {}).get("label", identity)
         raise RulesetError(f"Entry needs a {label.lower()}")
 
-    return cleaned
+    return check_entry_size(cleaned)
 
 
 def slugify(value: str) -> str:
@@ -276,7 +291,9 @@ def import_entries(
 
             try:
                 cleaned = (
-                    validate_entry(document, content_type, data) if document else dict(data)
+                    validate_entry(document, content_type, data)
+                    if document
+                    else check_entry_size(data)
                 )
             except (RulesetError, SchemaError) as exc:
                 failed.append({"entry_id": raw_id, "reason": str(exc)})

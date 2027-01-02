@@ -7,10 +7,13 @@ page 12. ``EPUB_LAYOUT_WIDTH``, ``_HEIGHT`` and ``_FONTSIZE`` pin one layout
 app-wide so page numbers mean the same thing everywhere; ``open_document``
 applies it (``apply_reflow_layout``) on every open.
 
-A leaf module, importing only PyMuPDF, so a render worker can open documents
+A leaf module, importing only PyMuPDF and the standard library, so a render worker can open documents
 without loading the indexer package (and SQLAlchemy with it).
 ``backend.indexer.formats`` re-exports everything here.
 """
+import zipfile
+from pathlib import PurePosixPath
+
 import pymupdf
 
 # --- EPUB / reflowable layout --------------------------------------------------
@@ -39,12 +42,62 @@ def apply_reflow_layout(doc: "pymupdf.Document") -> None:
         )
 
 
+# --- Zipped documents ------------------------------------------------------------
+# MuPDF lays out a whole EPUB before it can say how many pages it has, holding
+# every chapter's markup parsed: about 33 MB of memory for each megabyte. Markup
+# is text and compresses many times over, so a file of a few kilobytes can ask for
+# gigabytes. The longest books are a few megabytes of it.
+MAX_MARKUP_BYTES = 32 * 1024 * 1024
+# Pictures, fonts and media are not laid out, so they are not counted - unless one
+# compresses as only markup does, whatever its name says.
+_MEDIA_EXTS = frozenset(
+    ".jpg .jpeg .png .gif .webp .bmp .tif .tiff .jxl .avif .ttf .otf .ttc .woff .woff2 "
+    ".eot .svgz .mp3 .m4a .mp4 .m4v .mov .aac .flac .ogg .opus .webm .wav".split()
+)
+_MEDIA_RATIO = 50
+
+
+class DocumentTooLarge(RuntimeError):
+    """A document that would take far more memory to lay out than a book does."""
+
+
+def check_document(filepath: str) -> None:
+    """Refuse a zipped document (an EPUB) with more markup than a book holds.
+
+    And a gzipped one: no kind of book is, but MuPDF would unpack and lay it out.
+    Goes by what the file is rather than what it is called, as MuPDF does. One
+    that can't be read is left for MuPDF to refuse.
+    """
+    try:
+        with open(filepath, "rb") as handle:
+            magic = handle.read(4)
+        if magic.startswith(b"\x1f\x8b"):
+            raise DocumentTooLarge("It is a gzip file, not a document")
+        if magic != b"PK\x03\x04":
+            return
+        with zipfile.ZipFile(filepath) as archive:
+            markup = sum(
+                member.file_size
+                for member in archive.infolist()
+                if PurePosixPath(member.filename).suffix.lower() not in _MEDIA_EXTS
+                or member.file_size > _MEDIA_RATIO * max(member.compress_size, 1)
+            )
+    except (OSError, ValueError, zipfile.BadZipFile, NotImplementedError):
+        return
+    if markup > MAX_MARKUP_BYTES:
+        raise DocumentTooLarge(
+            f"It holds {markup // 1_048_576} MB of text and markup, more than the "
+            f"{MAX_MARKUP_BYTES // 1_048_576} MB a document may"
+        )
+
+
 def open_document(filepath: str) -> "pymupdf.Document":
     """Open a fitz-backed document with the shared reflow layout applied.
 
     Every read path (page count, text extraction, thumbnail, page render) goes
     through here so no caller can accidentally paginate an EPUB differently.
     """
+    check_document(filepath)
     doc = pymupdf.open(filepath)
     apply_reflow_layout(doc)
     return doc

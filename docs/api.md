@@ -712,7 +712,7 @@ must be non-empty (`422` otherwise).
 | `/api/systems/bulk/tags` | POST | gm/admin | Bulk **add** tags. Body: `{ids, tags}` |
 | `/api/systems/bulk/read` | POST | gm/admin | The `GET /api/systems` rows for `{ids}` (at most 20,000), with whole descriptions, in name order - for bulk edit, which must not work from the listing's `description_chars` excerpts. An id the caller cannot see is left out, under the listing's own rules |
 | `/api/systems/:id/cover` | GET | any (not guest) | Serves the system's folder cover art or uploaded cover image. 404 when it has neither |
-| `/api/systems/:id/cover` | POST | gm/admin | Upload a cover image (multipart `file`). PNG/JPEG/WebP/GIF, max 10 MB |
+| `/api/systems/:id/cover` | POST | gm/admin | Upload a cover image (multipart `file`). PNG/JPEG/WebP/GIF, max 10 MB and 40 megapixels (`400 Image is too large` over that, here and from a source) |
 | `/api/systems/:id/cover/from-source` | POST | gm/admin | Set the cover from an image Grimoire already holds. Body: `{source_type, source_id}` - see [Setting an image from an existing asset](#setting-an-image-from-an-existing-asset) |
 | `/api/systems/:id/cover` | DELETE | gm/admin | Remove the uploaded cover. Folder art is library-managed and unaffected |
 | `/api/systems/:id/book-folders` | GET | any (not guest) | Book subcategory folders for this system and their tags. Returns `{folders: [{path, tags}]}`. A folder whose books are all hidden from the caller is left out |
@@ -1160,7 +1160,7 @@ the armory, and a book whose file is missing.
 | `/api/maps/:id/page/:n/shapes` | GET | any | Suggested cut-outs on a PDF map page, as for [books](#page-export) |
 | `/api/maps/:id/export` | POST | any | Export PDF map pages or cut-outs, as for [books](#page-export). 400 for non-PDF maps. Read-only, so an API key's Read scope covers it |
 | `/api/maps/:id/export/save` | POST | admin | Save a map export into the library, as for [books](#page-export) |
-| `/api/maps/:id/export.uvtt` | GET | any | Export a map as a Universal VTT file (`application/octet-stream`, attachment named `<slug>.uvtt`). An existing `.uvtt` re-exports, carrying its own embedded image plus any edited geometry. 400 for PDF, video and archive maps, and for a raster map already **variant-linked** to a Universal VTT file |
+| `/api/maps/:id/export.uvtt` | GET | any | Export a map as a Universal VTT file (`application/octet-stream`, attachment named `<slug>.uvtt`). An existing `.uvtt` re-exports, carrying its own embedded image plus any edited geometry. 400 for PDF, video and archive maps, for a picture over 100 megapixels (or `MAX_IMAGE_PIXELS`, if that is higher), and for a raster map already **variant-linked** to a Universal VTT file |
 | `/api/maps/:id/otfbm` | GET | may share | How to set the map up as an [OTFBM](#otfbm-export) background: whole-cell `width`/`height` (the `-mapsize`), `cell` (the `-options c` value; `?cell=` 20-100, defaults to `suggested_cell`), the map's own `source_px`, `grid_source`, the resized `image_width`/`image_height`, and `truncated` when the map exceeds 99 cells per side. 400 for PDF, video and archive maps |
 | `/api/maps/:id/otfbm/image` | GET | may share | The map resized so each cell is `?cell=` pixels, as a JPEG (PNG when the map has transparency). Attachment named `<slug>-<W>x<H>c<cell>.jpg`. 400 for PDF, video and archive maps |
 | `/api/maps/:id/vtt/image` | GET | any | Decode and stream the image embedded in a `.uvtt`/`.dd2vtt` map. 400 if the map is not Universal VTT or carries no image. Revalidates by `ETag` like the page route |
@@ -1433,7 +1433,7 @@ Audio tracks behave like maps/tokens, with embedded metadata. Supported formats:
 | `/api/audio/:id/file` | GET | any | Stream/download the audio file (supports HTTP range requests), or the archive (served with the archive's MIME type) |
 | `/api/audio/:id/artwork` | GET | any | Track artwork, resolving a cover set through the UI first, then folder cover art, then embedded album art. 404 if none. Query: `size=thumb` for a WebP copy of at most 320x320, for lists (any other value is 422). The copy sends an `ETag` and honours `If-None-Match` (`304`); art that is not a readable image is 404, and an SVG is returned as it is. Embedded art is typed by what it is, not by what the file's tag calls it, and is a 404 when it is no image |
 | `/api/audio/:id/cover` | GET | gm/admin | Only a cover set through the UI, for the editor preview. 404 when the track has none, even if it has folder or embedded art |
-| `/api/audio/:id/cover` | POST | gm/admin | Upload a cover image (multipart `file`). PNG/JPEG/WebP/GIF, max 10 MB. Takes precedence over folder and embedded art |
+| `/api/audio/:id/cover` | POST | gm/admin | Upload a cover image (multipart `file`). PNG/JPEG/WebP/GIF, max 10 MB and 40 megapixels (`400 Image is too large` over that, here and from a source). Takes precedence over folder and embedded art |
 | `/api/audio/:id/cover/from-source` | POST | gm/admin | Set the cover from an image Grimoire already holds. Body: `{source_type, source_id}` - see [Setting an image from an existing asset](#setting-an-image-from-an-existing-asset) |
 | `/api/audio/:id/cover` | DELETE | gm/admin | Remove the set cover. Folder and embedded art are untouched and take over again |
 | `/api/audio/bulk` | POST | gm/admin | Bulk update. Body: `{items: [{id, description?, tags?}]}` |
@@ -3572,7 +3572,7 @@ merged into another account.
 | `/api/rulesets/:id/import` | POST | editor | Import a `pack_id`, a `document`, or that document as `text` (JSON or YAML). `conflict` is `skip` (default), `overwrite`, or `rename` |
 | `/api/rulesets/:id/fork` | POST | editor | Copy a catalogue or readable ruleset entry into this one |
 | `/api/rulesets/:id/entries` | GET | user | Its entries. `content_type` filters |
-| `/api/rulesets/:id/entries` | POST | editor | Write an entry. `entry_id` is at most 200 characters and `forked_from` 300 |
+| `/api/rulesets/:id/entries` | POST | editor | Write an entry. `entry_id` is at most 200 characters and `forked_from` 300, and its `data` at most 256 KB as JSON (400) |
 | `/api/rulesets/:id/entries/:entry_id` | GET | user | One entry, with its `data` |
 | `/api/rulesets/:id/entries/:entry_id` | PUT | editor | Edit an entry |
 | `/api/rulesets/:id/entries/:entry_id` | DELETE | editor | Delete an entry |

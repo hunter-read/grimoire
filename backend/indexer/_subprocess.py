@@ -27,6 +27,7 @@ from sqlalchemy.orm import Session
 from backend import indexer  # package namespace, for patch-sensitive calls
 from .. import config, ocr
 from ..models import Book
+from ..render.documents import check_document
 from ._db import DatabaseBusyError, _db_call
 from .constants import (
     MAX_UNREADABLE_RUNS,
@@ -125,6 +126,7 @@ def _fitz_open_with_timeout(
 
     def _open() -> None:
         try:
+            check_document(filepath)
             result[0] = pymupdf.open(filepath)
         except Exception as e:
             exc[0] = e

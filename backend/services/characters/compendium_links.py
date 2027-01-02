@@ -31,8 +31,12 @@ __all__ = ["LinkIndex", "Reference", "id_fields", "references"]
 TypeFields = Mapping[str, Mapping[str, Any]]
 
 _SEPARATORS = re.compile(r"[,;\n]")
-#: "Fury (Berserker)": a parent with the part of it that is meant.
-_QUALIFIED = re.compile(r"^([^()]+?)\s*\(([^()]+)\)$")
+#: The longest text read as a name, or as a list of them. An entry's name holds
+#: 500 characters; anything longer is prose.
+_MAX_NAME = 500
+_MAX_LIST = 10_000
+#: The most names one field of one entry is looked up under.
+_MAX_LOOKUPS = 2_000
 _ORIGIN_FIELD = "origin"
 _TAG_FIELDS = ("traits",)
 _PREREQUISITE_FIELDS = ("prerequisite", "prerequisites")
@@ -147,6 +151,17 @@ def _items(value: Any) -> list[str]:
     return [text.strip() for text in texts if isinstance(text, str) and text.strip()]
 
 
+def _parent_and_part(text: str) -> Optional[tuple[str, str]]:
+    """``"Fury (Berserker)"`` as a parent and the part of it that is meant."""
+    if not text.endswith(")"):
+        return None
+    parent, bracket, part = text[:-1].partition("(")
+    parent = parent.rstrip()
+    if not (bracket and parent and part) or any(c in parent + part for c in "()"):
+        return None
+    return parent, part
+
+
 class LinkIndex:
     """A compendium's entries by id and by name, to follow references through.
 
@@ -182,25 +197,31 @@ class LinkIndex:
 
     def _resolve(self, source: CatalogRow, ref: Reference) -> list[CatalogRow]:
         rows: list[CatalogRow] = []
+        lookups = 0
         for item in _items((source.data or {}).get(ref.key)):
+            if lookups >= _MAX_LOOKUPS:
+                break
+            if len(item) > _MAX_LIST:
+                continue
+            lookups += 1
             whole = self._match(source, ref, item)
             if whole:
                 rows += whole
                 continue
-            for part in _SEPARATORS.split(item):
-                if part.strip():
-                    rows += self._match(source, ref, part.strip()) or self._qualified(
-                        source, ref, part.strip()
-                    )
+            parts = [part.strip() for part in _SEPARATORS.split(item) if part.strip()]
+            parts = parts[: _MAX_LOOKUPS - lookups]
+            lookups += len(parts)
+            for part in parts:
+                rows += self._match(source, ref, part) or self._qualified(source, ref, part)
         return rows
 
     def _qualified(self, source: CatalogRow, ref: Reference, text: str) -> list[CatalogRow]:
-        match = _QUALIFIED.match(text) if ref.qualified else None
-        if not match:
-            return []
-        return [row for part in match.groups() for row in self._match(source, ref, part)]
+        names = _parent_and_part(text) if ref.qualified and len(text) <= _MAX_NAME else None
+        return [row for name in names or () for row in self._match(source, ref, name)]
 
     def _match(self, source: CatalogRow, ref: Reference, text: str) -> list[CatalogRow]:
+        if len(text) > _MAX_NAME:
+            return []
         table = self._by_id if ref.by_id else self._by_name
         value = text if ref.by_id else _fold(text)
         for target in ref.targets:

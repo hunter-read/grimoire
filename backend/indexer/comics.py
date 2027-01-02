@@ -8,17 +8,18 @@ through a PDF.
 
 Only the requested member is ever decompressed. Listings are capped
 (``_ARCHIVE_LIST_CAP``) and single members are size-capped
-(``_COMIC_PAGE_SIZE_CAP``) so a malicious archive can't exhaust memory.
+(``_COMIC_PAGE_SIZE_CAP``) so a malicious archive can't exhaust memory, and a tar
+or 7z is held to what a comic its size could unpack to (``archive_budget``).
 
 Page order is case-insensitive filename order, which is the convention comic
 archives are built on (``page01.jpg``, ``page02.jpg``, …).
 """
 import logging
-import tarfile
 import zipfile
 from pathlib import Path
 from typing import Optional
 
+from .archive_budget import check_7z, open_tar
 from .constants import (
     _ARCHIVE_LIST_CAP,
     _COMIC_INFO_SIZE_CAP,
@@ -78,8 +79,14 @@ def _member_names(filepath: str, arc_ext: str) -> list[str]:
         with py7zr.SevenZipFile(filepath) as zf:
             return zf.getnames()
     if arc_ext in (".cbt", ".tar", ".tar.gz", ".tgz", ".tar.bz2", ".tbz2"):
-        with tarfile.open(filepath) as tf:
-            return [m.name for m in tf.getmembers() if m.isfile()]
+        names: list[str] = []
+        with open_tar(filepath) as tf:
+            for member in tf:
+                if member.isfile():
+                    names.append(member.name)
+                if len(names) >= _ARCHIVE_LIST_CAP:
+                    break
+        return names
     return []
 
 
@@ -105,9 +112,8 @@ def _within_size_cap(
 ) -> bool:
     """True when the named member is small enough to decompress into memory.
 
-    The declared size is read through whichever ``getinfo``/``getmember`` the
-    archive class offers. An archive class that exposes neither is allowed
-    through rather than refused: the cap is a guard against decompression bombs
+    The declared size is read through the ``getinfo`` the archive class offers.
+    An archive class that has none is allowed through rather than refused: the cap is a guard against decompression bombs
     in known formats, not an access-control check, and failing closed here would
     break otherwise-readable archives.
     """
@@ -116,18 +122,20 @@ def _within_size_cap(
         if hasattr(archive, "getinfo"):
             info = archive.getinfo(name)  # type: ignore[attr-defined]
             size = getattr(info, "file_size", None)
-        elif hasattr(archive, "getmember"):
-            size = getattr(archive.getmember(name), "size", None)  # type: ignore[attr-defined]
     except Exception as exc:
         logger.debug(f"Could not read member size for '{name}' in '{filepath}': {exc}")
         return True
     if size is not None and size > cap:
-        logger.warning(
-            f"Comic member '{name}' in '{filepath}' is {size} bytes, over the "
-            f"{cap}-byte cap - refusing to extract."
-        )
+        _log_over_cap(name, filepath, size, cap)
         return False
     return True
+
+
+def _log_over_cap(name: str, filepath: str, size: int, cap: int) -> None:
+    logger.warning(
+        f"Comic member '{name}' in '{filepath}' is {size} bytes, over the "
+        f"{cap}-byte cap - refusing to extract."
+    )
 
 
 def read_page(
@@ -194,11 +202,16 @@ def _read_member(filepath: str, arc_ext: str, name: str, cap: int) -> Optional[b
         from .thumbnails import _extract_7z_member
 
         with py7zr.SevenZipFile(filepath) as zf:
+            check_7z(zf, filepath)
             return _extract_7z_member(zf, name)
     if arc_ext in (".cbt", ".tar", ".tar.gz", ".tgz", ".tar.bz2", ".tbz2"):
-        with tarfile.open(filepath) as tf:
-            member = tf.getmember(name)
-            if not _within_size_cap(tf, name, filepath, cap):
+        with open_tar(filepath) as tf:
+            # Looked for one by one: ``getmember`` reads on to the last of them.
+            member = next((m for m in tf if m.isfile() and m.name == name), None)
+            if member is None:
+                return None
+            if member.size > cap:
+                _log_over_cap(name, filepath, member.size, cap)
                 return None
             fh = tf.extractfile(member)
             return fh.read() if fh is not None else None
