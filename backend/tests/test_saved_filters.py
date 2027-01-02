@@ -110,6 +110,64 @@ class TestSavedFilters:
         assert r.json()["name"] == "New"
         assert r.json()["state"] == {"sort": "year"}
 
+    def test_a_rename_onto_another_presets_name_is_refused(self, client, admin_headers):
+        def save(scope, name):
+            resp = client.post(
+                "/api/saved-filters", json={"scope": scope, "name": name}, headers=admin_headers
+            )
+            return resp.json()["id"]
+
+        save("tokens", "Clash A")
+        other = save("tokens", "Clash B")
+        url = f"/api/saved-filters/{other}"
+        resp = client.patch(
+            url, json={"name": " Clash A ", "state": {"sort": "new"}}, headers=admin_headers
+        )
+        assert resp.status_code == 409, resp.text
+        # Nothing of a refused change is kept.
+        kept = client.get("/api/saved-filters?scope=tokens", headers=admin_headers).json()
+        [row] = [f for f in kept["filters"] if f["id"] == other]
+        assert row["name"] == "Clash B" and row["state"] == {}
+        # Its own name, and one used in another scope, are both free.
+        save("maps", "Clash C")
+        for name in ("Clash B", "Clash C"):
+            resp = client.patch(url, json={"name": name}, headers=admin_headers)
+            assert resp.status_code == 200, resp.text
+
+    def test_a_name_taken_in_the_meantime_is_refused(self, client, admin_headers, monkeypatch):
+        """Two requests can both find the name free; the second to save gets the 409."""
+        from sqlalchemy.exc import IntegrityError
+        from sqlalchemy.orm import Session
+
+        made = client.post(
+            "/api/saved-filters", json={"scope": "audio", "name": "Race"}, headers=admin_headers
+        ).json()
+
+        flush = Session.flush
+
+        def taken(self, *args):
+            if self.dirty:
+                raise IntegrityError("UPDATE", {}, Exception("UNIQUE"))
+            flush(self, *args)
+
+        monkeypatch.setattr(Session, "flush", taken)
+        resp = client.patch(
+            f"/api/saved-filters/{made['id']}", json={"name": "Won"}, headers=admin_headers
+        )
+        assert resp.status_code == 409, resp.text
+
+    def test_a_name_has_a_longest_length(self, client, admin_headers):
+        def save(name):
+            return client.post(
+                "/api/saved-filters", json={"scope": "models", "name": name}, headers=admin_headers
+            )
+
+        made = save(f" {'n' * 120} ")
+        assert made.status_code == 200, made.text
+        assert save("n" * 121).status_code == 422
+        url = f"/api/saved-filters/{made.json()['id']}"
+        assert client.patch(url, json={"name": "n" * 121}, headers=admin_headers).status_code == 422
+
     def test_delete(self, client, admin_headers):
         f = client.post(
             "/api/saved-filters",

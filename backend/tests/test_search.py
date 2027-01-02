@@ -1,4 +1,5 @@
 """Tests for the full-text search endpoint."""
+import uuid
 import pytest
 from backend.tests.conftest import make_game_system, make_book
 from backend.config import SessionLocal
@@ -156,6 +157,47 @@ class TestSearch:
         m = make_map(filename="nondescript.png", relative_path="maps/Swamplands/nondescript.png")
         resp = client.get("/api/search?q=bayoutag", headers=admin_headers)
         assert any(item["id"] == m.id for item in resp.json()["maps"])
+
+    def test_any_number_of_folders_may_match_a_word(self, client, admin_headers):
+        """SQLite refuses an expression 1,000 deep, and each folder adds to it."""
+        from backend.tests.conftest import make_audio
+
+        word = f"Wyrmsong{uuid.uuid4().hex[:8]}"
+        db = SessionLocal()
+        try:
+            db.add_all(AudioFolder(path=f"{word} {i:03}", tags=[]) for i in range(600))
+            # Inside another that matches, so nothing of its own to look for.
+            db.add(AudioFolder(path=f"{word} 000/{word}", tags=[]))
+            db.commit()
+        finally:
+            db.close()
+        tracks = {
+            make_audio(filename="a.mp3", title="a", relative_path=f"audio/{word} {i}/a.mp3").id
+            for i in (f"000/{word}", "001", "350", "599")
+        }
+        resp = client.get(f"/api/search?q={word}", headers=admin_headers)
+        assert resp.status_code == 200, resp.text
+        found = [item["id"] for item in resp.json()["audio"]]
+        assert set(found) == tracks and len(found) == len(tracks)
+
+    def test_folders_past_the_result_limit_add_nothing(self, client, admin_headers, monkeypatch):
+        from backend.routers.search import _helpers
+        from backend.tests.conftest import make_audio
+
+        word = f"Dirge{uuid.uuid4().hex[:8]}"
+        monkeypatch.setattr(_helpers, "_FOLDERS_PER_QUERY", 2)
+        db = SessionLocal()
+        try:
+            db.add_all(AudioFolder(path=f"{word} {i}", tags=[]) for i in range(5))
+            db.commit()
+            for i in range(5):
+                make_audio(filename="b.mp3", title="b", relative_path=f"audio/{word} {i}/b.mp3")
+            rows = _helpers._folder_matches(
+                db, _helpers.Audio, AudioFolder, {"free": [word.lower()]}, set(), limit=3
+            )
+            assert len(rows) == 3
+        finally:
+            db.close()
 
     def test_global_search_finds_token_via_folder_path(self, client, admin_headers):
         from backend.tests.conftest import make_token
@@ -534,6 +576,15 @@ class TestLongQueries:
         tokens = to_fts_query("x NOT " * MAX_FTS_TERMS).split()
         assert len(tokens) == MAX_FTS_TERMS
         assert tokens[-1] == '"NOT"'
+
+    @pytest.mark.parametrize("word", ["AND", "OR", "NOT", "NEAR"])
+    def test_an_operators_name_can_be_a_prefix_search(
+        self, client, admin_headers, indexed_book, word
+    ):
+        assert to_fts_query(f"{word}*") == f"{word.lower()}*"
+        for query in (f"{word}*", f"{word}* fireball", f"fireball {word}*"):
+            resp = client.get("/api/search", params={"q": query}, headers=admin_headers)
+            assert resp.status_code == 200, resp.text
 
     def test_a_query_the_database_cannot_run_is_a_400(
         self, client, admin_headers, indexed_book, monkeypatch

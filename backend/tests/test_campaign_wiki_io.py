@@ -336,6 +336,43 @@ class TestImportLegendKeeper:
         assert "[[Baron]]" in full["body"]
 
 
+    def test_import_lk_link_text_keeps_no_backslashes(self, client, gm_headers):
+        """markdownify escapes ``_`` and ``*``, which a wiki link shows as they stand."""
+        c = _campaign(client, gm_headers)
+        objs = [
+            {
+                "id": "aaaa",
+                "name": "Castle",
+                "documents": [
+                    {
+                        "content": "<div class='lk-tab' id='t'><p>"
+                        "<a href=\"bbbb.html\">Baron_Von_X</a>, "
+                        "<a href=\"bbbb.html\">the *old* baron</a> and "
+                        "<a href=\"gone.html\">Lost_Page *x*</a></p></div>"
+                    }
+                ],
+            },
+            {
+                "id": "bbbb",
+                "name": "Baron_Von_X",
+                "documents": [{"content": "<div class='lk-tab' id='t'><p>A noble.</p></div>"}],
+            },
+        ]
+        resp = _import(
+            client, gm_headers, c["id"], "wiki.zip",
+            _zip({f"{o['id']}.json": json.dumps(o) for o in objs}), "application/zip",
+        )
+        assert resp.status_code == 201, resp.text
+        pages = _by_title(client, gm_headers, c["id"])
+        assert set(pages) == {"Castle", "Baron_Von_X", "Lost_Page *x*"}
+        body = client.get(
+            f"/api/campaigns/{c['id']}/wiki/{pages['Castle']['id']}", headers=gm_headers
+        ).json()["body"]
+        assert body == (
+            "[[Baron_Von_X]], [[Baron_Von_X|the *old* baron]] and [[Lost_Page *x*]]"
+        )
+
+
 def _lk_bundle():
     """A LegendKeeper bundle export: a page, a child category page with a table,
     and a grandchild — bodies as ProseMirror JSON, hierarchy via parentId."""

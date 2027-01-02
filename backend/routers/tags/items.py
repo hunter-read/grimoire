@@ -25,6 +25,7 @@ from ...models.collections import COLLECTIONS
 from ...services import access_control, tag_service, variants
 from ...services.books.explicit import not_explicit_clause
 from ...services.media import book_folders
+from .._browse import MAX_OFFSET
 from ._helpers import can_see_explicit, enrich_tagged_items
 
 # The order the tags view presents its sections in.
@@ -122,7 +123,7 @@ def tag_items(
         le=500,
         description="Directly-tagged items to return; 0 for just the counts and folders.",
     ),
-    offset: int = Query(0, ge=0),
+    offset: int = Query(0, ge=0, le=MAX_OFFSET),
     user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -228,7 +229,7 @@ def tag_folder_items(
     resource_type: str = Query(..., description="The folder's resource type."),
     folder: str = Query(..., description="The folder's `key` from `/items`."),
     limit: int = Query(100, ge=1, le=500),
-    offset: int = Query(0, ge=0),
+    offset: int = Query(0, ge=0, le=MAX_OFFSET),
     user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):

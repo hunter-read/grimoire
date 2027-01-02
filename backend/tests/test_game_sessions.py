@@ -374,6 +374,32 @@ class TestReports:
             f"Keep part 2 finale - {PAST} ({table.owner.username})",
         ]
 
+    def test_a_long_title_leaves_room_for_the_second_author(self, table):
+        second = table.join(username="u" * 37 + uuid.uuid4().hex[:8])
+        made = self._played(table, table.player, second, title="T" * 200)
+        path = f"{URL}/{made['id']}/reports"
+        table.call("POST", path, table.player, 201)
+        page = table.call("POST", path, second, 201)["page_id"]
+        title = table.get(f"/wiki/{page}", second)["title"]
+        assert len(title) == 255
+        assert title.endswith(f"T - {PAST} ({second.username[:40]})")
+
+    def test_a_failure_leaves_no_page_behind(self, table, monkeypatch):
+        made = self._played(table, table.player)
+        path = f"{URL}/{made['id']}/reports"
+        pages = len(table.get("/wiki", table.player))
+
+        def fail(_session):
+            raise RuntimeError("the disk is full")
+
+        with monkeypatch.context() as broken:
+            broken.setattr("backend.routers.campaigns.game_sessions.touch", fail)
+            with pytest.raises(RuntimeError):
+                table.call("POST", path, table.player)
+        assert len(table.get("/wiki", table.player)) == pages
+        table.call("POST", path, table.player, 201)
+        assert len(table.get("/wiki", table.player)) == pages + 1
+
     def test_a_page_gone_for_good_is_forgotten(self, table):
         path = f"{URL}/{self._played(table, table.player)['id']}/reports"
         purged = table.call("POST", path, table.player, 201)["page_id"]

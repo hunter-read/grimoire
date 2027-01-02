@@ -96,6 +96,7 @@ class TestTokenFolders:
         assert "folders" in resp.json()
 
     def test_gm_can_set_folder_tags(self, client, gm_headers):
+        make_token(relative_path="tokens/Goblins/scout.png")
         resp = client.patch(
             "/api/token-folders",
             json={"path": "Goblins", "tags": ["enemy", "horde"]},

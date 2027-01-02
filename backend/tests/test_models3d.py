@@ -218,6 +218,7 @@ class TestModelFolders:
         assert client.get("/api/model-folders", headers=admin_headers).status_code == 200
 
     def test_gm_can_tag_a_folder(self, client, gm_headers, admin_headers):
+        make_model3d(relative_path="models/Goblins/scout.stl")
         resp = client.patch(
             "/api/model-folders", json={"path": "Goblins", "tags": ["horde"]}, headers=gm_headers
         )
@@ -258,6 +259,7 @@ class TestBulk:
         assert "dragon" in client.get(f"/api/models/{m.id}", headers=admin_headers).json()["tags"]
 
     def test_bulk_folder_tags(self, client, gm_headers):
+        make_model3d(relative_path="models/Terrain/wall.stl")
         resp = client.post(
             "/api/model-folders/bulk",
             json={"folders": [{"path": "Terrain", "tags": ["scenery"]}]},

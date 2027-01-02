@@ -344,6 +344,16 @@ def create_page(
     current_user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    page = add_page(db, campaign_id, data, current_user)
+    db.commit()
+    db.refresh(page)
+    return _page_summary(page)
+
+
+def add_page(
+    db: Session, campaign_id: str, data: WikiPageCreate, current_user: CurrentUser
+) -> WikiPage:
+    """Make a page as ``current_user``, with every check; the caller commits."""
     c = get_campaign_or_404(db, campaign_id)
     if not can_view(c, current_user, db):
         raise HTTPException(403, "Not a member of this campaign")
@@ -402,9 +412,7 @@ def create_page(
         rebuild_links(db, c, page, current_user)
     # The page's first revision, so its first edit can be undone.
     record_revision(db, page, current_user.id)
-    db.commit()
-    db.refresh(page)
-    return _page_summary(page)
+    return page
 
 
 def _claim_authorless(page: WikiPage, user: CurrentUser) -> None:

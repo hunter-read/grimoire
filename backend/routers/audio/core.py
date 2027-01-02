@@ -26,6 +26,7 @@ from ...indexer import (
 )
 from .._browse import MAX_MEDIA_LIMIT, MAX_OFFSET, media_browse_params
 from .._bulk_schemas import BulkAddTags, BulkFolderTags
+from .._media_folders import set_folder_tags
 from ...services.media.audio import AUDIO_MIME
 from ...services.media.audio_artwork import (
     ArtworkSize,
@@ -129,14 +130,10 @@ def list_audio_folders(db: Session = Depends(get_db)):
 
 def update_audio_folder(
     data: FolderTagsUpdate,
-    _: CurrentUser = Depends(require_gm_or_admin),
+    current_user: CurrentUser = Depends(require_gm_or_admin),
     db: Session = Depends(get_db),
 ):
-    internals = tag_service.upsert_folder_tags(
-        db, AudioFolder, data.path, data.tags, category="audio"
-    )
-    db.commit()
-    return {"path": data.path, "tags": internals}
+    return set_folder_tags(db, current_user, "audio", AudioFolder, [data])[0]
 
 
 def get_audio(
@@ -331,15 +328,8 @@ def bulk_add_audio_tags(
 
 def bulk_update_audio_folders(
     data: BulkFolderTags,
-    _: CurrentUser = Depends(require_gm_or_admin),
+    current_user: CurrentUser = Depends(require_gm_or_admin),
     db: Session = Depends(get_db),
 ):
     """Set tags on many audio folders in one transaction."""
-    folders = []
-    for entry in data.folders:
-        internals = tag_service.upsert_folder_tags(
-            db, AudioFolder, entry.path, entry.tags, category="audio"
-        )
-        folders.append({"path": entry.path, "tags": internals})
-    db.commit()
-    return {"folders": folders}
+    return {"folders": set_folder_tags(db, current_user, "audio", AudioFolder, data.folders)}

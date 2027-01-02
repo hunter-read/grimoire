@@ -3,8 +3,11 @@
 A value past the 64-bit integer SQLite binds would fail inside the query, so
 each route bounds it and answers 422 instead.
 """
+import re
+
 import pytest
 
+from backend.main import app
 from backend.routers._browse import MAX_MEDIA_LIMIT, MAX_OFFSET
 from backend.routers._page_num import MAX_PAGE_NUM
 
@@ -97,6 +100,27 @@ def test_the_largest_duplicate_groups_offset_is_an_empty_page(client, admin_head
     resp = client.get("/api/duplicates/groups", params={"offset": MAX_OFFSET}, headers=admin_headers)
     assert resp.status_code == 200, resp.text
     assert resp.json()["groups"] == []
+
+
+def _paged_routes():
+    """Every route and the paging parameter it takes, from the API schema."""
+    return [
+        (re.sub(r"\{[^}]*\}", "x", path), parameter["name"])
+        for path, methods in app.openapi()["paths"].items()
+        for parameter in methods.get("get", {}).get("parameters", [])
+        if parameter["in"] == "query"
+        and parameter["name"] in {"offset", "limit", "page", "page_size"}
+    ]
+
+
+@pytest.mark.parametrize("path, name", _paged_routes())
+def test_every_paged_route_refuses_what_the_database_cannot_bind(
+    client, admin_headers, path, name
+):
+    resp = client.get(path, params={name: 2**63}, headers=admin_headers)
+    assert resp.status_code == 422, f"{path}?{name}: {resp.status_code} {resp.text}"
+
+
 # SQLite reads a negative LIMIT as "no limit", so a negative value would lift
 # the cap, and one past 64 bits would fail to bind.
 LIMITED = [(path, {}) for path in LISTS] + [("/api/search", {"q": "dragon"})]

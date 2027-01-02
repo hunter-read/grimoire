@@ -30,6 +30,21 @@ def _bounded_state(v: Optional[dict[str, Any]]) -> Optional[dict[str, Any]]:
     return v
 
 
+# As wide as the column.
+NAME_MAX_LENGTH = 120
+
+
+def _clean_name(v: Optional[str]) -> Optional[str]:
+    if v is None:
+        return v
+    v = v.strip()
+    if not v:
+        raise ValueError("name must not be blank")
+    if len(v) > NAME_MAX_LENGTH:
+        raise ValueError(f"name can be at most {NAME_MAX_LENGTH} characters")
+    return v
+
+
 class SavedFilterCreate(BaseModel):
     scope: str
     name: str
@@ -37,20 +52,13 @@ class SavedFilterCreate(BaseModel):
     is_default: bool = False
 
     _state = field_validator("state")(_bounded_state)
+    _name = field_validator("name")(_clean_name)
 
     @field_validator("scope")
     @classmethod
     def valid_scope(cls, v: str) -> str:
         if v not in VALID_SCOPES:
             raise ValueError(f"scope must be one of: {', '.join(sorted(VALID_SCOPES))}")
-        return v
-
-    @field_validator("name")
-    @classmethod
-    def name_not_blank(cls, v: str) -> str:
-        v = v.strip()
-        if not v:
-            raise ValueError("name must not be blank")
         return v
 
 
@@ -60,16 +68,7 @@ class SavedFilterUpdate(BaseModel):
     is_default: Optional[bool] = None
 
     _state = field_validator("state")(_bounded_state)
-
-    @field_validator("name")
-    @classmethod
-    def name_not_blank(cls, v: Optional[str]) -> Optional[str]:
-        if v is None:
-            return v
-        v = v.strip()
-        if not v:
-            raise ValueError("name must not be blank")
-        return v
+    _name = field_validator("name")(_clean_name)
 
 
 class SavedFilterOut(BaseModel):

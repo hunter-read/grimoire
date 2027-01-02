@@ -29,7 +29,8 @@ from ...models import (
 from ...models.game_sessions import CANCELLED, PLAYED, PROPOSED, SCHEDULED, now
 from ...services.campaigns.game_sessions import OPEN, touch
 from ...services.campaigns.schedule import parse_iso_date
-from ...text.wikilinks import clean_title, slugify
+from ...text.wikilinks import MAX_TITLE_LENGTH, clean_title, slugify
+from .._browse import MAX_OFFSET
 from ._game_session_helpers import (
     campaign_for,
     joined,
@@ -49,7 +50,7 @@ from ._game_session_schemas import (
 )
 from ._helpers import assert_can_manage, runs_now
 from ._schemas import WikiPageCreate
-from .wiki import create_page
+from .wiki import add_page
 
 # Proposed and scheduled sessions a campaign may have at once. The board shows
 # them all, so it is kept to what people can read.
@@ -74,7 +75,7 @@ def list_game_sessions(
         "open", description="Those still ahead, or those played or called off"
     ),
     limit: int = Query(50, ge=1, le=MAX_OPEN_SESSIONS),
-    offset: int = Query(0, ge=0),
+    offset: int = Query(0, ge=0, le=MAX_OFFSET),
     current_user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -367,33 +368,42 @@ def create_game_session_report(
     )
     if started:
         return {"page_id": started[0]}
-    page = create_page(
-        campaign_id=c.id,
-        data=WikiPageCreate(
+    # The page and the row naming it a report are saved together, or neither is:
+    # asking again looks for that row, and would start a second page without it.
+    page = add_page(
+        db,
+        c.id,
+        WikiPageCreate(
             title=_report_title(db, session, current_user),
             body="",
             page_type="session",
             session_date=session.session_date,
             visibility="group",
         ),
-        current_user=current_user,
-        db=db,
+        current_user,
     )
-    db.add(GameSessionReport(page_id=page["id"], game_session_id=session.id))
+    db.add(GameSessionReport(page_id=page.id, game_session_id=session.id))
     touch(session)
     db.commit()
-    return {"page_id": page["id"]}
+    return {"page_id": page.id}
 
 
 def _report_title(db: Session, session: GameSession, user: CurrentUser) -> str:
-    """The session and its date; the author too when that page is taken."""
-    title = clean_title(f"{session.title[:200]} - {session.session_date}")
+    """The session and its date; the author too when that page is taken.
+
+    The session's own title is what gives way when they don't all fit.
+    """
+    date = f" - {session.session_date}"
+    title = clean_title(session.title[:200] + date)
     taken = (
         db.query(WikiPage.id)
         .filter_by(campaign_id=session.campaign_id, slug=slugify(title))
         .first()
     )
-    return clean_title(f"{title} ({user.username[:40]})") if taken else title
+    if not taken:
+        return title
+    rest = f"{date} ({user.username[:40]})"
+    return clean_title(session.title[: min(200, MAX_TITLE_LENGTH - len(rest))] + rest)
 
 
 def get_availability_on(

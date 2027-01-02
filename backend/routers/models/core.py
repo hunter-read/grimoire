@@ -26,6 +26,7 @@ from ...services.browse.paths import gallery_folder
 from ...services.content_cache import content_token
 from .._browse import MAX_MEDIA_LIMIT, MAX_OFFSET, media_browse_params
 from .._bulk_schemas import BulkAddTags, BulkFolderTags
+from .._media_folders import set_folder_tags
 from ...services.media.access import assert_media_access, guest_visible_variants
 from ...services.media.access import allow_explicit
 from ._schemas import FolderTagsUpdate, Model3DBulkUpdate, Model3DUpdate
@@ -112,14 +113,10 @@ def list_model_folders(db: Session = Depends(get_db)):
 
 def update_model_folder(
     data: FolderTagsUpdate,
-    _: CurrentUser = Depends(require_gm_or_admin),
+    current_user: CurrentUser = Depends(require_gm_or_admin),
     db: Session = Depends(get_db),
 ):
-    internals = tag_service.upsert_folder_tags(
-        db, Model3DFolder, data.path, data.tags, category="model"
-    )
-    db.commit()
-    return {"path": data.path, "tags": internals}
+    return set_folder_tags(db, current_user, "model", Model3DFolder, [data])[0]
 
 
 def get_model(
@@ -265,15 +262,8 @@ def bulk_add_model_tags(
 
 def bulk_update_model_folders(
     data: BulkFolderTags,
-    _: CurrentUser = Depends(require_gm_or_admin),
+    current_user: CurrentUser = Depends(require_gm_or_admin),
     db: Session = Depends(get_db),
 ):
     """Set tags on many model folders in one transaction."""
-    folders = []
-    for entry in data.folders:
-        internals = tag_service.upsert_folder_tags(
-            db, Model3DFolder, entry.path, entry.tags, category="model"
-        )
-        folders.append({"path": entry.path, "tags": internals})
-    db.commit()
-    return {"folders": folders}
+    return {"folders": set_folder_tags(db, current_user, "model", Model3DFolder, data.folders)}

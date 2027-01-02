@@ -1171,8 +1171,8 @@ the armory, and a book whose file is missing.
 | `/api/maps/bulk` | POST | gm/admin | Bulk update. Body: `{items: [{id, description?, tags?, map_type?, grid_size?}]}` |
 | `/api/maps/bulk/tags` | POST | gm/admin | Bulk **add** tags. Body: `{ids, tags}` |
 | `/api/map-folders` | GET | any | List folder tag assignments |
-| `/api/map-folders` | PATCH | gm/admin | Set tags on a folder path. Body: `{path, tags}` |
-| `/api/map-folders/bulk` | POST | gm/admin | Set tags on many folders. Body: `{folders: [{path, tags}]}` |
+| `/api/map-folders` | PATCH | gm/admin | Set tags on a folder path. Body: `{path, tags}`. `path` is the folder as the gallery's list names it (`(Root)` for the files in none); `404` for a folder the gallery doesn't have |
+| `/api/map-folders/bulk` | POST | gm/admin | Set tags on many folders. Body: `{folders: [{path, tags}]}`. `404`, with nothing changed, if the gallery doesn't have one of them |
 
 #### Map grid and Universal VTT export
 
@@ -1369,8 +1369,8 @@ all is stored as `null`.
 | `/api/tokens/bulk` | POST | gm/admin | Bulk update. Body: `{items: [{id, description?, tags?, is_explicit?}]}` |
 | `/api/tokens/bulk/tags` | POST | gm/admin | Bulk **add** tags. Body: `{ids, tags}` |
 | `/api/token-folders` | GET | any | List folder tag assignments. Also returns `frame_folders`: paths (relative to `tokens/`, any depth) holding a `.frames-container` marker, so the gallery can badge them. Reported separately because `folders` only covers folders that have been *tagged* |
-| `/api/token-folders` | PATCH | gm/admin | Set tags on a folder path. Body: `{path, tags}` |
-| `/api/token-folders/bulk` | POST | gm/admin | Set tags on many folders. Body: `{folders: [{path, tags}]}` |
+| `/api/token-folders` | PATCH | gm/admin | Set tags on a folder path. Body: `{path, tags}`. `path` is the folder as the gallery's list names it (`(Root)` for the files in none); `404` for a folder the gallery doesn't have |
+| `/api/token-folders/bulk` | POST | gm/admin | Set tags on many folders. Body: `{folders: [{path, tags}]}`. `404`, with nothing changed, if the gallery doesn't have one of them |
 | `/api/token-frames` | GET | any (not guest) | List user-supplied token-editor frames |
 | `/api/token-frames/:id/file` | GET | any (not guest) | Serve one frame image |
 
@@ -1439,8 +1439,8 @@ Audio tracks behave like maps/tokens, with embedded metadata. Supported formats:
 | `/api/audio/bulk` | POST | gm/admin | Bulk update. Body: `{items: [{id, description?, tags?}]}` |
 | `/api/audio/bulk/tags` | POST | gm/admin | Bulk **add** tags. Body: `{ids, tags}` |
 | `/api/audio-folders` | GET | any | List folder tag assignments |
-| `/api/audio-folders` | PATCH | gm/admin | Set tags on a folder path. Body: `{path, tags}` |
-| `/api/audio-folders/bulk` | POST | gm/admin | Set tags on many folders. Body: `{folders: [{path, tags}]}` |
+| `/api/audio-folders` | PATCH | gm/admin | Set tags on a folder path. Body: `{path, tags}`. `path` is the folder as the gallery's list names it (`(Root)` for the files in none); `404` for a folder the gallery doesn't have |
+| `/api/audio-folders/bulk` | POST | gm/admin | Set tags on many folders. Body: `{folders: [{path, tags}]}`. `404`, with nothing changed, if the gallery doesn't have one of them |
 
 ### 3D Models
 
@@ -1467,8 +1467,8 @@ unknown) so a UI badge cannot misreport an unclassified model.
 | `/api/models/bulk` | POST | gm/admin | Bulk update. Body: `{items: [{id, description?, tags?, is_explicit?, is_supported?}]}` |
 | `/api/models/bulk/tags` | POST | gm/admin | Bulk **add** tags. Body: `{ids, tags}` |
 | `/api/model-folders` | GET | any | List folder tag assignments |
-| `/api/model-folders` | PATCH | gm/admin | Set tags on a folder path. Body: `{path, tags}` |
-| `/api/model-folders/bulk` | POST | gm/admin | Set tags on many folders. Body: `{folders: [{path, tags}]}` |
+| `/api/model-folders` | PATCH | gm/admin | Set tags on a folder path. Body: `{path, tags}`. `path` is the folder as the gallery's list names it (`(Root)` for the files in none); `404` for a folder the gallery doesn't have |
+| `/api/model-folders/bulk` | POST | gm/admin | Set tags on many folders. Body: `{folders: [{path, tags}]}`. `404`, with nothing changed, if the gallery doesn't have one of them |
 
 `viewer_loader` names the client-side loader for the format (`stl`, `gltf`,
 `3mf`, `ply`) and is `""` when none applies. `viewer_available` is `false` both
@@ -1636,8 +1636,8 @@ preset default clears the flag on any sibling in the same scope.
 | Endpoint | Method | Auth | Description |
 |----------|--------|------|-------------|
 | `/api/saved-filters` | GET | any | List the user's saved filters. Optional query `scope` limits to one scope. Returns `{filters: [{id, scope, name, state, is_default}]}` |
-| `/api/saved-filters` | POST | any | Create a preset. Body `{scope, name, state, is_default?}`. Re-saving an existing `(scope, name)` overwrites its `state`. `state` nests at most 10 levels and is at most 64 KB as JSON (`422` otherwise), here and on `PATCH`. |
-| `/api/saved-filters/:id` | PATCH | any | Rename, replace `state`, and/or set as the scope default. Body `{name?, state?, is_default?}` |
+| `/api/saved-filters` | POST | any | Create a preset. Body `{scope, name, state, is_default?}`. `name` is at most 120 characters. Re-saving an existing `(scope, name)` overwrites its `state`. `state` nests at most 10 levels and is at most 64 KB as JSON (`422` otherwise), here and on `PATCH`. |
+| `/api/saved-filters/:id` | PATCH | any | Rename, replace `state`, and/or set as the scope default. Body `{name?, state?, is_default?}`. `409` when another preset of the scope has the name |
 | `/api/saved-filters/:id` | DELETE | any | Delete one of the user's saved filters |
 
 Scopes: `systems`, `books`, `armory-systems`, `armory-books`, `maps`, `tokens`, `audio`,

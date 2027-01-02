@@ -18,6 +18,9 @@ _LK_SPECIAL_RE = re.compile(r"<div data-node-type[^>]*>.*?</div>", re.DOTALL)
 # The label holds no `[` and the target no `](`, so a match attempt stops at the
 # next link instead of scanning on to the end of the page.
 _MD_LK_LINK_RE = re.compile(r"\[([^\]\[]*)\]\(((?:[^)\]]|\](?!\())*?)\.html\)")
+# What markdownify puts a backslash in front of in ordinary text. A wiki link's
+# title and label are read as they stand, so they are written without it.
+_MD_ESCAPE_RE = re.compile(r"\\([*_])")
 
 
 def _looks_like_lk_page(obj: dict) -> bool:
@@ -44,7 +47,7 @@ def lk_to_markdown(html: str, id_to_title: dict) -> str:
     # markdownify turns <a href="<id>.html">Label</a> into [Label](<id>.html).
     # Rewrite those to [[Title]] / [[Title|Label]] now that bracket-escaping is done.
     def _link(m):
-        label = m.group(1).strip()
+        label = _MD_ESCAPE_RE.sub(r"\1", m.group(1)).strip()
         target_id = m.group(2).rsplit("/", 1)[-1]
         title = id_to_title.get(target_id) or label
         if not title:

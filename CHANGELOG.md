@@ -61,6 +61,7 @@ Release candidates are omitted; their contents are rolled into the stable releas
 - With Valkey, scanned books being read when Grimoire restarts no longer stay stuck in the OCR queue for up to a day
 - The browser's Back and Forward buttons follow the reader: after a jump from the contents, a bookmark or a search hit, Back returns to the page you left
 - Text and Markdown books saved on Windows are split into pages again by the next scan, instead of staying one long unformatted page
+- A search for a word that hundreds of tagged folders share, or for `NOT*`, `AND*` or `OR*`, no longer fails
 - In select mode, focus no longer jumps to the add-tags box whenever the page updates, such as when a dialog opens or a card is selected
 - Bulk editing systems from the Library or Armory no longer cuts their descriptions down to the few hundred characters the grid shows
 - Bulk editing or tagging more than 1,000 items at once no longer fails; the selection is saved in batches
@@ -89,6 +90,7 @@ Release candidates are omitted; their contents are rolled into the stable releas
 - An archived or locked campaign no longer offers to add, edit or delete its notes
 - Links after a code block in older notes show up as backlinks again
 - Exporting a campaign's notes no longer fails when one has a very long title
+- Importing from LegendKeeper no longer leaves backslashes in page titles and links
 - Importing a damaged or mismatched character file says what is wrong with it instead of failing or leaving a character without a sheet
 - Importing a very large character from another tool is much faster
 - Sending to another service gives up after 10 minutes if it never finishes answering

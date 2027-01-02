@@ -9,6 +9,7 @@ on any sibling in the same scope so the "one default per scope" invariant holds.
 from typing import Any, Optional
 
 from fastapi import Depends, HTTPException, Query
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ...auth import CurrentUser, get_current_user
@@ -41,6 +42,18 @@ def _clear_other_defaults(db: Session, user_id: str, scope: str, keep_id: str) -
     )
     for o in others:
         o.is_default = False
+
+
+_NAME_TAKEN = "A saved filter with that name already exists"
+
+
+def _flush_name(db: Session) -> None:
+    """Write a preset's name, answering 409 when another request took it first."""
+    try:
+        db.flush()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, _NAME_TAKEN) from None
 
 
 def list_saved_filters(
@@ -85,7 +98,7 @@ def create_saved_filter(
         is_default=body.is_default,
     )
     db.add(f)
-    db.flush()
+    _flush_name(db)
     if body.is_default:
         _clear_other_defaults(db, user.id, body.scope, f.id)
     db.commit()
@@ -102,8 +115,16 @@ def update_saved_filter(
     f = db.query(SavedFilter).filter_by(id=filter_id, user_id=user.id).first()
     if not f:
         raise HTTPException(404, "Saved filter not found")
-    if body.name is not None:
-        f.name = body.name.strip()
+    if body.name is not None and body.name != f.name:
+        taken = (
+            db.query(SavedFilter.id)
+            .filter_by(user_id=user.id, scope=f.scope, name=body.name)
+            .first()
+        )
+        if taken:
+            raise HTTPException(409, _NAME_TAKEN)
+        f.name = body.name
+        _flush_name(db)
     if body.state is not None:
         f.state = body.state
     if body.is_default is not None:

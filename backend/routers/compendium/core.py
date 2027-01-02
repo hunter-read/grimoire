@@ -18,6 +18,7 @@ from ...models import CharacterSchema, GameSystem
 from ...services import access_control
 from ...services.characters import catalog_query
 from ...services.characters import compendium as svc
+from .._browse import MAX_OFFSET
 from ._schemas import CompendiumLinks
 
 
@@ -130,8 +131,8 @@ def browse_compendium(
     content_type: str,
     search: str = "",
     sort: str = "",
-    page: int = 1,
-    page_size: int = catalog_query.DEFAULT_PAGE_SIZE,
+    page: int = Query(1, le=MAX_OFFSET),
+    page_size: int = Query(catalog_query.DEFAULT_PAGE_SIZE, le=MAX_OFFSET),
     current_user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -191,7 +192,7 @@ def search_system_compendium(
     system_id: str,
     q: str = Query("", description="Search text"),
     content_type: Optional[str] = None,
-    limit: int = svc.MAX_SEARCH_RESULTS,
+    limit: int = Query(svc.MAX_SEARCH_RESULTS, le=MAX_OFFSET),
     current_user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -204,7 +205,7 @@ def search_system_compendium(
 def search_compendiums(
     q: str = Query("", description="Search text"),
     system_id: Optional[str] = None,
-    limit: int = svc.MAX_SEARCH_RESULTS,
+    limit: int = Query(svc.MAX_SEARCH_RESULTS, le=MAX_OFFSET),
     current_user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
