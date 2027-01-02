@@ -87,7 +87,7 @@ Release candidates are omitted; their contents are rolled into the stable releas
 - Tag, grid and virtual tabletop editors on maps, tokens, audio and models are offered only to those who can save them, and adding several tags in a row no longer loses any
 - The rescan button is shown to admins only, and says so when a scan can't start
 - Renaming a character also changes the name on sheets that have a name field of their own
-- An archived or locked campaign no longer offers to add, edit or delete its notes
+- An archived or locked campaign no longer offers to add, edit or delete its notes, and its rulesets are read-only too
 - Links after a code block in older notes show up as backlinks again
 - Exporting a campaign's notes no longer fails when one has a very long title
 - Importing a damaged or mismatched character file says what is wrong with it instead of failing or leaving a character without a sheet

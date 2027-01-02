@@ -55,6 +55,12 @@ def user_has_campaign_access(db: Session, user_id: str) -> bool:
     return row is not None and row[0] is not False
 
 
+def is_locked(db: Session, campaign: Campaign) -> bool:
+    """Whether the campaign is read-only for everyone: it is archived, or its
+    owner's campaign access is off."""
+    return bool(campaign.is_archived) or not user_has_campaign_access(db, campaign.owner_id)
+
+
 def acting_gm_ids(db: Session, gm_ids: Iterable[str]) -> frozenset[str]:
     """Those of ``gm_ids`` who may act as GMs now: whose own access is on.
 

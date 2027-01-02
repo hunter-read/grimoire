@@ -28,6 +28,7 @@ from backend.events.publisher import Publisher
 from backend.models import AuthSession
 from backend.routers.events import core
 from backend.services.jobs import Job
+from backend.tests._tables import make_table
 
 # By name: the package exports its hub under the module's own name.
 hub_module = importlib.import_module("backend.events.hub")
@@ -156,6 +157,39 @@ class TestStream:
             return await _ended(response)
 
         assert asyncio.run(flow())
+
+    def test_turning_guest_access_off_ends_a_guests(self, client, admin_headers):
+        def switch(on):
+            resp = client.patch(
+                "/api/settings", json={"guest_access_enabled": on}, headers=admin_headers
+            )
+            assert resp.status_code == 200, resp.text
+
+        switch(True)
+        table = make_table(client, admin_headers)
+        made = table.call("POST", "/guests", table.owner, 201, nickname="Gus")
+        signed_in = client.post("/api/auth/guest-login", json={"code": made["guest_code"]})
+        assert signed_in.status_code == 200, signed_in.text
+        token = decode_token(signed_in.json()["token"])
+        guest = CurrentUser(
+            id=token["sub"], username=token["username"], role="guest", session_id=token["sid"]
+        )
+
+        async def flow():
+            response = await _open(guest)
+            await asyncio.to_thread(switch, True)
+            events.publish(Event("note.updated", {"id": "n"}, users=frozenset({guest.id})))
+            assert (await _read(response))["type"] == "note.updated"
+            await asyncio.to_thread(switch, False)
+            return await _ended(response)
+
+        try:
+            assert asyncio.run(flow())
+            with pytest.raises(HTTPException) as refused:
+                asyncio.run(core.stream_events(guest))
+            assert refused.value.status_code == 401
+        finally:
+            switch(True)
 
     def test_an_expired_session_ends_it_at_the_next_check(self, account, monkeypatch):
         monkeypatch.setattr(core, "PING_SECONDS", 0.01)

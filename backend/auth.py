@@ -346,6 +346,8 @@ class CurrentUser:
         # The key's own permission map, for a handler that reaches into another
         # area than its route's (a share link to a book). None for a session.
         self.key_permissions = key_permissions
+        # Whether this request has read the account (see _refresh_role).
+        self.is_current = False
 
     @property
     def is_api_key(self) -> bool:
@@ -450,7 +452,9 @@ def _refresh_role(user: CurrentUser) -> CurrentUser:
     token's expiry: a role change ends the account's sessions (see
     ``update_user``), so the token can't be refreshed, and its reads keep the
     role it was issued with for at most ``ACCESS_TOKEN_EXPIRE_MINUTES`` - the
-    same window every ended session's reads already have.
+    same window every ended session's reads already have. The routes where being
+    a campaign's GM lets a player's account read more check there too, through
+    :func:`require_current_account`.
     """
     if user.is_api_key:
         return user
@@ -467,9 +471,21 @@ def _refresh_role(user: CurrentUser) -> CurrentUser:
             if session is not None and session.revoked_at is not None:
                 raise HTTPException(401, "Session has ended - please log in again")
         user.role = row.role or "player"
+        user.is_current = True
     finally:
         db.close()
     return user
+
+
+def require_current_account(
+    user: CurrentUser = Depends(get_current_user),
+) -> CurrentUser:
+    """Check a player's or guest's reads against the account as well.
+
+    For routers where a player's account may be a GM's: what a campaign's GMs
+    read stops with the session, as it does for an account that is a GM's.
+    """
+    return user if user.is_current else _refresh_role(user)
 
 
 def require_admin(

@@ -20,6 +20,7 @@ from ...config import get_db
 from ...http_headers import content_disposition
 from ...models import Campaign, ContentEntry, Ruleset, RulesetEntry
 from ...services import characters as svc
+from ...services.campaigns.access import is_gm, user_has_campaign_access
 from ...services.catalogue_sources import shows_sources
 from ...services.characters import pack_catalogue, packs as pack_service
 from ...services.characters import rulesets as rs
@@ -38,6 +39,18 @@ logger = logging.getLogger("grimoire.rulesets")
 
 def _is_admin(user: CurrentUser) -> bool:
     return user.role == "admin"
+
+
+def _explain_lock(db: Session, campaign_id: Optional[str], user: CurrentUser) -> None:
+    """Answer as the campaign's own routes do (403 or 409) when one of its GMs is
+    refused only because it is read-only for everyone."""
+    campaign = db.query(Campaign).filter_by(id=campaign_id).first() if campaign_id else None
+    if campaign is None or not is_gm(db, campaign, user.id):
+        return
+    if not user_has_campaign_access(db, campaign.owner_id):
+        raise HTTPException(403, "Campaign is locked: the GM's campaign access has been disabled")
+    if campaign.is_archived:
+        raise HTTPException(409, "Campaign is archived: unarchive it to make changes")
 
 
 def _campaign_names(db: Session, rulesets: list[Ruleset]) -> dict:
@@ -128,6 +141,7 @@ def create_ruleset(
             db, current_user.id, data.campaign_id, is_admin=_is_admin(current_user)
         )
     except rs.RulesetError as exc:
+        _explain_lock(db, data.campaign_id, current_user)
         raise HTTPException(status_code=403, detail=str(exc)) from exc
 
     if not data.name.strip():
@@ -188,6 +202,7 @@ def _editable_or_404(db: Session, ruleset_id: str, user: CurrentUser) -> Ruleset
         )
         if not readable:
             raise HTTPException(status_code=404, detail="Ruleset not found")
+        _explain_lock(db, ruleset.campaign_id, user)
         raise HTTPException(
             status_code=403, detail="Only the owner of this ruleset can change it"
         )

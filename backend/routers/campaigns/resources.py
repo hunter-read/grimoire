@@ -259,7 +259,11 @@ def update_resource(
     c = get_campaign_or_404(db, campaign_id)
     assert_can_manage(c, current_user, db)
     res = db.query(CampaignResource).filter_by(id=resource_id, campaign_id=campaign_id).first()
-    if not res:
+    # One their own account can't open is not in the list they were given either.
+    if not res or (
+        res.resource_type in GATED_RESOURCE_TYPES
+        and res.resource_id not in readable_book_ids(db, current_user, [res])
+    ):
         raise HTTPException(404, "Resource not found")
 
     if data.visibility is not None:

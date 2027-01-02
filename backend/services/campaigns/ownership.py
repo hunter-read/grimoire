@@ -9,6 +9,8 @@ notes, their GM screen and their own ``||secrets||`` still theirs. What hangs of
   again if the campaign is ever handed on;
 * the owner's VTT token is kept on the campaign and a member's on their
   membership, so the two change places, and share links to them follow;
+* a session note of the old kind has no author, the GM's being the owner's, so
+  those are made into wiki pages first, as they would be at the next start;
 * a campaign only sits under another of its owner's, so it stands on its own
   afterwards, and so do the ones under it.
 
@@ -19,7 +21,9 @@ from typing import Any, NamedTuple, Optional
 
 from sqlalchemy.orm import Session
 
-from ...models import Campaign, CampaignMember, ShareLink
+from ...models import Campaign, CampaignCategory, CampaignMember, SessionNote, ShareLink
+from ...wiki_category_migration import migrate_categories
+from ...wiki_migration import migrate_sessions
 from ..share_links.pictures import MEMBER_TOKEN, OWNER_TOKEN
 from .access import ROLE_GM
 from .token_recipes import TOKEN_SOURCE_DIR
@@ -126,6 +130,15 @@ def _source_name(recipe: Optional[dict[str, Any]]) -> Optional[str]:
 def transfer_ownership(db: Session, campaign: Campaign, member: CampaignMember) -> None:
     """Make ``member`` the campaign's owner, and its owner one of its GMs. Does not commit."""
     previous_id = campaign.owner_id
+    # While they are still the owner, whose pages the GM's notes become.
+    sessions = db.query(SessionNote).filter_by(campaign_id=campaign.id).all()
+    if sessions:
+        migrate_sessions(db, sessions)
+        db.flush()
+        # That files them under a note category, which is a parent page now.
+        migrate_categories(
+            db, db.query(CampaignCategory).filter_by(campaign_id=campaign.id, kind="note").all()
+        )
     outgoing = (
         db.query(CampaignMember)
         .filter_by(campaign_id=campaign.id, user_id=previous_id)

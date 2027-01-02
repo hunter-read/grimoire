@@ -28,8 +28,9 @@ from typing import Any, Callable, Optional
 from sqlalchemy.orm import Session
 
 from ...auth import CurrentUser
-from ...models import CampaignFile, WikiMapFog, WikiMapPin, WikiPage
+from ...models import CampaignFile, GenericMap, WikiMapFog, WikiMapPin, WikiPage
 from ...services.campaigns.map_fog import MAX_CELLS, clean_cells
+from ...services.media import book_folders
 from ._schemas import WikiMapFogUpdate, clean_icon_color
 from ._wiki_maps import MAP_PAGE_TYPE, PIN_VISIBILITIES, visible_pins
 
@@ -221,8 +222,16 @@ def apply_imported_map(
         is not None
     ):
         page.map_file_id = file_id
-    if record.get("fog"):
-        db.add(WikiMapFog(page_id=page.id, **record["fog"]))
+    fog = record.get("fog")
+    if fog:
+        if (
+            page.map_id
+            and db.query(GenericMap.id).filter_by(id=page.map_id).first() is not None
+            and not book_folders.can_read_id(db, user, "map", page.map_id)
+        ):
+            # Nobody reveals a map they can't open themselves, as on the page.
+            fog = {**fog, "revealed": []}
+        db.add(WikiMapFog(page_id=page.id, **fog))
     for order, pin in enumerate(record.get("pins") or []):
         target_id = page_id_for(pin["target"]) if pin.get("target") else None
         db.add(

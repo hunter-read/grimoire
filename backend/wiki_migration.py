@@ -7,12 +7,17 @@ For each legacy SessionNote we roll any non-empty content into wiki pages:
 
 Sessions whose notes are all empty are purged. Migrated SessionNote rows are
 deleted afterward, which also makes this safe to run on every startup (a second
-run finds nothing left to migrate).
+run finds nothing left to migrate). Handing a campaign on does the same for its
+notes alone, while they are still the old owner's (``services/campaigns/ownership``).
 
 Each page is held to what saving it in the wiki would allow: a title a
 `[[link]]` can hold, a body within the page limit, and in a player's note any
 `||` stored as literal text - only the GM's `||secrets||` are hidden.
 """
+
+from typing import Any, Optional
+
+from sqlalchemy.orm import Session
 
 from .config import logger
 from .services.campaigns.access import campaign_secrets
@@ -29,30 +34,44 @@ def _unique_slug(db, WikiPage, campaign_id: str, base: str) -> str:
     return slug
 
 
-def _as_saved(secrets, body: str, author_id) -> str:
+def _as_saved(secrets, body: Optional[str], author_id) -> str:
     """``body`` as the wiki would store it, saved by ``author_id``."""
+    body = body or ""
     if secrets is None or author_id is None:
         return escape_player_pipes(body)
     return secrets.write("", body, author_id)
 
 
-def migrate(db) -> None:
-    from .models import (
-        CampaignCategory,
-        GMSessionNote,
-        PlayerSessionNote,
-        SessionNote,
-        User,
-        WikiPage,
-    )
+def migrate(db: Session) -> None:
+    """Roll every legacy session note into wiki pages."""
+    from .models import SessionNote
 
     sessions = db.query(SessionNote).all()
     if not sessions:
         return
+    created = migrate_sessions(db, sessions)
+    db.commit()
+    logger.info(
+        f"Wiki migration: rolled {created} page(s) from {len(sessions)} legacy session note(s)."
+    )
+
+
+def migrate_sessions(db: Session, sessions: list[Any]) -> int:
+    """Roll ``sessions`` into wiki pages and delete them; returns how many pages
+    that made. Does not commit."""
+    from .models import (
+        CampaignCategory,
+        GMSessionNote,
+        PlayerSessionNote,
+        User,
+        WikiPage,
+    )
+
+    if not sessions:
+        return 0
 
     user_names = {u.id: (u.display_name or u.username) for u in db.query(User).all()}
     created = 0
-    purged = 0
     # Lazily-created "Session Notes" note-category per campaign.
     session_category: dict[str, str] = {}
 
@@ -141,9 +160,5 @@ def migrate(db) -> None:
 
         # Whether or not it had content, the legacy session is now consumed.
         db.delete(s)
-        purged += 1
 
-    db.commit()
-    logger.info(
-        f"Wiki migration: rolled {created} page(s) from {purged} legacy session note(s)."
-    )
+    return created

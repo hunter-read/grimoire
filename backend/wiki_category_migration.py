@@ -15,6 +15,10 @@ the flat category system.
 Safe to run on every startup: once no note-categories remain it does nothing.
 """
 
+from typing import Any
+
+from sqlalchemy.orm import Session
+
 from .config import logger
 from .text.wikilinks import slugify
 
@@ -29,13 +33,22 @@ def _unique_slug(db, WikiPage, campaign_id: str, base: str) -> str:
 
 
 def migrate(db) -> None:
-    from .models import CampaignCategory, WikiPage
+    from .models import CampaignCategory
 
     note_cats = db.query(CampaignCategory).filter_by(kind="note").all()
     if not note_cats:
         return
+    migrate_categories(db, note_cats)
+    db.commit()
+    logger.info(
+        f"Wiki category migration: converted {len(note_cats)} note-category(ies) into parent pages."
+    )
 
-    created = 0
+
+def migrate_categories(db: Session, note_cats: list[Any]) -> None:
+    """Turn ``note_cats`` into parent pages. Does not commit."""
+    from .models import WikiPage
+
     for cat in note_cats:
         pages = (
             db.query(WikiPage)
@@ -57,15 +70,9 @@ def migrate(db) -> None:
         )
         db.add(parent)
         db.flush()
-        created += 1
 
         for p in pages:
             p.parent_id = parent.id
             p.category_id = None
 
         db.delete(cat)
-
-    db.commit()
-    logger.info(
-        f"Wiki category migration: converted {created} note-category(ies) into parent pages."
-    )

@@ -8,7 +8,7 @@ routes sit at two points in that order exposes a function for each.
 
 from fastapi import APIRouter, Depends
 
-from ...auth import require_ttrpg_access
+from ...auth import require_current_account, require_ttrpg_access
 from . import (
     _routes_campaigns,
     _routes_files,
@@ -24,8 +24,13 @@ from ._writable import require_writable_campaign
 router = APIRouter(
     prefix="/campaigns",
     tags=["campaigns"],
-    # A guest invited to a league reaches only leagues and armies.
-    dependencies=[Depends(require_ttrpg_access), Depends(require_writable_campaign)],
+    dependencies=[
+        # Any account but a guest's can be a campaign's GM.
+        Depends(require_current_account),
+        # A guest invited to a league reaches only leagues and armies.
+        Depends(require_ttrpg_access),
+        Depends(require_writable_campaign),
+    ],
 )
 
 # Calendar subscription feeds authenticate by the per-user token in the path, so
