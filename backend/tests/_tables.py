@@ -45,8 +45,8 @@ class Table:
     def get(self, rest: str, who: Person, expect: int = 200):
         return self.call("GET", rest, who, expect)
 
-    def join(self, role: str = "player", as_gm: bool = False) -> Person:
-        person = make_person(self.client, self.admin_headers, role)
+    def join(self, role: str = "player", as_gm: bool = False, username: str = "") -> Person:
+        person = make_person(self.client, self.admin_headers, role, username)
         self.call(
             "POST", "/invite", self.owner, 201, user_id=person.id, role="gm" if as_gm else "player"
         )
@@ -67,8 +67,8 @@ class Table:
         return rows[0]
 
 
-def make_person(client, admin_headers, role: str = "player") -> Person:
-    username = f"table-{uuid.uuid4().hex[:10]}"
+def make_person(client, admin_headers, role: str = "player", username: str = "") -> Person:
+    username = username or f"table-{uuid.uuid4().hex[:10]}"
     made = client.post(
         "/api/users",
         json={"username": username, "password": _PASSWORD, "role": role},

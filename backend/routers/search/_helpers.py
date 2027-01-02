@@ -26,6 +26,9 @@ from ...services.sql_like import LIKE_ESCAPE, contains, icontains, ilike, starts
 
 # Most results a media section of the search returns.
 MEDIA_RESULT_LIMIT = 50
+# Most folders one query asks for. Each adds two conditions, and SQLite refuses
+# an expression nested more than 1,000 deep.
+_FOLDERS_PER_QUERY = 200
 
 def _ids_matching_tag(db, resource_type: str, term: str) -> set:
     """Ids of resources of ``resource_type`` whose shared tag matches ``term``.
@@ -295,7 +298,7 @@ def _folder_matches(
     Only applies to the filename-ish terms: a folder has no artist, and matching
     ``artist:`` against a folder path would be a coincidence, not a result.
 
-    One query for every matching folder at once, on the stored ``folder_path``
+    One query for many matching folders at once, on the stored ``folder_path``
     and stopped at ``limit`` (issue #221). This used to load every item of each
     matching folder in turn - thousands of full rows for a search that shows
     fifty - which was most of a library-wide search on a large token library.
@@ -321,24 +324,38 @@ def _folder_matches(
     # folder has "/Swamps/" inside its folder_path.
     # A folder read from a book shelf (issue #1008) is keyed by its whole path
     # ("books/D&D 5e/Maps"), which starts the stored folder_path instead.
-    under = or_(
-        *[
-            like
-            for p in sorted(paths)
-            for like in (
-                model.folder_path.like(contains(f"/{p.strip('/')}/"), escape=LIKE_ESCAPE),
-                model.folder_path.like(starts_with(f"{p.strip('/')}/"), escape=LIKE_ESCAPE),
-            )
-        ]
+    folders = _outermost(paths)
+    found: list = []
+    for start in range(0, len(folders), _FOLDERS_PER_QUERY):
+        under = or_(
+            *[
+                like
+                for p in folders[start : start + _FOLDERS_PER_QUERY]
+                for like in (
+                    model.folder_path.like(contains(f"/{p}/"), escape=LIKE_ESCAPE),
+                    model.folder_path.like(starts_with(f"{p}/"), escape=LIKE_ESCAPE),
+                )
+            ]
+        )
+        q = db.query(model).filter(under, variants.parent_filter(model))
+        if visible is not None:
+            q = q.filter(visible)
+        if seen:
+            q = q.filter(~model.id.in_(seen))
+        rows = q.limit(limit - len(found)).all()
+        seen.update(row.id for row in rows)
+        found += rows
+        if len(found) >= limit:
+            break
+    return found
+
+
+def _outermost(paths: set[str]) -> list[str]:
+    """``paths`` without their outer slashes, less any inside another of them."""
+    bare = {p.strip("/") for p in paths}
+    return sorted(
+        p for p in bare if not any(p[:i] in bare for i, c in enumerate(p) if c == "/")
     )
-    q = db.query(model).filter(under, variants.parent_filter(model))
-    if visible is not None:
-        q = q.filter(visible)
-    if seen:
-        q = q.filter(~model.id.in_(seen))
-    rows = q.limit(limit).all()
-    seen.update(row.id for row in rows)
-    return rows
 
 
 def _search_media(

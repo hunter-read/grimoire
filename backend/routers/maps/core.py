@@ -33,6 +33,7 @@ from ...auth import require_gm_or_admin, get_current_user, CurrentUser
 from ...indexer import MAP_OPAQUE_EXTS, archive_ext, archive_mime, is_vtt_data, slugify
 from .._browse import MAX_MEDIA_LIMIT, MAX_OFFSET, media_browse_params
 from .._bulk_schemas import BulkAddTags, BulkFolderTags
+from .._media_folders import set_folder_tags
 from ...services.media.access import (
     assert_media_access,
     assert_shelf_readable,
@@ -149,14 +150,10 @@ def list_map_folders(db: Session = Depends(get_db)):
 
 def update_map_folder(
     data: FolderTagsUpdate,
-    _: CurrentUser = Depends(require_gm_or_admin),
+    current_user: CurrentUser = Depends(require_gm_or_admin),
     db: Session = Depends(get_db),
 ):
-    # Register catalog rows (display casing lives there) and store internal keys
-    # on the folder, so a tags.json rescan can't revert user edits.
-    internals = tag_service.upsert_folder_tags(db, MapFolder, data.path, data.tags, category="map")
-    db.commit()
-    return {"path": data.path, "tags": internals}
+    return set_folder_tags(db, current_user, "map", MapFolder, [data])[0]
 
 
 def get_map(
@@ -672,15 +669,8 @@ def bulk_add_map_tags(
 
 def bulk_update_map_folders(
     data: BulkFolderTags,
-    _: CurrentUser = Depends(require_gm_or_admin),
+    current_user: CurrentUser = Depends(require_gm_or_admin),
     db: Session = Depends(get_db),
 ):
     """Set tags on many map folders in one transaction."""
-    folders = []
-    for entry in data.folders:
-        internals = tag_service.upsert_folder_tags(
-            db, MapFolder, entry.path, entry.tags, category="map"
-        )
-        folders.append({"path": entry.path, "tags": internals})
-    db.commit()
-    return {"folders": folders}
+    return {"folders": set_folder_tags(db, current_user, "map", MapFolder, data.folders)}

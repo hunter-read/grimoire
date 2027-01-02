@@ -302,6 +302,7 @@ export default function FilterModal({
               type="text"
               value={saveName}
               onChange={(e) => setSaveName(e.target.value)}
+              maxLength={120}
               onKeyDown={(e) => e.key === 'Enter' && submitSave()}
               placeholder={t('sortFilter.savePrompt')}
               aria-label={t('sortFilter.savePrompt')}

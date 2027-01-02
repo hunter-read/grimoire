@@ -28,6 +28,7 @@ from .. import access_control, variants
 from ..browse.paths import (
     folder_prefixes,
     media_prefixes,
+    media_relative_folder,
     media_starts,
     media_subtree_clause,
     relative_folder,
@@ -37,6 +38,10 @@ from ...models import Book, BookFolder, GameSystem
 from ._catalog import default_display, normalize_internal
 from ._folders import _BOOK_RESOURCE_TYPE, _FOLDER_SOURCES, _catalog_display_map
 from ._paths import _book_folder_display, system_category_depths
+
+# What the galleries call the group of files that are in no folder, and send as
+# its path. Kept in step with ``ROOT_FOLDER`` in ``useMediaGallery.ts``.
+_ROOT_GROUP = "(Root)"
 
 _MEDIA_MODELS = {rtype: item_model for _folder_model, item_model, rtype in _FOLDER_SOURCES}
 
@@ -120,6 +125,7 @@ class FolderResolver:
         # folders' subtree counts cost one GROUP BY rather than a query each.
         self._media_hist: dict[str, tuple[list[str], list[int]]] = {}
         self._book_hist: Optional[dict[tuple[str, str], list[tuple[str, int]]]] = None
+        self._gallery_folders: dict[str, set[str]] = {}
 
     def model(self, resource_type: str) -> Any:
         return Book if resource_type == _BOOK_RESOURCE_TYPE else _MEDIA_MODELS.get(resource_type)
@@ -132,6 +138,32 @@ class FolderResolver:
                 self.db, model, [variants.parent_filter(model)]
             )
         return self._media_prefixes[resource_type]
+
+    def gallery_folders(self, resource_type: str) -> set[str]:
+        """The name of every folder a media gallery has, as the gallery spells it.
+
+        Those above a folder with files are among them (``""`` is the whole
+        collection), and so are those holding nothing but other files' variants,
+        whose own pages name the folder they are in.
+        """
+        if resource_type not in self._gallery_folders:
+            model = _MEDIA_MODELS[resource_type]
+            stored = (
+                self.db.query(model.folder_path)
+                .filter(*self._shelf_criteria(model))
+                .distinct()
+                .all()
+            )
+            names = {""}
+            for (folder,) in stored:
+                name = media_relative_folder(folder or "")
+                if not name:
+                    names.add(_ROOT_GROUP)
+                while name not in names:
+                    names.add(name)
+                    name = name.rpartition("/")[0]
+            self._gallery_folders[resource_type] = names
+        return self._gallery_folders[resource_type]
 
     def scope(self, resource_type: str, path: str) -> Optional[tuple[Any, list]]:
         """``(model, criteria)`` selecting the variant parents at or below a folder.

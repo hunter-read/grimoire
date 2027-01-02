@@ -259,6 +259,16 @@ def _read(response: httpx.Response) -> bytes:
     return b"".join(chunks)
 
 
+def _check_json(endpoint: Endpoint, body: Any) -> None:
+    """Refuse a body JSON can't hold: an earlier answer may have had NaN in it."""
+    try:
+        json.dumps(body, allow_nan=False)
+    except ValueError:
+        raise ConnectorError(
+            f"There is a number in this that {endpoint.service} can't be sent", status=400
+        ) from None
+
+
 def send(
     client: httpx.Client,
     endpoint: Endpoint,
@@ -296,6 +306,7 @@ def send(
             # A multipart step with no file still goes as multipart.
             kwargs["files"] = {name: (None, value) for name, value in fields.items()}
         elif json_body is not None:
+            _check_json(endpoint, json_body)
             kwargs["json"] = json_body
         if deadline is not None:
             kwargs["extensions"] = {"trace": deadline.trace}

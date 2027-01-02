@@ -169,9 +169,10 @@ class TestAudioFolders:
         assert resp.status_code == 200
 
     def test_folder_tags_are_lowercased(self, client, gm_headers):
+        make_audio(relative_path="audio/case-test/rain.mp3")
         resp = client.patch(
             "/api/audio-folders",
-            json={"path": "audio/case-test", "tags": ["Ambient", "TAVERN"]},
+            json={"path": "case-test", "tags": ["Ambient", "TAVERN"]},
             headers=gm_headers,
         )
         assert resp.status_code == 200

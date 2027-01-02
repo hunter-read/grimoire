@@ -13,6 +13,7 @@ sent (``release_connection``): a large map can take a while to upload.
 """
 import json
 import logging
+import math
 from typing import Any, Optional
 
 import httpx
@@ -83,6 +84,10 @@ def _option_value(name: str, option: OptionSpec, given: Any) -> Any:
         return value
     if option.type == "number":
         if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ConnectorError(f"'{option.label}' must be a number")
+        # Neither NaN nor infinity is a number a service can be sent, and NaN is
+        # never outside a range.
+        if isinstance(value, float) and not math.isfinite(value):
             raise ConnectorError(f"'{option.label}' must be a number")
         if (option.min is not None and value < option.min) or (
             option.max is not None and value > option.max

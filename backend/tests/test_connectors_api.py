@@ -585,6 +585,18 @@ class TestSendMedia:
         )
         assert resp.status_code == 400 and message in resp.json()["detail"]
 
+    @pytest.mark.parametrize("number", ["NaN", "1e999", "-Infinity"])
+    def test_an_option_that_is_no_number_is_refused(
+        self, client, admin_headers, connected, tmp_path, number
+    ):
+        m = make_map(filepath=_png(tmp_path / "a.png"))
+        resp = client.post(
+            f"/api/maps/{m.id}/send/cozy",
+            content='{"targets": {"gm_campaign": "c-gm"}, "options": {"grid_size": %s}}' % number,
+            headers={**admin_headers, "Content-Type": "application/json"},
+        )
+        assert resp.status_code == 400 and "must be a number" in resp.json()["detail"]
+
     def test_pdf_map_is_refused(self, client, admin_headers, connected, tmp_path):
         path = tmp_path / "atlas.pdf"
         path.write_bytes(b"%PDF-1.4")

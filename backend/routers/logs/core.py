@@ -6,6 +6,7 @@ from fastapi import Depends, Query
 
 from ...auth import CurrentUser, require_admin
 from ...config import _memory_handler
+from .._browse import MAX_OFFSET
 
 _LEVEL_MAP: dict[str, int] = {
     "debug":    logging.DEBUG,
@@ -26,6 +27,7 @@ def get_logs(
     offset: int = Query(
         default=0,
         ge=0,
+        le=MAX_OFFSET,
         description=(
             "Entries to skip from the newest end (historical pagination, "
             "ignored when after_seq is set)"

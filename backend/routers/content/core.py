@@ -23,6 +23,7 @@ from ...services.characters import rulesets as rs
 from ...services.characters.user_schemas import catalog_document
 from ...services.characters import catalog_query as helpers
 from ...services.characters.catalog_query import CatalogRow
+from .._browse import MAX_OFFSET
 
 logger = logging.getLogger("grimoire.content")
 
@@ -146,8 +147,8 @@ def browse_content(
     content_type: str,
     search: str = "",
     sort: str = "",
-    page: int = 1,
-    page_size: int = helpers.DEFAULT_PAGE_SIZE,
+    page: int = Query(1, le=MAX_OFFSET),
+    page_size: int = Query(helpers.DEFAULT_PAGE_SIZE, le=MAX_OFFSET),
     include_rulesets: bool = True,
     current_user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),

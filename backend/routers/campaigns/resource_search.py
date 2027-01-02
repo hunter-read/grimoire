@@ -7,7 +7,7 @@ and the "add resource" flow. Split out of ``core.py`` (issue #152).
 
 from typing import Optional
 
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Query
 from sqlalchemy import ColumnElement, and_, or_
 from sqlalchemy.orm import Session
 
@@ -19,6 +19,7 @@ from ...services.books.explicit import browsable_books, hides_explicit
 from ...services.media import book_folders
 from ...services.sql_like import contains, ilike
 from ...services.systems import path_without_hidden_system
+from .._browse import MAX_OFFSET
 
 # Hard ceiling on how many rows one search may return per resource type. The
 # picker browses a whole collection as a folder tree, so this has to be large
@@ -109,7 +110,7 @@ def search_resources_global(
     q: str = "",
     resource_type: Optional[str] = None,
     system_id: Optional[str] = None,
-    limit: int = DEFAULT_LIMIT,
+    limit: int = Query(DEFAULT_LIMIT, le=MAX_OFFSET),
     current_user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):

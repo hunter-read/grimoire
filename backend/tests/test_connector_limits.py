@@ -207,3 +207,12 @@ def test_making_a_lost_copy_again_shares_the_time_limit(
     again = client.post(f"{page}/send/cozy", json=body, headers=admin_headers)
     assert again.status_code == 200, again.text
     assert len(opened) == 1
+
+
+def test_a_body_json_cannot_hold_is_refused():
+    """A number saved from an earlier answer can be NaN, which Python's JSON reads."""
+    endpoint = _endpoint()
+    with open_client(endpoint) as client:
+        with pytest.raises(ConnectorError) as refused:
+            send(client, endpoint, "POST", "/maps", json_body={"size": float("nan")})
+    assert refused.value.status == 400

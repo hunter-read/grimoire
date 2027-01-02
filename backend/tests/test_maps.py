@@ -354,9 +354,10 @@ class TestMapFolders:
         # FolderTagsOut). The unique suffix keeps the assertion independent of
         # tags other tests happen to have created.
         uid = uuid.uuid4().hex[:6]
+        make_map(relative_path=f"maps/case-test/{uid}.png")
         resp = client.patch(
             "/api/map-folders",
-            json={"path": "maps/case-test", "tags": [f"Draw Steel{uid}", f"DUNGEON{uid}"]},
+            json={"path": "case-test", "tags": [f"Draw Steel{uid}", f"DUNGEON{uid}"]},
             headers=gm_headers,
         )
         assert resp.status_code == 200
@@ -365,10 +366,11 @@ class TestMapFolders:
 
     def test_folder_tags_deduplicated_after_lowercase(self, client, gm_headers):
         uid = uuid.uuid4().hex[:6]
+        make_map(relative_path=f"maps/dedup-test/{uid}.png")
         resp = client.patch(
             "/api/map-folders",
             json={
-                "path": "maps/dedup-test",
+                "path": "dedup-test",
                 "tags": [f"draw steel{uid}", f"Draw Steel{uid}"],
             },
             headers=gm_headers,

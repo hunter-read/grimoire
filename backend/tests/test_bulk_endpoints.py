@@ -249,6 +249,8 @@ class TestBulkAcrossResourceTypes:
 
 class TestBulkFolderTags:
     def test_sets_tags_on_many_folders_at_once(self, client, admin_headers):
+        make_token(relative_path="tokens/Monsters/orc.png")
+        make_token(relative_path="tokens/Heroes/bard.png")
         resp = client.post(
             "/api/token-folders/bulk",
             json={

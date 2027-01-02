@@ -14,7 +14,7 @@ import os
 from pathlib import Path
 from typing import Any, Optional
 
-from fastapi import BackgroundTasks, Depends, File, Form, HTTPException, UploadFile
+from fastapi import BackgroundTasks, Depends, File, Form, HTTPException, Query, UploadFile
 from sqlalchemy.orm import Session
 
 from ... import library_links
@@ -23,6 +23,7 @@ from ...config import get_db, logger
 from ...filenames import display_name, is_undecodable
 from ...indexer.constants import SINGLETON_CONTAINER_KINDS
 from ...services import library_fs as fs
+from .._browse import MAX_OFFSET
 from .replace import replace_file
 from ._schemas import (
     BrowseEntry,
@@ -74,7 +75,7 @@ def _http(e: fs.LibraryFSError) -> HTTPException:
 
 def browse(
     path: str = "",
-    limit: int = MAX_ENTRIES,
+    limit: int = Query(MAX_ENTRIES, le=MAX_OFFSET),
     _: CurrentUser = Depends(require_admin),
     db: Session = Depends(get_db),
 ):

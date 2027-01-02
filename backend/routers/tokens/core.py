@@ -24,6 +24,7 @@ from ...auth import require_gm_or_admin, get_current_user, CurrentUser
 from ...indexer import TOKEN_VIDEO_EXTS, archive_ext, archive_mime, map_video_mime, slugify
 from .._browse import MAX_MEDIA_LIMIT, MAX_OFFSET, media_browse_params
 from .._bulk_schemas import BulkAddTags, BulkFolderTags
+from .._media_folders import set_folder_tags
 from ...services.media.access import (
     assert_media_access,
     assert_shelf_readable,
@@ -122,14 +123,10 @@ def list_token_folders(db: Session = Depends(get_db)):
 
 def update_token_folder(
     data: FolderTagsUpdate,
-    _: CurrentUser = Depends(require_gm_or_admin),
+    current_user: CurrentUser = Depends(require_gm_or_admin),
     db: Session = Depends(get_db),
 ):
-    internals = tag_service.upsert_folder_tags(
-        db, TokenFolder, data.path, data.tags, category="token"
-    )
-    db.commit()
-    return {"path": data.path, "tags": internals}
+    return set_folder_tags(db, current_user, "token", TokenFolder, [data])[0]
 
 
 def get_token(
@@ -305,15 +302,8 @@ def bulk_add_token_tags(
 
 def bulk_update_token_folders(
     data: BulkFolderTags,
-    _: CurrentUser = Depends(require_gm_or_admin),
+    current_user: CurrentUser = Depends(require_gm_or_admin),
     db: Session = Depends(get_db),
 ):
     """Set tags on many token folders in one transaction."""
-    folders = []
-    for entry in data.folders:
-        internals = tag_service.upsert_folder_tags(
-            db, TokenFolder, entry.path, entry.tags, category="token"
-        )
-        folders.append({"path": entry.path, "tags": internals})
-    db.commit()
-    return {"folders": folders}
+    return {"folders": set_folder_tags(db, current_user, "token", TokenFolder, data.folders)}

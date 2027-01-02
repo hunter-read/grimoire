@@ -237,6 +237,10 @@ def to_fts_query(raw: str | Sequence[str], as_typed: Optional[Sequence[bool]] = 
             has_left = i > 0 and not operator_at[i - 1]
             has_right = i + 1 < len(raw_tokens) and not operator_at[i + 1]
             tokens.append(token if has_left and has_right else f'"{token}"')
+        elif _is_prefix_term(token) and token[:-1] in _FTS_OPERATORS:
+            # "NOT*" is a prefix search, but FTS5 reads the operator first. It
+            # only knows them in capitals, and the index ignores case.
+            tokens.append(token.lower())
         elif _FTS_BAREWORD.fullmatch(token) or _is_prefix_term(token):
             tokens.append(token)
         else:
