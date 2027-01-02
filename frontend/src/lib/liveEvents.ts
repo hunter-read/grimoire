@@ -153,7 +153,7 @@ async function connect(): Promise<void> {
   if (expiry !== null && expiry - EXPIRY_MARGIN_MS < Date.now()) {
     // The stream signs in with a cookie of the same age. Getting a new one
     // counts as using the session, which a tab left on its own must not do:
-    // `watchUser` tries again when somebody is back.
+    // `onUserReturn` tries again when somebody is back.
     if (!isUserActive()) return
     const mine = ++attempt
     connecting = true

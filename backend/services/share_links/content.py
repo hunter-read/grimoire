@@ -198,8 +198,6 @@ def shared_file(resource_type: str, record: Any) -> SharedFile:
     if not os.path.exists(record.filepath):
         raise HTTPException(404, "Not found")
     if isinstance(record, SharedPicture):
-        if not record.rendered:
-            return SharedFile(media_type="image/png", path=record.filepath)
         try:
             return SharedFile(media_type="image/png", content=_pictures.picture_png(record))
         except _pictures.PictureError:

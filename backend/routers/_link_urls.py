@@ -7,9 +7,9 @@ stored before this check existed (or written by an add-on scraper, which does
 not go through the request models) comes back blank rather than failing the
 whole response.
 """
-from typing import Optional
+from typing import Annotated, Optional
 
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, BeforeValidator, field_validator
 
 _SCHEMES = ("http://", "https://")
 INVALID_URL = "links must be http:// or https:// URLs"
@@ -39,6 +39,10 @@ def http_url_or_blank(value: Optional[str]) -> str:
 def http_url_or_none(value: Optional[str]) -> Optional[str]:
     """Response-side filter for a nullable URL column."""
     return value if value is None or is_http_url(value) else None
+
+
+#: A response's URL field: blank for a stored value of any other scheme.
+HttpUrlOrBlank = Annotated[str, BeforeValidator(http_url_or_blank)]
 
 
 class LinkEntry(BaseModel):

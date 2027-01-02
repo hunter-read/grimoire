@@ -11,8 +11,9 @@ picture again.
 
 A portrait is served framed the way its player framed it, as a square, because
 that is how Grimoire shows it and what an avatar needs. A token is served whole.
-Both are always PNG whatever was uploaded, so the extension in a link already
-handed out stays true when the picture is replaced: some tools go by it alone.
+Both are always a PNG made afresh, whatever was uploaded: the extension in a link
+already handed out stays true when the picture is replaced, which some tools go by
+alone, and nothing else the file held goes out with it.
 """
 from __future__ import annotations
 
@@ -43,8 +44,8 @@ OWNER_TOKEN = "owner_token"
 #: Each type and the id a link to it holds: a character, a membership, a campaign.
 PICTURE_TYPES = (PORTRAIT, MEMBER_TOKEN, OWNER_TOKEN)
 
-# The longest side of a served portrait, and of a token that has to be converted,
-# in pixels. Neither is enlarged to reach it.
+# The longest side of a served portrait and of a served token, in pixels. Neither
+# is enlarged to reach it, and the token editor makes none larger.
 PORTRAIT_SIZE = 512
 TOKEN_SIZE = 1024
 # The framing's furthest zoom, as the character endpoints accept it.
@@ -77,19 +78,9 @@ class SharedPicture:
         return f"{stem}-{suffix}.png" if stem and stem != suffix else f"{suffix}.png"
 
     @property
-    def rendered(self) -> bool:
-        """Whether the link serves a rendered picture rather than the file itself."""
-        return self.resource_type == PORTRAIT or not self.filepath.lower().endswith(".png")
-
-    @property
     def file_size(self) -> Optional[int]:
-        """The served file's size, or None when the picture is rendered."""
-        if self.rendered:
-            return None
-        try:
-            return os.path.getsize(self.filepath)
-        except OSError:
-            return None
+        """Unknown until the picture is made."""
+        return None
 
 
 def _path(directory: str, name: Optional[str]) -> str:
@@ -214,6 +205,9 @@ def _render(path: str, version: int, frame: Optional[tuple[float, float, float]]
             ImageOps.exif_transpose(source, in_place=True)
             whole = (0, 0, source.width, source.height)
             img = source.crop(crop_box(source.width, source.height, frame) if frame else whole)
+            if img.mode.startswith("I"):
+                # 16-bit greyscale, which ``convert`` would cut off at 255.
+                img = img.convert("I").point(lambda value: value * (1 / 256)).convert("L")
             img = img.convert("RGBA" if source.has_transparency_data else "RGB")
         limit = PORTRAIT_SIZE if frame else TOKEN_SIZE
         img.thumbnail((limit, limit), Image.Resampling.LANCZOS)

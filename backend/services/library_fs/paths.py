@@ -53,7 +53,7 @@ def library_root() -> Path:
     return Path(LIBRARY_PATH)
 
 
-def safe_join(relative: str, *, must_exist: bool = False) -> Path:
+def safe_join(relative: str, *, must_exist: bool = False, as_listed: bool = False) -> Path:
     """Resolve a caller-supplied library-relative path, or raise.
 
     This is the only way caller input becomes a filesystem path in this module.
@@ -65,11 +65,17 @@ def safe_join(relative: str, *, must_exist: bool = False) -> Path:
     resolved path does. Writing through a link is a separate question, answered
     by :func:`assert_not_linked`.
 
+    A backslash is read as a separator, as somebody on Windows would type it.
+    ``as_listed`` is for a path Grimoire itself read from the disk, where one can
+    be part of a name.
+
     The value returned is the **unresolved** join, so it stays comparable with the
     ``filepath`` values the scanner stored. Only the safety check resolves.
     """
     root = library_root()
-    cleaned = (relative or "").strip().replace("\\", "/")
+    cleaned = (relative or "").strip()
+    if not as_listed or os.sep == "\\":
+        cleaned = cleaned.replace("\\", "/")
     if not cleaned.strip("/"):
         # The library root itself. Worth naming, because the empty path is how
         # the browse API represents the root, so this is reached by asking to

@@ -1,9 +1,10 @@
 """Request and response models for rulesets."""
 from typing import Any, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from ...services.characters.rulesets import MAX_ENTRY_ID_LENGTH
+from .._link_urls import HttpUrlOrBlank, require_http_url
 
 
 class RulesetSummary(BaseModel):
@@ -15,7 +16,7 @@ class RulesetSummary(BaseModel):
     description: str = ""
     version: str = ""
     license: str = ""
-    license_url: str = ""
+    license_url: HttpUrlOrBlank = ""
     # Rendered verbatim: several open licences mandate exact wording.
     attribution: str = ""
     source_pack_id: Optional[str] = None
@@ -46,6 +47,8 @@ class RulesetCreate(BaseModel):
     license_url: str = ""
     attribution: str = ""
 
+    _http_license = field_validator("license_url")(require_http_url)
+
 
 class RulesetUpdate(BaseModel):
     name: Optional[str] = None
@@ -53,6 +56,8 @@ class RulesetUpdate(BaseModel):
     license: Optional[str] = None
     license_url: Optional[str] = None
     attribution: Optional[str] = None
+
+    _http_license = field_validator("license_url")(require_http_url)
 
 
 class RulesetEntrySummary(BaseModel):
@@ -120,7 +125,7 @@ class CataloguePack(BaseModel):
     version: str = ""
     description: str = ""
     license: str = ""
-    license_url: str = ""
+    license_url: HttpUrlOrBlank = ""
     # Rendered verbatim: several open licences mandate exact wording.
     attribution: str = ""
     source_url: str = ""
@@ -177,7 +182,7 @@ class RulesetExport(BaseModel):
     version: str = "1.0.0"
     description: str = ""
     license: str = ""
-    license_url: str = ""
+    license_url: HttpUrlOrBlank = ""
     attribution: str = ""
     entries: dict[str, list[dict[str, Any]]] = Field(default_factory=dict)
 
@@ -193,7 +198,7 @@ class InstallablePack(BaseModel):
     description: str = ""
     version: str = ""
     license: str = ""
-    license_url: str = ""
+    license_url: HttpUrlOrBlank = ""
     attribution: str = ""
     entry_count: int = 0
 

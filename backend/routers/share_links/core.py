@@ -61,11 +61,11 @@ def _key_reaches(current_user: CurrentUser, resource_type: str) -> bool:
 
 
 def _assert_key_reaches(current_user: CurrentUser, resource_type: str) -> None:
-    """A key shares only what it may read itself: Read on the item's own area."""
+    """A key handles links only to what it may read itself: Read on the item's own area."""
     if not _key_reaches(current_user, resource_type):
         area = _content.AREAS.get(resource_type)
         raise HTTPException(
-            403, f"This API key needs 'read' access to {area or resource_type!r} to share it"
+            403, f"This API key needs 'read' access to {area or resource_type!r} to manage links to it"
         )
 
 
@@ -139,7 +139,7 @@ def create_share_link(
     _content.assert_readable(db, current_user, data.resource_type, record)
     if not os.path.exists(record.filepath):
         raise HTTPException(404, "File not found on disk")
-    if isinstance(record, _pictures.SharedPicture) and record.rendered:
+    if isinstance(record, _pictures.SharedPicture):
         # Rendered now, so a picture that can't be served is refused here rather
         # than giving out a link that never works.
         try:
@@ -222,6 +222,7 @@ def revoke_share_link(
 ):
     """Stop a link working for good. Kept in the list as revoked until deleted."""
     link = _owned(db, link_id, current_user)
+    _assert_key_reaches(current_user, link.resource_type)
     if link.revoked_at is None:
         link.revoked_at = datetime.datetime.now(datetime.timezone.utc)
         link.revoked_by_id = current_user.id
@@ -236,6 +237,7 @@ def delete_share_link(
     db: Session = Depends(get_db),
 ):
     link = _owned(db, link_id, current_user)
+    _assert_key_reaches(current_user, link.resource_type)
     db.delete(link)
     db.commit()
     return {"status": "deleted"}

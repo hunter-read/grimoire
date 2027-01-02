@@ -61,6 +61,36 @@ def test_no_secret_job_checks_out_an_unpinned_external_repo(path):
     assert _violations(_load(path)) == []
 
 
+def _used(workflow: dict[str, Any]) -> list[str]:
+    """Every action and reusable workflow a workflow runs that isn't its own repo's."""
+    jobs = (workflow.get("jobs") or {}).values()
+    uses = [job.get("uses") for job in jobs]
+    uses += [step.get("uses") for job in jobs for step in job.get("steps") or []]
+    return [used for used in uses if used and not used.startswith("./")]
+
+
+def _pinned(used: str) -> bool:
+    """Whether ``used`` names one exact version: a commit, or an image's digest."""
+    if used.startswith("docker://"):
+        return re.search(r"@sha256:[0-9a-f]{64}$", used) is not None
+    return _SHA.match(used.rpartition("@")[2]) is not None
+
+
+@pytest.mark.parametrize("path", _workflows(), ids=lambda p: p.name)
+def test_every_action_is_pinned_to_a_commit(path):
+    """A tag can be moved to other code after it was reviewed; a commit can't."""
+    assert [used for used in _used(_load(path)) if not _pinned(used)] == []
+
+
+def test_what_counts_as_pinned():
+    sha = "a" * 40
+    jobs = {"a": {"uses": "o/r/.github/workflows/x.yml@v1"},
+            "b": {"steps": [{"run": "ls"}, {"uses": "./local"}, {"uses": f"o/r@{sha}"}]}}
+    assert _used({"jobs": jobs}) == ["o/r/.github/workflows/x.yml@v1", f"o/r@{sha}"]
+    assert _pinned(f"o/r@{sha}") and _pinned(f"docker://x@sha256:{'b' * 64}")
+    assert not any(map(_pinned, ["o/r@v1", "o/r@main", f"o/r@{sha[:7]}", "o/r", "docker://x:1"]))
+
+
 def test_community_addons_checkout_is_pinned():
     """The add-on contract tests run third-party scripts: their checkout is pinned
     whatever the job holds, and the jobs that run them see no secret."""

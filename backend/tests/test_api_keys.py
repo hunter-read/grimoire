@@ -230,6 +230,62 @@ class TestPermissionTable:
         # walk missed them.
         assert len(found) >= 8, found
 
+    def test_every_change_to_a_credential_a_key_can_reach_was_looked_at(self):
+        """A route added under a mapped tag is open to keys at once. One that takes
+        something people sign in with, or manages accounts, has to be marked
+        ``EXCLUDED``, or to refuse a key what it may not change
+        (``assert_session``), and then be added here.
+        """
+        import re
+        from typing import get_args
+
+        from pydantic import BaseModel
+
+        credential = re.compile(r"password|passphrase|secret|credential|email|api_key|^role$")
+
+        def fields(annotation, seen):
+            if isinstance(annotation, type) and issubclass(annotation, BaseModel):
+                if annotation in seen:
+                    return
+                seen.add(annotation)
+                for name, field in annotation.model_fields.items():
+                    yield name
+                    yield from fields(field.annotation, seen)
+            for arg in get_args(annotation):
+                yield from fields(arg, seen)
+
+        found = set()
+        for route in _api_routes():
+            permission = api_keys.route_permission(route)
+            body = route.body_field.field_info.annotation if route.body_field else None
+            for method in route.methods - {"GET", "HEAD"}:
+                if permission is not None and (
+                    permission == "users" or any(map(credential.search, fields(body, set())))
+                ):
+                    found.add((method, route.path))
+        assert found == {
+            # Passwords, roles and addresses are a session's to change; a key
+            # makes players' accounts and edits the rest of a profile.
+            ("POST", "/api/users"),
+            ("PATCH", "/api/users/{user_id}"),
+            ("PATCH", "/api/users/me/preferences"),
+            # A session's alone.
+            ("POST", "/api/users/{user_id}/convert"),
+            ("POST", "/api/users/{user_id}/merge"),
+            # Nothing to sign in with.
+            ("DELETE", "/api/users/{user_id}"),
+            ("POST", "/api/users/{user_id}/access-grants"),
+            ("DELETE", "/api/users/{user_id}/access-grants/{grant_id}"),
+            # A campaign's GM or player, not an account's role.
+            ("POST", "/api/campaigns/{campaign_id}/invite"),
+            ("PUT", "/api/campaigns/{campaign_id}/members/{user_id}/role"),
+            # The sign-in settings among them are a session's.
+            ("PATCH", "/api/settings"),
+            # The link's own password.
+            ("POST", "/api/share-links"),
+            ("PATCH", "/api/share-links/{link_id}"),
+        }
+
     @pytest.mark.parametrize(
         "path,method",
         [
@@ -1068,6 +1124,13 @@ class TestSessionOnlyChanges:
         for role in ("player", "gm"):
             resp = create(role=role)
             assert resp.status_code == 201, resp.text
+
+    def test_merging_guests_needs_a_session(self, client, admin_headers, admin_key):
+        user_id, _ = _user(client, admin_headers, "player", keys=False)
+        url, body = f"/api/users/{user_id}/merge", {"source_ids": ["nobody"]}
+        resp = client.post(url, json=body, headers=admin_key)
+        assert resp.status_code == 403 and "signed-in session" in resp.json()["detail"]
+        assert client.post(url, json=body, headers=admin_headers).status_code != 403
 
     def test_converting_a_guest_with_a_password_needs_a_session(
         self, client, admin_key

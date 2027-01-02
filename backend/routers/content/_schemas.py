@@ -3,6 +3,8 @@ from typing import Any, Optional
 
 from pydantic import BaseModel, Field
 
+from .._link_urls import HttpUrlOrBlank
+
 
 class PackSummary(BaseModel):
     """An installed content pack, with the credit it must be shown under."""
@@ -13,7 +15,7 @@ class PackSummary(BaseModel):
     version: str = ""
     description: str = ""
     license: str = ""
-    license_url: str = ""
+    license_url: HttpUrlOrBlank = ""
     # Rendered verbatim wherever this pack's content is surfaced. Several open
     # licences mandate exact wording.
     attribution: str = ""

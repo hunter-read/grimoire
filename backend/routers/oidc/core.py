@@ -7,6 +7,7 @@ The IdP is configured at runtime via Settings → Authentication. Each individua
 field can be locked by an environment variable; see backend/config/env.py.
 """
 import hmac
+import re
 import secrets
 from typing import Optional
 from urllib.parse import urlencode
@@ -343,6 +344,11 @@ def oidc_callback(
     return resp
 
 
+# A sign-in's own state, as ``oidc_login`` makes it. The store holds other things
+# too, under keys with a prefix and a colon (``app_confirm``, ``app_sign_in``).
+_LOGIN_STATE = re.compile(r"[A-Za-z0-9_-]+")
+
+
 def _finish_sign_in(
     request: Request,
     code: Optional[str],
@@ -354,21 +360,23 @@ def _finish_sign_in(
     # The state is checked (and spent) before anything else, the IdP's error
     # included, so a callback link this server did not start a sign-in for is
     # refused the same way whatever else it carries.
-    saved = _state_store.pop(state) if state else None
+    saved = _state_store.pop(state) if state and _LOGIN_STATE.fullmatch(state) else None
     if not saved:
         return _redirect_with_error(
             "invalid or expired login state" if state else "missing code or state"
         )
     if not _same_browser(request, saved):
         # A callback link opened in a browser other than the one that went to
-        # the provider. Its state is spent, so the link is now dead.
+        # the provider. Its state is spent, so the link is now dead. Said on the
+        # login page, not at the address an app gave: this browser never asked
+        # to be sent there.
         logger.warning("OIDC callback refused: it did not come from the browser that started it")
         if app_redirect_uri(saved):
             # The usual cause is an app connected at another address of this
             # server, whose cookie this one never gets.
             base = oidc_redirect_uri().removesuffix("/api/auth/openid/callback")
-            return _redirect_with_error(f"to sign in this way, connect the app to {base}", saved)
-        return _redirect_with_error("sign-in was started in another browser - please try again", saved)
+            return _redirect_with_error(f"to sign in this way, connect the app to {base}")
+        return _redirect_with_error("sign-in was started in another browser - please try again")
     if error:
         # IdP refused before we even got a code (user denied, mis-config, etc.)
         logger.info("OIDC provider returned %s: %s", error, error_description or "")

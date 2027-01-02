@@ -30,7 +30,7 @@ Open **Settings → Sign-in** as an admin:
 
 Any field can also be pinned via an environment variable (see the table above). Pinned fields are shown read-only in the admin UI.
 
-A sign-in has to finish in the browser that started it, within 10 minutes: `/api/auth/openid/login` sets a short-lived cookie that the callback must bring back. If the provider returns someone to Grimoire in a different browser or app, they see "sign-in was started in another browser" and start again from the login page there.
+A sign-in has to finish in the browser that started it, within 10 minutes: `/api/auth/openid/login` sets a short-lived cookie that the callback must bring back. If the provider returns someone to Grimoire in a different browser or app, they see "sign-in was started in another browser" and start again from the login page there. When an app asked for the sign-in, the login page names the address to connect the app to instead, and the app itself is not told.
 
 ## Changing provider
 

@@ -403,8 +403,8 @@ class TestWithAnApiKey:
         links_only = _key(client, admin_headers, {"share-links": "write"})
         path = f"/api/share-links/{link['id']}"
         assert client.patch(path, json={"password": None}, headers=links_only).status_code == 403
-        # Taking a link down is always allowed.
-        assert client.post(f"{path}/revoke", headers=links_only).status_code == 200
+        assert client.post(f"{path}/revoke", headers=links_only).status_code == 403
+        assert client.delete(path, headers=links_only).status_code == 403
 
         other = create(client, admin_headers, "map", shared_map.id).json()
         with_maps = _key(client, admin_headers, {"share-links": "write", "maps": "read"})
@@ -412,6 +412,8 @@ class TestWithAnApiKey:
             f"/api/share-links/{other['id']}", json={"label": "Tavern"}, headers=with_maps
         )
         assert resp.status_code == 200, resp.text
+        assert client.post(f"{path}/revoke", headers=with_maps).status_code == 200
+        assert client.delete(path, headers=with_maps).status_code == 200
 
     def test_a_key_changing_someone_elses_link_gets_no_urls(
         self, client, admin_headers, gm_headers, shared_map
