@@ -26,7 +26,7 @@ from ...services.image_source import (
     load_source_image,
     source_ext,
     source_formats,
-    validate_image,
+    validate_cover,
 )
 from ._schemas import AudioCoverSourceIn
 
@@ -112,7 +112,7 @@ def upload_audio_cover(
         raise HTTPException(413, "File is too large")
     if not data:
         raise HTTPException(400, "Empty file")
-    validate_image(data)
+    validate_cover(data)
 
     filename = _store_cover(track, data, _IMAGE_TYPES[file.content_type])
     db.commit()
@@ -128,7 +128,7 @@ def set_audio_cover_from_source(
     """Set a track's cover from an image Grimoire already holds (issue #286)."""
     track = _get_audio_or_404(db, audio_id, current_user)
     data = load_source_image(db, current_user, body.source_type, body.source_id)
-    validate_image(data, source_formats(body.source_type))
+    validate_cover(data, source_formats(body.source_type))
     filename = _store_cover(track, data, source_ext(data))
     db.commit()
     return {"cover_image": filename}

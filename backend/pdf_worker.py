@@ -2,9 +2,9 @@
 
 This module is the entry point run inside the spawned child process created by
 ``indexer.extract_text_isolated``.  It imports nothing from the rest of the
-``backend`` package except ``config``, for its settings: importing that does no
-file, database or network I/O and doesn't load SQLAlchemy (issue #585), so a
-throwaway extraction process pays for neither.  Everything else here depends only
+``backend`` package except ``config``, for its settings, and
+``render.documents``: importing those does no file, database or network I/O and
+doesn't load SQLAlchemy (issue #585), so a throwaway extraction process pays for neither.  Everything else here depends only
 on ``pymupdf`` (always needed) and, when OCR is configured, ``PIL``/``pytesseract``.
 
 Keep the extraction logic in ``run`` behaviourally identical to
@@ -20,6 +20,7 @@ import pickle
 import pymupdf
 
 from . import config
+from .render.documents import check_document
 
 logger = logging.getLogger("grimoire.ocr")
 
@@ -85,6 +86,7 @@ def run(filepath: str, text_only: bool = False) -> tuple[list[dict], bool]:
     used_ocr = False
     ocr_on = False if text_only else _ocr_settings()[0]
     languages = _ocr_settings()[1] if ocr_on else "eng"
+    check_document(filepath)
     doc = pymupdf.open(filepath)
     try:
         for i, page in enumerate(doc.pages()):
@@ -140,6 +142,7 @@ def ocr_page(filepath: str, page_index: int, languages: str, dpi: int | None = N
     global ``OCR_DPI`` default. Used by the per-book re-OCR flow to re-read a
     specific book at a sharper resolution.
     """
+    check_document(filepath)
     doc = pymupdf.open(filepath)
     try:
         page = doc[page_index]

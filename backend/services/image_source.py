@@ -25,7 +25,12 @@ from sqlalchemy.orm import Session
 from ..config import THUMB_DIR
 from ..indexer import archive_ext, slugify
 from ..models import Audio, Book, CampaignFile, GenericMap, Token
-from .upload_images import UPLOAD_IMAGE_FORMATS, is_upload_image
+from .upload_images import (
+    COVER_MAX_SOURCE_PIXELS,
+    UPLOAD_IMAGE_FORMATS,
+    is_upload_image,
+    open_upload_image,
+)
 
 # Source kinds the picker may reference. "campaign_file" is scoped to one
 # campaign and is only offered where a campaign is in context (the banner).
@@ -203,3 +208,14 @@ def validate_image(
     """
     if not is_upload_image(data, formats):
         raise HTTPException(400, "File is not a valid image")
+
+
+def validate_cover(
+    data: bytes, formats: Optional[tuple[str, ...]] = UPLOAD_IMAGE_FORMATS
+) -> None:
+    """``validate_image`` for a cover, which is also held to ``COVER_MAX_SOURCE_PIXELS``."""
+    validate_image(data, formats)
+    # Only the header is read: nothing has been decoded yet.
+    with open_upload_image(data, formats) as img:
+        if img.width * img.height > COVER_MAX_SOURCE_PIXELS:
+            raise HTTPException(400, "Image is too large")

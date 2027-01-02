@@ -23,7 +23,12 @@ from ...config import LIBRARY_PATH, SYSTEM_COVER_DIR, get_db, logger
 from ...file_cache import cached_file_response
 from ...models import GameSystem
 from ...security import inert_svg_headers
-from ...services.upload_images import is_upload_image
+from ...services.image_source import (
+    load_source_image,
+    source_ext,
+    source_formats,
+    validate_cover,
+)
 from ...services.systems import get_visible_system, load_browsable_system
 from ._schemas import SystemCoverSourceIn
 
@@ -97,12 +102,6 @@ def serve_system_cover(
     )
 
 
-def _validate_image(data: bytes) -> None:
-    """Verify the bytes really decode as a PNG, JPEG, WebP or GIF (reject disguised files)."""
-    if not is_upload_image(data):
-        raise HTTPException(400, "File is not a valid image")
-
-
 def _remove_existing(stem: str) -> None:
     """Delete any prior upload for this system regardless of stored extension."""
     if not os.path.isdir(SYSTEM_COVER_DIR):
@@ -135,7 +134,7 @@ def upload_system_cover(
         raise HTTPException(413, "File is too large")
     if not data:
         raise HTTPException(400, "Empty file")
-    _validate_image(data)
+    validate_cover(data)
 
     filename = _store_system_cover(system, data, _IMAGE_TYPES[file.content_type])
     db.commit()
@@ -166,16 +165,9 @@ def set_system_cover_from_source(
     Especially useful for a container folder, which has no books of its own to
     take a thumbnail from.
     """
-    from ...services.image_source import (
-        load_source_image,
-        source_ext,
-        source_formats,
-        validate_image,
-    )
-
     system = get_visible_system(db, system_id, current_user)
     data = load_source_image(db, current_user, body.source_type, body.source_id)
-    validate_image(data, source_formats(body.source_type))
+    validate_cover(data, source_formats(body.source_type))
     filename = _store_system_cover(system, data, source_ext(data))
     db.commit()
     return {"cover_image": filename}

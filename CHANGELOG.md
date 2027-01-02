@@ -50,6 +50,7 @@ Release candidates are omitted; their contents are rolled into the stable releas
 - After a change of sign-in provider, an account still linked to the old one is no longer moved over by email or username: an admin first keeps or forgets the old links
 - When two add-on sources offer the same add-on, the install dialog shows the script of the one you picked, and approves only that script
 - Note titles are at most 255 characters. Longer ones you already have keep working until you rename them
+- System and audio covers can have at most 40 megapixels, like book covers. A picture over 100 megapixels gets no Universal VTT export, nor a thumbnail if it isn't a JPEG, unless `MAX_IMAGE_PIXELS` allows it
 - File and folder names can't contain line breaks, and a name you type can't gain invisible characters
 - Someone who has explicit content turned off can no longer link an explicit map, token, track or model to a campaign
 - An API key needs Read and write access to test a saved connector key, as the result is saved
@@ -91,6 +92,7 @@ Release candidates are omitted; their contents are rolled into the stable releas
 - Exporting a campaign's notes no longer fails when one has a very long title
 - Importing a damaged or mismatched character file says what is wrong with it instead of failing or leaving a character without a sheet
 - Importing a very large character from another tool is much faster
+- Cutting a large round piece out of a page at a high resolution is much faster
 - Sending to another service gives up after 10 minutes if it never finishes answering
 - A library folder that is also the backup folder keeps its files' owner when the container starts
 - Dates for new games and schedules start on your own today, not the one in UTC

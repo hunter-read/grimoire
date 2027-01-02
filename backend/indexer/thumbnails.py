@@ -142,6 +142,22 @@ def _video_frame(filepath: str) -> Optional[bytes]:
     return video_first_frame(filepath)
 
 
+# The most pixels an image is decoded whole at: four bytes each, and twice that
+# while it is converted. An RGB or greyscale JPEG decodes at a reduced size instead,
+# and has Pillow's ceiling.
+# A higher ``MAX_IMAGE_PIXELS`` raises it, as it says those images are wanted.
+MAX_DECODE_PIXELS = max(100_000_000, config.MAX_IMAGE_PIXELS)
+
+
+def check_decode_size(img: Image.Image) -> None:
+    """Refuse an image too large to decode whole, before any of it is."""
+    pixels = img.width * img.height
+    if pixels > MAX_DECODE_PIXELS:
+        raise Image.DecompressionBombError(
+            f"Image has {pixels} pixels, more than the {MAX_DECODE_PIXELS} decoded at once."
+        )
+
+
 def thumbnail_bytes(source: Any, size: tuple, *, as_shown: bool = False) -> bytes:
     """The image at ``source`` (a path or a file object), shrunk into a WebP thumbnail.
 
@@ -152,12 +168,15 @@ def thumbnail_bytes(source: Any, size: tuple, *, as_shown: bool = False) -> byte
     are still converted first: shrinking a palette image resamples it nearest-
     neighbour, and an alpha one premultiplied, so neither would look the same.
 
-    Decompression-bomb checks still happen at open, before any of this.
+    Decompression-bomb checks still happen at open, before any of this, and
+    anything but an RGB or greyscale JPEG is held to ``MAX_DECODE_PIXELS`` as well.
 
     ``as_shown`` keeps what a browser shows of the original: a photo turned the
     way its EXIF orientation says, and transparency rather than black.
     """
     with Image.open(source) as img:
+        if img.format not in ("JPEG", "MPO") or img.mode not in ("RGB", "L"):
+            check_decode_size(img)
         mode = "RGBA" if as_shown and img.has_transparency_data else "RGB"
         shrunk: Image.Image = img if img.mode in ("RGB", "L") else img.convert(mode)
         shrunk.thumbnail(size, Image.Resampling.LANCZOS)

@@ -92,6 +92,12 @@ class TestOwnership:
         assert resp.json()["campaign_id"] == gm_campaign
         assert resp.json()["editable"] is True
 
+    def test_an_entry_has_a_largest_size(self, client, gm_headers, schemas, gm_campaign):
+        ruleset = _create(client, gm_headers, campaign_id=gm_campaign).json()["id"]
+        huge = _add_entry(client, gm_headers, ruleset, name="x" * (256 * 1024))
+        assert (huge.status_code, "256 KB" in huge.json()["detail"]) == (400, True)
+        assert _add_entry(client, gm_headers, ruleset).status_code == 200
+
     def test_a_player_cannot_add_one_to_a_campaign_they_only_play_in(
         self, client, player_headers, schemas, gm_campaign
     ):

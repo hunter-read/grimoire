@@ -339,7 +339,9 @@ def import_embedded_entries(
         data = raw_data if isinstance(raw_data, dict) else {}
         try:
             cleaned = (
-                rs.validate_entry(document, content_type, data) if document else dict(data)
+                rs.validate_entry(document, content_type, data)
+                if document
+                else rs.check_entry_size(dict(data))
             )
         except (rs.RulesetError, svc.SchemaError):
             # An entry that does not fit this instance's schema is skipped
