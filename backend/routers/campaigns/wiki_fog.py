@@ -19,6 +19,7 @@ from ._helpers import assert_not_archived, get_campaign_or_404, runs_now
 from ._schemas import WikiMapFogCells, WikiMapFogUpdate
 from ._wiki_fog import fog_out, fog_over
 from ._wiki_helpers import _rebuild_link_rows, can_edit_page, can_view_page
+from ._wiki_maps import resolve_page_map
 
 _GRID = ("shape", "size", "offset_x", "offset_y")
 # The URL names the version of the picture, but who may see it can change.
@@ -42,6 +43,10 @@ def _gm_map_page(db: Session, campaign_id: str, page_id: str, user: CurrentUser)
     assert_not_archived(c)
     if not c.is_gm_campaign:
         raise HTTPException(400, "A personal campaign has nobody to hide the map from")
+    # Revealing a map shows it to everyone who can read the page, so it takes a
+    # GM whose own account may open it.
+    if (resolve_page_map(db, page, c, user) or {}).get("source") == "hidden":
+        raise HTTPException(403, "Your account can't open this map, so you can't reveal it")
     return page
 
 

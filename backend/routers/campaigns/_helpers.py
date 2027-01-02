@@ -128,7 +128,7 @@ def assert_not_locked(campaign: Campaign, db) -> None:
 def is_locked(db, campaign: Campaign) -> bool:
     """Whether the campaign is read-only for everyone: `assert_not_locked` as a
     question, for saying what to offer."""
-    return bool(campaign.is_archived) or not user_has_campaign_access(db, campaign.owner_id)
+    return campaign_access.is_locked(db, campaign)
 
 
 def assert_can_manage(campaign: Campaign, user: CurrentUser, db):

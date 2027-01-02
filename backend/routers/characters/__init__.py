@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends
 
 from .._connector_send import SEND_DESCRIPTION, ConnectorSendResult
 from .connector_send import send_character
-from ...auth import require_ttrpg_access
+from ...auth import require_current_account, require_ttrpg_access
 
 from ._schemas import (
     CharacterDeletedResponse,
@@ -50,8 +50,9 @@ from .transfer import transfer_character
 router = APIRouter(
     prefix="/characters",
     tags=["characters"],
-    # A guest invited to a league reaches only leagues and armies.
-    dependencies=[Depends(require_ttrpg_access)],
+    # A campaign's GM reads its players' sheets, whatever kind of account they
+    # have; a guest invited to a league reaches only leagues and armies.
+    dependencies=[Depends(require_current_account), Depends(require_ttrpg_access)],
 )
 
 __all__ = ["router"]

@@ -101,6 +101,12 @@ def account_changed(db: Session, user_id: str) -> None:
     _changes(db).accounts.add(str(user_id))
 
 
+def guests_changed() -> None:
+    """Have every guest's open streams check that they may stay. Call it after the
+    commit that turned guest access on or off."""
+    publish(Event(RECHECK, roles=frozenset({"guest"})))
+
+
 # --- Noting changes -----------------------------------------------------------
 
 

@@ -334,7 +334,8 @@ ASKED_TO_READ = {
         "campaign_labels": _NAMES,
     },
     "routers/characters/core.py": {"_serialize_character": _NAMES},
-    "services/characters/rulesets.py": {"can_edit": _NARROWED, "assert_can_create": _NARROWED},
+    "routers/rulesets/core.py": {"_explain_lock": _WORDING},
+    "services/characters/rulesets.py": {"_may_change": _NARROWED},
 }
 # Where they are defined, and who reads which secret on a page.
 _DEFINED = ("services/campaigns/access.py", "text/gm_secrets.py")

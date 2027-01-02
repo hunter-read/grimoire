@@ -30,6 +30,7 @@ from ...models.wiki_maps import WikiMapPin
 from ...text.wikilinks import clean_title, slugify
 from ._helpers import can_see_resource, is_gm, runs_now
 from ...services.campaigns.access import gm_ids
+from ...services.media import book_folders
 from ._wiki_helpers import PageAccess, _ensure_unique_slug, can_edit_page, can_view_page
 from ._file_access import can_read_campaign_file
 from ._wiki_fog import Fog, fog_over
@@ -49,6 +50,10 @@ def is_image_map(m: GenericMap) -> bool:
 def _visible_map_resource(
     db: Session, campaign: Any, user: CurrentUser, map_id: str
 ) -> Optional[CampaignResource]:
+    """The map's link to the campaign, if ``user`` is shown it - a GM too only
+    when their own account may open the map, as in the resource list."""
+    if not book_folders.can_read_id(db, user, "map", map_id):
+        return None
     res = (
         db.query(CampaignResource)
         .filter_by(campaign_id=campaign.id, resource_type="map", resource_id=map_id)
@@ -73,7 +78,7 @@ def check_library_map(db: Session, campaign: Any, user: CurrentUser, map_id: str
     nobody else. The GM's map picker links one on the spot.
     """
     m = db.query(GenericMap).filter_by(id=map_id).first()
-    if m is None or m.is_missing:
+    if m is None or m.is_missing or not book_folders.can_read_id(db, user, "map", map_id):
         raise HTTPException(400, "Unknown map")
     if not is_image_map(m):
         raise HTTPException(400, "A map page can only show an image map")
@@ -140,8 +145,11 @@ def _can_see_library_map(db: Session, campaign: Any, user: CurrentUser, map_id: 
     A map linked to the campaign is seen by whoever its link is visible to, so
     a GM-only map stays the GM's on a public map page - the same rule its copy
     follows once the map has left the library. A map no longer linked is open
-    to anyone who could open it in the library, which a guest cannot.
+    to anyone who could open it in the library, which a guest cannot. Neither
+    shows a map on a shelf ``user``'s account has no access to, GM or not.
     """
+    if not book_folders.can_read_id(db, user, "map", map_id):
+        return False
     if is_gm(db, campaign, user.id):
         return True
     linked = (

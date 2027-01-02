@@ -6,10 +6,13 @@ a file with no linking resource is the GMs' alone. Pages can share a file
 further:
 
 * the picture of a map page the user can read - putting a picture on a shared
-  map page is sharing it - unless fog hides part of it (``_wiki_fog.py``);
+  map page is sharing it;
 * for the copy a campaign keeps of a library map that was never linked as a
   resource, a page the user can read that embeds it (``[[image:<id>]]``): the
   embed was the map's, rewritten to point at the copy when the map was deleted.
+
+Neither shares a picture that fog hides part of on any map page
+(``_wiki_fog.py``): a page a player made of it earlier would show the rest.
 
 The copy of a map that *was* linked follows that link and nothing else, so a
 GM-only map stays GM-only on a public map page, before and after it leaves the
@@ -62,8 +65,17 @@ def can_read_campaign_file(db: Session, campaign: Campaign, user_id: str, file_i
     viewer = _viewer(db, user_id)
     if viewer is None:
         return False
-    if _shown_on_readable_map_page(db, campaign, viewer, file_id):
-        return True
+    map_pages = (
+        db.query(WikiPage)
+        .filter_by(campaign_id=campaign.id, page_type="map", map_file_id=file_id)
+        .all()
+    )
+    if any(fog_over(db, page) is not None for page in map_pages):
+        return False
+    if map_pages:
+        access = PageAccess(db, campaign, viewer)
+        if any(access.can_view(page) for page in map_pages):
+            return True
     return cf.map_copy == "unlinked" and _embedded_in_readable_page(db, campaign, viewer, file_id)
 
 
@@ -72,20 +84,6 @@ def _viewer(db: Session, user_id: str) -> CurrentUser | None:
     if user is None:
         return None
     return CurrentUser(id=user.id, username=user.username, role=user.role or "")
-
-
-def _shown_on_readable_map_page(
-    db: Session, campaign: Campaign, viewer: CurrentUser, file_id: str
-) -> bool:
-    pages = (
-        db.query(WikiPage)
-        .filter_by(campaign_id=campaign.id, page_type="map", map_file_id=file_id)
-        .all()
-    )
-    if not pages:
-        return False
-    access = PageAccess(db, campaign, viewer)
-    return any(access.can_view(p) and fog_over(db, p) is None for p in pages)
 
 
 def _embeds(body: str, file_id: str) -> bool:

@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 
 from ... import api_keys, config
 from ...config import get_db
+from ...events import guests_changed
 from ...auth import require_admin, get_current_user, CurrentUser
 from ...services import sidebar_stats
 from ...services.library_fs import library_writable
@@ -81,6 +82,8 @@ def update_settings(
         )
 
     db.commit()
+    if data.guest_access_enabled is not None:
+        guests_changed()
 
     # Apply immediately so the change takes effect without a restart
     scheduler.apply(db)

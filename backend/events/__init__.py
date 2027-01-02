@@ -23,7 +23,7 @@ can't open a note is not told it exists.
 An outbound integration (webhooks, issue #543) can listen to the same events
 with :func:`add_listener`.
 """
-from .capture import account_changed, character_left, note_sharing_changes
+from .capture import account_changed, character_left, guests_changed, note_sharing_changes
 from .hub import Event, Hub, Subscription, hub
 from .logs import watch_logs
 from .origin import OriginMiddleware
@@ -40,6 +40,7 @@ __all__ = [
     "add_listener",
     "character_left",
     "close_streams_on_shutdown",
+    "guests_changed",
     "hub",
     "multiple_workers",
     "note_sharing_changes",

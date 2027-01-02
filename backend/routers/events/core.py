@@ -15,6 +15,7 @@ from ...events.hub import RECHECK
 from ...events.relay import relay
 from ...models import AuthSession, User
 from ...services import duplicates
+from ...services.guest_access import guest_still_invited
 from ...services.library_scan import runner
 
 #: Seconds of silence before a ping, which keeps a proxy from giving up on the
@@ -40,12 +41,15 @@ def _current_role(user: CurrentUser) -> Optional[str]:
     """The account's role now, or None once the stream should end.
 
     A stream outlives the access token it was opened with, so it goes by the
-    login session behind it: signed out, expired or revoked ends it.
+    login session behind it: signed out, expired or revoked ends it. So does
+    whatever would keep a guest from signing in again.
     """
     db = SessionLocal()
     try:
-        role = db.query(User.role).filter(User.id == user.id).first()
-        if role is None:
+        account = db.query(User).filter(User.id == user.id).first()
+        if account is None:
+            return None
+        if account.role == "guest" and not guest_still_invited(db, account):
             return None
         if user.session_id:
             live = (
@@ -59,7 +63,7 @@ def _current_role(user: CurrentUser) -> Optional[str]:
             )
             if live is None:
                 return None
-        return str(role[0] or "player")
+        return str(account.role or "player")
     finally:
         db.close()
 
